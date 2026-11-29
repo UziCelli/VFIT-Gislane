@@ -1,10 +1,12 @@
 import { AnimatePresence, m } from 'motion/react'
 import { agil, saida, suave } from '../../../movimento'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { collection, doc, getDocFromServer, query, where } from 'firebase/firestore'
 import { coroaAtiva, diasParaVencer, hojeMaisDias, type Usuario } from '../../../lib/acesso'
 import { apagarAluno, concluirAjustePrioritario, confirmarPagamento, definirAcesso, salvarMensalidade } from '../../../lib/acoes'
 import { registrarErro } from '../../../lib/log'
+import { docParaMeso, type MesoSalvo } from '../../../lib/conversores'
+import { filtrosMeso, fimDoMeso, textoFimMeso, type FimMeso, type FiltroMeso } from '../../../lib/fimMeso'
 import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet, useValorAtrasado } from '../../../lib/hooks'
 import { ir } from '../../../rota'
@@ -13,7 +15,7 @@ import type { Foto } from '../../../lib/acesso'
 import { contaDoDia, PIX, reais } from '../../aluno/PagarPix'
 import EnviarAviso from './EnviarAviso'
 import { IcEngrenagem, IcPlay } from '../../../icones'
-import { Aviso, Botao, Campo, campoBase, Cartao, Msg, Pagina, sobe, mexe } from '../../../ui'
+import { Aviso, Botao, Campo, campoBase, Cartao, classesOpcao, Msg, Pagina, sobe, mexe } from '../../../ui'
 
 type Aluno = Usuario & { id: string }
 
@@ -68,6 +70,13 @@ const ESPERA_BUSCA_MS = 150
 
 const ordem = { aguardando: 0, ativo: 1, bloqueado: 2, arquivado: 3 }
 
+// Filtros pelo fim do mesociclo (o pagamento já aparece no chip de status).
+const FILTROS: [FiltroMeso, string][] = [
+  ['vencendo', 'Meso vencendo'],
+  ['vencido', 'Meso vencido'],
+  ['semProximo', 'Sem próximo meso'],
+]
+
 function comparar(a: Aluno, b: Aluno) {
   if (ordem[a.status] !== ordem[b.status]) return ordem[a.status] - ordem[b.status]
   if (a.status === 'ativo' && a.pagoAte && b.pagoAte) return a.pagoAte.toMillis() - b.pagoAte.toMillis()
@@ -77,6 +86,11 @@ function comparar(a: Aluno, b: Aluno) {
 export default function Alunos() {
   const { dados, carregando } = useLista<Usuario>(query(collection(db, 'usuarios'), where('papel', '==', 'aluno')))
   const alunos = dados as Aluno[]
+  const mesos = useLista<MesoSalvo>(useMemo(() => query(collection(db, 'mesos')), []))
+  const ciclos = useMemo(() => mesos.dados.map((d) => ({ id: d.id, alunoId: d.alunoId, meso: docParaMeso(d) })), [mesos.dados])
+  const agora = new Date()
+  const fimDe = new Map<string, FimMeso>(alunos.map((a) => [a.id, fimDoMeso(a.id, ciclos, agora)]))
+  const [filtro, setFiltro] = useState<FiltroMeso | null>(null)
   const semInternet = useSemInternet()
   const { dados: fotos } = useLista<Foto>(collection(db, 'fotos'))
   const imgs = new Map(fotos.map((f) => [f.id, f.img]))
@@ -92,8 +106,12 @@ export default function Alunos() {
   const nArquivados = alunos.filter((a) => a.status === 'arquivado').length
   const termo = useValorAtrasado(busca, ESPERA_BUSCA_MS).trim().toLowerCase()
 
+  const marcas = (a: Aluno) => filtrosMeso(a, fimDe.get(a.id)!)
+  const contagem = Object.fromEntries(FILTROS.map(([f]) => [f, alunos.filter((a) => marcas(a)[f]).length])) as Record<FiltroMeso, number>
+  const filtroAtivo = !arquivados && !mesos.carregando ? filtro : null
   const filtrados = alunos
     .filter((a) => (a.status === 'arquivado') === arquivados)
+    .filter((a) => !filtroAtivo || marcas(a)[filtroAtivo])
     .filter((a) => !termo || a.nome.toLowerCase().includes(termo) || a.email.toLowerCase().includes(termo))
     .sort(comparar)
 
@@ -227,6 +245,22 @@ export default function Alunos() {
       <div className="mb-4">
         <Campo rotulo="Buscar" placeholder="Nome ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)} />
       </div>
+      {!arquivados && alunos.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filtrar pelo mesociclo">
+          {FILTROS.map(([f, rotulo]) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={filtro === f}
+              disabled={mesos.carregando}
+              onClick={() => setFiltro((v) => (v === f ? null : f))}
+              className={classesOpcao(filtro === f, 'min-h-11 rounded-full px-4 text-sm disabled:opacity-50')}
+            >
+              {rotulo} {!mesos.carregando && <span className="font-display">({contagem[f]})</span>}
+            </button>
+          ))}
+        </div>
+      )}
       {(nArquivados > 0 || arquivados) && (
         <div className="mb-4">
           <Botao onClick={() => setArquivados((v) => !v)}>{arquivados ? 'Voltar aos alunos' : `Arquivados (${nArquivados})`}</Botao>
@@ -261,7 +295,10 @@ export default function Alunos() {
             : 'Nenhum aluno ainda. Use Novo aluno, ou peça para seus alunos criarem a conta no app — eles aparecem aqui para você liberar.'}
         </Cartao>
       ) : filtrados.length === 0 ? (
-        <Cartao className="text-slate-400">Nenhum aluno encontrado.</Cartao>
+        <Cartao className="space-y-3 text-slate-400">
+          <p>Nenhum aluno encontrado.</p>
+          {filtroAtivo && <Botao onClick={() => setFiltro(null)}>Ver todos</Botao>}
+        </Cartao>
       ) : (
         <>
         <div className="relative space-y-3 md:hidden">
@@ -281,6 +318,7 @@ export default function Alunos() {
                 </button>
                 <div className="flex flex-wrap items-center gap-2">
                   <Chip a={a} s={s} />
+                  <ChipMeso a={a} f={fimDe.get(a.id)!} />
                   {!a.presencial && <span className="text-sm text-slate-300">{textoVencimento(a)}</span>}
                 </div>
                 {acoes(a)}
@@ -317,7 +355,10 @@ export default function Alunos() {
                       </button>
                     </td>
                     <td className="p-3">
-                      <Chip a={a} s={s} />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Chip a={a} s={s} />
+                        <ChipMeso a={a} f={fimDe.get(a.id)!} />
+                      </div>
                     </td>
                     <td className="p-3 text-slate-300">{a.presencial ? '' : textoVencimento(a)}</td>
                     <td className="p-3">
@@ -391,6 +432,14 @@ function Chip({ a, s }: { a: Aluno; s: { texto: string; cor: string } }) {
       {a.ajustePrioritario && <span className="rounded-full bg-amber-900/50 px-2 py-1 text-xs font-semibold text-amber-300">Ajuste prioritário</span>}
     </>
   )
+}
+
+// Fim do mesociclo perto (até 14 dias) ou passado, sem o próximo montado. Só para aluno ativo.
+function ChipMeso({ a, f }: { a: Aluno; f: FimMeso }) {
+  const texto = a.status === 'ativo' ? textoFimMeso(f) : null
+  if (!texto) return null
+  const cor = f.dias! < 0 ? 'bg-red-900/50 text-red-300' : 'bg-amber-900/50 text-amber-300'
+  return <span className={`rounded-full px-2 py-1 text-xs font-semibold ${cor}`}>{texto}</span>
 }
 
 // Mensalidade com multa e juros: valor de hoje ou, se o aluno tocou "Já paguei", do dia em que pagou.

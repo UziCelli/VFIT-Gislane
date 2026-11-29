@@ -9,11 +9,10 @@ const agora = new Date('2026-11-14T15:00:00Z')
 const calcular = (ciclos: ReturnType<typeof ciclo>[], avaliacoes: { alunoId: string; data: string }[] = [], sinais: { alunoId: string; motivo: string }[] = []) => prioridadesTreino([aluno('Ana')], ciclos, avaliacoes, sinais, agora)
 
 describe('prioridades de treino', () => {
-  it('destaca ausência de ciclo, ciclo encerrado e ciclo terminando em sete dias', () => {
+  it('destaca ausência de ciclo; fim de ciclo fica no aviso "Mesos acabando"', () => {
     expect(calcular([])[0].motivos).toContain('Sem mesociclo cadastrado')
-    expect(calcular([ciclo('2026-10-31')])[0].motivos[0]).toContain('encerrado')
-    expect(calcular([ciclo('2026-11-08')])[0].motivos[0]).toContain('termina em breve')
-    expect(calcular([ciclo('2026-11-09')])).toEqual([])
+    expect(calcular([ciclo('2026-10-31')])).toEqual([])
+    expect(calcular([ciclo('2026-11-08')])).toEqual([])
   })
   it('não pede próximo ciclo quando já há um futuro e não pede ciclo para aluno só com futuro', () => {
     expect(calcular([ciclo('2026-11-01'), ciclo('2026-11-20', 'c2')])).toEqual([])

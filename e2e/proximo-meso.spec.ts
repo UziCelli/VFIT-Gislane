@@ -101,3 +101,24 @@ test('só há meso futuro: o cartão PRÓXIMO continua na tela', async ({ page }
   await expect(page.getByText(/O aluno ainda não vê · começa/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Começar hoje' })).toBeVisible()
 })
+
+test('Início avisa o meso acabando e "Montar próximo" abre o novo ciclo; Alunos filtra e mostra a etiqueta', async ({ page }) => {
+  await semear(hojeSaoPaulo()) // 2 semanas: termina em 13 dias, sem próximo
+  await entrar(page, COACH.email, COACH.senha)
+  const aviso = page.getByRole('region', { name: /Mesos acabando/ })
+  await expect(aviso.getByText('Meso termina em 13 dias')).toBeVisible()
+
+  await page.goto('/#/alunos')
+  await expect(page.getByText('Meso termina em 13 dias').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Meso vencido (0)' }).click()
+  await expect(page.getByText('Nenhum aluno encontrado.')).toBeVisible()
+  await page.getByRole('button', { name: 'Meso vencendo (1)' }).click()
+  await expect(page.getByText(ALUNO.nome).first()).toBeVisible()
+
+  await page.goto('/')
+  await aviso.getByRole('button', { name: 'Montar próximo' }).click()
+  await expect(page.getByText('Próximo meso: o aluno ainda não vê.')).toBeVisible()
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await expect(aviso).toHaveCount(0)
+})

@@ -105,12 +105,12 @@ test('fluxo completo do aluno, incluindo offline', async ({ page, context }) => 
     await kgInputs.nth(2).fill('42')
     await kgInputs.nth(2).blur()
 
-    await expect(page.getByText('salvo no celular')).toBeVisible()
+    await expect(page.getByTestId('faixa-pendentes')).toContainText('esperando internet')
   })
 
   await test.step('volta a internet: sincroniza e confirma no servidor', async () => {
     await context.setOffline(false)
-    await expect(page.getByText('salvo no celular')).toBeHidden({ timeout: 15_000 })
+    await expect(page.getByTestId('faixa-pendentes')).toBeHidden({ timeout: 15_000 })
 
     const regId = `${mesoId}_s01_t1`
     await expect

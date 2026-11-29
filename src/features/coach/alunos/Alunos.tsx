@@ -89,7 +89,9 @@ export default function Alunos() {
   const [arquivados, setArquivados] = useState(false)
   const [confirmando, setConfirmando] = useState<{ id: string; tipo: TipoConfirmacao } | null>(null)
   // "Desfazer" do bloqueio: some sozinho depois de DESFAZER_MS. Desfazer devolve o status de antes (nada mais muda no bloqueio).
-  const [desfazer, setDesfazer] = useState<{ texto: string; voltar: () => void } | null>(null)
+  // Só vale enquanto o aluno continua bloqueado: outra mudança de acesso (arquivar, liberar, outro aparelho) o invalida.
+  const [desfazer, setDesfazer] = useState<{ id: string; nome: string; anterior: Usuario['status'] } | null>(null)
+  const podeDesfazer = !!desfazer && alunos.find((x) => x.id === desfazer.id)?.status === 'bloqueado'
   useEffect(() => {
     if (!desfazer) return
     const id = setTimeout(() => setDesfazer(null), DESFAZER_MS)
@@ -149,16 +151,15 @@ export default function Alunos() {
   function bloquear(a: Aluno) {
     setErro('')
     setOk('')
-    const anterior = a.status
     gravarStatus(a.id, 'bloqueado')
-    setDesfazer({
-      texto: `Acesso de ${a.nome} bloqueado.`,
-      voltar: () => {
-        setDesfazer(null)
-        setErro('')
-        gravarStatus(a.id, anterior)
-      },
-    })
+    setDesfazer({ id: a.id, nome: a.nome, anterior: a.status })
+  }
+
+  function desfazerBloqueio() {
+    if (!desfazer || !podeDesfazer) return
+    setDesfazer(null)
+    setErro('')
+    gravarStatus(desfazer.id, desfazer.anterior)
   }
 
   function reativar(uid: string) {
@@ -267,10 +268,10 @@ export default function Alunos() {
       {arquivados && <p className="mb-4 text-sm text-slate-400">Apagar de vez apaga tudo do aluno, inclusive o login e as cópias de segurança (em até 24 h).</p>}
       <Msg>{ok && <p className="mb-4 text-sm text-emerald-400">{ok}</p>}</Msg>
       <Msg>
-        {desfazer && (
+        {desfazer && podeDesfazer && (
           <div role="status" className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-900 py-1 pl-3 pr-1">
-            <p className="text-sm">{desfazer.texto}</p>
-            <Botao className="shrink-0" onClick={desfazer.voltar}>Desfazer</Botao>
+            <p className="text-sm">Acesso de {desfazer.nome} bloqueado.</p>
+            <Botao className="shrink-0" onClick={desfazerBloqueio}>Desfazer</Botao>
           </div>
         )}
       </Msg>

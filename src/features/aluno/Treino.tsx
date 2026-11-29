@@ -55,6 +55,7 @@ import { chaveExercicio, resumoPorExercicio, VIDEOS_PRIVADOS, type DocMidia, typ
 import VideosDoCartao from '../videos/VideosDoCartao'
 import { envioPendentes } from '../../lib/envioVideo'
 import { FaixaPolimento, SeloPolimento } from './Polimento'
+import FaixaPendentes from './FaixaPendentes'
 import { escopoPolimento, mudancasPolimento, prescricaoNormal, resumoPolimento, semanaDePolimento } from '../../lib/polimentoAluno'
 
 type RegistroFlag = RegistroDoc & { realizado?: boolean; inicioEm?: unknown; realizadoEm?: { toMillis(): number } | null; pc?: Record<string, number> }
@@ -1105,7 +1106,6 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
           </p>
         </div>
         <span className={`shrink-0 rounded-full px-3 py-1 font-display text-lg font-bold ${vermelho ? 'bg-red-500/20 text-red-400' : 'bg-slate-800 text-slate-100'}`}>{fmtMin(sessao.tempoMin)}</span>
-        {pendente && <span className="max-w-[40%] text-right text-xs text-amber-400">salvo no celular · envia quando tiver internet</span>}
       </div>
 
       {!verResumo && <RelogioTreino inicio={inicioMs} fim={fimMs} realizado={realizado} quieto={quieto} previsto={fmtMin(sessao.tempoMin)} coach={coach} onIniciar={iniciou} onCancelar={cancelar} anamnese={pedirAnamnese} />}
@@ -1251,6 +1251,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
         </m.div>
       )}
       </AnimatePresence>
+      <FaixaPendentes mesoId={mesoId} pendente={pendente} acimaDoDescanso={descanso.visivel} />
     </main>
     </div>
     </VozTreino.Provider>

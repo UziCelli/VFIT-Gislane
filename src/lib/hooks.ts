@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import {
   doc,
@@ -44,9 +44,11 @@ export function useDoc<T>(ref: DocumentReference | null): Estado<T | null> {
   return e
 }
 
-export function useLista<T>(q: Query | null): Estado<(T & { id: string })[]> {
+// `recarregar`: depois de um erro de leitura, inscreve de novo (botão "Tentar de novo").
+export function useLista<T>(q: Query | null): Estado<(T & { id: string })[]> & { recarregar: () => void } {
   const alvo = useEstavel<Query>(q, (a, b) => queryEqual(a, b))
   const [e, setE] = useState<Estado<(T & { id: string })[]>>({ dados: [], carregando: !!alvo, erro: null, pendente: false, cache: false })
+  const [tentativa, setTentativa] = useState(0)
   useEffect(() => {
     if (!alvo) return setE({ dados: [], carregando: false, erro: null, pendente: false, cache: false })
     setE((x) => ({ ...x, carregando: true }))
@@ -70,8 +72,9 @@ export function useLista<T>(q: Query | null): Estado<(T & { id: string })[]> {
         }),
       (erro) => setE({ dados: [], carregando: false, erro, pendente: false, cache: false }),
     )
-  }, [alvo])
-  return e
+  }, [alvo, tentativa])
+  // Mesmo objeto enquanto o estado não muda: quem guarda o retorno inteiro num useMemo não recalcula à toa.
+  return useMemo(() => ({ ...e, recarregar: () => setTentativa((n) => n + 1) }), [e])
 }
 
 // Aparelho sem conexão (modo avião, sem sinal): tela vazia diz "sem internet" em vez de "nada aqui".

@@ -30,9 +30,11 @@ async function conferirCamposEstreitos(page: Page) {
     ['Ombro', 'Tórax'],
     ['Cintura', 'Abdômen'],
   ] as const
+  // O texto do rótulo de Sexo inclui as opções do select, então ele não casa com `exact`.
+  const achar = (rotulo: string) => (rotulo === 'Sexo' ? page.getByLabel('Sexo') : campo(page, rotulo))
   for (const [a, b] of pairs) {
-    const left = campo(page, a)
-    const right = campo(page, b)
+    const left = achar(a)
+    const right = achar(b)
     await expect(left).toBeVisible()
     await expect(right).toBeVisible()
     const boxA = (await left.boundingBox())!

@@ -55,6 +55,7 @@ import { chaveExercicio, resumoPorExercicio, VIDEOS_PRIVADOS, type DocMidia, typ
 import VideosDoCartao from '../videos/VideosDoCartao'
 import { envioPendentes } from '../../lib/envioVideo'
 import { FaixaPolimento, SeloPolimento } from './Polimento'
+import FaixaPendentes from './FaixaPendentes'
 import { escopoPolimento, mudancasPolimento, prescricaoNormal, resumoPolimento, semanaDePolimento } from '../../lib/polimentoAluno'
 
 type RegistroFlag = RegistroDoc & { realizado?: boolean; inicioEm?: unknown; realizadoEm?: { toMillis(): number } | null; pc?: Record<string, number> }
@@ -794,6 +795,28 @@ const CartaoExercicio = memo(function CartaoExercicio({
   )
 }, iguais)
 
+// Séries com algo anotado (carga, reps ou lado) que "Cancelar treino" apaga.
+const seriesAnotadas = (r: RegistroDoc | undefined) =>
+  new Set((['cargas', 'reps', 'lados'] as const).flatMap((mapa) =>
+    Object.entries(r?.[mapa] ?? {}).flatMap(([slot, cols]) => Object.keys(cols ?? {}).map((k) => `${slot}.${k}`)),
+  )).size
+
+function ConfirmarCancelar({ series, cancelar, fechar }: { series: number; cancelar: () => void; fechar: () => void }) {
+  return (
+    <Modal rotulo="Cancelar treino?" aoFechar={fechar}>
+      <h2 className="text-lg font-bold">Cancelar treino?</h2>
+      <p className="mt-2 text-sm text-slate-300">
+        {series ? `O tempo zera e ${series === 1 ? '1 série anotada é apagada' : `${series} séries anotadas são apagadas`}.` : 'O tempo zera.'}
+      </p>
+      <p className="mt-1 text-xs text-slate-400">Não dá para desfazer.</p>
+      <div className="mt-5 flex flex-col gap-2">
+        <Botao autoFocus onClick={fechar}>Continuar treino</Botao>
+        <Botao tipo="perigo" onClick={cancelar}>Sim, cancelar treino</Botao>
+      </div>
+    </Modal>
+  )
+}
+
 export default function Treino({ uid, mesoId, semana, treino, base = '', coach }: { uid: string; mesoId: string; semana: number; treino: number; base?: string; coach?: boolean }) {
   const { dados, carregando } = useDoc<MesoSalvo>(doc(db, 'mesos', mesoId))
   const { dados: docsRegistros, pendente, carregando: carregandoReg } = useLista<RegistroFlag>(
@@ -893,6 +916,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     if (verResumo) paginaTreino.current?.querySelectorAll<HTMLMediaElement>('video, audio').forEach((v) => v.pause())
   }, [verResumo])
   const [fimLocal, setFimLocal] = useState<number | null>(null) // hora do "Concluir", até o servidor confirmar
+  const [confirmarCancelar, setConfirmarCancelar] = useState(false) // confirmação do próprio app (não o confirm() do navegador)
   const [confirmarFim, setConfirmarFim] = useState(false) // 2º toque no "Concluir": aluno pediu, concluía sem querer
   const historicoResumo = useMemo(
     () => (verResumo ? historicoExercicios(todosMesos.map((x) => ({ id: x.id, meso: docParaMeso(x), nome: x.nome })), todosRegistros) : null),
@@ -968,8 +992,9 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     const copiaGravada = lerPrescricaoRegistrada(docAtual?.prescricaoRegistrada) ? docAtual?.prescricaoRegistrada : undefined
     marcarInicio(mesoId, uid, semana, treino, copiaGravada ?? (copiaVazia({ sessao }) ? undefined : JSON.stringify({ versao: 1, sessao, metodos: metodosDaSessao(meso, semana, treino) })))
   }
+  // Sem "Desfazer": as regras só aceitam inicioEm com a hora do servidor, então o início apagado não pode voltar.
   const cancelar = () => {
-    if (!window.confirm('Cancelar este treino? O tempo zera e as cargas e reps anotadas nele são apagadas.')) return
+    setConfirmarCancelar(false)
     cancelarTreino(mesoId, semana, treino, docAtual)
     limparTreino()
     setInicioLocal(null)
@@ -1105,10 +1130,10 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
           </p>
         </div>
         <span className={`shrink-0 rounded-full px-3 py-1 font-display text-lg font-bold ${vermelho ? 'bg-red-500/20 text-red-400' : 'bg-slate-800 text-slate-100'}`}>{fmtMin(sessao.tempoMin)}</span>
-        {pendente && <span className="max-w-[40%] text-right text-xs text-amber-400">salvo no celular · envia quando tiver internet</span>}
       </div>
 
-      {!verResumo && <RelogioTreino inicio={inicioMs} fim={fimMs} realizado={realizado} quieto={quieto} previsto={fmtMin(sessao.tempoMin)} coach={coach} onIniciar={iniciou} onCancelar={cancelar} anamnese={pedirAnamnese} />}
+      {!verResumo && <RelogioTreino inicio={inicioMs} fim={fimMs} realizado={realizado} quieto={quieto} previsto={fmtMin(sessao.tempoMin)} coach={coach} onIniciar={iniciou} onCancelar={() => setConfirmarCancelar(true)} anamnese={pedirAnamnese} />}
+      <AnimatePresence>{confirmarCancelar && <ConfirmarCancelar series={seriesAnotadas(docAtual)} cancelar={cancelar} fechar={() => setConfirmarCancelar(false)} />}</AnimatePresence>
       {!comecou && !realizado && (coach
         ? <p className="mb-3 text-sm text-slate-400">Sem iniciar: as cargas ficam salvas, mas o treino não conta como feito.</p>
         : <p className="mb-3 text-sm text-amber-300">{pedirAnamnese ? 'Responda a anamnese para liberar o treino.' : 'Toque em Iniciar treino para anotar as cargas.'}</p>)}
@@ -1251,6 +1276,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
         </m.div>
       )}
       </AnimatePresence>
+      <FaixaPendentes mesoId={mesoId} pendente={pendente} acimaDoDescanso={descanso.visivel} />
     </main>
     </div>
     </VozTreino.Provider>

@@ -19,17 +19,19 @@ import { semanaAtual } from '../../lib/treino'
 import { acimaDoLimite, fmtMin } from '../../lib/tempo'
 import { dataSP, diaCurto, mesoAtual, quando } from './mesoAtual'
 import AvisoNotificacoes from './AvisoNotificacoes'
+import ErroCarregar from './ErroCarregar'
 import type { MesoSalvo } from '../../lib/conversores'
 
 const Msg = ({ children }: { children: ReactNode }) => <p className="mt-10 text-center text-slate-400">{children}</p>
 
 // `abrirHoje` (presencial): recebe a rota do treino de hoje, se houver, para abrir direto.
 export default function Hoje({ uid, base = '', coach, abrirHoje }: { uid: string; base?: string; coach?: boolean; abrirHoje?: (rota: string) => void }) {
-  const { dados: mesos, carregando } = useLista<MesoSalvo>(query(collection(db, 'mesos'), where('alunoId', '==', uid)))
+  const { dados: mesos, carregando, erro, recarregar } = useLista<MesoSalvo>(query(collection(db, 'mesos'), where('alunoId', '==', uid)))
   const hoje = useHoje()
   const semInternet = useSemInternet()
   const nome = useDoc<Usuario>(docRef(db, 'usuarios', uid)).dados?.nome ?? ''
   if (carregando) return <Centro>Carregando…</Centro>
+  if (erro) return <ErroCarregar tentar={recarregar} />
 
   const atual = mesoAtual(mesos, hoje)
   if (!atual) return <Msg>{semInternet ? TEXTO_SEM_INTERNET : 'Seu coach ainda não montou seu treino.'}</Msg>
@@ -48,10 +50,11 @@ export default function Hoje({ uid, base = '', coach, abrirHoje }: { uid: string
 type RegistroFlag = RegistroAlerta
 
 function Semana({ uid, base, coach, abrirHoje, mesoId, nome, meso, hoje }: { uid: string; base: string; coach?: boolean; abrirHoje?: (rota: string) => void; mesoId: string; nome: string; meso: Meso; hoje: Date }) {
-  const { dados: registros, carregando } = useLista<RegistroFlag>(
+  const { dados: registros, carregando, erro, recarregar } = useLista<RegistroFlag>(
     query(collection(db, 'registros'), where('alunoId', '==', uid), where('mesoId', '==', mesoId)),
   )
   if (carregando) return <Centro>Carregando…</Centro>
+  if (erro) return <ErroCarregar tentar={recarregar} />
   return <SemanaCarregada key={mesoId} base={base} coach={coach} abrirHoje={abrirHoje} mesoId={mesoId} nome={nome} meso={meso} registros={registros} hoje={hoje} semanaInicial={semanaParaAbrir(meso, registros, hoje)} />
 }
 

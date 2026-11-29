@@ -21,7 +21,7 @@ const campo = (placeholder: string | number | null | undefined, rotulo: string) 
     tabIndex={-1}
     aria-label={rotulo}
     placeholder={placeholder == null ? undefined : String(placeholder)}
-    className="w-full min-w-0 rounded border border-slate-700 bg-slate-950 px-1 py-1 text-center font-display text-base font-bold text-slate-100 outline-none"
+    className="min-h-11 w-full min-w-0 rounded border border-slate-700 bg-slate-950 px-1 py-1 text-center font-display text-base font-bold text-slate-100 outline-none"
   />
 )
 
@@ -136,7 +136,7 @@ export default function PreviaAluno({ meso, semana, treino }: { meso: Meso; sema
                         {linha(k)}
                         {/* No aluno o drop abre por toque; na prévia fica aberto para o coach ver as etapas. */}
                         {cols.length > 0 && (
-                          <div className={`ml-6 flex min-h-9 w-fit items-center gap-1.5 rounded-full px-3 text-xs font-bold ring-1 ${COR_METODO.Dropset.selo}`}>
+                          <div className={`ml-6 flex min-h-11 w-fit items-center gap-1.5 rounded-full px-3 text-xs font-bold ring-1 ${COR_METODO.Dropset.selo}`}>
                             <IconeMetodo metodo="Dropset" tamanho={16} />
                             Drop da S{k + 1} · {cols.length} {cols.length === 1 ? 'etapa' : 'etapas'}
                           </div>
@@ -148,7 +148,7 @@ export default function PreviaAluno({ meso, semana, treino }: { meso: Meso; sema
                   {soltos.map(linha)}
                 </div>
                 <div className="mt-4 flex min-h-11 items-start gap-2.5 rounded-xl border border-slate-700/70 bg-slate-950/30 px-3 py-3 text-sm text-slate-200">
-                  <input type="checkbox" readOnly tabIndex={-1} checked={corpoEhCarga(e.slot.nome)} className="mt-0.5 h-5 w-5 shrink-0" aria-label="Feito com o peso do corpo" />
+                  <input type="checkbox" readOnly tabIndex={-1} checked={corpoEhCarga(e.slot.nome)} className="size-6 shrink-0" aria-label="Feito com o peso do corpo" />
                   <span>
                     <b>Feito com o peso do corpo</b>
                     <span className="block text-xs text-slate-400">

@@ -442,6 +442,36 @@ test('carga com vírgula persiste; valor negativo não grava', async ({ page }) 
   expect(JSON.stringify((await lerDoc(`registros/${m}_s01_t1`))?.fields)).not.toContain('-3')
 })
 
+test('Próximo do teclado: carga, reps e a série seguinte; campos com 44 px', async ({ page }) => {
+  const prog = { w1: [8, 8, 8], w2: [8, 8, 8], w3: [8, 8, 8], w4: [8, 8, 8] }
+  const u = { email: 'ivo.proximo-e2e@teste.com', senha: 'senha123' }
+  const id = await criarAluno('Ivo Proximo', u.email, u.senha)
+  const m = await criarMeso({
+    alunoId: id, nome: 'Meso Proximo', frequencia: 1, semanas: 4, inicio: hojeSaoPaulo(), pausaS: 60,
+    divisao: { t1: [{ slotId: 'a', nome: 'Agachamento Livre Halter' }] },
+    progressao: { principais: prog, auxiliares: prog },
+  })
+  await entrarNoTreino(page, u, `${m}/1/1`)
+  await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  const campos = page.locator('.rounded-xl.border').filter({ hasText: 'Agachamento Livre Halter' }).locator('input[inputmode="decimal"]')
+  await expect(campos.first()).toHaveAttribute('enterkeyhint', 'next')
+  expect((await campos.first().boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // S1: carga → reps → S2 carga, só com o Enter ("Próximo") do teclado.
+  await campos.nth(0).fill('40')
+  await campos.nth(0).press('Enter')
+  await expect(campos.nth(1)).toBeFocused()
+  await campos.nth(1).fill('8')
+  await campos.nth(1).press('Enter')
+  await expect(campos.nth(2)).toBeFocused()
+  await expect.poll(async () => JSON.stringify(((await lerDoc(`registros/${m}_s01_t1`))?.fields ?? {}) as object)).toContain('40')
+  await expect(campos.nth(0)).toHaveValue('40')
+  // Último campo do exercício: grava e fecha o teclado.
+  await campos.last().fill('7')
+  await campos.last().press('Enter')
+  await expect(campos.last()).not.toBeFocused()
+  await expect(campos.last()).toHaveValue('7')
+})
+
 test('drop na S1: chavinha abre D1 e D2 dentro da S1, antes da S2', async ({ page }) => {
   const prog = { w1: [8, 8, 8], w2: [8, 8, 8], w3: [8, 8, 8], w4: [8, 8, 8] }
   const u = { email: 'gabi.drop-s1-e2e@teste.com', senha: 'senha123' }

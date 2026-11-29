@@ -1,6 +1,6 @@
 import { AnimatePresence, m } from 'motion/react'
 import { agil, saida, suave } from '../../../movimento'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { collection, doc, getDocFromServer, query, where } from 'firebase/firestore'
 import { coroaAtiva, diasParaVencer, hojeMaisDias, type Usuario } from '../../../lib/acesso'
 import { apagarAluno, concluirAjustePrioritario, confirmarPagamento, definirAcesso, salvarMensalidade } from '../../../lib/acoes'
@@ -101,7 +101,16 @@ export default function Alunos() {
   const [erro, setErro] = useState('')
   const [ok, setOk] = useState('')
   const [arquivados, setArquivados] = useState(false)
-  const [confirmando, setConfirmando] = useState<{ id: string; tipo: 'arquivar' | 'apagar' } | null>(null)
+  const [confirmando, setConfirmando] = useState<{ id: string; tipo: TipoConfirmacao } | null>(null)
+  // "Desfazer" do bloqueio: some sozinho depois de DESFAZER_MS. Desfazer devolve o status de antes (nada mais muda no bloqueio).
+  // Só vale enquanto o aluno continua bloqueado: outra mudança de acesso (arquivar, liberar, outro aparelho) o invalida.
+  const [desfazer, setDesfazer] = useState<{ id: string; nome: string; anterior: Usuario['status'] } | null>(null)
+  const podeDesfazer = !!desfazer && alunos.find((x) => x.id === desfazer.id)?.status === 'bloqueado'
+  useEffect(() => {
+    if (!desfazer) return
+    const id = setTimeout(() => setDesfazer(null), DESFAZER_MS)
+    return () => clearTimeout(id)
+  }, [desfazer])
   const [avisando, setAvisando] = useState<string | null>(null) // id do aluno, ou 'todos'
   const nArquivados = alunos.filter((a) => a.status === 'arquivado').length
   const termo = useValorAtrasado(busca, ESPERA_BUSCA_MS).trim().toLowerCase()
@@ -149,13 +158,26 @@ export default function Alunos() {
     })
   }
 
-  function bloquear(uid: string) {
-    if (!confirm('Bloquear o acesso deste aluno?')) return
-    setErro('')
-    definirAcesso(uid, { status: 'bloqueado' }).catch((e) => {
+  function gravarStatus(uid: string, status: Usuario['status']) {
+    definirAcesso(uid, { status }).catch((e) => {
       registrarErro('gravacao', `definir acesso: ${e?.code ?? e}`, e)
       setErro('Não deu para gravar. Tente de novo.')
     })
+  }
+
+  // Chamado pela confirmação do app (ConfirmarAluno). O status anterior volta com "Desfazer".
+  function bloquear(a: Aluno) {
+    setErro('')
+    setOk('')
+    gravarStatus(a.id, 'bloqueado')
+    setDesfazer({ id: a.id, nome: a.nome, anterior: a.status })
+  }
+
+  function desfazerBloqueio() {
+    if (!desfazer || !podeDesfazer) return
+    setDesfazer(null)
+    setErro('')
+    gravarStatus(desfazer.id, desfazer.anterior)
   }
 
   function reativar(uid: string) {
@@ -191,7 +213,7 @@ export default function Alunos() {
         {!a.presencial && <button className={linhaAcao} onClick={() => setAvisando(a.id)}>Enviar aviso</button>}
         {a.ajustePrioritario && <button className={linhaAcao} onClick={() => { abrir(null); concluirAjustePrioritario(a.id).catch((e) => registrarErro('gravacao', `ajuste: ${e?.code ?? e}`, e)) }}>Ajuste feito</button>}
         {!a.presencial && a.status !== 'bloqueado' && (
-          <button className={`${linhaAcao} text-red-400`} onClick={() => { abrir(null); bloquear(a.id) }}>Bloquear</button>
+          <button className={`${linhaAcao} text-red-400`} onClick={() => setConfirmando({ id: a.id, tipo: 'bloquear' })}>Bloquear</button>
         )}
         <button className={`${linhaAcao} text-red-400`} onClick={() => setConfirmando({ id: a.id, tipo: 'arquivar' })}>Arquivar</button>
       </>
@@ -223,7 +245,7 @@ export default function Alunos() {
         {aberto === a.id && (
           <m.div className="pt-2" initial={{ opacity: 0, ...mexe('translateY(-8px)') }} animate={sobe} transition={suave}>
             {confirmando?.id === a.id ? (
-              <ConfirmarAluno id={a.id} nome={a.nome} tipo={confirmando.tipo} onFechar={() => abrir(null)} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />
+              <ConfirmarAluno id={a.id} nome={a.nome} tipo={confirmando.tipo} onFechar={() => abrir(null)} onBloquear={() => bloquear(a)} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />
             ) : avisando === a.id ? (
               <EnviarAviso ids={[a.id]} para={a.nome} onFechar={() => setAvisando(null)} />
             ) : editando === a.id ? (
@@ -279,6 +301,14 @@ export default function Alunos() {
       )}
       {arquivados && <p className="mb-4 text-sm text-slate-400">Apagar de vez apaga tudo do aluno, inclusive o login e as cópias de segurança (em até 24 h).</p>}
       <Msg>{ok && <p className="mb-4 text-sm text-emerald-400">{ok}</p>}</Msg>
+      <Msg>
+        {desfazer && podeDesfazer && (
+          <div role="status" className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-900 py-1 pl-3 pr-1">
+            <p className="text-sm">Acesso de {desfazer.nome} bloqueado.</p>
+            <Botao className="shrink-0" onClick={desfazerBloqueio}>Desfazer</Botao>
+          </div>
+        )}
+      </Msg>
       <Msg>
         {erro && (
           <div className="mb-4">
@@ -377,12 +407,21 @@ export default function Alunos() {
   )
 }
 
-function ConfirmarAluno({ id, nome, tipo, onFechar, onErro }: { id: string; nome: string; tipo: 'arquivar' | 'apagar'; onFechar: () => void; onErro: () => void }) {
+type TipoConfirmacao = 'arquivar' | 'apagar' | 'bloquear'
+const DESFAZER_MS = 8000
+
+function ConfirmarAluno({ id, nome, tipo, onFechar, onBloquear, onErro }: { id: string; nome: string; tipo: TipoConfirmacao; onFechar: () => void; onBloquear: () => void; onErro: () => void }) {
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
   const apagar = tipo === 'apagar'
 
   function confirmar() {
+    if (tipo === 'bloquear') {
+      // Grava na hora (offline) e fecha o menu; o "Desfazer" aparece no topo da lista.
+      onBloquear()
+      onFechar()
+      return
+    }
     setEnviando(true)
     setErro('')
     if (!apagar) {
@@ -405,14 +444,16 @@ function ConfirmarAluno({ id, nome, tipo, onFechar, onErro }: { id: string; nome
   return (
     <m.div className="w-full space-y-2" initial={{ opacity: 0, ...mexe('translateY(-8px)') }} animate={sobe} transition={suave}>
       <p className="text-sm">
-        {apagar
+        {tipo === 'bloquear'
+          ? `Bloquear “${nome}”? O acesso ao app trava até você tocar em Liberar. Treinos e cargas ficam guardados.`
+          : apagar
           ? `Apagar “${nome}” de vez? Apaga perfil, mesociclos, cargas, anotações e o login. A limpeza automática apaga também os registros de erro e as cópias de segurança em até 24 h. Não dá para desfazer.`
           : `Arquivar “${nome}”? Perde o acesso e some da lista. Dá para reativar depois.`}
       </p>
       <Msg>{erro && <p className="text-sm text-red-400">{erro}</p>}</Msg>
       <div className="flex flex-wrap gap-2">
         <Botao tipo="perigo" disabled={enviando} carregando={enviando} onClick={confirmar}>
-          {enviando ? 'Aguarde…' : apagar ? 'Sim, apagar de vez' : 'Sim, arquivar'}
+          {enviando ? 'Aguarde…' : tipo === 'bloquear' ? 'Sim, bloquear' : apagar ? 'Sim, apagar de vez' : 'Sim, arquivar'}
         </Botao>
         <Botao onClick={onFechar}>Cancelar</Botao>
       </div>

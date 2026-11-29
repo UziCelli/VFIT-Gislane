@@ -21,6 +21,7 @@ import {
 } from 'firebase/auth'
 import { FirebaseError } from 'firebase/app'
 import { registrarErro } from './log'
+import { acompanharSeries, chavesDeSeries } from './seriesPendentes'
 import {
   addDoc,
   collection,
@@ -365,15 +366,19 @@ export const liberarTreinoSaude = (ids: string[]) =>
 // - Funciona offline: não depende de o app já ter visto o documento. Já updateDoc em um
 //   documento que só existe no servidor (ex.: criado em outro aparelho) ou que ainda não
 //   existe falharia só na sincronização com not-found — e a carga se perderia.
-const registro = (mesoId: string, alunoId: string, semana: number, treino: number, campos: object) =>
-  setDoc(
-    doc(db, 'registros', registroId(mesoId, semana, treino)),
+const registro = (mesoId: string, alunoId: string, semana: number, treino: number, campos: object) => {
+  const id = registroId(mesoId, semana, treino)
+  const gravacao = setDoc(
+    doc(db, 'registros', id),
     { alunoId, mesoId, semana, treino, ...campos, atualizadoEm: serverTimestamp() },
     { merge: true },
-  ).catch((e) => {
+  )
+  acompanharSeries(chavesDeSeries(mesoId, id, campos), gravacao) // faixa "N séries esperando internet"
+  return gravacao.catch((e) => {
     registrarErro('gravacao', `registro: ${e?.code ?? e}`, e)
     throw e
   })
+}
 
 export const registrarCarga = (
   mesoId: string,

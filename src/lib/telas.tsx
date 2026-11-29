@@ -30,24 +30,36 @@ function NaoAbriu() {
   )
 }
 
-export type Baixavel = { baixar: () => Promise<unknown>; pronta: () => boolean }
+// baixar: pré-carga em segundo plano (falha fica quieta e tenta de novo ao abrir).
+// abrir: a tela vai aparecer agora (falha recarrega 1 vez ou vira o aviso "Tentar de novo").
+export type Baixavel = { baixar: () => Promise<unknown>; abrir: () => Promise<unknown>; pronta: () => boolean }
 export type TelaPreguicosa<P> = ComponentType<P> & Baixavel
 
 export function tela<P extends object>(carregar: () => Promise<ComponentType<P>>): TelaPreguicosa<P> {
   let modulo: ComponentType<P> | null = null
   let promessa: Promise<ComponentType<P>> | null = null
-  const baixar = () =>
+  const aviso = NaoAbriu as ComponentType<P>
+  const buscar = () =>
     (promessa ??= carregar().then(
       (c) => (modulo = c),
-      // Recarregando: espera sem resolver. Senão, a tela vira o aviso (próxima abertura do app tenta de novo).
-      () => (falhou() ? new Promise<never>(() => {}) : (modulo = NaoAbriu as ComponentType<P>)),
+      (e) => {
+        promessa = null // a próxima tentativa baixa de novo
+        throw e
+      },
     ))
-  const Lazy = lazy(() => baixar().then((c) => ({ default: c })))
+  const baixar = () => buscar().catch(() => undefined)
+  const abrir = (): Promise<ComponentType<P>> =>
+    buscar().catch(() => {
+      // Recarregando: a página some. Se o recarregamento foi cancelado (aviso de saída do editor), mostra o aviso.
+      if (falhou()) return new Promise<ComponentType<P>>((ok) => setTimeout(() => ok((modulo ??= aviso)), 3000))
+      return (modulo ??= aviso)
+    })
+  const Lazy = lazy(() => abrir().then((c) => ({ default: c })))
   function Tela(props: P) {
     const alvo = useRef<ComponentType<P>>(modulo ?? (Lazy as unknown as ComponentType<P>))
     return createElement(alvo.current, props)
   }
-  return Object.assign(Tela, { baixar, pronta: () => !!modulo })
+  return Object.assign(Tela, { baixar, abrir, pronta: () => !!modulo })
 }
 
 // Baixa sem travar a abertura: quando o aparelho estiver livre (ou em 2 s).
@@ -59,15 +71,17 @@ export function baixarDepois(telas: Baixavel[]) {
 }
 
 // true quando a tela já está pronta para montar direto (começa a baixar se `quando`).
+// Usa o que este render viu: se a pré-carga terminar entre o render e o efeito, `abrir()` já resolvida ainda re-renderiza.
 export function usePronta(t: Baixavel | null, quando = true) {
   const [, avisar] = useState(0)
+  const pronta = !t || t.pronta()
   useEffect(() => {
-    if (!t || !quando || t.pronta()) return
+    if (!t || !quando || pronta) return
     let ativo = true
-    void t.baixar().then(() => ativo && avisar((n) => n + 1))
+    void t.abrir().then(() => ativo && avisar((n) => n + 1))
     return () => {
       ativo = false
     }
-  }, [t, quando])
-  return !t || t.pronta()
+  }, [t, quando, pronta])
+  return pronta
 }

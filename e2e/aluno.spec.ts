@@ -343,8 +343,14 @@ test('cronômetro não inicia o treino; cancelar apaga tempo e cargas', async ({
     const regId = `${mesoId}_s01_t3`
     await expect.poll(async () => JSON.stringify((((await lerDoc(`registros/${regId}`))?.fields ?? {}) as Record<string, any>).cargas ?? null), { timeout: 15_000 }).toContain('25')
 
-    page.once('dialog', (d) => d.accept())
     await page.getByRole('button', { name: 'Cancelar treino' }).click()
+    const confirma = page.getByRole('dialog', { name: 'Cancelar treino?' })
+    await expect(confirma).toContainText('1 série anotada é apagada')
+    await confirma.getByRole('button', { name: 'Continuar treino' }).click()
+    await expect(confirma).toHaveCount(0)
+    await expect(kg).toHaveValue('25')
+    await page.getByRole('button', { name: 'Cancelar treino' }).click()
+    await confirma.getByRole('button', { name: 'Sim, cancelar treino' }).click()
     await expect(page.getByRole('button', { name: 'Iniciar treino' })).toBeVisible()
     await expect(kg).toHaveValue('')
     await expect

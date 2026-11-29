@@ -195,9 +195,10 @@ function Editor({ uid, id, aluno, ficha, outras, dados }: { uid: string; id: str
       <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900 p-4">
         <h1 className="font-semibold">Avaliação física de {aluno.nome}</h1>
         <div className="grid grid-cols-2 gap-3">
-          <label className="flex min-w-0 flex-col gap-1 text-sm">
+          {/* A data nativa do iOS pode ser mais larga que meia coluna. */}
+          <label className="col-span-2 flex min-w-0 flex-col gap-1 text-sm">
             <span className="text-slate-400">Data</span>
-            <input type="date" value={v.data} onChange={(e) => set('data')(e.target.value)} className={`${campoBase} min-h-11 w-full min-w-0 px-3 py-2 outline-none focus:border-marca-500`} />
+            <input type="date" value={v.data} onChange={(e) => set('data')(e.target.value)} className={`${campoBase} min-h-11 w-full min-w-0 max-w-full px-3 py-2 outline-none focus:border-marca-500`} />
           </label>
           <label className="flex min-w-0 flex-col gap-1 text-sm">
             <span className="text-slate-400">Sexo</span>

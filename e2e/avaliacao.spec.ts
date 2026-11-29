@@ -20,6 +20,39 @@ async function entrar(page: Page, email: string, senha: string) {
 const cabeNaTela = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 const campo = (page: Page, rotulo: string) => page.getByLabel(rotulo, { exact: true })
 
+// O scrollWidth sozinho não detecta um controle que invade a coluna do vizinho.
+async function conferirCamposEstreitos(page: Page) {
+  await page.setViewportSize({ width: 320, height: 740 })
+  const pairs = [
+    ['Data', 'Sexo'],
+    ['Sexo', 'Idade'],
+    ['Peso (kg)', 'Altura (cm)'],
+    ['Ombro', 'Tórax'],
+    ['Cintura', 'Abdômen'],
+  ] as const
+  // O texto do rótulo de Sexo inclui as opções do select, então ele não casa com `exact`.
+  const achar = (rotulo: string) => (rotulo === 'Sexo' ? page.getByLabel('Sexo') : campo(page, rotulo))
+  for (const [a, b] of pairs) {
+    const left = achar(a)
+    const right = achar(b)
+    await expect(left).toBeVisible()
+    await expect(right).toBeVisible()
+    const boxA = (await left.boundingBox())!
+    const boxB = (await right.boundingBox())!
+    const separated = a === 'Data' ? boxA.y + boxA.height + 4 <= boxB.y : boxA.x + boxA.width + 4 <= boxB.x
+    expect(separated, `${a} / ${b} precisam de espaço entre os campos`).toBe(true)
+  }
+  const dupla = page.getByLabel(/Medir 2 vezes/)
+  await dupla.check()
+  const perimetros = page.getByRole('group', { name: 'Perímetros (cm)' })
+  const primeira = (await perimetros.getByLabel('Ombro (1ª)', { exact: true }).boundingBox())!
+  const segunda = (await perimetros.getByLabel('2ª medida', { exact: true }).first().boundingBox())!
+  expect(primeira.x + primeira.width + 4).toBeLessThanOrEqual(segunda.x)
+  await dupla.uncheck()
+  expect(await cabeNaTela(page)).toBe(true)
+  await page.setViewportSize({ width: 390, height: 844 })
+}
+
 test('coach lança, libera e recolhe; o aluno vê a evolução', async ({ browser }) => {
   await limparEmuladores()
   await criarCoach(COACH.nome, COACH.email, COACH.senha)
@@ -41,6 +74,7 @@ test('coach lança, libera e recolhe; o aluno vê a evolução', async ({ browse
   await campo(coach, 'Peso (kg)').fill('80')
   await campo(coach, 'Altura (cm)').fill('180')
   await coach.getByLabel('Sexo').selectOption('M')
+  await conferirCamposEstreitos(coach)
   await campo(coach, 'Idade').fill('30')
   for (const d of DOBRAS) await campo(coach, d).fill('16')
   await campo(coach, 'Cintura').fill('87')

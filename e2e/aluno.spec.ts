@@ -445,7 +445,8 @@ test('carga com vírgula persiste; valor negativo não grava', async ({ page }) 
   await kg().fill('-3')
   await kg().blur()
   await expect(kg()).toHaveValue('12.5')
-  expect(JSON.stringify((await lerDoc(`registros/${m}_s01_t1`))?.fields)).not.toContain('-3')
+  // Só as cargas: as datas do registro (inicioEm) contêm "-3" nos dias 30 e 31 e em março.
+  expect(JSON.stringify(((await lerDoc(`registros/${m}_s01_t1`))?.fields as { cargas?: unknown } | undefined)?.cargas)).not.toContain('-3')
 })
 
 test('drop na S1: chavinha abre D1 e D2 dentro da S1, antes da S2', async ({ page }) => {

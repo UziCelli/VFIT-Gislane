@@ -57,6 +57,7 @@ import { sincronizarAntesDeSair } from './saidaSegura'
 import type { Importado } from './planilha'
 import { inicioJanela } from './resumo'
 import { fimISO } from './relatorio'
+import { inicioDoProximo } from './fimMeso'
 import { proximoMesoId } from './proximoMesoId'
 import { VERSAO_PRIVACIDADE } from './privacidade'
 import { problemaSenha } from './senha'
@@ -192,7 +193,12 @@ export function salvarMeso(mesoId: string | null, alunoId: string, nome: string,
 
 // Próximo ciclo usa identidade fixa pela origem, impedindo duas criações simultâneas pelo app e conector.
 // Transação exige conexão: nunca abre um editor para um documento ainda não confirmado.
-export async function salvarProximoMeso(origemId: string, alunoId: string, nome: string) {
+// O ciclo mudou entre a tela e a gravação (outra aba, outro aparelho, virada do dia): nada foi gravado.
+export const CICLO_MUDOU = 'O ciclo mudou. Atualize a tela e confira de novo.'
+
+// `inicioEsperado`: a data que o coach viu (e confirmou, se for hoje). Se o cálculo na hora de gravar der outra
+// data, não grava: evita publicar para o aluno um ciclo que ele não confirmou.
+export async function salvarProximoMeso(origemId: string, alunoId: string, nome: string, inicioEsperado?: string) {
   const origem = doc(db, 'mesos', origemId)
   const destino = doc(db, 'mesos', await proximoMesoId(origemId))
   await runTransaction(db, async (tx) => {
@@ -200,9 +206,9 @@ export async function salvarProximoMeso(origemId: string, alunoId: string, nome:
     if (!fonte.exists() || fonte.data().alunoId !== alunoId) throw new Error('Mesociclo de origem não encontrado.')
     if (existente.exists()) throw new Error('Já existe um próximo mesociclo para este ciclo. Atualize a tela.')
     const original = docParaMeso(fonte.data() as MesoDoc)
-    const depois = somarDias(fimISO(original), 1)
-    const hoje = hojeMaisDias(0)
-    const meso = { ...original, polimentos: {}, inicio: depois > hoje ? depois : hoje }
+    const inicio = inicioDoProximo(fimISO(original), hojeMaisDias(0))
+    if (inicioEsperado && inicio !== inicioEsperado) throw new Error(CICLO_MUDOU)
+    const meso = { ...original, polimentos: {}, inicio }
     tx.set(destino, { nome, ...mesoParaDoc(meso), alunoId, criadoEm: serverTimestamp(), atualizadoEm: serverTimestamp() })
   })
   return destino.id

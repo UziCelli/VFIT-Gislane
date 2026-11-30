@@ -1,5 +1,5 @@
 import { expect, test, devices, type Page } from '@playwright/test'
-import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, limparEmuladores } from './seed'
+import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, limparEmuladores, listarDocs } from './seed'
 
 const COACH = { nome: 'Victor', email: 'victor.prox-e2e@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Cida Proxima', email: 'cida.prox-e2e@teste.com', senha: 'senha123' }
@@ -100,4 +100,60 @@ test('só há meso futuro: o cartão PRÓXIMO continua na tela', async ({ page }
   await page.goto(`/#/aluno/${alunoId}`)
   await expect(page.getByText(/O aluno ainda não vê · começa/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Começar hoje' })).toBeVisible()
+})
+
+test('Início avisa o meso acabando e "Montar próximo" abre o novo ciclo; Alunos filtra e mostra a etiqueta', async ({ page }) => {
+  await semear(hojeSaoPaulo()) // 2 semanas: termina em 13 dias, sem próximo
+  await entrar(page, COACH.email, COACH.senha)
+  const aviso = page.getByRole('region', { name: /Mesos acabando/ })
+  await expect(aviso.getByText('Meso termina em 13 dias')).toBeVisible()
+
+  await page.goto('/#/alunos')
+  await expect(page.getByText('Meso termina em 13 dias').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Meso vencido (0)' }).click()
+  await expect(page.getByText('Nenhum aluno encontrado.')).toBeVisible()
+  await page.getByRole('button', { name: 'Meso vencendo (1)' }).click()
+  await expect(page.getByText(ALUNO.nome).first()).toBeVisible()
+
+  await page.goto('/')
+  await aviso.getByRole('button', { name: 'Montar próximo' }).click() // começa no futuro: sem confirmação
+  await expect(page.getByText('Próximo meso: o aluno ainda não vê.')).toBeVisible()
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await expect(aviso).toHaveCount(0)
+})
+
+test('Início: ciclo vencido ontem pede confirmação; Cancelar não grava e Criar publica para o aluno', async ({ page, browser }) => {
+  const alunoId = await semear(dia(-14)) // 2 semanas: terminou ontem, sem próximo
+  await entrar(page, COACH.email, COACH.senha)
+  const aviso = page.getByRole('region', { name: /Mesos acabando/ })
+  await expect(aviso.getByText('Meso terminou há 1 dia')).toBeVisible()
+
+  await aviso.getByRole('button', { name: 'Montar próximo' }).click()
+  const confirmar = aviso.getByRole('group', { name: `Confirmar novo ciclo de ${ALUNO.nome}` })
+  await expect(confirmar.getByText(/começa hoje/)).toBeVisible()
+  await confirmar.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(confirmar).toHaveCount(0)
+  await page.waitForTimeout(1000)
+  expect((await listarDocs('mesos')).length).toBe(1) // nada gravado
+
+  const ctx = await browser.newContext({ ...devices['Pixel 7'] })
+  const aluno = await ctx.newPage()
+  await entrar(aluno, ALUNO.email, ALUNO.senha)
+  await aluno.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Treino', exact: true }).click()
+  await expect(aluno.getByRole('heading', { name: 'Treino' }).or(aluno.getByText(/ciclo/i)).first()).toBeVisible()
+  await expect(aluno.getByText('Mesociclo 2')).toHaveCount(0)
+
+  await aviso.getByRole('button', { name: 'Montar próximo' }).click()
+  await confirmar.getByRole('button', { name: 'Criar e abrir editor' }).click()
+  await expect(page).toHaveURL(/#\/meso\//)
+  await expect.poll(async () => (await listarDocs('mesos')).length, { timeout: 10_000 }).toBe(2)
+  await page.goto(`/#/aluno/${alunoId}`)
+  await expect(page.getByText('Mesociclo 2').first()).toBeVisible()
+  await expect(page.getByText('Semana 1 de 2')).toBeVisible()
+
+  await aluno.reload()
+  await aluno.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Treino', exact: true }).click()
+  await expect(aluno.getByText('Mesociclo 2')).toBeVisible()
+  await ctx.close()
 })

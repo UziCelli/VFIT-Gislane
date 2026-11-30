@@ -260,7 +260,7 @@ function Nota({ uid, nome, texto, em, outras }: { uid: string; nome: string; tex
   const data = dataDaNota(em)
   const fechado = texto ? (
     <div className="mb-3 flex items-start gap-1 border-l-2 border-marca-500/50 pl-3">
-      <button onClick={abrir} aria-label={`Editar anotação de ${nome}`} className="flex min-w-0 flex-1 items-start justify-between gap-3 py-1 text-left text-sm text-slate-300">
+      <button onClick={abrir} aria-label={`Editar anotação de ${nome}`} className="flex min-h-11 min-w-0 flex-1 items-start justify-between gap-3 py-1 text-left text-sm text-slate-300">
         <span className="min-w-0">
           <span className="block break-words">{texto}</span>
           <span className="mt-0.5 block text-[11px] text-slate-500">{data}</span>
@@ -270,7 +270,7 @@ function Nota({ uid, nome, texto, em, outras }: { uid: string; nome: string; tex
       <button
         onClick={() => confirmarExclusao(nome, texto, data, 'o coach') && salvarNota(uid, nome, '', outras)}
         aria-label={`Excluir anotação de ${nome}`}
-        className="-m-1 shrink-0 rounded p-3 text-slate-500 hover:text-red-400"
+        className="-m-1 grid size-11 shrink-0 place-items-center rounded text-slate-500 hover:text-red-400"
       >
         <IcLixeira className="size-4" />
       </button>
@@ -655,7 +655,8 @@ const CartaoExercicio = memo(function CartaoExercicio({
       ))}
       <RelatarDor uid={uid} exercicio={e.slot.nome.trim()} sessao={{ mesoId, semana, treino }} slots={{ [e.slot.nome.trim()]: e.slot.slotId }} />
       {anterior && (anterior.estimada || anterior.origem.anterior || anterior.origem.treino !== treino) && <p className="mb-2 text-xs text-slate-400">Cargas em cinza: {anterior.estimada ? 'ajustadas às repetições de hoje, a partir do' : 'última vez no'} Treino {anterior.origem.treino} · {anterior.origem.anterior ? `ciclo anterior (semana ${anterior.origem.semana})` : anterior.origem.semana === semana ? 'esta semana' : `semana ${anterior.origem.semana}`}</p>}
-      <div className="space-y-2">
+      {/* data-campos-serie: o "Próximo" do teclado anda só entre os campos deste exercício. */}
+      <div className="space-y-2" data-campos-serie>
         {(() => {
         // Colunas do drop pendurado na série s (1-based); drop sem série (exercício sem séries) vai para o fim.
         const dropsDa = (s: number) => e.drops.flatMap((d, j) => (d.serie === s ? [e.n + j] : []))
@@ -701,6 +702,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
               {dois ? (
                 <CampoLados
                   className="min-w-0"
+                  proximo
                   disabled={travado}
                   cel={celula(k)}
                   ed={!!ed}
@@ -716,6 +718,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
               ) : (
                 <LoadInput
                   className="w-full min-w-0"
+                  proximo
                   disabled={travado}
                   valor={colunasCargas[k] != null ? Math.max(0, Math.round((colunasCargas[k]! - corpo) * 100) / 100) : null}
                   placeholder={placeholderKg}
@@ -730,6 +733,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
               <span className="text-xs text-slate-600">{dois ? (ed ? 'kg' : 'kg/lado') : 'kg'}</span>
               <LoadInput
                 className="w-full min-w-0"
+                proximo
                 disabled={travado}
                 ariaLabel={`${e.slot.nome}, ${rotuloCol}, ${iso ? 'segundos feitos' : 'repetições feitas'}`}
                 valor={colunasReps[k] ?? null}
@@ -757,7 +761,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                       type="button"
                       aria-expanded={aberto}
                       onClick={() => vivo.current.setDropsAbertos((p) => ({ ...p, [chave]: !aberto }))}
-                      className={`ml-6 flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-bold ring-1 ${COR_METODO.Dropset.selo}`}
+                      className={`ml-6 flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-bold ring-1 ${COR_METODO.Dropset.selo}`}
                     >
                       <IconeMetodo metodo="Dropset" tamanho={16} />
                       Drop da S{k + 1} · {cols.length} {cols.length === 1 ? 'etapa' : 'etapas'}
@@ -775,7 +779,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
       </div>
       {/* Logo abaixo das séries: o app soma o peso do corpo ao extra digitado. */}
       <label className="mt-4 flex min-h-11 items-start gap-2.5 rounded-xl border border-slate-700/70 bg-slate-950/30 px-3 py-3 text-sm text-slate-200">
-        <input type="checkbox" checked={!!corpo} disabled={trocandoPc || travado} onChange={alternarPc} className="mt-0.5 h-5 w-5 shrink-0" />
+        <input type="checkbox" checked={!!corpo} disabled={trocandoPc || travado} onChange={alternarPc} className="size-6 shrink-0" />
         <span>
           <b>Feito com o peso do corpo</b>
           <span className="block text-xs text-slate-400">

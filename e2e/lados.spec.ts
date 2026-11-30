@@ -86,4 +86,18 @@ test('2 lados: aluno anota 6 por lado, grava total 12 + esquerdo 6; coach vê vo
     await expect(antiga.getByText('anotado antes: 12 kg')).toBeVisible()
     await ctx.close()
   })
+
+  await test.step('Próximo do teclado em E | D: E → D → reps, sem perder o foco', async () => {
+    const campos = rosca.locator('input[inputmode="decimal"]')
+    // S2: E, D e reps são os campos 3, 4 e 5 (S1 usa 0, 1 e 2).
+    await campos.nth(3).fill('5')
+    await campos.nth(3).press('Enter')
+    await expect(campos.nth(4)).toBeFocused()
+    await page.waitForTimeout(500) // o D recebe o valor do E gravado: o campo não pode perder o foco
+    await expect(campos.nth(4)).toBeFocused()
+    await campos.nth(4).fill('9')
+    await campos.nth(4).press('Enter')
+    await expect(campos.nth(5)).toBeFocused()
+    await expect.poll(() => mapa('cargas', 'a', 's2'), { timeout: 15_000 }).toBe(14)
+  })
 })

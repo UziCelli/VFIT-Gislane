@@ -445,7 +445,8 @@ test('carga com vírgula persiste; valor negativo não grava', async ({ page }) 
   await kg().fill('-3')
   await kg().blur()
   await expect(kg()).toHaveValue('12.5')
-  expect(JSON.stringify((await lerDoc(`registros/${m}_s01_t1`))?.fields)).not.toContain('-3')
+  // Só as cargas: o documento inteiro tem datas ("2026-11-30" contém "-3").
+  expect(JSON.stringify(((await lerDoc(`registros/${m}_s01_t1`))?.fields as any)?.cargas)).not.toContain('-3')
 })
 
 test('Próximo do teclado: carga, reps e a série seguinte; campos com 44 px', async ({ page }) => {

@@ -43,7 +43,7 @@ export default function PerguntaRir({
           aria-pressed={valor === v}
           aria-label={`${v === 3 ? '3 ou mais' : v} repetições a mais`}
           onClick={() => grava(valor === v ? null : v)}
-          className={`min-h-9 min-w-9 rounded-lg border px-2 text-sm font-semibold ${valor === v ? 'border-marca-400 bg-marca-600 text-white' : 'border-slate-700 bg-slate-950 text-slate-300'} disabled:opacity-50`}
+          className={`min-h-11 min-w-11 rounded-lg border px-2 text-sm font-semibold ${valor === v ? 'border-marca-400 bg-marca-600 text-white' : 'border-slate-700 bg-slate-950 text-slate-300'} disabled:opacity-50`}
         >
           {rotulo}
         </button>

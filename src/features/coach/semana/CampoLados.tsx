@@ -15,7 +15,9 @@ export default function CampoLados({
   referenciaD,
   className = 'w-16',
   disabled,
+  proximo,
 }: {
+  proximo?: boolean // Enter ("Próximo") pula para o campo seguinte (ver LoadInput)
   cel: CelulaLados
   ed: boolean
   onGravar: (esq: number | null, dir: number | null) => void
@@ -40,15 +42,15 @@ export default function CampoLados({
         <div className="flex flex-col gap-1">
           <label className="flex items-center gap-1">
             <span className="w-3 text-xs font-bold text-slate-400">E</span>
-            <LoadInput className="min-w-0 flex-1" disabled={disabled} valor={cel.esq} placeholder={placeholder} referencia={referencia} onSalvar={(v) => salvar(v, cel.dir)} />
+            <LoadInput className="min-w-0 flex-1" disabled={disabled} proximo={proximo} valor={cel.esq} placeholder={placeholder} referencia={referencia} onSalvar={(v) => salvar(v, cel.dir)} />
           </label>
           <label className="flex items-center gap-1">
             <span className="w-3 text-xs font-bold text-slate-400">D</span>
-            <LoadInput className="min-w-0 flex-1" disabled={disabled} valor={cel.dir} placeholder={placeholderD} referencia={referenciaD} onSalvar={(v) => salvar(cel.esq, v)} />
+            <LoadInput className="min-w-0 flex-1" disabled={disabled} proximo={proximo} valor={cel.dir} placeholder={placeholderD} referencia={referenciaD} onSalvar={(v) => salvar(cel.esq, v)} />
           </label>
         </div>
       ) : (
-        <LoadInput className="w-full" disabled={disabled} valor={cel.esq} placeholder={placeholder} referencia={referencia} onSalvar={(v) => salvar(v, v)} />
+        <LoadInput className="w-full" disabled={disabled} proximo={proximo} valor={cel.esq} placeholder={placeholder} referencia={referencia} onSalvar={(v) => salvar(v, v)} />
       )}
       {cel.antigo != null && <span className="block text-[10px] leading-tight text-slate-500">anotado antes: {fmt(cel.antigo)} kg</span>}
     </div>

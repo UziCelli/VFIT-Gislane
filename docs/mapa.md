@@ -23,7 +23,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 | Importar mesociclo de planilha | Botão "Importar da planilha" no perfil do aluno: `meso/ImportarPlanilha.tsx`, `lib/xlsx.ts`, `lib/planilha.ts` (reserva: `tools/planilha_para_meso.py` + `tools/importar-meso.mjs` + workflow `importar-meso.yml`) |
 | Monitoramento de segurança | `tools/vigia.mjs` + `.github/workflows/vigia.yml` + `tests/vigia.test.ts` |
 | Senha mínima (cadastro, nova senha, troca de senha fraca) | `src/lib/senha.ts` + `Entrar.tsx` + `AcaoEmail.tsx` + `SenhaSegura.tsx` + `RequisitosSenha.tsx` + `tools/mfa.mjs` (`senha-minima`) |
-| Offline/sync Firebase | `src/lib/firebase.ts` + `firestore.rules` |
+| Offline/sync Firebase (faixa "N séries esperando internet" no treino) | `src/lib/firebase.ts` + `firestore.rules` + `src/lib/seriesPendentes.ts` + `src/features/aluno/FaixaPendentes.tsx` |
 | Roteamento (hash, /aluno/123, etc.) | `src/rota.ts` + `src/App.tsx` |
 | Conector MCP VFIT (leitura e proposta de prescrição com aprovação do coach) | `conector/` (Worker; leitura em `src/ferramentas.ts`, validação e persistência de proposta em `src/prescricao.ts`, ciclo de proposta em `src/proposta.ts`) + `src/features/conta/ConectarClaude.tsx` (OAuth/consentimento) + `src/features/conta/ConfirmarTreinoMcp.tsx` (revisão e aprovação no app); veja `docs/conector-prescricao.md` |
 | Vídeos no treino: demonstração, envio do aluno, orientação do coach, marcações (#253) | `docs/plano-videos.md` + `src/features/videos/` + `src/lib/midias.ts` + `src/lib/envioVideo.ts` + `push/src/midia.ts` + `firestore.rules` (`videos`, `midias`) |

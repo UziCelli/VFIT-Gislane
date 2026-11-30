@@ -20,6 +20,7 @@ import { dataSP, diaCurto, mesoAtual, quando } from './mesoAtual'
 import { Botao, Centro, Modal } from '../../ui'
 import PagarPix, { dataCurta, PIX } from './PagarPix'
 import CardioHoje from './CardioHoje'
+import ErroCarregar from './ErroCarregar'
 import { useRelatoriosLiberados } from '../relatorio/RelatorioAluno'
 import { useAvaliacoesLiberadas } from '../avaliacao/AvaliacaoAluno'
 import { FaixaFeedback } from '../feedback/ConviteFeedback'
@@ -32,9 +33,9 @@ const Msg = ({ children }: { children: string }) => <p className="py-6 text-cent
 const cartaoGrande = 'relative overflow-hidden rounded-[28px] bg-gradient-to-br from-marca-600 via-marca-700 to-marca-900 p-5 ring-1 ring-white/15 shadow-[0_20px_50px_-12px_rgb(0_0_0/0.7)]'
 
 export default function InicioAluno({ uid, nome }: { uid: string; nome: string }) {
-  const { dados: mesos, carregando } = useLista<MesoSalvo>(query(collection(db, 'mesos'), where('alunoId', '==', uid)))
+  const { dados: mesos, carregando, erro, recarregar } = useLista<MesoSalvo>(query(collection(db, 'mesos'), where('alunoId', '==', uid)))
   const atual = mesoAtual(mesos)
-  const { dados: registros, carregando: carregandoReg } = useLista<RegistroAlerta>(
+  const { dados: registros, carregando: carregandoReg, erro: erroReg, recarregar: recarregarReg } = useLista<RegistroAlerta>(
     atual ? query(collection(db, 'registros'), where('alunoId', '==', uid), where('mesoId', '==', atual.doc.id)) : null,
   )
   const hoje = useHoje()
@@ -72,10 +73,12 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
         </a>
       </div>
       {anamnese.motivo && <AnamnesePendente primeira={anamnese.motivo === 'primeira'} />}
+      {erro || erroReg ? <ErroCarregar className="py-6" tentar={() => { if (erro) recarregar(); if (erroReg) recarregarReg() }} /> : <>
       {!atual && <Msg>{semInternet ? TEXTO_SEM_INTERNET : 'Seu coach ainda não montou seu treino.'}</Msg>}
       {atual?.estado.estado === 'antes' && <Msg>{`Seu próximo ciclo começa em ${fmtData(atual.meso.inicio)}.`}</Msg>}
       {atual?.estado.estado === 'depois' && <Msg>Mesociclo concluído — fale com seu coach.</Msg>}
       {atual?.estado.estado === 'durante' && <Treinos mesoId={atual.doc.id} meso={atual.meso} registros={registros} hoje={hoje} />}
+      </>}
       <FaixaFeedback />
       <CardioHoje uid={uid} hoje={hoje} />
       <RelatorioPronto relatorios={relatorios.dados} mesos={mesos} />

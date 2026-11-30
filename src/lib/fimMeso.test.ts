@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mesoPadrao } from '../features/coach/meso/mesoPadrao'
-import { filtrosMeso, fimDoMeso, mesosAcabando, textoFimMeso } from './fimMeso'
+import { filtrosMeso, fimDoMeso, inicioDoProximo, mesosAcabando, textoFimMeso } from './fimMeso'
 
 // Ciclos de 2 semanas: começa em `inicio` e termina 13 dias depois.
 const ciclo = (inicio: string, id = 'c1', alunoId = 'ana') => ({ id, alunoId, meso: { ...mesoPadrao(), inicio, semanas: 2 } })
@@ -14,6 +14,13 @@ describe('fim do mesociclo', () => {
     expect(fimDoMeso('ana', [ciclo('2026-11-01'), ciclo('2026-11-15', 'c2')], agora).proximo).toBe(true)
     expect(fimDoMeso('ana', [], agora)).toEqual({ mesoId: null, fim: null, dias: null, proximo: false })
     expect(fimDoMeso('ana', [ciclo('2026-11-20')], agora)).toMatchObject({ mesoId: null, proximo: true })
+  })
+
+  it('início do próximo: dia seguinte ao fim, nunca antes de hoje', () => {
+    expect(inicioDoProximo('2026-11-27', '2026-11-14')).toBe('2026-11-28')
+    expect(inicioDoProximo('2026-11-13', '2026-11-14')).toBe('2026-11-14') // terminou ontem: começa hoje
+    expect(inicioDoProximo('2026-10-31', '2026-11-14')).toBe('2026-11-14')
+    expect(inicioDoProximo('2026-12-31', '2026-11-14')).toBe('2027-01-01')
   })
 
   it('etiqueta só com o fim em até 14 dias ou já passado, sem o próximo', () => {
@@ -45,8 +52,8 @@ describe('fim do mesociclo', () => {
     ]
     const ciclos = [ciclo('2026-11-10', 'a1', 'ana'), ciclo('2026-10-20', 'b1', 'bia'), ciclo('2026-10-20', 'c1', 'caio'), ciclo('2026-11-14', 'd1', 'duda'), ciclo('2026-11-28', 'd2', 'duda')]
     expect(mesosAcabando(alunos, ciclos, agora)).toEqual([
-      { alunoId: 'bia', nome: 'Bia', mesoId: 'b1', dias: -12, texto: 'Meso terminou há 12 dias' },
-      { alunoId: 'ana', nome: 'Ana', mesoId: 'a1', dias: 9, texto: 'Meso termina em 9 dias' },
+      { alunoId: 'bia', nome: 'Bia', mesoId: 'b1', fim: '2026-11-02', dias: -12, texto: 'Meso terminou há 12 dias' },
+      { alunoId: 'ana', nome: 'Ana', mesoId: 'a1', fim: '2026-11-23', dias: 9, texto: 'Meso termina em 9 dias' },
     ])
   })
 })

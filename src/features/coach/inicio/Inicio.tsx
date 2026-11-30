@@ -4,8 +4,9 @@ import { docParaMeso } from '../../../lib/conversores'
 import { relatoriosParaRevisar } from '../../../lib/relatorio'
 import { avaliacoesParaFazer, corteAvaliacoes } from '../../../lib/avaliacao'
 import type { Usuario } from '../../../lib/acesso'
-import { consultaRegistrosRecentes, salvarProximoMeso } from '../../../lib/acoes'
-import { JANELA_FIM_MESO, mesosAcabando } from '../../../lib/fimMeso'
+import { CICLO_MUDOU, consultaRegistrosRecentes, salvarProximoMeso } from '../../../lib/acoes'
+import { hojeMaisDias } from '../../../lib/acesso'
+import { inicioDoProximo, JANELA_FIM_MESO, mesosAcabando } from '../../../lib/fimMeso'
 import type { MesoSalvo } from '../../../lib/conversores'
 import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet } from '../../../lib/hooks'
@@ -303,22 +304,33 @@ export default function Inicio({ nome }: { nome: string }) {
 
 // Topo do Início: ciclo que termina em até 14 dias (ou já terminou) sem o próximo montado. "Montar próximo" faz o
 // mesmo que a ficha do aluno: copia o ciclo atual para começar no dia seguinte ao fim e abre o editor.
+// Se o novo ciclo começar hoje (atual já vencido), o aluno vê a cópia na hora: o app pede confirmação antes de
+// gravar, e Cancelar não grava nada. A data confirmada vai junto e é conferida na gravação (CICLO_MUDOU).
 function MesosAcabando({ lista, qtdMesos }: { lista: ReturnType<typeof mesosAcabando>; qtdMesos: (alunoId: string) => number }) {
   const [montando, setMontando] = useState<string | null>(null)
+  const [confirmando, setConfirmando] = useState<{ alunoId: string; inicio: string } | null>(null)
   const [erro, setErro] = useState('')
   const criando = useRef(false)
-  const montar = (x: (typeof lista)[number]) => {
+  const gravar = (x: (typeof lista)[number], inicio: string) => {
     if (criando.current) return
     criando.current = true
+    setConfirmando(null)
     setMontando(x.alunoId)
     setErro('')
-    salvarProximoMeso(x.mesoId, x.alunoId, `Mesociclo ${qtdMesos(x.alunoId) + 1}`)
+    salvarProximoMeso(x.mesoId, x.alunoId, `Mesociclo ${qtdMesos(x.alunoId) + 1}`, inicio)
       .then((id) => ir(`/meso/${id}`))
-      .catch(() => {
-        setErro('Não foi possível montar o próximo mesociclo. Confira a internet e tente de novo.')
+      .catch((e) => {
+        setErro(e?.message === CICLO_MUDOU ? CICLO_MUDOU : 'Não foi possível montar o próximo mesociclo. Confira a internet e tente de novo.')
         setMontando(null)
         criando.current = false
       })
+  }
+  const montar = (x: (typeof lista)[number]) => {
+    setErro('')
+    const hoje = hojeMaisDias(0)
+    const inicio = inicioDoProximo(x.fim, hoje)
+    if (inicio === hoje) setConfirmando({ alunoId: x.alunoId, inicio })
+    else gravar(x, inicio)
   }
   return (
     <section className="mb-3 space-y-2 rounded-3xl border border-amber-400/60 bg-amber-950/40 p-4" aria-labelledby="mesos-acabando">
@@ -329,14 +341,27 @@ function MesosAcabando({ lista, qtdMesos }: { lista: ReturnType<typeof mesosAcab
       {erro && <p role="alert" className="text-sm text-red-300">{erro}</p>}
       <ul className="space-y-2">
         {lista.map((x) => (
-          <li key={x.alunoId} className="flex flex-wrap items-center gap-2 vidro-leve rounded-2xl p-2 pl-3">
-            <a href={`#/aluno/${x.alunoId}`} className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
-              <span className="truncate font-semibold underline">{x.nome}</span>
-              <span className={`text-sm ${x.dias < 0 ? 'text-red-300' : 'text-amber-200'}`}>{x.texto}</span>
-            </a>
-            <Botao tipo="primario" className="shrink-0" disabled={!!montando} carregando={montando === x.alunoId} onClick={() => montar(x)}>
-              Montar próximo
-            </Botao>
+          <li key={x.alunoId} className="vidro-leve rounded-2xl p-2 pl-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <a href={`#/aluno/${x.alunoId}`} className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
+                <span className="truncate font-semibold underline">{x.nome}</span>
+                <span className={`text-sm ${x.dias < 0 ? 'text-red-300' : 'text-amber-200'}`}>{x.texto}</span>
+              </a>
+              {confirmando?.alunoId !== x.alunoId && (
+                <Botao tipo="primario" className="shrink-0" disabled={!!montando} carregando={montando === x.alunoId} onClick={() => montar(x)}>
+                  Montar próximo
+                </Botao>
+              )}
+            </div>
+            {confirmando?.alunoId === x.alunoId && (
+              <div role="group" aria-label={`Confirmar novo ciclo de ${x.nome}`} className="mt-2 space-y-2 pr-1 pb-1">
+                <p className="text-sm">O novo ciclo começa hoje. {x.nome} já vê a cópia do treino anterior, antes da sua edição.</p>
+                <div className="flex flex-wrap gap-2">
+                  <Botao tipo="primario" onClick={() => gravar(x, confirmando.inicio)}>Criar e abrir editor</Botao>
+                  <Botao onClick={() => setConfirmando(null)}>Cancelar</Botao>
+                </div>
+              </div>
+            )}
           </li>
         ))}
       </ul>

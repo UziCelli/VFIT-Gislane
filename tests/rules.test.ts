@@ -2423,6 +2423,11 @@ describe('demo grátis', () => {
         await semear('a_lead', anam('lead', { ...NAO, [k]: true }));
         await assertFails(setDoc(meso('lead'), doc_('lead')));
       });
+      it('coach lança a primeira anamnese pelo lead (id fixo a_{uid}, tudo "não"): permite', async () => {
+        await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore() as unknown as Firestore, 'anamneses', 'a_lead')));
+        await assertSucceeds(setDoc(doc(db('coach'), 'anamneses', 'a_lead'), { ...anam('lead'), origem: 'coach', vistaEm: serverTimestamp() }));
+        await assertSucceeds(setDoc(meso('lead'), doc_('lead')));
+      });
       it('"sim" com liberadoEm gravado pelo coach: permite', async () => {
         await semear('a_lead', anam('lead', SIM));
         await assertFails(setDoc(meso('lead'), doc_('lead')));

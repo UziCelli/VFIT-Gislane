@@ -149,7 +149,7 @@ export function Conteudo({ uid, ultima, anotacao = '', motivo, coach, demo = fal
     }
     setErro('')
     setEnviando(true)
-    ;(coach ? novaVersaoCoach(uid, final as Respostas) : enviarAnamnese(uid, final as Respostas, demo))
+    ;(coach ? novaVersaoCoach(uid, final as Respostas, !ultima) : enviarAnamnese(uid, final as Respostas, demo))
       .then(() => { apagar(chave); coach?.aoFim() })
       .catch((e) => {
         registrarErro('gravacao', `anamnese: ${e?.code ?? e}`, e) // só o código, nunca a resposta

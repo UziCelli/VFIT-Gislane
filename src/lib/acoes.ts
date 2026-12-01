@@ -359,8 +359,12 @@ export const enviarAnamnese = (alunoId: string, r: Respostas, demo = false) => {
 
 // Coach: nova versão (corrige ou lança pelo aluno presencial), já vista. Anotação e "vista" mexem só
 // em obsCoach/vistaEm (a regra recusa qualquer outro campo). Nunca log de resposta.
-export const novaVersaoCoach = (alunoId: string, r: Respostas) =>
-  addDoc(collection(db, 'anamneses'), { alunoId, versao: VERSAO_ANAMNESE, origem: 'coach', r, em: serverTimestamp(), atualizadoEm: serverTimestamp(), vistaEm: serverTimestamp() })
+// `primeira` (o aluno ainda não tem anamnese): grava no id fixo a_{uid}, o mesmo que a regra do treino demo lê
+// (lead que o coach lança antes de responder). Depois disso, versões novas com id automático, como sempre.
+export const novaVersaoCoach = (alunoId: string, r: Respostas, primeira = false) => {
+  const dados = { alunoId, versao: VERSAO_ANAMNESE, origem: 'coach', r, em: serverTimestamp(), atualizadoEm: serverTimestamp(), vistaEm: serverTimestamp() }
+  return primeira ? setDoc(doc(db, 'anamneses', anamneseDemoId(alunoId)), dados) : addDoc(collection(db, 'anamneses'), dados)
+}
 export const anotarAnamnese = (id: string, obsCoach: string) => updateDoc(doc(db, 'anamneses', id), { obsCoach, atualizadoEm: serverTimestamp() })
 export const marcarAnamneseVista = (id: string) => updateDoc(doc(db, 'anamneses', id), { vistaEm: serverTimestamp(), atualizadoEm: serverTimestamp() })
 // Libera o treino pausado por saúde: marca cada anamnese grave ainda sem liberação (sem await: vale offline).

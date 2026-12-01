@@ -179,7 +179,8 @@ async function executar() {
     if (quando) {
       for (const r of recentes) {
         const ms = emMillis(r.inicioEm)
-        if (!r.alunoId || !Number.isFinite(ms)) continue
+        // Editar treino antigo muda atualizadoEm mas não inicioEm: só vale início dos últimos 28 dias.
+        if (!r.alunoId || !Number.isFinite(ms) || ms < agora - 28 * 86400_000 || ms > agora) continue
         iniciosPorAluno.set(r.alunoId, [...(iniciosPorAluno.get(r.alunoId) ?? []), ms])
       }
       ;({ padrao: avisos, faixas } = agruparPorHorario(avisos, iniciosPorAluno, diaBrasilia(quando)))

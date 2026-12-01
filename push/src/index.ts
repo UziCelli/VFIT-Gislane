@@ -4,7 +4,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { acessoComCache, appCheckOk, ehCoach, lerPermissao, podeAvisarTreino, quemAvisaCoach, registrarAgendamento, type CacheAcesso } from './acesso'
 import { cors } from './cors'
 import { chaveDaConta, chaveDoGoogle, verificarAviso, verificarIdToken, type Projeto } from './jwt'
-import { alvosDe, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, type Aviso, type Inscricao, type Tipo, type TipoCoach } from './validar'
+import { alvosDe, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, chavesDoDia, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, type Aviso, type Inscricao, type Tipo, type TipoCoach } from './validar'
 import { enviarPush, gerarParVapid, type ParVapid } from './webpush'
 import { assinar, conferir, faixa, faltando, idOk, LINK_MS, limitarFaixa, lerMidia, marcarPronto, nomeMidia, ORFAO_MS, PARTE, partesDe, podeApagar, RETENCAO_DIAS, retomar, tamanhoParte, TETO_TOTAL, validarInicio, type Meta } from './midia'
 
@@ -21,6 +21,8 @@ const ROBO: Record<Aviso['tipo'], [Mensagem, Tipo]> = {
   'vence-3d': [{ title: 'Mensalidade vence em 3 dias', body: 'Toque para ver como pagar.', tag: 'mensalidade', url: '/#/' }, 'mensalidade'],
   'vence-hoje': [{ title: 'Mensalidade vence hoje', body: 'Toque para ver como pagar.', tag: 'mensalidade', url: '/#/' }, 'mensalidade'],
   'treino-hoje': [{ title: 'Hoje tem treino', body: 'Seu treino de hoje está no app. Toque para começar.', tag: 'lembrete', url: '/' }, 'lembrete'],
+  // Lembrete pelo horário habitual do aluno (robô agenda ~10 min antes). Nunca leva dado de saúde.
+  'antes-treino': [{ title: 'Seu treino está chegando', body: 'Como você dormiu e se alimentou hoje? Abra o app e responda o check-in no começo do treino.', tag: 'lembrete', url: '/' }, 'lembrete'],
 }
 const recado = (texto: string): Mensagem => ({ title: 'Aviso do coach', body: texto, tag: 'recado', url: '/' })
 // Para o coach. A tag leva o uid do aluno: o aviso de um aluno não apaga o de outro na tela do coach.
@@ -163,8 +165,10 @@ export class Descanso extends DurableObject<Env> {
 
   // Só na instância '__agenda:<projeto>': guarda um lote de avisos para disparar em `quando` (alarme pontual).
   // `limpar` = 1º lote de um envio novo: troca o que estava guardado para essa mesma hora.
-  async agendarAvisos(projeto: Projeto, quando: number, avisos: Aviso[], limpar: boolean) {
+  async agendarAvisos(projeto: Projeto, quando: number, avisos: Aviso[], limpar: boolean, limparDia?: string) {
     const prefixo = prefixoAgenda(quando)
+    // Rodada nova do robô para esse dia: apaga os lotes pendentes dele (aluno que saiu da lista não recebe de uma rodada antiga).
+    if (limparDia) await this.ctx.storage.delete(chavesDoDia([...(await this.ctx.storage.list({ prefix: 'ag:' })).keys()], limparDia))
     if (limpar) await this.ctx.storage.delete([...(await this.ctx.storage.list({ prefix: prefixo })).keys()])
     if (avisos.length) await this.ctx.storage.put(`${prefixo}${crypto.randomUUID()}`, { projeto, avisos })
     const { alarme } = passoAgenda([...(await this.ctx.storage.list({ prefix: 'ag:' })).keys()], 0)
@@ -195,8 +199,12 @@ export class Descanso extends DurableObject<Env> {
     const fixas = await this.fixas()
     const alvos = alvosDe(fixas, tipo)
     if (fixas.length && !alvos.length) return false
-    // Lembrete do treino: quem já concluiu um treino hoje (Brasília) não recebe.
-    if (tipo === 'lembrete' && ((await this.ctx.storage.get<number>('concluiuEm')) ?? 0) >= inicioDoDiaBrasilia(Date.now())) return false
+    // Lembrete do treino: quem já concluiu um treino hoje (Brasília) ou já recebeu um lembrete hoje não recebe (no máximo 1 por dia).
+    if (tipo === 'lembrete') {
+      const m = await this.ctx.storage.get<number>(['concluiuEm', 'lembreteEm'])
+      const hoje = inicioDoDiaBrasilia(Date.now())
+      if ((m.get('concluiuEm') ?? 0) >= hoje || (m.get('lembreteEm') ?? 0) >= hoje) return false
+    }
     if (comLimite) {
       // 3 por 10 min: o coach pode corrigir e reenviar, mas não dá para spammar o aluno.
       const marcas = registrarAgendamento(this.marcasTreino, Date.now(), 3, 10 * 60_000)
@@ -211,7 +219,9 @@ export class Descanso extends DurableObject<Env> {
       const mortas = alvos.filter((_, k) => status[k] === 404 || status[k] === 410).map((f) => f.i.endpoint)
       // Relê a lista: durante o envio pode ter chegado um /inscrever ou /desinscrever (não regravar a lista velha).
       if (mortas.length) await this.guardarFixas((await this.fixas()).filter((f) => !mortas.includes(f.i.endpoint)))
-      return status.some((x) => x >= 200 && x < 300)
+      const chegou = status.some((x) => x >= 200 && x < 300)
+      if (chegou && tipo === 'lembrete') await this.ctx.storage.put('lembreteEm', Date.now())
+      return chegou
     } catch {
       return false
     }
@@ -409,7 +419,7 @@ export default {
       const dados = validarAvisos((j as { corpo: unknown }).corpo)
       if (!dados) return json({ erro: 'avisos inválidos' }, 400)
       if (dados.quando) {
-        await env.DESCANSO.get(env.DESCANSO.idFromName(nomeAgenda(dados.projeto))).agendarAvisos(dados.projeto, dados.quando, dados.avisos, dados.inicio)
+        await env.DESCANSO.get(env.DESCANSO.idFromName(nomeAgenda(dados.projeto))).agendarAvisos(dados.projeto, dados.quando, dados.avisos, dados.inicio, dados.limparDia)
         return json({ ok: true, agendados: dados.avisos.length })
       }
       let enviados = 0

@@ -68,7 +68,7 @@ Pedido do Victor: terminar as notificações nas 2 marcas.
 | `/desinscrever` | token válido | `{}` | apaga inscrição e preferências; tira o uid da lista de coaches |
 | `/avisar-coach` | aluno (perfil lido com o token dele; todos exigem ativo e em dia, menos `pagou`) | `{ tipo: 'iniciou' \| 'concluiu' \| 'comentou' \| 'cardio' \| 'checkin' \| 'pagou' }` | `{ ok: true }` (não diz se o coach recebeu) |
 | `/recado` | coach: cada `alunoId` é conferido como no `/treino-pronto` | `{ alunoIds: string[] (1 a 15), texto (1 a 200) }` | `{ ok: true, enviados: n }`; ninguém permitido = 403 |
-| `/aviso-pagamento` | robô (igual) | aceita também `tipo: 'treino-hoje'` | igual |
+| `/aviso-pagamento` | robô (igual) | aceita também `tipo: 'treino-hoje'` e `'antes-treino'` | igual |
 
 Tipos (`Tipo`): aluno `treino`, `mensalidade`, `lembrete`, `recado`; coach `concluiu`, `comentou`, `pagou`.
 
@@ -107,6 +107,15 @@ Medido em 12 dias: o agendador do GitHub rodou o robô das 8h47 entre 13h19 e 18
 - **Quem recebe** (`quaisLembrar`): meso em andamento que pede treino naquele dia. Com "Dias de treino": só nos dias marcados e enquanto faltar treino na semana. Sem eles: calendário automático (`DIAS_AUTO`, igual a `src/lib/agenda.ts`), no dia planejado ou enquanto estiver atrasado na semana.
 - **Já treinou hoje:** como a lista sai na véspera, o Worker anota a hora do "concluiu" (`/avisar-coach`) e não manda o lembrete a quem concluiu treino no dia.
 - **Limite:** renovação ou meso criado depois da última rodada do robô (em geral à noite) só entra no lembrete do dia seguinte.
+
+# Lembrete antes do treino (01/12/2026)
+- **Regra:** o aluno que tem horário habitual recebe **um** aviso ~10 min antes do início usual (tipo `antes-treino`, vira `lembrete` em Conta: o mesmo botão o desliga), no lugar do das 6h47. Quem não tem horário habitual continua com o das 6h47 (`treino-hoje`). Nunca os dois no mesmo dia.
+- **Horário habitual** (`horarioHabitual` em `tools/avisos-pagamento.mjs`): `inicioEm` dos registros dos últimos 28 dias, em hora de Brasília. Com 2 ou mais no mesmo dia da semana do aviso, mediana deles; senão, com 3 ou mais no total, mediana geral; senão nenhum. O aviso sai na mediana menos 10 min, arredondado para baixo em faixas de 5 min (alunos parecidos dividem o lote). Antes das 5h ou a partir das 22h: vale o das 6h47.
+- **Quem recebe:** o mesmo critério de `quaisLembrar` (sem domingo, sem presencial, meso ativo que pede treino, ainda não concluiu hoje).
+- **Envio:** mesmo dia do lembrete das 6h47; um pedido a `/aviso-pagamento` por faixa, com `quando` = a hora da faixa (`inicio: true` no 1º lote da faixa). Faixa a menos de 2 min ou a mais de 35 h: os alunos dela voltam ao lembrete das 6h47. O robô passou a ler `registros` dos últimos 28 dias (antes 8) só para o `inicioEm`.
+- **Mensagem:** "Seu treino está chegando" / "Como você dormiu e se alimentou hoje?..." sem dado de saúde. O Worker segue pulando quem já concluiu treino no dia.
+- **Um por dia:** o Worker guarda `lembreteEm` ao entregar um `lembrete` e não manda outro no mesmo dia de Brasília; se o horário habitual mudar entre rodadas e sobrar uma faixa antiga, só a primeira a disparar chega.
+- **Rodada nova substitui o dia:** o 1º pedido da rodada (o das 6h47) leva `limparDia` (AAAA-MM-DD do aviso); o Worker apaga todos os lotes pendentes que caem nesse dia de Brasília antes de guardar os novos. Lotes de outros dias não são tocados. Quem saiu da lista (bloqueado, mudou o dia, mudou o horário) não recebe mais de uma rodada antiga.
 
 # Vários aparelhos e "Apagar de vez" (10/11/2026)
 - **Vários aparelhos:** `fixas` no storage do DO = lista de até 3 `{ i: inscrição, d: tipos desligados, em }`. `/inscrever` atualiza o aparelho pelo `endpoint`; `/desinscrever` com `{ endpoint }` tira só aquele (sem `endpoint`, todos). O aviso vai a todos os aparelhos que não desligaram o tipo; 404/410 apaga só a inscrição morta.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { b64u } from './b64'
-import { alvosDe, comAparelho, endpointOk, semAparelho, validarEsquecer, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeDO, passoAgenda, prefixoAgenda, uidOk, validarAvisos, validarDesligados, validarRecado, tipoCoachOk, nomeLimpo, nomeCoaches, validarFimEm, validarInscricao } from './validar'
+import { alvosDe, comAparelho, endpointOk, semAparelho, validarEsquecer, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeDO, passoAgenda, prefixoAgenda, uidOk, validarAvisos, chavesDoDia, validarDesligados, validarRecado, tipoCoachOk, nomeLimpo, nomeCoaches, validarFimEm, validarInscricao } from './validar'
 
 const p256dh = b64u(new Uint8Array([4, ...new Array(64).fill(7)]))
 const auth = b64u(new Uint8Array(16).fill(9))
@@ -91,6 +91,9 @@ describe('validarAvisos', () => {
 })
 
 describe('validarAvisos: lembrete do treino', () => {
+  it('aceita o tipo antes-treino', () => {
+    expect(validarAvisos({ projeto: 'forca--app', avisos: [{ uid: 'u1', tipo: 'antes-treino' }] })?.avisos[0].tipo).toBe('antes-treino')
+  })
   it('aceita o tipo treino-hoje', () => {
     expect(validarAvisos({ projeto: 'forca--app', avisos: [{ uid: 'u1', tipo: 'treino-hoje' }] })?.avisos[0].tipo).toBe('treino-hoje')
   })
@@ -237,5 +240,21 @@ describe('validarEsquecer', () => {
   it('recusa o resto', () => {
     for (const c of [null, {}, { projeto: 'outro', uids: ['u1'] }, { projeto: 'forca--app', uids: [] }, { projeto: 'forca--app', uids: ['__vapid'] }, { projeto: 'forca--app', uids: ['a:b'] }, { projeto: 'forca--app', uids: 'u1' }, { projeto: 'forca--app', uids: Array.from({ length: 21 }, (_, i) => `u${i}`) }])
       expect(validarEsquecer(c)).toBeNull()
+  })
+})
+
+describe('limparDia e chavesDoDia', () => {
+  const agora = Date.parse('2026-12-01T12:00:00Z')
+  const c = (extra: object) => ({ projeto: 'forca--app', avisos: [], quando: agora + 3600_000, inicio: true, ...extra })
+  it('aceita AAAA-MM-DD com quando; recusa formato ruim ou sem quando', () => {
+    expect(validarAvisos(c({ limparDia: '2026-12-02' }), agora)?.limparDia).toBe('2026-12-02')
+    for (const d of ['2026-12-2', '2026-13-45', 'x', 5, null]) expect(validarAvisos(c({ limparDia: d }), agora)).toBeNull()
+    expect(validarAvisos({ projeto: 'forca--app', avisos: [], limparDia: '2026-12-02' })).toBeNull()
+  })
+  it('chavesDoDia pega só o dia de Brasília [00:00, 24:00)', () => {
+    const k = (iso: string) => `${prefixoAgenda(Date.parse(iso))}x`
+    const dentro = [k('2026-12-02T00:00:00-03:00'), k('2026-12-02T18:00:00-03:00'), k('2026-12-02T23:59:00-03:00')]
+    const fora = [k('2026-12-01T23:59:00-03:00'), k('2026-12-03T00:00:00-03:00')]
+    expect(chavesDoDia([...dentro, ...fora, 'ag:lixo:x'], '2026-12-02')).toEqual(dentro)
   })
 })

@@ -94,6 +94,49 @@ export function proximoLembrete(agora) {
   return hoje - agora >= 10 * 60_000 ? hoje : hoje + 86400_000
 }
 
+// Horário habitual de início do treino, para avisar ~10 min antes ("antes-treino").
+// `inicios`: inicioEm (ms) dos registros dos últimos 28 dias; `diaSemana`: 0 = domingo, do dia do aviso (Brasília).
+// Mediana dos inícios no mesmo dia da semana (>= 2 amostras); senão a mediana geral (>= 3); senão null.
+// Devolve o minuto do dia (Brasília) em que o aviso sai: mediana - 10 min, arredondado para baixo em faixas de 5 min
+// (alunos de horário parecido caem no mesmo lote). Fora de 05:00 a 21:59 devolve null (vale o lembrete normal das 6h47).
+const MIN_ANTECEDENCIA = 10
+const mediana = (v) => {
+  const o = [...v].sort((a, b) => a - b)
+  const m = o.length >> 1
+  return o.length % 2 ? o[m] : Math.floor((o[m - 1] + o[m]) / 2)
+}
+export function horarioHabitual(inicios, diaSemana) {
+  const amostras = inicios.filter(Number.isFinite).map((ms) => {
+    const local = ms - 3 * 3600_000 // Brasília = UTC-3, sem horário de verão
+    return { dia: new Date(local).getUTCDay(), min: Math.floor((((local % 86400_000) + 86400_000) % 86400_000) / 60_000) }
+  })
+  const doDia = amostras.filter((a) => a.dia === diaSemana)
+  const base = doDia.length >= 2 ? doDia : amostras.length >= 3 ? amostras : null
+  if (!base) return null
+  const aviso = Math.floor((mediana(base.map((a) => a.min)) - MIN_ANTECEDENCIA) / 5) * 5
+  return aviso < 5 * 60 || aviso >= 22 * 60 ? null : aviso
+}
+
+// Separa quem recebe o aviso na faixa do horário habitual de quem fica no lembrete das 6h47.
+// `avisos`: saída de quaisLembrar; `iniciosPorAluno`: Map uid -> [inicioEm ms]; `diaChave`: AAAA-MM-DD do aviso.
+// Devolve { padrao: avisos 'treino-hoje', faixas: Map<quando (ms), avisos 'antes-treino'> }.
+// Cada aluno aparece em um só lugar (no máximo 1 aviso por dia).
+export function agruparPorHorario(avisos, iniciosPorAluno, diaChave) {
+  const diaSemana = diaDaSemana(numeroDoDia(diaChave))
+  const padrao = []
+  const faixas = new Map()
+  for (const a of avisos) {
+    const min = horarioHabitual(iniciosPorAluno.get(a.uid) ?? [], diaSemana)
+    if (min == null) {
+      padrao.push(a)
+      continue
+    }
+    const quando = Date.parse(`${diaChave}T00:00:00-03:00`) + min * 60_000
+    faixas.set(quando, [...(faixas.get(quando) ?? []), { uid: a.uid, tipo: 'antes-treino' }])
+  }
+  return { padrao, faixas }
+}
+
 const base64url = (buf) => Buffer.from(buf).toString('base64url')
 
 export function assinarJwt(sa, agoraSeg) {
@@ -124,31 +167,60 @@ async function executar() {
   // Lembrete agendado (AGENDAR=1): calcula para as próximas 6h47 e o Worker guarda até lá.
   const quando = lembrete && process.env.AGENDAR === '1' ? proximoLembrete(agora) : undefined
   let avisos
+  const iniciosPorAluno = new Map()
+  let faixas = new Map()
   if (lembrete) {
     const mesos = (await db.collection('mesos').select('alunoId', 'inicio', 'semanas', 'frequencia', 'dias').get()).docs.map((d) => ({ id: d.id, ...d.data() }))
-    // Treinos da semana atual de cada meso: mexidos nos últimos 8 dias (filtro de um campo só, sem índice composto).
-    const recentes = await db.collection('registros').where('atualizadoEm', '>=', new Date(agora - 8 * 86400_000)).select('alunoId', 'mesoId', 'semana', 'realizado', 'realizadoEm').get()
-    avisos = quaisLembrar(alunos, mesos, recentes.docs.map((d) => d.data()), quando ?? agora)
+    // Mexidos nos últimos 28 dias (filtro de um campo só, sem índice composto): os 8 últimos dias contam os treinos da
+    // semana do meso; os 28 dão o horário habitual (inicioEm) do aviso "antes do treino".
+    const recentes = (await db.collection('registros').where('atualizadoEm', '>=', new Date(agora - 28 * 86400_000)).select('alunoId', 'mesoId', 'semana', 'realizado', 'realizadoEm', 'inicioEm', 'atualizadoEm').get()).docs.map((d) => d.data())
+    const corte8 = agora - 8 * 86400_000
+    avisos = quaisLembrar(alunos, mesos, recentes.filter((r) => (emMillis(r.atualizadoEm) ?? 0) >= corte8), quando ?? agora)
+    if (quando) {
+      for (const r of recentes) {
+        const ms = emMillis(r.inicioEm)
+        // Editar treino antigo muda atualizadoEm mas não inicioEm: só vale início dos últimos 28 dias.
+        if (!r.alunoId || !Number.isFinite(ms) || ms < agora - 28 * 86400_000 || ms > agora) continue
+        iniciosPorAluno.set(r.alunoId, [...(iniciosPorAluno.get(r.alunoId) ?? []), ms])
+      }
+      ;({ padrao: avisos, faixas } = agruparPorHorario(avisos, iniciosPorAluno, diaBrasilia(quando)))
+      // Faixa fora da janela do Worker (de 2 min a 35 h à frente): o aluno volta para o lembrete das 6h47.
+      for (const [hora, lista] of [...faixas]) {
+        if (hora >= agora + 2 * 60_000 && hora <= agora + 35 * 3600_000) continue
+        faixas.delete(hora)
+        avisos.push(...lista.map((a) => ({ uid: a.uid, tipo: 'treino-hoje' })))
+      }
+    }
   } else avisos = quaisAvisar(alunos, agora)
   const tres = avisos.filter((a) => a.tipo === 'vence-3d').length
 
-  // Agendado: manda pelo menos um lote (mesmo vazio), para trocar a lista guardada de uma rodada anterior.
-  let enviados = 0
-  for (let i = 0; i < Math.max(avisos.length, quando ? 1 : 0); i += LOTE) {
-    const lote = avisos.slice(i, i + LOTE)
-    const jwt = assinarJwt(sa, Math.floor(Date.now() / 1000))
-    const res = await fetch(`${PUSH_URL}/aviso-pagamento`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ projeto, avisos: lote, ...(quando ? { quando, inicio: i === 0 } : {}) }),
-    })
-    if (!res.ok) throw new Error(`Worker respondeu HTTP ${res.status} (${marca}).`)
-    const r = await res.json()
-    enviados += r.enviados ?? r.agendados ?? 0
+  // Manda os avisos em lotes. Agendado: pelo menos um lote (mesmo vazio), para trocar a lista guardada de uma rodada anterior.
+  const mandar = async (lista, hora, limparDia) => {
+    let n = 0
+    for (let i = 0; i < Math.max(lista.length, hora ? 1 : 0); i += LOTE) {
+      const lote = lista.slice(i, i + LOTE)
+      const jwt = assinarJwt(sa, Math.floor(Date.now() / 1000))
+      const res = await fetch(`${PUSH_URL}/aviso-pagamento`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projeto, avisos: lote, ...(hora ? { quando: hora, inicio: i === 0, ...(limparDia && i === 0 ? { limparDia } : {}) } : {}) }),
+      })
+      if (!res.ok) throw new Error(`Worker respondeu HTTP ${res.status} (${marca}).`)
+      const r = await res.json()
+      n += r.enviados ?? r.agendados ?? 0
+    }
+    return n
+  }
+  let enviados = await mandar(avisos, quando, quando ? diaBrasilia(quando) : undefined)
+  // Faixas do horário habitual: um envio por faixa (cada `quando` troca só o que já estava guardado para ele).
+  let naFaixa = 0
+  for (const [hora, lista] of [...faixas].sort((a, b) => a[0] - b[0])) {
+    enviados += await mandar(lista, hora)
+    naFaixa += lista.length
   }
 
   const saida = lembrete
-    ? `## Lembrete do treino do dia (${marca})\n\n- Alunos a lembrar: ${avisos.length}\n- ${quando ? `Agendados para ${new Date(quando).toLocaleString('pt-BR', { timeZone: FUSO })}` : 'Enviados'}: ${enviados}\n`
+    ? `## Lembrete do treino do dia (${marca})\n\n- Alunos a lembrar: ${avisos.length + naFaixa} (${naFaixa} no horário habitual, ${faixas.size} faixas)\n- ${quando ? `Agendados para ${new Date(quando).toLocaleString('pt-BR', { timeZone: FUSO })}` : 'Enviados'}: ${enviados}\n`
     : `## Avisos de mensalidade (${marca})\n\n- Vencem em 3 dias: ${tres}\n- Vencem hoje: ${avisos.length - tres}\n- Enviados: ${enviados}\n`
   console.log(saida)
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, saida)

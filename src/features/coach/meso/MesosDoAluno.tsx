@@ -102,6 +102,7 @@ export default function MesosDoAluno({ uid }: { uid: string }) {
       <Painel aberto={mais}>
         <div className="mb-3 flex flex-wrap gap-2">
           <Botao onClick={() => ir(`/aluno/${uid}/evolucao`)}>Evolução</Botao>
+          <Botao onClick={() => ir(`/aluno/${uid}/registros`)}>Check-in e cardio</Botao>
           <Botao onClick={() => ir(`/aluno/${uid}/avaliacoes`)}>Avaliação física</Botao>
           <Botao onClick={() => ir(`/aluno/${uid}/fisio`)}>Físio · orientações</Botao>
           <Botao className="inline-flex items-center gap-1.5" onClick={() => ir(`/aluno/${uid}/anamnese`)}>

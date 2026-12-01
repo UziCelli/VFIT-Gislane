@@ -120,8 +120,11 @@ export const AVISOS_ALUNO = [
   ['mensalidade', 'Vencimento da mensalidade'],
 ] as const
 export const AVISOS_COACH = [
+  ['iniciou', 'Aluno começou o treino'],
   ['concluiu', 'Aluno concluiu o treino'],
   ['comentou', 'Aluno escreveu uma anotação'],
+  ['cardio', 'Aluno registrou cardio'],
+  ['checkin', 'Aluno respondeu o check-in'],
   ['pagou', 'Aluno tocou em "Já paguei"'],
 ] as const
 // Vídeos privados (#253): só aparecem em Conta quando a função estiver ligada (VIDEOS_PRIVADOS em lib/midias.ts).
@@ -232,9 +235,9 @@ export async function avisarTreinoPronto(alunoId: string): Promise<'enviado' | '
   }
 }
 
-// Aluno: avisa o coach (concluiu o treino, escreveu anotação, tocou "Já paguei"). Silencioso: sem rede, o aviso
+// Aluno: avisa o coach (começou/concluiu o treino, anotação, cardio, check-in, tocou "Já paguei"). Silencioso: sem rede, o aviso
 // se perde (o dado em si já foi gravado no Firestore). O Worker limita a 1 por tipo a cada 10 min.
-export function avisarCoach(tipo: 'concluiu' | 'comentou' | 'pagou') {
+export function avisarCoach(tipo: (typeof AVISOS_COACH)[number][0]) {
   if (!BASE) return
   chamar(BASE, '/avisar-coach', { tipo }).catch(() => {})
 }

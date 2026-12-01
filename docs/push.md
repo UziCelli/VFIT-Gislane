@@ -34,7 +34,7 @@ Avisa "Descanso acabou / Volte para o treino 💪" na hora certa, mesmo com o ap
 - Para ver o Worker localmente: `cd push && npx wrangler@4 deploy --dry-run` (só empacota, não precisa de conta).
 
 ## Outros avisos (09/11/2026)
-Além do descanso, o Worker manda: treino pronto, mensalidade, lembrete do treino do dia, aviso escrito pelo coach e, para o coach, "concluiu", "anotou" e "Já paguei". Rotas, limites e textos: `docs/plano-notificacoes.md`. Cada tipo liga/desliga em Conta.
+Além do descanso, o Worker manda: treino pronto, mensalidade, lembrete do treino do dia, aviso escrito pelo coach e, para o coach, "começou", "concluiu", "anotou", "registrou cardio", "respondeu o check-in" e "Já paguei". Rotas, limites e textos: `docs/plano-notificacoes.md`. Cada tipo liga/desliga em Conta.
 
 ## Testes
 `npm test` roda `push/src/*.test.ts` (sem rede): JWT do Firebase, criptografia (vetor do RFC 8291), JWT VAPID, validação, acesso (permitido/bloqueado/coach/vencido/erro de rede, cache e limite de 30/min) e CORS. `npm run typecheck` confere também `push/` (`push/tsconfig.json`).

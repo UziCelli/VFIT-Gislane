@@ -1,6 +1,7 @@
 import { doc } from 'firebase/firestore'
 import { useState } from 'react'
 import { desfazerCardio, registrarCardio } from '../../lib/acoes'
+import { avisarCoach } from '../../lib/push'
 import { idCardio, rotuloCardio, TIPOS, type CardioDoc, type TipoCardio } from '../../lib/cardio'
 import { db } from '../../lib/firebase'
 import { useDoc } from '../../lib/hooks'
@@ -28,7 +29,8 @@ export default function CardioHoje({ uid, hoje }: { uid: string; hoje: Date }) {
   const salvar = () => {
     const n = min.trim() === '' ? undefined : Number(min)
     if (n !== undefined && (!Number.isInteger(n) || n < 1 || n > 600)) return setErro(true)
-    registrarCardio(uid, dia, { tipo, min: n })
+    // Avisa o coach só depois que o servidor aceitou (offline: quando sincronizar). O Worker ignora o coach.
+    void registrarCardio(uid, dia, { tipo, min: n }).then(() => avisarCoach('cardio'))
     setAberto(false)
   }
   const detalhe = [feito?.tipo && rotuloCardio(feito.tipo), feito?.min && `${feito.min} min`].filter(Boolean).join(' · ')

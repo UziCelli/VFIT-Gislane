@@ -78,6 +78,7 @@ for (const pedido of (await db.collection('exclusoes').get()).docs) {
     ...(await refsDe('logs', 'uid', uid)),
     db.doc(`notas/${uid}`),
     db.doc(`fotos/${uid}`),
+    db.doc(`ranking/${uid}`),
     db.doc(`usuarios/${uid}`),
   ]
   await apagarLotes(refs)

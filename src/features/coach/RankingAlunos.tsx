@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
-import { collection, onSnapshot, query, Timestamp, where } from 'firebase/firestore'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { collection, doc, onSnapshot, query, serverTimestamp, Timestamp, where, writeBatch } from 'firebase/firestore'
 import { inicioDoDiaSP, type Usuario } from '../../lib/acesso'
 import { docParaMeso, type MesoSalvo } from '../../lib/conversores'
 import { rankingAlunos, type LinhaRanking, type RegistroEvolucao } from '../../lib/evolucao'
 import { db } from '../../lib/firebase'
+import { docRanking, mudancasRanking, type DocRanking } from '../../lib/rankingPublico'
+import { registrarErro } from '../../lib/log'
 import { janelaSemanas, ordenarPor, rankingXp, type ExtrasXp, type LinhaXp } from '../../lib/xp'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet } from '../../lib/hooks'
 import { Cartao, Pagina } from '../../ui'
@@ -40,6 +42,7 @@ const QUADROS: Record<'xp' | 'volume' | 'frequencia' | 'sequencia' | 'recordes',
 }
 // YYYY-MM-DD de São Paulo do dia numérico (campo `dia` dos cardios).
 const diaTexto = (dia: number) => new Date(inicioDoDiaSP(dia)).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' })
+const LOTE_RANKING = 15
 const MEDALHA = ['text-amber-400', 'text-slate-300', 'text-orange-400']
 
 export default function RankingAlunos() {
@@ -51,6 +54,10 @@ export default function RankingAlunos() {
   const [registros, setRegistros] = useState<RegistroEvolucao[]>([])
   // Chave dos mesos cujos registros já chegaram todos: antes disso a lista mostrava 0% e reordenava (27/11/2026).
   const [chegou, setChegou] = useState<string | null>(null)
+  // Leitura de registros que falhou: a tela mostra o que há, mas o ranking dos alunos não é publicado (XP sairia menor).
+  const [falhaRegistros, setFalhaRegistros] = useState(false)
+  // Algum pedaço ainda só do cache do aparelho (offline ou o servidor não respondeu): não publica.
+  const [registrosCache, setRegistrosCache] = useState(true)
   const agora = new Date()
   const hoje = new Date(agora.getTime() - 3 * 3600_000).toISOString().slice(0, 10)
 
@@ -71,16 +78,27 @@ export default function RankingAlunos() {
     const ids = chave ? chave.split(',') : []
     const partes: RegistroEvolucao[][] = []
     setRegistros([])
+    setFalhaRegistros(false)
+    setRegistrosCache(true)
+    const doCache: boolean[] = []
     const n = Math.ceil(ids.length / 30)
     if (!n) setChegou(chave)
     // Erro (offline sem cache, negado) também conta como chegou: mostra o que há em vez de "Carregando…" para sempre.
-    const pronto = () => { if (partes.filter(Boolean).length === n) setChegou(chave) }
+    const pronto = () => {
+      if (partes.filter(Boolean).length !== n) return
+      setChegou(chave)
+      setRegistrosCache(doCache.some(Boolean))
+    }
+    if (!n) setRegistrosCache(false)
     const fins = Array.from({ length: n }, (_, i) =>
-      onSnapshot(query(collection(db, 'registros'), where('mesoId', 'in', ids.slice(i * 30, i * 30 + 30))), (s) => {
-        partes[i] = s.docs.map((d) => d.data() as RegistroEvolucao)
-        setRegistros(partes.flat())
+      onSnapshot(query(collection(db, 'registros'), where('mesoId', 'in', ids.slice(i * 30, i * 30 + 30))), { includeMetadataChanges: true }, (s) => {
+        doCache[i] = s.metadata.fromCache
+        if (!partes[i] || s.docChanges().length) {
+          partes[i] = s.docs.map((d) => d.data() as RegistroEvolucao)
+          setRegistros(partes.flat())
+        }
         pronto()
-      }, () => { partes[i] ??= []; pronto() }),
+      }, () => { partes[i] ??= []; doCache[i] = false; setFalhaRegistros(true); pronto() }),
     )
     return () => fins.forEach((f) => f())
   }, [chave])
@@ -91,17 +109,20 @@ export default function RankingAlunos() {
   const [cardios, setCardios] = useState<{ alunoId: string; dia: string; min: number }[] | null>(null)
   const [checkins, setCheckins] = useState<{ alunoId: string; em: number }[] | null>(null)
   const [falhaExtras, setFalhaExtras] = useState(false)
+  const [extrasCache, setExtrasCache] = useState({ cardios: true, checkins: true })
   useEffect(() => {
     const ini = diaTexto(j4.inicio)
     const fim = diaTexto(j4.fim)
     const de = Timestamp.fromMillis(inicioDoDiaSP(j4.inicio))
     const ate = Timestamp.fromMillis(inicioDoDiaSP(j4.fim))
     const falha = () => { setFalhaExtras(true); setCardios((x) => x ?? []); setCheckins((x) => x ?? []) }
-    const a = onSnapshot(query(collection(db, 'cardios'), where('dia', '>=', ini), where('dia', '<', fim)), (sn) => {
-      setCardios(sn.docs.map((d) => ({ alunoId: String(d.get('alunoId')), dia: String(d.get('dia')), min: Number(d.get('min')) || 0 })))
+    const a = onSnapshot(query(collection(db, 'cardios'), where('dia', '>=', ini), where('dia', '<', fim)), { includeMetadataChanges: true }, (sn) => {
+      setExtrasCache((x) => ({ ...x, cardios: sn.metadata.fromCache }))
+      if (sn.docChanges().length || sn.size === 0) setCardios(sn.docs.map((d) => ({ alunoId: String(d.get('alunoId')), dia: String(d.get('dia')), min: Number(d.get('min')) || 0 })))
     }, falha)
-    const b = onSnapshot(query(collection(db, 'fisioCheckins'), where('em', '>=', de), where('em', '<', ate)), (sn) => {
-      setCheckins(sn.docs.flatMap((d) => {
+    const b = onSnapshot(query(collection(db, 'fisioCheckins'), where('em', '>=', de), where('em', '<', ate)), { includeMetadataChanges: true }, (sn) => {
+      setExtrasCache((x) => ({ ...x, checkins: sn.metadata.fromCache }))
+      if (sn.docChanges().length || sn.size === 0) setCheckins(sn.docs.flatMap((d) => {
         const em = d.get('em') as Timestamp | null
         return em ? [{ alunoId: String(d.get('alunoId')), em: em.toMillis() }] : []
       }))
@@ -110,8 +131,10 @@ export default function RankingAlunos() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [j4.inicio, j4.fim])
 
-  const linhasXp = useMemo(() => {
-    const j = janelaSemanas(new Date(), semanas)
+  // Uma lista por janela: a tela mostra a escolhida e o ranking dos alunos (ranking/{uid}) usa as duas.
+  const porJanela = useMemo(() => {
+    const calcular = (n: number) => {
+    const j = janelaSemanas(new Date(), n)
     const ini = diaTexto(j.inicio)
     const fim = diaTexto(j.fim)
     const extras = new Map<string, ExtrasXp>()
@@ -124,8 +147,11 @@ export default function RankingAlunos() {
       mesos.dados.filter((d) => ids.has(d.alunoId)).map((d) => ({ id: d.id, alunoId: d.alunoId, meso: docParaMeso(d) })),
       registros, extras, j, new Date(),
     )
+    }
+    return { 1: calcular(1), 4: calcular(4) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ativos, mesos.dados, registros, cardios, checkins, semanas, hoje])
+  }, [ativos, mesos.dados, registros, cardios, checkins, hoje])
+  const linhasXp = semanas === 1 ? porJanela[1] : porJanela[4]
 
   const linhas = useMemo(() => {
     const ids = new Set(ativos.map((a) => a.id))
@@ -149,6 +175,45 @@ export default function RankingAlunos() {
   const total = novo ? listaXp.length : listaEv.length
 
   const carregando = alunos.carregando || mesos.carregando || chegou !== chave || (novo && (cardios === null || checkins === null))
+
+  // Ranking dos alunos: grava ranking/{uid} de quem ligou "Aparecer no ranking" e apaga o de quem saiu, está
+  // bloqueado ou inativo. Só com tudo carregado e sem falha nos extras (senão o XP sairia menor), só o que mudou,
+  // em lote. Falha não quebra a tela: fica no log e tenta de novo na próxima abertura.
+  const publicos = useLista<DocRanking>(useMemo(() => collection(db, 'ranking'), []))
+  const tentado = useRef('')
+  // Independe da aba aberta: exige cardios e check-ins lidos, e tudo confirmado pelo servidor (cache pode estar incompleto
+  // e a gravação ficaria na fila do aparelho, mesmo depois de sair da tela).
+  const pronto = !alunos.carregando && !mesos.carregando && chegou === chave && cardios !== null && checkins !== null
+    && !falhaExtras && !falhaRegistros && !publicos.carregando && !publicos.erro && !alunos.erro && !mesos.erro
+    && !registrosCache && !extrasCache.cardios && !extrasCache.checkins && !alunos.cache && !mesos.cache && !publicos.cache
+  useEffect(() => {
+    if (!pronto) return
+    const um = new Map(porJanela[1].map((l) => [l.id, l]))
+    const desejado = new Map<string, DocRanking>()
+    for (const l of porJanela[4]) {
+      const a = alunos.dados.find((x) => x.id === l.id)
+      const s1 = um.get(l.id)
+      if (a?.rankingPublico === true && a.status === 'ativo' && s1) desejado.set(l.id, docRanking(a.nome, s1, l))
+    }
+    const { gravar, apagar } = mudancasRanking(desejado, publicos.dados)
+    if (!gravar.length && !apagar.length) return
+    const assinatura = JSON.stringify([gravar, apagar])
+    if (tentado.current === assinatura) return
+    tentado.current = assinatura
+    const ops = [...gravar.map(([id, d]) => ({ id, d })), ...apagar.map((id) => ({ id, d: null }))]
+    void (async () => {
+      // Lotes pequenos: as regras consultam usuarios/{uid} (opt-in) de cada gravação e o perfil do coach, e o
+      // Firestore aceita só 20 consultas de documento por lote.
+      for (let i = 0; i < ops.length; i += LOTE_RANKING) {
+        const b = writeBatch(db)
+        for (const { id, d } of ops.slice(i, i + LOTE_RANKING)) {
+          if (d) b.set(doc(db, 'ranking', id), { ...d, atualizadoEm: serverTimestamp() })
+          else b.delete(doc(db, 'ranking', id))
+        }
+        await b.commit()
+      }
+    })().catch((e) => registrarErro('gravacao', `ranking dos alunos: ${e instanceof Error ? e.message : String(e)}`))
+  }, [pronto, porJanela, alunos.dados, publicos.dados])
   const vazio = aba === 'risco' ? 'Nenhum aluno com treino previsto.' : 'Nenhum aluno ainda.'
   const periodoTexto = semanas === 1 ? 'nesta semana' : 'nas 4 últimas semanas'
   const legenda = novo

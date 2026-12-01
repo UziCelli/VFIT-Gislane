@@ -275,6 +275,7 @@ export async function apagarAluno(uid: string) {
   }
   await deleteDoc(doc(db, 'notas', uid))
   await deleteDoc(doc(db, 'fotos', uid))
+  await deleteDoc(doc(db, 'ranking', uid))
   await deleteDoc(doc(db, 'usuarios', uid))
 }
 
@@ -462,6 +463,15 @@ export const salvarNome = (uid: string, nome: string) => updateDoc(doc(db, 'usua
 export const salvarSelo = (uid: string, selo: boolean) => updateDoc(doc(db, 'usuarios', uid), { selo })
 // Escolha da carga sugerida pelas repetições (RM): vale para aluno e coach, cada um no próprio perfil.
 export const salvarEstimativaRm = (uid: string, estimativaRm: boolean) => updateDoc(doc(db, 'usuarios', uid), { estimativaRm })
+
+// Ranking dos alunos (opt-in). Ligar só marca o perfil (o coach grava ranking/{uid} ao abrir o ranking). Desligar apaga
+// o próprio ranking/{uid} no mesmo lote, para sair da lista na hora.
+export async function salvarRankingPublico(uid: string, ligado: boolean) {
+  const b = writeBatch(db)
+  b.update(doc(db, 'usuarios', uid), { rankingPublico: ligado })
+  if (!ligado) b.delete(doc(db, 'ranking', uid))
+  await b.commit()
+}
 
 // Prêmio por feedback (só o coach grava; o aluno não tem permissão nas regras): coroa por 30 dias + ajuste de treino na frente.
 export const darCoroa = (uid: string, agoraMs = Date.now()) =>

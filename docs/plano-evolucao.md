@@ -65,14 +65,22 @@ Avaliação física e relatórios escritos ficam para depois (Fase 3).
    - `docs/mapa.md` (arquivos e um ponto sensível), `docs/estado-sessao.md` e `docs/apresentacao.md`.
 
 ## XP e nível (ranking do coach)
-Só no coach (`src/lib/xp.ts`, pesos em `PESOS_XP`); nada é gravado nem aparece para o aluno. Janela = semana atual ou 4 últimas semanas.
+Calculado no aparelho do coach (`src/lib/xp.ts`, pesos em `PESOS_XP`); o aluno só vê o ranking se optar (próxima seção). Janela = semana atual ou 4 últimas semanas.
 - XP = 10 × treinos concluídos + floor(volume de carga em kg ÷ 500) + 25 × recordes + 20 × semanas seguidas (sequência atual) + 5 × check-ins respondidos + 3 × cardios registrados.
 - Volume, recordes e treinos usam as fórmulas do motor (`metricasExercicio`, `recordesDe`) e só contam o que caiu na janela.
 - Nível = floor(√(XP ÷ 50)) + 1; o nível n começa em 50 × (n − 1)² XP. A barra mostra o XP no nível sobre o que falta para o próximo.
 - Check-in é dado de saúde: só se conta o número de respostas; nenhuma nota é lida ou mostrada. Cardios e check-ins são lidos só das 4 últimas semanas, por data.
 - Limite: os registros vêm só do meso atual de cada aluno, então treinos de um meso anterior dentro da janela não entram.
 
+## Ranking dos alunos (opt-in)
+O aluno vê um ranking só com quem aceitou aparecer (`#/ranking`, cartão no Início; `RankingAluno.tsx`). Padrão: desligado.
+- **Opt-in:** `usuarios/{uid}.rankingPublico` (boolean), ligado pelo próprio aluno no interruptor "Aparecer no ranking". Ao desligar, o app apaga `ranking/{uid}` no mesmo lote: sai da lista na hora.
+- **Privacidade:** `ranking/{uid}` guarda só `nome` (primeiro nome), `xpSemana`, `xp4`, `nivel`, `treinos4`, `volume4` (kg inteiro), `sequencia`, `recordes4` e `atualizadoEm`. Nunca sobrenome, e-mail, check-in, dor, cardio detalhado nem outro dado de saúde. O XP usa as mesmas fórmulas do ranking do coach (`xp.ts`); `src/lib/rankingPublico.ts` só monta o documento.
+- **Atualização:** só o app do coach grava (regra Firestore: `isCoach()` com chaves e tipos fixos). Quando o coach abre o ranking e tudo carregou (sem falha nos cardios/check-ins), grava em lote os alunos ativos com `rankingPublico` ligado, só o que mudou, e apaga o doc de quem desligou, foi bloqueado ou arquivado. Ou seja, **os números dos alunos só se atualizam quando o coach abre o ranking**; a tela do aluno mostra "Atualizado em …". Falha na gravação fica no log e não quebra a tela.
+- **Leitura:** aluno liberado (ativo e em dia) e coach. Aluno apaga só o próprio doc.
+- **LGPD:** `apagarAluno` e a limpeza diária (`tools/limpeza-lgpd.mjs`) apagam `ranking/{uid}`.
+
 ## Custo de leitura (plano grátis)
 - O aluno lê todos os próprios registros (cerca de 100 a 300 documentos em 1 ano) ao abrir a Evolução e o Treino (por causa do recorde).
-- O ranking lê só os mesos atuais, mais os cardios e check-ins das 4 últimas semanas.
+- O ranking lê só os mesos atuais, mais os cardios e check-ins das 4 últimas semanas, e a coleção `ranking` (1 doc por participante). O aluno lê a lista inteira ao abrir `#/ranking` (só se participa).
 - O Início continua igual.

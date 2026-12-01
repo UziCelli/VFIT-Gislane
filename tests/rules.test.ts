@@ -997,6 +997,103 @@ describe('logs', () => {
   });
 });
 
+// Ranking dos alunos (ranking/{uid}): o coach grava; aluno liberado e coach leem; o aluno só apaga o próprio.
+describe('ranking', () => {
+  const rk = (uid: string | undefined, id = 'ana') => doc(db(uid), 'ranking', id);
+  const valido = (extra: object = {}) => ({
+    nome: 'Ana', xpSemana: 40, xp4: 130, nivel: 2, treinos4: 8, volume4: 12000, sequencia: 3, recordes4: 2,
+    atualizadoEm: serverTimestamp(), ...extra,
+  });
+  const semear = () =>
+    env.withSecurityRulesDisabled(async (ctx) => {
+      const admin = ctx.firestore() as unknown as Firestore;
+      await setDoc(doc(admin, 'ranking', 'ana'), { ...valido(), atualizadoEm: Timestamp.now() });
+      await setDoc(doc(admin, 'ranking', 'bia'), { ...valido({ nome: 'Bia' }), atualizadoEm: Timestamp.now() });
+    });
+
+  it('aluno liberado lê um doc e a lista; não logado, vencido e bloqueado não', async () => {
+    await semear();
+    await assertSucceeds(getDoc(rk('bia')));
+    await assertSucceeds(getDocs(collection(db('bia'), 'ranking')));
+    await assertSucceeds(getDoc(rk('car'))); // vencida dentro da tolerância
+    await assertFails(getDoc(rk(undefined)));
+    await assertFails(getDocs(collection(db(), 'ranking')));
+    await assertFails(getDoc(rk('exp')));
+    await assertFails(getDoc(rk('blq')));
+  });
+
+  it('aluno não cria nem altera ranking, nem o próprio', async () => {
+    await assertFails(setDoc(rk('ana'), valido()));
+    await semear();
+    await assertFails(setDoc(rk('ana'), valido({ xp4: 99999 })));
+    await assertFails(updateDoc(rk('ana'), { xp4: 99999 }));
+    await assertFails(setDoc(rk('ana', 'bia'), valido()));
+  });
+
+  it('aluno apaga o próprio, não o de outro', async () => {
+    await semear();
+    await assertFails(deleteDoc(rk('ana', 'bia')));
+    await assertSucceeds(deleteDoc(rk('ana')));
+    await assertSucceeds(deleteDoc(rk('ana'))); // já não existe: continua permitido
+  });
+
+  const optIn = (v: boolean) =>
+    env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore() as unknown as Firestore, 'usuarios', 'ana'), { rankingPublico: v });
+    });
+
+  it('coach não grava quem não ligou o opt-in (ou desligou)', async () => {
+    await assertFails(setDoc(rk('coach'), valido()));
+    await optIn(false);
+    await assertFails(setDoc(rk('coach'), valido()));
+    await assertFails(setDoc(rk('coach', 'nao-existe'), valido()));
+    await assertSucceeds(deleteDoc(rk('coach')));
+  });
+
+  it('coach cria, atualiza e apaga qualquer um; sem 2º fator não grava', async () => {
+    await optIn(true);
+    await assertSucceeds(setDoc(rk('coach'), valido()));
+    await assertSucceeds(setDoc(rk('coach'), valido({ xp4: 200 })));
+    await assertSucceeds(deleteDoc(rk('coach')));
+    const sem = doc(contexto('coach', SEM_FATOR).firestore() as unknown as Firestore, 'ranking', 'ana');
+    await assertFails(setDoc(sem, valido()));
+    await assertFails(getDoc(sem));
+  });
+
+  it('recusa campo extra, campo faltando, tipo errado, valor fora do limite e hora falsa', async () => {
+    await optIn(true);
+    await assertFails(setDoc(rk('coach'), valido({ email: 'a@x.com' })));
+    await assertFails(setDoc(rk('coach'), valido({ checkins: 3 })));
+    const { sequencia: _s, ...faltando } = valido();
+    await assertFails(setDoc(rk('coach'), faltando));
+    await assertFails(setDoc(rk('coach'), valido({ xp4: 1.5 })));
+    await assertFails(setDoc(rk('coach'), valido({ xp4: '130' })));
+    await assertFails(setDoc(rk('coach'), valido({ volume4: -1 })));
+    await assertFails(setDoc(rk('coach'), valido({ xp4: 2000000 })));
+    await assertFails(setDoc(rk('coach'), valido({ nome: '' })));
+    await assertFails(setDoc(rk('coach'), valido({ nome: 'A'.repeat(31) })));
+    await assertFails(setDoc(rk('coach'), valido({ atualizadoEm: Timestamp.fromMillis(1) })));
+  });
+
+  it('aluno liga e desliga rankingPublico no próprio perfil (também vencido), só booleano, só o seu', async () => {
+    await assertSucceeds(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { rankingPublico: true }));
+    await assertSucceeds(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { rankingPublico: false }));
+    await assertSucceeds(updateDoc(doc(db('exp'), 'usuarios', 'exp'), { rankingPublico: true }));
+    await assertFails(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { rankingPublico: 'sim' }));
+    await assertFails(updateDoc(doc(db('ana'), 'usuarios', 'bia'), { rankingPublico: true }));
+    await assertFails(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { rankingPublico: true, status: 'ativo', papel: 'coach' }));
+  });
+
+  it('desligar apaga o ranking no mesmo lote', async () => {
+    await semear();
+    const f = db('ana');
+    const b = writeBatch(f);
+    b.update(doc(f, 'usuarios', 'ana'), { rankingPublico: false });
+    b.delete(doc(f, 'ranking', 'ana'));
+    await assertSucceeds(b.commit());
+  });
+});
+
 // Foto de perfil (fotos/{uid}): JPEG 192x192 em data URL. Só o dono grava; dono e coach leem e apagam.
 describe('fotos', () => {
   const foto = (uid: string | undefined, id = 'ana') => doc(db(uid), 'fotos', id);

@@ -133,7 +133,9 @@ service cloud.firestore {
     match /ranking/{uid} {
       allow read: if isCoach() || liberado();
       allow delete: if isCoach() || (signedIn() && request.auth.uid == uid);
+      // Só de quem está com o opt-in ligado agora: uma tela do coach aberta há tempo não republica quem já saiu.
       allow create, update: if isCoach()
+        && get(/databases/$(database)/documents/usuarios/$(uid)).data.get('rankingPublico', false) == true
         && request.resource.data.keys().hasOnly(['nome', 'xpSemana', 'xp4', 'nivel', 'treinos4', 'volume4', 'sequencia', 'recordes4', 'atualizadoEm'])
         && request.resource.data.keys().hasAll(['nome', 'xpSemana', 'xp4', 'nivel', 'treinos4', 'volume4', 'sequencia', 'recordes4', 'atualizadoEm'])
         && request.resource.data.nome is string && request.resource.data.nome.size() >= 1 && request.resource.data.nome.size() <= 30

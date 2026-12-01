@@ -1037,7 +1037,21 @@ describe('ranking', () => {
     await assertSucceeds(deleteDoc(rk('ana'))); // já não existe: continua permitido
   });
 
+  const optIn = (v: boolean) =>
+    env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore() as unknown as Firestore, 'usuarios', 'ana'), { rankingPublico: v });
+    });
+
+  it('coach não grava quem não ligou o opt-in (ou desligou)', async () => {
+    await assertFails(setDoc(rk('coach'), valido()));
+    await optIn(false);
+    await assertFails(setDoc(rk('coach'), valido()));
+    await assertFails(setDoc(rk('coach', 'nao-existe'), valido()));
+    await assertSucceeds(deleteDoc(rk('coach')));
+  });
+
   it('coach cria, atualiza e apaga qualquer um; sem 2º fator não grava', async () => {
+    await optIn(true);
     await assertSucceeds(setDoc(rk('coach'), valido()));
     await assertSucceeds(setDoc(rk('coach'), valido({ xp4: 200 })));
     await assertSucceeds(deleteDoc(rk('coach')));
@@ -1047,6 +1061,7 @@ describe('ranking', () => {
   });
 
   it('recusa campo extra, campo faltando, tipo errado, valor fora do limite e hora falsa', async () => {
+    await optIn(true);
     await assertFails(setDoc(rk('coach'), valido({ email: 'a@x.com' })));
     await assertFails(setDoc(rk('coach'), valido({ checkins: 3 })));
     const { sequencia: _s, ...faltando } = valido();

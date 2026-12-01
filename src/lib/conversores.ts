@@ -96,10 +96,17 @@ const ehSlot = (x: unknown) => ehObj(x) && typeof x.slotId === 'string' && typeo
 const ehNumOuNulo = (x: unknown) => x === null || (typeof x === 'number' && Number.isFinite(x))
 const ehProgressao = (m: unknown) => mapaSeq(m, 'w', ehNumOuNulo)
 
+// 'YYYY-MM-DD' que existe no calendário (2026-00-01 e 2026-02-30 não passam): o app soma dias a partir dela.
+const dataISOValida = (v: unknown): boolean => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
+  const t = new Date(`${v}T00:00:00Z`)
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === v
+}
+
 export function mesoDocValido(d: unknown): d is MesoDoc {
   if (!ehObj(d)) return false
   if (!Number.isInteger(d.frequencia) || !Number.isInteger(d.semanas) || (d.semanas as number) < 1 || (d.semanas as number) > 52) return false
-  if (typeof d.inicio !== 'string') return false
+  if (!dataISOValida(d.inicio)) return false
   if (!mapaSeq(d.divisao, 't', ehSlot)) return false
   const p = d.progressao
   if (!ehObj(p) || !ehProgressao(p.principais) || !ehProgressao(p.auxiliares)) return false

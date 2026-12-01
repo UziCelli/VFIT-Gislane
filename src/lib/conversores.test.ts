@@ -324,6 +324,8 @@ describe('docParaMesoSeguro (doc de terceiros malformado)', () => {
     ['semanas texto', { semanas: '5' }],
     ['semanas fracionária', { semanas: 2.5 }],
     ['sem inicio', { inicio: undefined }],
+    ['inicio mês 00', { inicio: '2026-00-01' }],
+    ['inicio 30 de fevereiro', { inicio: '2026-02-30' }],
     ['metodos ausente', { metodos: undefined }],
   ])('%s: null', (_n, extra) => {
     expect(docParaMesoSeguro(ruim(extra))).toBeNull()

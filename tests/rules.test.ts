@@ -2387,6 +2387,8 @@ describe('demo grátis', () => {
       await assertFails(setDoc(meso('lead'), doc_('lead', { adicoes: { '1-1': [t1[0]] } })));
       await assertFails(setDoc(meso('lead'), doc_('lead', { progressao: { ...base.progressao, principais: { w1: [1], w2: [1], w3: [1], w4: [1], w5: [1], w6: [1] } } })));
       await assertFails(setDoc(meso('lead'), doc_('lead', { semanas: 4 }))); // a demo tem 5 semanas
+      await assertFails(setDoc(meso('lead'), doc_('lead', { inicio: '2026-00-01' }))); // mês que não existe
+      await assertFails(setDoc(meso('lead'), doc_('lead', { inicio: '2026-13-01' })));
       await assertFails(setDoc(meso('lead'), doc_('lead', { progressao: { ...base.progressao, auxiliares: { w1: [1, 1, 1, 1, 1, 1, 1] } } }))); // semana com mais de 6 séries
       await assertFails(setDoc(meso('lead'), doc_('lead', { progressao: { ...base.progressao, auxiliares: { w1: 5 } } }))); // semana não é lista
       await assertFails(setDoc(meso('lead'), doc_('lead', { progressao: { ...base.progressao, padrao: { x: [1] } } }))); // chave fora de w1..w5

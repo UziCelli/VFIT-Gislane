@@ -32,6 +32,7 @@ const formatarData = (v: string) => {
 
 function statusAluno(a: Aluno): { texto: string; cor: string } {
   if (a.status === 'aguardando') return { texto: 'Aguardando', cor: 'bg-amber-900/50 text-amber-300' }
+  if (a.status === 'demo') return { texto: 'Demo', cor: 'bg-sky-900/50 text-sky-300' }
   if (a.status === 'arquivado') return { texto: 'Arquivado', cor: 'bg-slate-700 text-slate-300' }
   if (a.status === 'bloqueado') return { texto: 'Bloqueado', cor: 'bg-slate-700 text-slate-300' }
   const dias = a.pagoAte ? diasParaVencer(a.pagoAte, new Date()) : -1
@@ -68,7 +69,7 @@ const linhaTabela = { ...linha, initial: { opacity: 0 }, animate: { opacity: 1 }
 // Espera entre a última letra digitada e a lista filtrar (o campo mostra a letra na hora).
 const ESPERA_BUSCA_MS = 150
 
-const ordem = { aguardando: 0, ativo: 1, bloqueado: 2, arquivado: 3 }
+const ordem = { aguardando: 0, demo: 1, ativo: 1, bloqueado: 2, arquivado: 3 }
 
 // Filtros pelo fim do mesociclo (o pagamento já aparece no chip de status).
 const FILTROS: [FiltroMeso, string][] = [
@@ -85,7 +86,9 @@ function comparar(a: Aluno, b: Aluno) {
 
 export default function Alunos() {
   const { dados, carregando } = useLista<Usuario>(query(collection(db, 'usuarios'), where('papel', '==', 'aluno')))
-  const alunos = dados as Aluno[]
+  // Leads da demo grátis (status 'demo') ficam na tela Leads; aqui entram quando viram aluno.
+  const alunos = (dados as Aluno[]).filter((a) => a.status !== 'demo')
+  const nLeads = dados.length - alunos.length
   const mesos = useLista<MesoSalvo>(useMemo(() => query(collection(db, 'mesos')), []))
   const ciclos = useMemo(() => mesos.dados.map((d) => ({ id: d.id, alunoId: d.alunoId, meso: docParaMeso(d) })), [mesos.dados])
   const agora = new Date()
@@ -263,7 +266,7 @@ export default function Alunos() {
   }
 
   return (
-    <Pagina titulo="Alunos" acoes={<Botao tipo="primario" onClick={() => ir('/alunos/novo')}>Novo aluno</Botao>}>
+    <Pagina titulo="Alunos" acoes={<><Botao onClick={() => ir('/leads')}>{nLeads > 0 ? `Leads (${nLeads})` : 'Leads e demo grátis'}</Botao><Botao tipo="primario" onClick={() => ir('/alunos/novo')}>Novo aluno</Botao></>}>
       <div className="mb-4">
         <Campo rotulo="Buscar" placeholder="Nome ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)} />
       </div>

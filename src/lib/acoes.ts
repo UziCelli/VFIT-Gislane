@@ -46,6 +46,7 @@ import {
 import type { Meso, SessaoEditada } from '../engine'
 import { DIAS_COROA, fimDoDiaSaoPaulo, hojeMaisDias, proximoVencimento, type Usuario } from './acesso'
 import { CHAVE_RASCUNHO, VERSAO_ANAMNESE, type Respostas } from './anamnese'
+import { demoAteDe, mesoDemoId, promoAberta, type PromoDemo } from './demo'
 import { arquivadosVencidos } from './alertas'
 import { paraDoc, somarDias, type AvaliacaoForm } from './avaliacao'
 import { idCardio, type TipoCardio } from './cardio'
@@ -607,10 +608,11 @@ export function sincronizarEmail(uid: string, perfilEmail: string) {
   if (email && email !== perfilEmail) updateDoc(doc(db, 'usuarios', uid), { email }).catch(() => {})
 }
 
-// Perfil exatamente como a regra exige: aluno aguardando, sem pagoAte.
-const perfilCadastro = (nome: string, email: string) => ({
+// Perfil exatamente como a regra exige: aluno aguardando (ou 'demo' com demoAte, só com a promo aberta), sem pagoAte.
+const perfilCadastro = (nome: string, email: string, demo = false) => ({
   papel: 'aluno',
-  status: 'aguardando',
+  status: demo ? 'demo' : 'aguardando',
+  ...(demo && { demoAte: demoAteDe(new Date()) }),
   nome,
   email: email.toLowerCase(), // o da regra: igual ao do login
   criadoEm: serverTimestamp(),
@@ -623,9 +625,39 @@ export async function cadastrar(nome: string, email: string, senha: string) {
   if (problemaSenha(senha)) throw new FirebaseError('auth/weak-password', problemaSenha(senha))
   email = email.trim()
   const { user } = await createUserWithEmailAndPassword(auth, email, senha)
-  await setDoc(doc(db, 'usuarios', user.uid), perfilCadastro(nome, user.email ?? email))
+  // Promo da demo grátis aberta (config/demo, lida do servidor já logado)? Nasce 'demo' por 30 dias. Sem promo, erro ou
+  // regra recusando (promo fechou agora): cai no fluxo de sempre, 'aguardando'.
+  const demo = promoAberta(await lerPromoDemo(), new Date())
+  const ref = doc(db, 'usuarios', user.uid)
+  if (demo) {
+    try {
+      await setDoc(ref, perfilCadastro(nome, user.email ?? email, true))
+      return user
+    } catch (e) {
+      if ((e as FirebaseError)?.code !== 'permission-denied') throw e
+    }
+  }
+  await setDoc(ref, perfilCadastro(nome, user.email ?? email))
   return user
 }
+
+// ---------- demo grátis (fase 1b) ----------
+
+// Promoção do projeto: config/demo. Sempre do servidor (cache velho abriria/fecharia a promo errada). Sem doc ou erro = null (fechada).
+export const lerPromoDemo = () =>
+  getDocFromServer(doc(db, 'config', 'demo')).then((d) => (d.exists() ? (d.data() as PromoDemo) : null), () => null)
+
+// Coach liga/desliga. `ate` = YYYY-MM-DD (fim do dia em São Paulo) ou vazio = sem data. whatsapp = só dígitos ou vazio.
+export const salvarPromoDemo = (p: { aberta: boolean; ate: string; whatsapp: string }) =>
+  setDoc(doc(db, 'config', 'demo'), {
+    aberta: p.aberta,
+    ...(p.ate && { ate: Timestamp.fromDate(fimDoDiaSaoPaulo(p.ate)) }),
+    ...(p.whatsapp && { whatsapp: p.whatsapp }),
+  })
+
+// O próprio lead grava UM treino demo (id fixo; a regra só deixa criar, com status demo e dentro do prazo).
+export const criarMesoDemo = (uid: string, meso: Meso) =>
+  setDoc(doc(db, 'mesos', mesoDemoId(uid)), { nome: 'Treino demo', ...mesoParaDoc(meso), alunoId: uid, origem: 'demo', criadoEm: serverTimestamp(), atualizadoEm: serverTimestamp() })
 
 // Login sem perfil (sumiu): recria como aguardando. Transação = sempre no servidor, nunca fila offline,
 // e nunca por cima de um perfil que já exista (erro "ja-existe").

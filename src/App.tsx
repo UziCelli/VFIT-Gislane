@@ -15,6 +15,7 @@ import { Abertura, Aviso, Botao, Centro, Tela } from './ui'
 import { useSair } from './features/auth/BotaoSair'
 import Politica from './features/privacidade/Politica'
 import PagarPix, { PIX } from './features/aluno/PagarPix'
+import DemoVencida from './features/demo/DemoVencida'
 
 // Cada parte baixa só quando abre: o aluno nunca baixa o painel do coach (e vice-versa).
 // Até a parte chegar, segue a mesma tela de abertura (sem tela em branco nem piscar).
@@ -89,7 +90,8 @@ function Principal() {
     else telaPronta()
   }, [estagio, carregando, user, pronta])
   // Aluno aberto além da tolerância: força nova avaliação em pagoAte + 7 dias, senão ele ainda vê o treino e o servidor recusa as gravações.
-  const venceEm = perfil?.papel === 'coach' || !perfil?.pagoAte ? 0 : perfil.pagoAte.toMillis() + CARENCIA_DIAS * 86400_000
+  // Lead em demo: reavalia no demoAte (sem tolerância).
+  const venceEm = perfil?.papel === 'coach' ? 0 : perfil?.status === 'demo' ? (perfil.demoAte?.toMillis() ?? 0) : !perfil?.pagoAte ? 0 : perfil.pagoAte.toMillis() + CARENCIA_DIAS * 86400_000
   const [tique, atualizar] = useState(0)
   useEffect(() => {
     const falta = venceEm - Date.now()
@@ -181,6 +183,7 @@ function Vigia({ papel }: { papel: 'coach' | 'aluno' }) {
 
 function SemAcesso({ uid, perfil }: { uid: string; perfil: Usuario }) {
   const [saindo, sairAgora] = useSair()
+  if (perfil.status === 'demo') return <DemoVencida /> // liberado() só falha no lead quando os 30 dias acabaram
   const aguardando = perfil.status === 'aguardando'
   const vencido = perfil.status === 'ativo' && !!PIX
   return (

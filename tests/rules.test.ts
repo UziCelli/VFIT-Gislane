@@ -1,6 +1,8 @@
 // Testes das regras do Firestore. Rodam só com o emulador: `npm run test:rules`.
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { mesoParaDoc } from '../src/lib/conversores';
+import { gerarTreinoDemo } from '../src/lib/demoTreino';
 import {
   assertFails,
   assertSucceeds,
@@ -41,6 +43,8 @@ const usuarios: Record<string, object> = {
   blq: { papel: 'aluno', nome: 'Blq', email: 'l@x.com', status: 'bloqueado', pagoAte: futuro },
   agu: { papel: 'aluno', nome: 'Agu', email: 'g@x.com', status: 'aguardando' },
   arq: { papel: 'aluno', nome: 'Arq', email: 'q@x.com', status: 'arquivado', pagoAte: futuro },
+  lead: { papel: 'aluno', nome: 'Lead', email: 'ld@x.com', status: 'demo', demoAte: futuro }, // demo grátis no prazo
+  leadv: { papel: 'aluno', nome: 'Leadv', email: 'lv@x.com', status: 'demo', demoAte: Timestamp.fromMillis(Date.now() - 60_000) }, // demo vencida há 1 min
 };
 const ALUNOS = ['ana', 'bia', 'exp', 'car', 'blq', 'agu', 'arq'];
 
@@ -2185,5 +2189,215 @@ describe('maquinas', () => {
       await assertFails(setDoc(maq(uid), nivel({ niveis: 3 })));
       await assertFails(deleteDoc(maq(uid)));
     }
+  });
+});
+
+// Demo grátis (fase 1b): config/demo, cadastro 'demo', liberado() do lead e o meso demo.
+describe('demo grátis', () => {
+  const abrirPromo = (dados: object = { aberta: true }) =>
+    env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, 'config', 'demo'), dados));
+  const semanas = (n: number) => Timestamp.fromMillis(Date.now() + n * DIA);
+
+  describe('config/demo', () => {
+    const cfg = (uid?: string) => doc(db(uid), 'config', 'demo');
+
+    it('só o coach (com 2º fator) grava; qualquer logado lê; anônimo não', async () => {
+      await assertSucceeds(setDoc(cfg('coach'), { aberta: true, ate: futuro, whatsapp: '5511999999999' }));
+      for (const uid of ['ana', 'agu', 'lead', 'leadv', 'blq']) await assertSucceeds(getDoc(cfg(uid)));
+      await assertFails(getDoc(cfg()));
+      for (const uid of ['ana', 'lead', 'agu']) await assertFails(setDoc(cfg(uid), { aberta: true }));
+      await assertFails(setDoc(doc(contexto('coach', SEM_FATOR).firestore() as unknown as Firestore, 'config', 'demo'), { aberta: true }));
+    });
+
+    it('nega campo extra, tipos errados, whatsapp inválido e outro id', async () => {
+      await assertFails(setDoc(cfg('coach'), {}));
+      await assertFails(setDoc(cfg('coach'), { aberta: 'sim' }));
+      await assertFails(setDoc(cfg('coach'), { aberta: true, extra: 1 }));
+      await assertFails(setDoc(cfg('coach'), { aberta: true, ate: '2026-12-31' }));
+      await assertFails(setDoc(cfg('coach'), { aberta: true, whatsapp: '+55 11 99999-9999' }));
+      await assertFails(setDoc(cfg('coach'), { aberta: true, whatsapp: '123' }));
+      await assertFails(setDoc(doc(db('coach'), 'config', 'outro'), { aberta: true }));
+      await assertSucceeds(setDoc(cfg('coach'), { aberta: false }));
+      await assertSucceeds(deleteDoc(cfg('coach')));
+    });
+  });
+
+  describe('cadastro com promo', () => {
+    const novo = (extra: object = {}) => ({ papel: 'aluno', status: 'demo', nome: 'Novo', email: 'n@x.com', criadoEm: serverTimestamp(), demoAte: semanas(30), ...extra });
+    const criar = (dados: object, id = 'novo') => setDoc(doc(dbEmail('novo', 'n@x.com'), 'usuarios', id), dados);
+
+    it('promo aberta: nasce demo com demoAte em 30 dias (e até 31, folga do relógio)', async () => {
+      await abrirPromo();
+      await assertSucceeds(criar(novo()));
+    });
+    it('promo aberta com `ate` no futuro: vale', async () => {
+      await abrirPromo({ aberta: true, ate: futuro });
+      await assertSucceeds(criar(novo()));
+    });
+    it('promo fechada, com `ate` vencido ou sem config: nega demo', async () => {
+      await assertFails(criar(novo())); // sem config/demo
+      await abrirPromo({ aberta: false });
+      await assertFails(criar(novo()));
+      await abrirPromo({ aberta: true, ate: passado });
+      await assertFails(criar(novo()));
+    });
+    it('promo fechada: o cadastro aguardando segue igual', async () => {
+      await abrirPromo({ aberta: false });
+      await assertSucceeds(criar({ papel: 'aluno', status: 'aguardando', nome: 'Novo', email: 'n@x.com', criadoEm: serverTimestamp() }));
+    });
+    it('nega demoAte além de 31 dias, no passado, agora, texto ou ausente', async () => {
+      await abrirPromo();
+      await assertFails(criar(novo({ demoAte: semanas(32) })));
+      await assertFails(criar(novo({ demoAte: semanas(365) })));
+      await assertFails(criar(novo({ demoAte: passado })));
+      await assertFails(criar(novo({ demoAte: Timestamp.now() })));
+      await assertFails(criar(novo({ demoAte: '2027-01-01' })));
+      const { demoAte: _d, ...sem } = novo();
+      await assertFails(criar(sem));
+    });
+    it('demoAte só com status demo; nega ativo/aguardando com demoAte e pagoAte junto', async () => {
+      await abrirPromo();
+      await assertFails(criar(novo({ status: 'aguardando' })));
+      await assertFails(criar(novo({ status: 'ativo' })));
+      await assertFails(criar(novo({ pagoAte: futuro })));
+      await assertFails(criar(novo({ papel: 'coach' })));
+      await assertFails(criar(novo({ email: 'outro@x.com' })));
+    });
+    it('não regrava perfil existente para virar demo, nem o lead muda o próprio status/demoAte', async () => {
+      await abrirPromo();
+      await assertFails(setDoc(doc(dbEmail('agu', 'g@x.com'), 'usuarios', 'agu'), { papel: 'aluno', status: 'demo', nome: 'Agu', email: 'g@x.com', demoAte: semanas(30) }));
+      await assertFails(updateDoc(doc(db('lead'), 'usuarios', 'lead'), { demoAte: semanas(300) }));
+      await assertFails(updateDoc(doc(db('lead'), 'usuarios', 'lead'), { status: 'ativo', pagoAte: futuro }));
+      await assertFails(updateDoc(doc(db('leadv'), 'usuarios', 'leadv'), { demoAte: futuro }));
+    });
+  });
+
+  describe('liberado() do lead', () => {
+    beforeEach(() =>
+      env.withSecurityRulesDisabled(async (ctx) => {
+        const admin = ctx.firestore() as unknown as Firestore;
+        for (const a of ['lead', 'leadv']) {
+          await setDoc(doc(admin, 'mesos', `m_${a}`), { alunoId: a, nome: 'Meso 1', semanas: 8, frequencia: 3 });
+          await setDoc(doc(admin, 'registros', `m_${a}_s01_t1`), registro(a));
+        }
+      }),
+    );
+
+    it('no prazo: lê o próprio meso e registro e grava registro novo', async () => {
+      await assertSucceeds(getDoc(doc(db('lead'), 'mesos', 'm_lead')));
+      await assertSucceeds(getDoc(reg('lead', 'm_lead_s01_t1')));
+      await assertSucceeds(setDoc(reg('lead', 'm_lead_s01_t2'), { ...registro('lead', 1, 2), atualizadoEm: serverTimestamp() }));
+      await assertSucceeds(updateDoc(reg('lead', 'm_lead_s01_t1'), { 'cargas.sup.s2': 45, atualizadoEm: serverTimestamp() }));
+    });
+    it('demo vencida (sem carência): nada, mesmo vencida há só 1 minuto; o ativo vencido há 3 dias ainda lê', async () => {
+      await assertFails(getDoc(doc(db('leadv'), 'mesos', 'm_leadv')));
+      await assertFails(getDoc(reg('leadv', 'm_leadv_s01_t1')));
+      await assertFails(updateDoc(reg('leadv', 'm_leadv_s01_t1'), { 'cargas.sup.s2': 45, atualizadoEm: serverTimestamp() }));
+      await assertFails(setDoc(reg('leadv', 'm_leadv_s01_t2'), { ...registro('leadv', 1, 2), atualizadoEm: serverTimestamp() }));
+      await assertSucceeds(getDoc(doc(db('car'), 'mesos', 'm_car')));
+    });
+    it('lead não lê meso de outro nem lista tudo; ainda lê o próprio perfil vencido', async () => {
+      await assertFails(getDoc(doc(db('lead'), 'mesos', 'm_ana')));
+      await assertFails(getDocs(collection(db('lead'), 'mesos')));
+      await assertSucceeds(getDoc(doc(db('leadv'), 'usuarios', 'leadv')));
+    });
+    it('demoAte sozinho não libera outro status (bloqueado com demoAte)', async () => {
+      await env.withSecurityRulesDisabled((ctx) =>
+        setDoc(doc(ctx.firestore() as unknown as Firestore, 'usuarios', 'blq'), { papel: 'aluno', nome: 'Blq', email: 'l@x.com', status: 'bloqueado', demoAte: futuro }),
+      );
+      await assertFails(getDoc(doc(db('blq'), 'mesos', 'm_blq')));
+    });
+    it('anamnese: o lead no prazo cria a própria; vencido não; liberadoEm só o coach', async () => {
+      const r = { coracao: true, dorPeito: false, tontura: false, doencaCronica: false, remedio: false, ossoArticulacao: false, supervisaoMedica: false, declaracao: true };
+      const nova = (aluno: string) => ({ alunoId: aluno, versao: 2, origem: 'aluno', r, em: serverTimestamp(), atualizadoEm: serverTimestamp() });
+      await assertSucceeds(setDoc(doc(db('lead'), 'anamneses', 'a_lead'), nova('lead')));
+      await assertFails(setDoc(doc(db('leadv'), 'anamneses', 'a_leadv'), nova('leadv')));
+      await assertFails(updateDoc(doc(db('lead'), 'anamneses', 'a_lead'), { liberadoEm: serverTimestamp(), atualizadoEm: serverTimestamp() }));
+      await assertSucceeds(updateDoc(doc(db('coach'), 'anamneses', 'a_lead'), { liberadoEm: serverTimestamp(), atualizadoEm: serverTimestamp() }));
+    });
+    it('virar aluno (coach): status ativo + pagoAte e o acesso passa a valer pelo pagamento', async () => {
+      await assertSucceeds(updateDoc(doc(db('coach'), 'usuarios', 'leadv'), { status: 'ativo', pagoAte: futuro }));
+      await assertSucceeds(getDoc(doc(db('leadv'), 'mesos', 'm_leadv')));
+    });
+  });
+
+  describe('meso demo do lead', () => {
+    const doc_ = (uid: string, extra: object = {}, entrada: Parameters<typeof gerarTreinoDemo>[0] = { frequencia: 3, nivel: 'iniciante', tempoMin: 60, inicio: '2026-12-01' }) => ({
+      nome: 'Treino demo',
+      ...mesoParaDoc(gerarTreinoDemo(entrada)),
+      alunoId: uid,
+      origem: 'demo',
+      criadoEm: serverTimestamp(),
+      atualizadoEm: serverTimestamp(),
+      ...extra,
+    });
+    const meso = (uid: string, id = `demo-${uid}`) => doc(db(uid), 'mesos', id);
+
+    it('o lead cria um, do gerador, e lê de volta (todas as frequências e níveis)', async () => {
+      await assertSucceeds(setDoc(meso('lead'), doc_('lead')));
+      await assertSucceeds(getDoc(meso('lead')));
+      await assertSucceeds(getDocs(query(collection(db('lead'), 'mesos'), where('alunoId', '==', 'lead'))));
+      for (const frequencia of [2, 4, 5] as const)
+        for (const nivel of ['avancado', 'intermediario'] as const) {
+          await env.clearFirestore();
+          await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, 'usuarios', 'lead'), usuarios.lead));
+          await assertSucceeds(setDoc(meso('lead'), doc_('lead', {}, { frequencia, nivel, tempoMin: 90, inicio: '2026-12-01', dias: undefined })));
+        }
+    });
+
+    it('só 1: segundo envio (atualizar/regravar) e outro id são negados; sem editar nem apagar', async () => {
+      await assertSucceeds(setDoc(meso('lead'), doc_('lead')));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { nome: 'Outro' }))); // regravar = update
+      await assertFails(updateDoc(meso('lead'), { semanas: 4, atualizadoEm: serverTimestamp() }));
+      await assertFails(updateDoc(meso('lead'), { origem: 'coach' }));
+      await assertFails(deleteDoc(meso('lead')));
+      await assertFails(setDoc(meso('lead', 'demo-2'), doc_('lead')));
+      await assertFails(setDoc(meso('lead', 'm_lead_extra'), doc_('lead')));
+      await assertFails(setDoc(doc(db('lead'), 'mesos', 'demo-ana'), doc_('ana'))); // id de outro
+      await assertFails(setDoc(doc(db('lead'), 'mesos', 'demo-ana'), doc_('lead'))); // id de outro, dono próprio
+    });
+
+    it('só com status demo e no prazo: ativo, aguardando, bloqueado e demo vencida negam', async () => {
+      for (const uid of ['ana', 'agu', 'blq', 'leadv', 'exp']) await assertFails(setDoc(meso(uid), doc_(uid)));
+    });
+
+    it('nega dono, origem ou campos fora do molde', async () => {
+      await assertFails(setDoc(meso('lead'), doc_('lead', { alunoId: 'ana' })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { origem: 'coach' })));
+      const { origem: _o, ...semOrigem } = doc_('lead');
+      await assertFails(setDoc(meso('lead'), semOrigem));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { extra: 1 })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { adaptadoEm: serverTimestamp() })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { criadoEm: passado })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { atualizadoEm: futuro })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { nome: '' })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { nome: 'x'.repeat(61) })));
+    });
+
+    it('nega tamanho e conteúdo fora do limite: semanas, frequência, treinos longos, métodos, trocas, progressão', async () => {
+      const base = doc_('lead') as Record<string, unknown> & { divisao: Record<string, unknown[]>; progressao: Record<string, Record<string, unknown>> };
+      const t1 = base.divisao.t1;
+      await assertFails(setDoc(meso('lead'), doc_('lead', { semanas: 12 })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { frequencia: 6 })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { frequencia: 4 }))); // diverge do tamanho da divisão (3)
+      await assertFails(setDoc(meso('lead'), doc_('lead', { divisao: { ...base.divisao, t1: Array(13).fill(t1[0]) } })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { divisao: { ...base.divisao, t9: t1 } })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { metodos: [{ id: 'm' }] })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { trocas: { '1-1-1': { slotId: 'x', nome: 'Y' } } })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { adicoes: { '1-1': [t1[0]] } })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { progressao: { ...base.progressao, principais: { w1: [1], w2: [1], w3: [1], w4: [1], w5: [1] } } })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { progressaoExercicio: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`s${i}`, { w1: [10] }])) })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { tempoLimiteMin: 600 })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { pausaS: 100000 })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { inicio: 'hoje' })));
+      await assertFails(setDoc(meso('lead'), doc_('lead', { dias: [1, 2, 3, 4, 5, 6] })));
+    });
+
+    it('aluno comum e anônimo continuam sem criar meso; o coach continua podendo tudo', async () => {
+      await assertFails(setDoc(meso('ana', 'm_novo'), { alunoId: 'ana', nome: 'Meu' }));
+      await assertFails(setDoc(doc(db(), 'mesos', 'demo-ana'), doc_('ana')));
+      await assertSucceeds(setDoc(doc(db('coach'), 'mesos', 'demo-lead'), doc_('lead')));
+      await assertSucceeds(updateDoc(doc(db('coach'), 'mesos', 'demo-lead'), { semanas: 8 }));
+    });
   });
 });

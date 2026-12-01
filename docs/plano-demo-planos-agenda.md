@@ -9,7 +9,7 @@ Pagamento automático: espera o dono avaliar um repositório grátis; até lá, 
 | Fase | O que entrega | Depende de |
 |---|---|---|
 | 1a | Gerador do treino demo (puro, `src/engine/demo.ts`) + modelos de base + testes | nada |
-| 1b | Promo sazonal (coach liga/desliga), cadastro demo de 30 dias sem aprovação, anamnese + PAR-Q antes do treino, lista de Leads no coach, "Virar aluno" | 1a; PRs 288 e 292 juntadas (mexem em `firestore.rules` e `acesso.ts`) |
+| 1b (feita, em PR) | Promo sazonal (coach liga/desliga), cadastro demo de 30 dias sem aprovação, anamnese + PAR-Q antes do treino, lista de Leads no coach, "Virar aluno" | 1a; PRs 288 e 292 juntadas (mexem em `firestore.rules` e `acesso.ts`) |
 | 2 | Planos: coach cria (nome, valor, aulas por semana, remarcações por semana) e atribui ao aluno; cobrança pelo Pix atual | 1b |
 | 3 | Agenda presencial: horários fixos do aluno, horários livres do coach, remarcação com 24 h de antecedência dentro do limite do plano, aviso push ao coach e ao aluno | 2 |
 | 4 | Novidades do app (nova leva em `Novidades.tsx`) explicando demo, planos e agenda | 3 |
@@ -34,6 +34,17 @@ Pagamento automático: espera o dono avaliar um repositório grátis; até lá, 
 - Sem "sim": o app gera o treino (1a) e grava um meso com `origem: 'demo'` do próprio aluno (regra limita: 1 por lead, só com status demo, tamanho máximo).
 - Coach: aba Leads (nome, dias restantes, PAR-Q pendente, treinou ou não) e "Virar aluno" (status `ativo`, `pagoAte`, plano).
 - Fim dos 30 dias: acesso pausa sozinho (tela com convite para virar aluno e o WhatsApp do coach). Leads vencidos entram na limpeza LGPD como os demais.
+
+### Decisões da implementação (fase 1b, 01/12/2026)
+
+- **Regra de cadastro:** `status: 'demo'` exige `config/demo` aberta (e `ate` não vencido) e `demoAte` entre agora e agora + 31 dias (30 + 1 dia de folga para o relógio do aparelho). Sem promo, nada muda (`aguardando`). Se a regra recusar o cadastro demo (promo fechou na hora), o app regrava como `aguardando`.
+- **`config/demo`** ganhou o campo opcional `whatsapp` (só dígitos): é o único jeito de ter o botão de WhatsApp do coach, porque o app não guarda telefone (LGPD) e `wa.me/?text=` sem número serve só para o coach escolher o contato. O coach cadastra em Alunos > Leads. Sem número, a tela do lead pede para falar com o coach.
+- **PAR-Q da demo é mais rígido que o do aluno comum:** qualquer "sim" (7 perguntas) trava, não só os 4 graves; vale para toda anamnese do lead e só `liberadoEm` do coach destrava (botão "Liberar treino" da anamnese do lead). Fonte: `pausadoAvisoMedico` em `src/lib/demo.ts`.
+- **Meso demo:** id `demo-{uid}`, só `create` (sem update/delete), `origem: 'demo'`, campos fechados, 4 semanas, 2 a 5 treinos de até 12 exercícios, sem métodos, trocas nem adições. O teste `src/lib/demo.test.ts` confere que o gerador sempre cabe na regra.
+- **Limite aceito:** a regra não vê a anamnese, então o bloqueio do PAR-Q é do app. Um lead mal-intencionado pode gravar o meso demo por fora do app (e só ele, genérico, sem dado de ninguém). Para fechar de vez seria preciso gravar o meso por um servidor (Cloud Function, plano pago) ou guardar um sinal no perfil que só o coach escreve (ex.: `usuarios.parqOk`), a decidir.
+- **Virar aluno:** `definirAcesso(status: 'ativo', pagoAte)`, o mesmo de Alunos > Liberar, com a conferência de `exclusoes`. `demoAte` fica no perfil sem efeito.
+- **Fim dos 30 dias:** `liberado()` falha sozinho (App agenda a reavaliação no `demoAte`); `SemAcesso` mostra `DemoVencida`. O Worker de push não conhece `demo`: lead não recebe lembretes.
+- **LGPD:** a Limpeza LGPD só apaga quem tem pedido em `exclusoes`; não existe expurgo de inativos. Lead vencido aparece em Leads com "Apagar" (mesmo `apagarAluno`), que cria o pedido. Expurgo automático de leads vencidos (ex.: 90 dias) ficou como decisão do dono.
 
 ## Fases 2 e 3 (desenho resumido)
 

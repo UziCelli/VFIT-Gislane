@@ -1,10 +1,10 @@
 import { AnimatePresence } from 'motion/react'
 import { useEffect, useState } from 'react'
-import { emAtraso, type Usuario } from '../../lib/acesso'
+import { diasDeDemo, emAtraso, type Usuario } from '../../lib/acesso'
 import { useHoje } from '../../lib/hooks'
 import { inscreverAvisos } from '../../lib/push'
 import { casar, useRota } from '../../rota'
-import { Tela } from '../../ui'
+import { Centro, Tela } from '../../ui'
 import { IcCasa, IcFisio, IcGrafico, IcHaltere, IcPessoa } from '../../icones'
 import { BarraAbas, Brilho } from '../../vidro'
 import AvisoAtraso from './AvisoAtraso'
@@ -26,6 +26,12 @@ import EnviarFeedback from '../feedback/EnviarFeedback'
 import Tutorial, { tutorialNaoVisto } from './Tutorial'
 import Novidades, { CHAVE_NOVIDADES, novidadesNaoVistas } from './Novidades'
 import { marcarVisto } from '../onboarding/Onboarding'
+import { portaDemo } from '../../lib/demo'
+import AvisoDemo from '../demo/AvisoDemo'
+import ComecarDemo from '../demo/ComecarDemo'
+import MontarDemo from '../demo/MontarDemo'
+import PausaDemo from '../demo/PausaDemo'
+import ErroCarregar from './ErroCarregar'
 
 export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario }) {
   const nome = perfil.nome
@@ -34,7 +40,9 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
   const [tutorial, setTutorial] = useState(tutorialNaoVisto)
   // Novidades: só para quem já conhece o app. Aluno novo vê o tutorial e as novidades ficam como vistas.
   const [novidades, setNovidades] = useState(() => !tutorial && novidadesNaoVistas())
-  const { pausado } = useAnamnese(uid)
+  const anamnese = useAnamnese(uid)
+  const { pausado } = anamnese
+  const diasDemo = diasDeDemo(perfil, useHoje())
   useEffect(() => {
     void inscreverAvisos()
   }, [uid])
@@ -52,6 +60,16 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
   else if (rota === '/ranking') tela = <RankingAluno uid={uid} perfil={perfil} />
   else if (rota === '/evolucao') tela = <EvolucaoAluno uid={uid} nome={nome} />
   else if (rota === '/conta') tela = <ContaAluno uid={uid} perfil={perfil} abrirTutorial={() => setTutorial(true)} abrirNovidades={() => setNovidades(true)} />
+
+  // Lead da demo grátis: anamnese (PAR-Q) -> sem "sim" (ou liberado pelo coach) -> monta o treino. Sem leitura confiável, nada de treino.
+  if (perfil.status === 'demo' && rota !== '/anamnese' && rota !== '/conta') {
+    const porta = portaDemo(anamnese)
+    if (porta === 'carregando') return <Centro>Carregando…</Centro>
+    if (porta === 'erro') return <ErroCarregar tentar={() => location.reload()} />
+    if (porta === 'anamnese') return <><Brilho /><ComecarDemo nome={nome} /></>
+    if (porta === 'pausa') return <><Brilho /><PausaDemo /></>
+    if (porta === 'montar') return <><Brilho /><MontarDemo uid={uid} respostas={anamnese.ultima?.r ?? {}} /></>
+  }
 
   // PAR-Q grave: anamnese, conta (LGPD) e alertas Físio continuam acessíveis; FisioAluno oculta protocolos/recados durante a pausa.
   if (pausado && rota !== '/anamnese' && rota !== '/conta' && rota !== '/fisio')
@@ -82,6 +100,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
         {novidades && !tutorial && <Novidades nome={nome} fechar={() => setNovidades(false)} />}
       </AnimatePresence>
       <div className="pt-topo">
+        {diasDemo != null && <AvisoDemo dias={diasDemo} />}
         <AvisoIOS />
         <Tela chave={rota} abrir={interna} dentro>{tela}</Tela>
       </div>

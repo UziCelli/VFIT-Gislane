@@ -165,7 +165,7 @@ export function EscolherAluno({ titulo = 'Adicionar aluno', excluir = [], onEsco
   const [recentes] = useState(lerRecentes)
   const termo = semAcento(busca.trim())
   const lista = dados
-    .filter((a) => a.status !== 'arquivado' && !excluir.includes(a.id) && (!termo || semAcento(a.nome).includes(termo)))
+    .filter((a) => a.status !== 'arquivado' && a.status !== 'demo' && !excluir.includes(a.id) && (!termo || semAcento(a.nome).includes(termo)))
     .sort((a, b) => a.nome.localeCompare(b.nome))
   const topo = termo ? [] : recentes.map((id) => lista.find((a) => a.id === id)).filter((a) => !!a)
   const linha = (a: Usuario & { id: string }) => (

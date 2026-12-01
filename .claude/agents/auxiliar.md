@@ -1,6 +1,6 @@
 ---
 name: auxiliar
-description: Tarefas mecânicas e baratas — extrair/converter dados, boilerplate, arquivos de configuração e CI, documentação, renomear, rodar testes e resumir falhas. Use sempre que a tarefa não exigir decisão de design.
+description: Tarefas mecânicas e baratas (Haiku) — pesquisar, extrair/converter dados, boilerplate, configuração e CI, documentação, renomear, rodar testes/scripts/workflows e resumir falhas, abrir PR, comentar, marcar pronto e fazer merge já autorizado pelo dono. Use sempre que a tarefa não exigir decisão de design.
 model: haiku
 effort: low
 color: green

@@ -56,13 +56,20 @@ export type LinhaRanking = {
 const arred = (x: number) => Math.round(x * 100) / 100
 const soma = (xs: number[]) => xs.reduce((s, x) => s + x, 0)
 // 01/01/1970 foi quinta-feira: segunda = dia − (dia da semana, segunda = 0).
-const segunda = (dia: number) => dia - ((dia + 3) % 7)
+export const segunda = (dia: number) => dia - ((dia + 3) % 7)
 const diaInicio = (m: Meso) => diaSP(Date.parse(`${m.inicio.slice(0, 10)}T00:00-03:00`))
 const porInicio = (a: MesoEvolucao, b: MesoEvolucao) => a.meso.inicio.localeCompare(b.meso.inicio)
 const positiva = (c: number | null): c is number => c != null && c > 0
 const cargasPositivas = (os: Ocorrencia[]) => os.map((o) => o.cargaMax).filter(positiva)
 
 const temDado = (c: RegistroDoc['cargas']) => Object.values(c ?? {}).some((cols) => Object.values(cols).some((v) => (v ?? 0) > 0))
+
+// Semanas seguidas com treino até a atual (a atual ainda vazia não quebra a sequência). `semanas` = segundas (diaSP).
+export function contarSeguidas(semanas: Set<number>, atual: number) {
+  let n = 0
+  for (let s = semanas.has(atual) ? atual : atual - 7; semanas.has(s); s -= 7) n++
+  return n
+}
 
 type Feito = TreinoFeito & { conta: boolean; doc: RegistroDoc }
 
@@ -135,8 +142,7 @@ function calcular(mesos: MesoEvolucao[], registros: RegistroEvolucao[], hoje: nu
 
   const semanas = new Set(feitos.flatMap((f) => (f.dia == null ? [] : [segunda(f.dia)])))
   const atual = segunda(hoje)
-  let semanasSeguidas = 0
-  for (let s = semanas.has(atual) ? atual : atual - 7; semanas.has(s); s -= 7) semanasSeguidas++
+  const semanasSeguidas = contarSeguidas(semanas, atual)
   let melhorSequencia = 0
   let corrente = 0
   for (const s of [...semanas].sort((a, b) => a - b)) {

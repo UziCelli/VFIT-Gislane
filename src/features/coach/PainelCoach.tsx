@@ -44,12 +44,13 @@ const AvaliacaoCoach = preguicosa(() => import('../avaliacao/AvaliacaoCoach').th
 const AnamneseCoach = preguicosa(() => import('../anamnese/AnamneseCoach').then((m) => m.default))
 const EvolucaoCoach = preguicosa(() => import('../evolucao/PainelEvolucao').then((m) => m.EvolucaoCoach))
 const FisioCoach = preguicosa(() => import('../fisio/FisioCoach').then((m) => m.default))
+const RegistrosAluno = preguicosa(() => import('./RegistrosAluno').then((m) => m.default))
 const Catalogo = preguicosa(() => import('../catalogo/Catalogo').then((m) => m.default))
 const Maquinas = preguicosa(() => import('../catalogo/Maquinas').then((m) => m.default))
 const MinhaConta = preguicosa(() => import('../conta/MinhaConta').then((m) => m.default))
 const ConectarClaude = preguicosa(() => import('../conta/ConectarClaude').then((m) => m.default))
 const ConfirmarTreinoMcp = preguicosa(() => import('../conta/ConfirmarTreinoMcp').then((m) => m.default))
-const TELAS = [Alunos, MesosDoAluno, EditorMeso, VisaoSemana, NovoAluno, RankingAlunos, RelatorioCoach, AvaliacoesCoach, AvaliacaoCoach, AnamneseCoach, EvolucaoCoach, FisioCoach, Catalogo, Maquinas, MinhaConta, ConectarClaude, ConfirmarTreinoMcp]
+const TELAS = [Alunos, MesosDoAluno, EditorMeso, VisaoSemana, NovoAluno, RankingAlunos, RelatorioCoach, AvaliacoesCoach, AvaliacaoCoach, AnamneseCoach, EvolucaoCoach, FisioCoach, RegistrosAluno, Catalogo, Maquinas, MinhaConta, ConectarClaude, ConfirmarTreinoMcp]
 
 const ativaAba = (rota: string) =>
   rota.startsWith('/confirmar-treino-mcp') ? 'propostas'
@@ -155,6 +156,7 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
   else if ((p = casar('/aluno/:uid/avaliacao/:id', rota))) tela = <AvaliacaoCoach key={p.uid} uid={p.uid} id={p.id} />
   else if ((p = casar('/aluno/:uid/anamnese', rota))) tela = <AnamneseCoach key={p.uid} uid={p.uid} />
   else if ((p = casar('/aluno/:uid/fisio', rota))) tela = <FisioCoach key={p.uid} uid={p.uid} />
+  else if ((p = casar('/aluno/:uid/registros', rota))) tela = <RegistrosAluno key={p.uid} uid={p.uid} />
   else if (rota === '/ranking') tela = <RankingAlunos />
   else if (rota === '/feedbacks') tela = <Feedbacks />
   else if (VIDEOS_PRIVADOS && rota === '/execucoes') tela = <FilaExecucoes />

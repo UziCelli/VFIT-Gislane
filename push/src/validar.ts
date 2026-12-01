@@ -82,10 +82,11 @@ export function passoAgenda(chaves: string[], agora: number): { disparar?: strin
 export const inicioDoDiaBrasilia = (agora: number): number => Math.floor((agora - 3 * 3600_000) / 86400_000) * 86400_000 + 3 * 3600_000
 
 // Tipos de aviso que a pessoa liga/desliga em Conta (o descanso tem chave própria no aparelho).
-// Aluno recebe: treino, mensalidade, lembrete, recado, orientacao. Coach recebe: concluiu, comentou, pagou, video.
-export const TIPOS = ['treino', 'mensalidade', 'lembrete', 'recado', 'concluiu', 'comentou', 'pagou', 'video', 'orientacao'] as const
+// Aluno recebe: treino, mensalidade, lembrete, recado, orientacao. Coach recebe: iniciou, concluiu, comentou, cardio, checkin, pagou, video.
+export const TIPOS = ['treino', 'mensalidade', 'lembrete', 'recado', 'concluiu', 'comentou', 'pagou', 'video', 'orientacao', 'iniciou', 'cardio', 'checkin'] as const
 export type Tipo = (typeof TIPOS)[number]
-export type TipoCoach = 'concluiu' | 'comentou' | 'pagou'
+export const TIPOS_COACH = ['iniciou', 'concluiu', 'comentou', 'cardio', 'checkin', 'pagou'] as const
+export type TipoCoach = (typeof TIPOS_COACH)[number]
 
 // `desligados` de /inscrever: ausente = nada desligado; inválido = null.
 export function validarDesligados(v: unknown): Tipo[] | null {
@@ -116,7 +117,7 @@ export function validarEsquecer(c: unknown): { projeto: Projeto; uids: string[];
   return { projeto, uids: o.uids as string[], midias: midias as string[] }
 }
 
-export const tipoCoachOk = (t: unknown): t is TipoCoach => t === 'concluiu' || t === 'comentou' || t === 'pagou'
+export const tipoCoachOk = (t: unknown): t is TipoCoach => TIPOS_COACH.some((x) => x === t)
 
 // Texto livre numa linha só: caracteres de controle e espaços repetidos viram um espaço.
 const umaLinha = (s: string) => s.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim()

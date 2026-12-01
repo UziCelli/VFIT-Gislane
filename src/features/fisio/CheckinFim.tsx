@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { registroId } from '../../lib/conversores'
 import { useSemInternet } from '../../lib/hooks'
+import { avisarCoach } from '../../lib/push'
 import { checkinValido, PERGUNTAS_CHECKIN, type CampoCheckin, type CheckinForm, type SessaoCheckin } from '../../lib/checkin'
 import { Botao } from '../../ui'
 import { checkinJaExiste, registrarCheckin } from './acoesFisio'
@@ -37,7 +38,10 @@ export default function CheckinFim({ uid, exercicios, sessao, slots }: { uid: st
     setEstado('enviando')
     // Sem await: offline fica na fila e o treino não espera. Não marca o localStorage aqui: o envio pendente já aparece
     // na lista local (o cartão some ao voltar) e, se o servidor recusar, o documento sai da lista e o cartão volta.
-    registrarCheckin(uid, sessao, n, doeuAntes ? dor24h : null).then(() => setEstado('recebido'), async () => {
+    registrarCheckin(uid, sessao, n, doeuAntes ? dor24h : null).then(() => {
+      setEstado('recebido')
+      avisarCoach('checkin') // sem as notas (dado de saúde); o Worker ignora quando quem responde é o coach (presencial)
+    }, async () => {
       const existe = await checkinJaExiste(sessao).catch(() => false)
       setEstado(existe ? 'ja' : 'erro')
     })

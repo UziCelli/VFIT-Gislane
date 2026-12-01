@@ -66,7 +66,7 @@ Pedido do Victor: terminar as notificações nas 2 marcas.
 |---|---|---|---|
 | `/inscrever` | token válido | `{ subscription, desligados?: Tipo[], coach?: true }` | `{ ok: true }`; tipo desconhecido = 400 |
 | `/desinscrever` | token válido | `{}` | apaga inscrição e preferências; tira o uid da lista de coaches |
-| `/avisar-coach` | aluno (perfil lido com o token dele; `concluiu` e `comentou` exigem ativo e em dia; `pagou` não) | `{ tipo: 'concluiu' \| 'comentou' \| 'pagou' }` | `{ ok: true }` (não diz se o coach recebeu) |
+| `/avisar-coach` | aluno (perfil lido com o token dele; todos exigem ativo e em dia, menos `pagou`) | `{ tipo: 'iniciou' \| 'concluiu' \| 'comentou' \| 'cardio' \| 'checkin' \| 'pagou' }` | `{ ok: true }` (não diz se o coach recebeu) |
 | `/recado` | coach: cada `alunoId` é conferido como no `/treino-pronto` | `{ alunoIds: string[] (1 a 15), texto (1 a 200) }` | `{ ok: true, enviados: n }`; ninguém permitido = 403 |
 | `/aviso-pagamento` | robô (igual) | aceita também `tipo: 'treino-hoje'` | igual |
 
@@ -115,3 +115,13 @@ Medido em 12 dias: o agendador do GitHub rodou o robô das 8h47 entre 13h19 e 18
 
 # Vídeos (#253, 26/11/2026)
 Tipos novos: `video` (coach: "Execução para analisar", url `/#/execucoes`) e `orientacao` (aluno: "Orientação do coach · Chegou um vídeo com orientação. Ligue o som."). Disparados pelo próprio Worker no `/midia/concluir`, uma vez por vídeo. Contrato em `docs/plano-videos.md`.
+
+---
+
+# 3ª parte (01/12/2026): mais avisos das ações do aluno
+
+Pedido do Victor: saber pelo push tudo de importante que o aluno faz no app.
+- Novos tipos para o coach (`/avisar-coach`, liga/desliga em Conta): `iniciou` (começou o treino), `cardio` (registrou cardio do dia) e `checkin` (respondeu o check-in).
+- Texto fixo, só com o nome: nunca as notas do check-in nem os minutos do cardio (dado de saúde fora do push).
+- "Começou" e "concluiu" do mesmo aluno usam a mesma tag: o "concluiu" substitui o "começou" na tela do coach.
+- Cardio e check-in avisam só depois que o Firestore aceitou a gravação. Presencial (o coach marca pelo aluno): o Worker ignora, como no "concluiu".

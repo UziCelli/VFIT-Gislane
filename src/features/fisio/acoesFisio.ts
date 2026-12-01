@@ -1,7 +1,7 @@
 import { addDoc, collection, doc, getDocFromServer, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { db } from '../../lib/firebase'
 import { registroId } from '../../lib/conversores'
-import { COLECAO_CHECKINS, type CheckinForm, type SessaoCheckin } from '../../lib/checkin'
+import { COLECAO_CHECKINS, MAX_COMENTARIO, type CheckinForm, type SessaoCheckin } from '../../lib/checkin'
 import { COLECAO_DORES, validarDor, type DorForm, type SessaoDor } from '../../lib/dor'
 import { COLECAO_FISIO, validarOrientacao, type OrientacaoForm } from '../../lib/fisio'
 
@@ -32,7 +32,9 @@ export const marcarDorVista = (id: string) => updateDoc(doc(db, COLECAO_DORES, i
 
 // Check-in de recuperação do fim do treino: sem await (offline fica na fila). Só cria; nunca edita.
 // Id = o da sessão: reenviar a mesma sessão escreve no mesmo documento (não duplica) e a regra nega o segundo.
-export const registrarCheckin = (uid: string, s: SessaoCheckin, f: CheckinForm, dor24h: boolean | null = null) =>
-  setDoc(doc(db, COLECAO_CHECKINS, registroId(s.mesoId, s.semana, s.treino)), { alunoId: uid, mesoId: s.mesoId, semana: s.semana, treino: s.treino, sono: f.sono, estresse: f.estresse, cansaco: f.cansaco, alimentacao: f.alimentacao, ...(dor24h === null ? {} : { dor24h }), em: serverTimestamp(), atualizadoEm: serverTimestamp() })
+export const registrarCheckin = (uid: string, s: SessaoCheckin, f: CheckinForm, dor24h: boolean | null = null, comentario = '') => {
+  const texto = comentario.trim().slice(0, MAX_COMENTARIO)
+  return setDoc(doc(db, COLECAO_CHECKINS, registroId(s.mesoId, s.semana, s.treino)), { alunoId: uid, mesoId: s.mesoId, semana: s.semana, treino: s.treino, sono: f.sono, estresse: f.estresse, cansaco: f.cansaco, alimentacao: f.alimentacao, ...(dor24h === null ? {} : { dor24h }), ...(texto ? { comentario: texto } : {}), em: serverTimestamp(), atualizadoEm: serverTimestamp() })
+}
 // O servidor já tem o check-in desta sessão? (a regra nega o segundo envio)
 export const checkinJaExiste = async (s: SessaoCheckin) => (await getDocFromServer(doc(db, COLECAO_CHECKINS, registroId(s.mesoId, s.semana, s.treino)))).exists()

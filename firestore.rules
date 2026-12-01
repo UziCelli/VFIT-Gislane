@@ -583,6 +583,11 @@ service cloud.firestore {
     // { alunoId, mesoId, semana, treino, sono, estresse, cansaco, alimentacao, em, atualizadoEm }, inteiros 1–5 (1 = ruim, 5 = ótimo).
     // Sem texto livre. O aluno (liberado) só cria o próprio; o coach (2º fator) lê, apaga (LGPD) e transfere.
     function nota15(n) { return n is int && n >= 1 && n <= 5; }
+    // Check-in aceito do início do treino até 12 h depois da conclusão (ou 12 h depois do início, se não concluiu).
+    function checkinNaJanela(reg) {
+      return (reg.get('realizado', false) == true && reg.get('realizadoEm', null) != null && request.time < reg.realizadoEm + duration.value(12, 'h'))
+        || (reg.get('inicioEm', null) != null && request.time < reg.inicioEm + duration.value(12, 'h'));
+    }
     match /fisioCheckins/{id} {
       allow read: if isCoach() || (own(resource.data) && liberado());
       allow delete: if isCoach();
@@ -590,8 +595,11 @@ service cloud.firestore {
       // Só create: um segundo envio da mesma sessão é update e é negado (idempotente no servidor).
       // Presencial: o coach responde pelo aluno (alunoId = o aluno; meso e registro precisam ser dele).
       allow create: if ((own(request.resource.data) && liberado()) || (isCoach() && alunoFisio(request.resource.data.alunoId)))
-        && request.resource.data.keys().hasOnly(['alunoId', 'mesoId', 'semana', 'treino', 'sono', 'estresse', 'cansaco', 'alimentacao', 'dor24h', 'em', 'atualizadoEm'])
+        && request.resource.data.keys().hasOnly(['alunoId', 'mesoId', 'semana', 'treino', 'sono', 'estresse', 'cansaco', 'alimentacao', 'dor24h', 'comentario', 'em', 'atualizadoEm'])
         && request.resource.data.get('dor24h', true) is bool // A1: "a dor do último treino passou em até 1 dia?" (opcional)
+        // Comentário opcional do aluno (01/12/2026): texto de 1 a 500 caracteres.
+        && (!('comentario' in request.resource.data)
+            || (request.resource.data.comentario is string && request.resource.data.comentario.size() >= 1 && request.resource.data.comentario.size() <= 500))
         && request.resource.data.keys().hasAll(['alunoId', 'mesoId', 'semana', 'treino', 'sono', 'estresse', 'cansaco', 'alimentacao', 'em', 'atualizadoEm'])
         && request.resource.data.mesoId is string
         && request.resource.data.semana is int && request.resource.data.semana >= 1
@@ -602,11 +610,11 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/mesos/$(request.resource.data.mesoId)).data.alunoId == request.resource.data.alunoId
         && request.resource.data.semana <= get(/databases/$(database)/documents/mesos/$(request.resource.data.mesoId)).data.semanas
         && request.resource.data.treino <= get(/databases/$(database)/documents/mesos/$(request.resource.data.mesoId)).data.frequencia
-        // Só de treino concluído há até 12 h (P2 da revisão): o registro da mesma sessão é do aluno e está realizado.
-        // Offline: o "Concluir" grava o registro antes do check-in e a fila envia na ordem (realizadoEm vira a hora da sincronização).
+        // Só de treino iniciado ou concluído há até 12 h (P2 da revisão; início desde 01/12/2026, check-in antes do treino):
+        // o registro da mesma sessão é do aluno e está realizado, ou tem o início gravado pelo servidor.
+        // Offline: "Iniciar"/"Concluir" gravam o registro antes do check-in e a fila envia na ordem.
         && get(/databases/$(database)/documents/registros/$(id)).data.alunoId == request.resource.data.alunoId
-        && get(/databases/$(database)/documents/registros/$(id)).data.realizado == true
-        && request.time < get(/databases/$(database)/documents/registros/$(id)).data.realizadoEm + duration.value(12, 'h')
+        && checkinNaJanela(get(/databases/$(database)/documents/registros/$(id)).data)
         && nota15(request.resource.data.sono) && nota15(request.resource.data.estresse)
         && nota15(request.resource.data.cansaco) && nota15(request.resource.data.alimentacao)
         && request.resource.data.em == request.time

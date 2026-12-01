@@ -45,9 +45,12 @@ export function textosVoz({ coach, nome }: Voz) {
     pesoPergunta: coach ? `Qual é o peso de ${n} (kg)?` : 'Qual é o seu peso (kg)?',
     // Anamnese (o coach nunca fica travado: só fica sabendo)
     anamnesePendente: `${N} ainda não respondeu a anamnese.`,
-    // Check-in do fim do treino
+    // Check-in do treino (no início; lembrete perto do fim; no fim, se ainda faltar)
     checkinTitulo: coach ? `Como ${n} está?` : 'Como você está?',
     checkinSub: coach ? `Pergunte a ${n} e marque as respostas.` : 'Vai só para o seu coach.',
+    checkinSubInicio: coach ? `Antes de começar: pergunte a ${n} e marque.` : 'Antes de começar · leva 1 minuto · vai só para o seu coach.',
+    checkinLembrete: coach ? `Falta o check-in de ${n}` : 'Faça o check-in antes de concluir',
+    checkinComentario: coach ? `Algo mais que ${n} queira contar? (opcional)` : 'Quer contar algo mais? (opcional)',
     checkinRecebido: coach ? 'Check-in registrado.' : 'Recebido pelo seu coach.',
     checkinJa: coach ? `${N} já respondeu este treino.` : 'Você já respondeu este treino.',
     checkinOffline: coach ? 'Salvo no aparelho; envia quando houver internet.' : 'Salvo no aparelho; vai para o seu coach quando houver internet.',

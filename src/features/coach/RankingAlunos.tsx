@@ -53,6 +53,8 @@ export default function RankingAlunos() {
   const [registros, setRegistros] = useState<RegistroEvolucao[]>([])
   // Chave dos mesos cujos registros já chegaram todos: antes disso a lista mostrava 0% e reordenava (27/11/2026).
   const [chegou, setChegou] = useState<string | null>(null)
+  // Leitura de registros que falhou: a tela mostra o que há, mas o ranking dos alunos não é publicado (XP sairia menor).
+  const [falhaRegistros, setFalhaRegistros] = useState(false)
   const agora = new Date()
   const hoje = new Date(agora.getTime() - 3 * 3600_000).toISOString().slice(0, 10)
 
@@ -73,6 +75,7 @@ export default function RankingAlunos() {
     const ids = chave ? chave.split(',') : []
     const partes: RegistroEvolucao[][] = []
     setRegistros([])
+    setFalhaRegistros(false)
     const n = Math.ceil(ids.length / 30)
     if (!n) setChegou(chave)
     // Erro (offline sem cache, negado) também conta como chegou: mostra o que há em vez de "Carregando…" para sempre.
@@ -82,7 +85,7 @@ export default function RankingAlunos() {
         partes[i] = s.docs.map((d) => d.data() as RegistroEvolucao)
         setRegistros(partes.flat())
         pronto()
-      }, () => { partes[i] ??= []; pronto() }),
+      }, () => { partes[i] ??= []; setFalhaRegistros(true); pronto() }),
     )
     return () => fins.forEach((f) => f())
   }, [chave])
@@ -162,7 +165,7 @@ export default function RankingAlunos() {
   // em lote. Falha não quebra a tela: fica no log e tenta de novo na próxima abertura.
   const publicos = useLista<DocRanking>(useMemo(() => collection(db, 'ranking'), []))
   const tentado = useRef('')
-  const pronto = !carregando && !falhaExtras && !publicos.carregando && !publicos.erro && !alunos.erro && !mesos.erro
+  const pronto = !carregando && !falhaExtras && !falhaRegistros && !publicos.carregando && !publicos.erro && !alunos.erro && !mesos.erro
   useEffect(() => {
     if (!pronto) return
     const um = new Map(porJanela[1].map((l) => [l.id, l]))

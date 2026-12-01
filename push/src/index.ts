@@ -24,7 +24,12 @@ const ROBO: Record<Aviso['tipo'], [Mensagem, Tipo]> = {
 }
 const recado = (texto: string): Mensagem => ({ title: 'Aviso do coach', body: texto, tag: 'recado', url: '/' })
 // Para o coach. A tag leva o uid do aluno: o aviso de um aluno não apaga o de outro na tela do coach.
+// Começou e concluiu dividem a tag: o "concluiu" substitui o "começou" do mesmo aluno, sem acumular na tela.
+// Check-in e cardio: dado de saúde fica fora do texto (só diz que respondeu/registrou, nunca as notas ou minutos).
 const DO_ALUNO: Record<TipoCoach, (nome: string, uid: string) => Mensagem> = {
+  iniciou: (n, u) => ({ title: 'Treino em andamento', body: `${n} começou o treino.`, tag: `concluiu:${u}`, url: '/' }),
+  cardio: (n, u) => ({ title: 'Cardio registrado', body: `${n} registrou um cardio.`, tag: `cardio:${u}`, url: '/#/alunos' }),
+  checkin: (n, u) => ({ title: 'Check-in respondido', body: `${n} respondeu o check-in do treino.`, tag: `checkin:${u}`, url: '/#/alunos' }),
   concluiu: (n, u) => ({ title: 'Treino concluído', body: `${n} concluiu o treino.`, tag: `concluiu:${u}`, url: '/' }),
   comentou: (n, u) => ({ title: 'Nova anotação', body: `${n} escreveu uma anotação no treino.`, tag: `comentou:${u}`, url: '/' }),
   pagou: (n, u) => ({ title: 'Pagamento informado', body: `${n} tocou em "Já paguei". Toque para confirmar.`, tag: `pagou:${u}`, url: '/#/alunos' }),
@@ -467,7 +472,7 @@ export default {
         return json({ ok: true, enviado: r })
       }
 
-      // Aluno avisa o coach (concluiu, anotou, "Já paguei"). Texto fixo; o nome sai do perfil do aluno.
+      // Aluno avisa o coach (começou, concluiu, anotou, cardio, check-in, "Já paguei"). Texto fixo; o nome sai do perfil do aluno.
       if (pathname === '/avisar-coach') {
         const tipo = corpo?.tipo
         if (!tipoCoachOk(tipo)) return json({ erro: 'tipo inválido' }, 400)

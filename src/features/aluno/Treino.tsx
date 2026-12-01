@@ -992,6 +992,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     const t = Date.now()
     setInicioLocal(t)
     marcarTreino(t) // treino em andamento neste aparelho conta como uso (inatividade)
+    avisarCoach('iniciou') // o Worker ignora quando quem inicia é o coach (presencial)
     // Reaproveita a cópia gravada só se for válida; a defeituosa (sem séries) é refeita, e nunca se grava uma vazia.
     const copiaGravada = lerPrescricaoRegistrada(docAtual?.prescricaoRegistrada) ? docAtual?.prescricaoRegistrada : undefined
     marcarInicio(mesoId, uid, semana, treino, copiaGravada ?? (copiaVazia({ sessao }) ? undefined : JSON.stringify({ versao: 1, sessao, metodos: metodosDaSessao(meso, semana, treino) })))

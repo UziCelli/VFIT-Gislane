@@ -25,6 +25,9 @@ beforeEach(async () => {
     for (const [id, alunoId, mesoId, semana, treino] of [['mA_s01_t1', 'ana', 'mA', 1, 1], ['mA_s01_t2', 'ana', 'mA', 1, 2], ['mA_s02_t3', 'ana', 'mA', 2, 3], ['mB_s01_t1', 'bia', 'mB', 1, 1]] as const)
       await setDoc(doc(b, 'registros', id), { alunoId, mesoId, semana, treino, realizado: true, realizadoEm: fim })
     await setDoc(doc(b, 'registros', 'mA_s01_t3'), { alunoId: 'ana', mesoId: 'mA', semana: 1, treino: 3, realizado: false })
+    // Check-in no início do treino (01/12/2026): iniciado agora e iniciado há 13 h, ainda sem concluir.
+    await setDoc(doc(b, 'registros', 'mA_s02_t2'), { alunoId: 'ana', mesoId: 'mA', semana: 2, treino: 2, realizado: false, inicioEm: Timestamp.now() })
+    await setDoc(doc(b, 'registros', 'mA_s03_t2'), { alunoId: 'ana', mesoId: 'mA', semana: 3, treino: 2, realizado: false, inicioEm: Timestamp.fromMillis(Date.now() - 13 * 3600_000) })
     await setDoc(doc(b, 'registros', 'mA_s02_t1'), { alunoId: 'ana', mesoId: 'mA', semana: 2, treino: 1, realizado: true, realizadoEm: Timestamp.fromMillis(Date.now() - 13 * 3600_000) })
     for (const uid of ['ana', 'bia', 'coach', 'bloq', 'vencida', 'presencial']) await setDoc(doc(b, 'usuarios', uid), {
       papel: uid === 'coach' ? 'coach' : 'aluno', status: uid === 'bloq' ? 'bloqueado' : 'ativo',
@@ -252,7 +255,7 @@ describe('check-in por sessão (F3 da revisão do PR)', () => {
   })
 })
 
-describe('check-in só de treino concluído (P2 da revisão incremental)', () => {
+describe('check-in só de treino iniciado ou concluído (P2 da revisão incremental)', () => {
   const ck = (id: string) => doc(db('ana'), 'fisioCheckins', id)
   const novo = (semana: number, treino: number) => ({ alunoId: 'ana', mesoId: 'mA', semana, treino, sono: 4, estresse: 3, cansaco: 2, alimentacao: 5, em: serverTimestamp(), atualizadoEm: serverTimestamp() })
   it('nega sem registro, com registro não concluído e com conclusão há mais de 12 h', async () => {
@@ -262,6 +265,14 @@ describe('check-in só de treino concluído (P2 da revisão incremental)', () =>
   })
   it('aceita a sessão concluída há pouco', async () => {
     await assertSucceeds(setDoc(ck('mA_s01_t1'), novo(1, 1)))
+  })
+  it('aceita o treino iniciado há pouco (check-in antes do treino); nega início há mais de 12 h', async () => {
+    await assertSucceeds(setDoc(ck('mA_s02_t2'), novo(2, 2)))
+    await assertFails(setDoc(ck('mA_s03_t2'), novo(3, 2)))
+  })
+  it('comentário opcional: texto de 1 a 500 caracteres', async () => {
+    for (const comentario of ['', 'x'.repeat(501), 5, null]) await assertFails(setDoc(ck('mA_s01_t1'), { ...novo(1, 1), comentario }))
+    await assertSucceeds(setDoc(ck('mA_s01_t1'), { ...novo(1, 1), comentario: 'Dormi pouco, mas estou bem.' }))
   })
   it('A1: dor24h opcional, só booleano', async () => {
     await assertFails(setDoc(ck('mA_s01_t1'), { ...novo(1, 1), dor24h: 'sim' }))

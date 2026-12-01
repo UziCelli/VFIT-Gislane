@@ -8,6 +8,7 @@ import { COR_METODO, METODOS, metodoDoRotulo } from '../../data/metodos'
 import { limparTreino, marcarTreino } from '../../lib/inatividade'
 import { mmss, useContagemDescanso, useDescanso, type ContagemDescanso } from '../../lib/descanso'
 import { avisarCoach } from '../../lib/push'
+import CheckinFim from '../fisio/CheckinFim'
 import { dispensarNota, notaDispensada } from '../../lib/notasMetodo'
 import { seriesDoRotulo } from '../../lib/metodoSeries'
 import RelatarDor from '../fisio/RelatarDor'
@@ -1013,6 +1014,10 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const ms = (t: unknown) => (t as { toMillis?: () => number } | null | undefined)?.toMillis?.() ?? null
   const inicioMs = ms(docAtual?.inicioEm) ?? inicioLocal
   const fimMs = fimDaSessao(inicioMs, ms(docAtual?.realizadoEm)) ?? fimLocal
+  // Check-in do treino (01/12/2026): no começo e, se ainda faltar, lembrete quando 80% das séries já estão anotadas.
+  const dadosCheckin = { uid, sessao: { mesoId, semana, treino }, exercicios: [...new Set(sessao.exercicios.map((e) => e.slot.nome.trim()))], slots: Object.fromEntries(sessao.exercicios.map((e) => [e.slot.nome.trim(), e.slot.slotId])) }
+  const totalSeries = sessao.exercicios.reduce((t, e) => t + e.n, 0)
+  const quaseFim = totalSeries > 0 && seriesAnotadas(docAtual) >= Math.ceil(totalSeries * 0.8)
   const comecou = inicioMs != null || docAtual?.inicioEm !== undefined || fimMs != null // início pendente offline (null) também conta; fimMs é só o fim desta sessão (fim sem início, da planilha, não conta)
   const travado = !coach && !comecou && !realizado // aluno só anota depois de "Iniciar treino" (treino concluído continua editável)
   if (!coach && !comecou && !realizado && travadoAgenda(meso, docsRegistros, hoje, semana, treino) && ms(docAtual?.realizadoEm) == null) { // já tem fim salvo ("Desfazer" numa semana antiga): não tranca
@@ -1120,7 +1125,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
         voltar={sair}
         verTreino={() => setVerResumo(false)}
         // Check-in só para treino concluído há pouco (até 12 h): resumo de treino antigo não pergunta (a hora gravada seria a de agora).
-        checkin={fimMs == null || Date.now() - fimMs > 12 * 3600_000 ? undefined : { uid, sessao: { mesoId, semana, treino }, exercicios: [...new Set(sessao.exercicios.map((e) => e.slot.nome.trim()))], slots: Object.fromEntries(sessao.exercicios.map((e) => [e.slot.nome.trim(), e.slot.slotId])) }}
+        checkin={fimMs == null || Date.now() - fimMs > 12 * 3600_000 ? undefined : dadosCheckin}
       />}
     <div ref={paginaTreino} className="treino-pagina min-h-lvh" hidden={verResumo} inert={verResumo}>
     <main className="mx-auto max-w-md px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-4">
@@ -1138,6 +1143,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
       </div>
 
       {!verResumo && <RelogioTreino inicio={inicioMs} fim={fimMs} realizado={realizado} quieto={quieto} previsto={fmtMin(sessao.tempoMin)} coach={coach} onIniciar={iniciou} onCancelar={() => setConfirmarCancelar(true)} anamnese={pedirAnamnese} />}
+      {!verResumo && comecou && !realizado && !quaseFim && <div className="mb-4"><CheckinFim momento="inicio" {...dadosCheckin} /></div>}
       <AnimatePresence>{confirmarCancelar && <ConfirmarCancelar series={seriesAnotadas(docAtual)} cancelar={cancelar} fechar={() => setConfirmarCancelar(false)} />}</AnimatePresence>
       {!comecou && !realizado && (coach
         ? <p className="mb-3 text-sm text-slate-400">Sem iniciar: as cargas ficam salvas, mas o treino não conta como feito.</p>
@@ -1213,6 +1219,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
       </m.div>
       {coach && <div className="mt-4"><AdicionarExercicio meso={meso} mesoId={mesoId} semana={semana} treino={treino} /></div>}
 
+      {!verResumo && comecou && !realizado && quaseFim && <div className="mt-6"><CheckinFim momento="lembrete" {...dadosCheckin} /></div>}
       <div className="mt-6">
         {realizado ? (
           <div className="space-y-2 text-center">

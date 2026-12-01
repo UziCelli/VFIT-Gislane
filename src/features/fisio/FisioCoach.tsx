@@ -133,6 +133,7 @@ export default function FisioCoach({ uid }: { uid: string }) {
       {checkins.dados.map((c) => <li key={c.id} className="py-2">
         <b>{c.em ? c.em.toDate().toLocaleDateString('pt-BR') : 'Agora'}</b> · Recuperação {somaRecuperacao(c)}/15
         <div className="text-slate-300">Sono {c.sono} · Estresse {c.estresse} · Cansaço {c.cansaco} · Alimentação {c.alimentacao}</div>
+        {c.comentario && <p className="mt-1 whitespace-pre-wrap text-slate-200">Comentário: {c.comentario}</p>}
       </li>)}
     </ul></Cartao>}
     <h2 className="font-semibold">Relatos de dor</h2>

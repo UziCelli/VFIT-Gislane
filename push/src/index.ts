@@ -192,8 +192,12 @@ export class Descanso extends DurableObject<Env> {
     const fixas = await this.fixas()
     const alvos = alvosDe(fixas, tipo)
     if (fixas.length && !alvos.length) return false
-    // Lembrete do treino: quem já concluiu um treino hoje (Brasília) não recebe.
-    if (tipo === 'lembrete' && ((await this.ctx.storage.get<number>('concluiuEm')) ?? 0) >= inicioDoDiaBrasilia(Date.now())) return false
+    // Lembrete do treino: quem já concluiu um treino hoje (Brasília) ou já recebeu um lembrete hoje não recebe (no máximo 1 por dia).
+    if (tipo === 'lembrete') {
+      const m = await this.ctx.storage.get<number>(['concluiuEm', 'lembreteEm'])
+      const hoje = inicioDoDiaBrasilia(Date.now())
+      if ((m.get('concluiuEm') ?? 0) >= hoje || (m.get('lembreteEm') ?? 0) >= hoje) return false
+    }
     if (comLimite) {
       // 3 por 10 min: o coach pode corrigir e reenviar, mas não dá para spammar o aluno.
       const marcas = registrarAgendamento(this.marcasTreino, Date.now(), 3, 10 * 60_000)
@@ -208,7 +212,9 @@ export class Descanso extends DurableObject<Env> {
       const mortas = alvos.filter((_, k) => status[k] === 404 || status[k] === 410).map((f) => f.i.endpoint)
       // Relê a lista: durante o envio pode ter chegado um /inscrever ou /desinscrever (não regravar a lista velha).
       if (mortas.length) await this.guardarFixas((await this.fixas()).filter((f) => !mortas.includes(f.i.endpoint)))
-      return status.some((x) => x >= 200 && x < 300)
+      const chegou = status.some((x) => x >= 200 && x < 300)
+      if (chegou && tipo === 'lembrete') await this.ctx.storage.put('lembreteEm', Date.now())
+      return chegou
     } catch {
       return false
     }

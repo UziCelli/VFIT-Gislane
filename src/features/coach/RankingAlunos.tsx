@@ -42,6 +42,7 @@ const QUADROS: Record<'xp' | 'volume' | 'frequencia' | 'sequencia' | 'recordes',
 }
 // YYYY-MM-DD de São Paulo do dia numérico (campo `dia` dos cardios).
 const diaTexto = (dia: number) => new Date(inicioDoDiaSP(dia)).toLocaleDateString('sv', { timeZone: 'America/Sao_Paulo' })
+const LOTE_RANKING = 15
 const MEDALHA = ['text-amber-400', 'text-slate-300', 'text-orange-400']
 
 export default function RankingAlunos() {
@@ -182,9 +183,11 @@ export default function RankingAlunos() {
     tentado.current = assinatura
     const ops = [...gravar.map(([id, d]) => ({ id, d })), ...apagar.map((id) => ({ id, d: null }))]
     void (async () => {
-      for (let i = 0; i < ops.length; i += 400) {
+      // Lotes pequenos: as regras consultam usuarios/{uid} (opt-in) de cada gravação e o perfil do coach, e o
+      // Firestore aceita só 20 consultas de documento por lote.
+      for (let i = 0; i < ops.length; i += LOTE_RANKING) {
         const b = writeBatch(db)
-        for (const { id, d } of ops.slice(i, i + 400)) {
+        for (const { id, d } of ops.slice(i, i + LOTE_RANKING)) {
           if (d) b.set(doc(db, 'ranking', id), { ...d, atualizadoEm: serverTimestamp() })
           else b.delete(doc(db, 'ranking', id))
         }

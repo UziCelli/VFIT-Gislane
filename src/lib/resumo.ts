@@ -1,7 +1,7 @@
 // Painel do coach: quem precisa de atenção. Funções puras.
 import type { Timestamp } from 'firebase/firestore'
 import { diaSP, diasParaVencer, inicioDoDiaSP, liberado, type Usuario } from './acesso'
-import { docParaMeso, type MesoSalvo } from './conversores'
+import { docParaMesoSeguro, type MesoSalvo } from './conversores'
 import { semanaAtual } from './treino'
 
 export type AlunoComId = Usuario & { id: string }
@@ -84,7 +84,7 @@ export function resumoCoach(todos: AlunoComId[], registros: RegistroResumo[], ag
   // mais de um): frequência × dias do meso na janela / 7. Meso com menos de 7 dias ainda não conta.
   const previsto = (alunoId: string) => {
     const m = (mesos ?? [])
-      .filter((m) => m.alunoId === alunoId && semanaAtual(docParaMeso(m), agora).estado === 'durante')
+      .filter((m) => m.alunoId === alunoId && ((meso) => !!meso && semanaAtual(meso, agora).estado === 'durante')(docParaMesoSeguro(m)))
       .sort((a, b) => b.inicio.localeCompare(a.inicio))[0]
     if (!m) return null
     const dias = Math.min(14, hoje - diaSP(Date.parse(`${m.inicio.slice(0, 10)}T00:00-03:00`)) + 1)

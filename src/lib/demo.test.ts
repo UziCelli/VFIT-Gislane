@@ -105,12 +105,15 @@ describe('treino demo cabe na regra do Firestore', () => {
         for (const k of Object.keys(doc)) expect(permitidos).toContain(k)
         expect(Object.keys(doc.divisao)).toHaveLength(frequencia)
         for (const l of Object.values(doc.divisao)) expect(l.length).toBeLessThanOrEqual(12)
-        expect(doc.semanas).toBe(4)
+        expect(doc.semanas).toBe(5)
         expect(doc.metodos).toEqual([])
         expect(doc.trocas).toEqual({})
         expect(doc.adicoes).toEqual({})
-        expect(Object.keys(doc.progressaoExercicio ?? {}).length).toBeLessThanOrEqual(10)
-        for (const m of [doc.progressao.principais, doc.progressao.auxiliares, doc.progressao.padrao ?? {}]) expect(Object.keys(m).length).toBeLessThanOrEqual(4)
+        expect(doc.progressaoExercicio ?? {}).toEqual({})
+        for (const m of [doc.progressao.principais, doc.progressao.auxiliares, doc.progressao.padrao ?? {}]) {
+          expect(Object.keys(m).length).toBeLessThanOrEqual(5)
+          for (const l of Object.values(m)) expect(l.length).toBeLessThanOrEqual(6)
+        }
         expect(doc.dias?.length ?? 0).toBeLessThanOrEqual(5)
       })
   it('id fixo por lead', () => expect(mesoDemoId('abc')).toBe('demo-abc'))

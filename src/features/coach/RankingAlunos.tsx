@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { collection, doc, onSnapshot, query, serverTimestamp, Timestamp, where, writeBatch } from 'firebase/firestore'
 import { inicioDoDiaSP, type Usuario } from '../../lib/acesso'
-import { docParaMeso, type MesoSalvo } from '../../lib/conversores'
+import { docParaMesoSeguro, type MesoSalvo } from '../../lib/conversores'
 import { rankingAlunos, type LinhaRanking, type RegistroEvolucao } from '../../lib/evolucao'
 import { db } from '../../lib/firebase'
 import { docRanking, mudancasRanking, type DocRanking } from '../../lib/rankingPublico'
@@ -144,7 +144,7 @@ export default function RankingAlunos() {
     const ids = new Set(ativos.map((a) => a.id))
     return rankingXp(
       ativos.map((a) => ({ id: a.id, nome: a.nome })),
-      mesos.dados.filter((d) => ids.has(d.alunoId)).map((d) => ({ id: d.id, alunoId: d.alunoId, meso: docParaMeso(d) })),
+      mesos.dados.filter((d) => ids.has(d.alunoId)).flatMap((d) => { const meso = docParaMesoSeguro(d); return meso ? [{ id: d.id, alunoId: d.alunoId, meso }] : [] }),
       registros, extras, j, new Date(),
     )
     }
@@ -157,7 +157,7 @@ export default function RankingAlunos() {
     const ids = new Set(ativos.map((a) => a.id))
     return rankingAlunos(
       ativos.map((a) => ({ id: a.id, nome: a.nome })),
-      mesos.dados.filter((d) => ids.has(d.alunoId)).map((d) => ({ id: d.id, alunoId: d.alunoId, nome: d.nome, meso: docParaMeso(d) })),
+      mesos.dados.filter((d) => ids.has(d.alunoId)).flatMap((d) => { const meso = docParaMesoSeguro(d); return meso ? [{ id: d.id, alunoId: d.alunoId, nome: d.nome, meso }] : [] }),
       registros,
       new Date(),
     )

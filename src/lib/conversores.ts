@@ -79,6 +79,47 @@ export function docParaMeso(d: MesoDoc): Meso {
   }
 }
 
+// Documento de terceiros (o lead grava o próprio meso demo; as regras não olham dentro das listas) pode vir
+// malformado. Estas funções conferem a forma que docParaMeso e o motor leem, sem lançar: doc ruim vira null.
+const ehObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+// Mapa { p1: [...], p2: [...] } com chaves consecutivas a partir de 1 (a forma que deMapa lê), cada item aprovado por `item`.
+const mapaSeq = (m: unknown, p: string, item: (x: unknown) => boolean): boolean => {
+  if (!ehObj(m)) return false
+  const n = Object.keys(m).length
+  for (let i = 1; i <= n; i++) {
+    const l = m[`${p}${i}`]
+    if (!Array.isArray(l) || !l.every(item)) return false
+  }
+  return true
+}
+const ehSlot = (x: unknown) => ehObj(x) && typeof x.slotId === 'string' && typeof x.nome === 'string'
+const ehNumOuNulo = (x: unknown) => x === null || (typeof x === 'number' && Number.isFinite(x))
+const ehProgressao = (m: unknown) => mapaSeq(m, 'w', ehNumOuNulo)
+
+export function mesoDocValido(d: unknown): d is MesoDoc {
+  if (!ehObj(d)) return false
+  if (!Number.isInteger(d.frequencia) || !Number.isInteger(d.semanas) || (d.semanas as number) < 1 || (d.semanas as number) > 52) return false
+  if (typeof d.inicio !== 'string') return false
+  if (!mapaSeq(d.divisao, 't', ehSlot)) return false
+  const p = d.progressao
+  if (!ehObj(p) || !ehProgressao(p.principais) || !ehProgressao(p.auxiliares)) return false
+  if (p.padrao != null && !ehProgressao(p.padrao)) return false
+  if (d.progressaoExercicio != null) {
+    if (!ehObj(d.progressaoExercicio) || !Object.values(d.progressaoExercicio).every(ehProgressao)) return false
+  }
+  return Array.isArray(d.metodos)
+}
+
+// Como docParaMeso, mas devolve null em vez de lançar quando o documento está malformado.
+export function docParaMesoSeguro(d: MesoDoc): Meso | null {
+  if (!mesoDocValido(d)) return null
+  try {
+    return docParaMeso(d)
+  } catch {
+    return null
+  }
+}
+
 // Mesmo formato exigido por firestore.rules: {mesoId}_s{WW}_t{T}.
 export const registroId = (mesoId: string, semana: number, treino: number) =>
   `${mesoId}_s${String(semana).padStart(2, '0')}_t${treino}`

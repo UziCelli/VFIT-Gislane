@@ -250,7 +250,7 @@ service cloud.firestore {
       // Treino da demo grátis: o próprio lead (status 'demo', dentro do prazo) cria UM meso com origem 'demo'.
       // O id fixo demo-{uid} garante 1 por lead; só create (sem update nem delete), então nada de editar nem criar outro.
       // O app só grava depois da anamnese/PAR-Q (a regra não consegue conferir isso): ela limita o estrago
-      // (um treino genérico, tamanho fixo, 4 semanas, sem métodos) mesmo que alguém grave por fora do app.
+      // (um treino genérico, tamanho fixo, 5 semanas, sem métodos) mesmo que alguém grave por fora do app.
       allow create: if signedIn() && me().status == 'demo' && liberado()
         && mesoId == 'demo-' + request.auth.uid
         && mesoDemoValido(request.resource.data);
@@ -265,6 +265,18 @@ service cloud.firestore {
       return !(k in div) || (div[k] is list && div[k].size() <= 12);
     }
 
+    // Semana w{n} de uma progressão: ausente ou lista de até 6 séries (o gerador entrega até 5). O conteúdo das
+    // séries não dá para checar em regra sem laço; o app descarta meso malformado (docParaMesoSeguro).
+    function semanaProgDemo(m, k) {
+      return !(k in m) || (m[k] is list && m[k].size() <= 6);
+    }
+
+    // Mapa de progressão do meso demo: só w1..w5 (5 semanas).
+    function mapaProgDemo(m) {
+      return m is map && m.keys().hasOnly(['w1', 'w2', 'w3', 'w4', 'w5'])
+        && semanaProgDemo(m, 'w1') && semanaProgDemo(m, 'w2') && semanaProgDemo(m, 'w3') && semanaProgDemo(m, 'w4') && semanaProgDemo(m, 'w5');
+    }
+
     // Campos que o gerador (src/engine/demo.ts + mesoParaDoc) grava. Divisão: t1..t5 (2 a 5 treinos).
     function mesoDemoValido(d) {
       return d.keys().hasOnly(['alunoId', 'nome', 'origem', 'criadoEm', 'atualizadoEm', 'frequencia', 'semanas', 'inicio', 'pausaS', 'pausaPrincipaisS', 'divisao', 'progressao', 'progressaoExercicio', 'metodos', 'tempoLimiteMin', 'dias', 'trocas', 'adicoes'])
@@ -275,7 +287,7 @@ service cloud.firestore {
         && d.criadoEm == request.time
         && d.get('atualizadoEm', request.time) == request.time
         && d.frequencia is int && d.frequencia >= 2 && d.frequencia <= 5
-        && d.semanas == 4
+        && d.semanas == 5
         && dataTexto(d.inicio)
         && d.get('pausaS', 60) is int && d.get('pausaS', 60) >= 0 && d.get('pausaS', 60) <= 600
         && d.get('pausaPrincipaisS', 60) is int && d.get('pausaPrincipaisS', 60) >= 0 && d.get('pausaPrincipaisS', 60) <= 600
@@ -284,10 +296,8 @@ service cloud.firestore {
         && treinoDemo(d.divisao, 't1') && treinoDemo(d.divisao, 't2') && treinoDemo(d.divisao, 't3')
         && treinoDemo(d.divisao, 't4') && treinoDemo(d.divisao, 't5')
         && d.progressao is map && d.progressao.keys().hasOnly(['principais', 'auxiliares', 'padrao'])
-        && d.progressao.principais is map && d.progressao.principais.size() <= 4
-        && d.progressao.auxiliares is map && d.progressao.auxiliares.size() <= 4
-        && d.progressao.get('padrao', {}) is map && d.progressao.get('padrao', {}).size() <= 4
-        && d.get('progressaoExercicio', {}) is map && d.get('progressaoExercicio', {}).size() <= 10
+        && mapaProgDemo(d.progressao.principais) && mapaProgDemo(d.progressao.auxiliares) && mapaProgDemo(d.progressao.get('padrao', {}))
+        && d.get('progressaoExercicio', {}) == {}
         && d.metodos is list && d.metodos.size() == 0
         && d.get('trocas', {}) == {} && d.get('adicoes', {}) == {}
         && d.get('dias', []) is list && d.get('dias', []).size() <= 5;

@@ -36,7 +36,7 @@ export default function MontarDemo({ uid, respostas }: { uid: string; respostas:
     <main className="mx-auto max-w-md space-y-4 px-4 pb-8 pt-topo">
       <Quadro className="space-y-1">
         <h1 className="text-[24px] leading-tight">Monte seu treino</h1>
-        <p className="text-sm text-slate-300">Conte como você quer treinar. O treino dura 4 semanas e você faz uma vez só.</p>
+        <p className="text-sm text-slate-300">Conte como você quer treinar. O treino dura 5 semanas e você faz uma vez só.</p>
       </Quadro>
       <section className="space-y-2" aria-label="Treinos por semana">
         <h2 className="font-semibold">Quantos treinos por semana?</h2>

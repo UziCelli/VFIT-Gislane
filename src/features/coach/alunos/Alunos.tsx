@@ -5,7 +5,7 @@ import { collection, doc, getDocFromServer, query, where } from 'firebase/firest
 import { coroaAtiva, diasParaVencer, hojeMaisDias, type Usuario } from '../../../lib/acesso'
 import { apagarAluno, concluirAjustePrioritario, confirmarPagamento, definirAcesso, salvarMensalidade } from '../../../lib/acoes'
 import { registrarErro } from '../../../lib/log'
-import { docParaMeso, type MesoSalvo } from '../../../lib/conversores'
+import { docParaMesoSeguro, type MesoSalvo } from '../../../lib/conversores'
 import { filtrosMeso, fimDoMeso, textoFimMeso, type FimMeso, type FiltroMeso } from '../../../lib/fimMeso'
 import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet, useValorAtrasado } from '../../../lib/hooks'
@@ -90,7 +90,7 @@ export default function Alunos() {
   const alunos = (dados as Aluno[]).filter((a) => a.status !== 'demo')
   const nLeads = dados.length - alunos.length
   const mesos = useLista<MesoSalvo>(useMemo(() => query(collection(db, 'mesos')), []))
-  const ciclos = useMemo(() => mesos.dados.map((d) => ({ id: d.id, alunoId: d.alunoId, meso: docParaMeso(d) })), [mesos.dados])
+  const ciclos = useMemo(() => mesos.dados.flatMap((d) => { const meso = docParaMesoSeguro(d); return meso ? [{ id: d.id, alunoId: d.alunoId, meso }] : [] }), [mesos.dados])
   const agora = new Date()
   const fimDe = new Map<string, FimMeso>(alunos.map((a) => [a.id, fimDoMeso(a.id, ciclos, agora)]))
   const [filtro, setFiltro] = useState<FiltroMeso | null>(null)

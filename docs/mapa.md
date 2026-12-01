@@ -43,7 +43,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 - `editarSessao.ts` — treino do dia ajustado no presencial (`meso.sessoes`): iniciar, trocar/tirar/adicionar exercício, pôr/tirar método; `padraoMetodo` (valores iniciais, também usado em `TabMetodos.tsx`)
 - `planoMetodos.ts` — aba Métodos do editor: `linhasDoExercicio` (junta semanas iguais numa linha), `salvarLinha`/`removerLinha` (substituem as semanas da linha), `semanasTexto`, `seriesTexto`, `seriesDoExercicio`
 - `metricas.ts` — `calcularMetricas()`: 1RM, força, volume
-- `demo.ts` + `demoModelos.ts` — `gerarTreinoDemo()`: treino automático da demo grátis (frequência, nível, tempo, dores; 4 semanas). No app, use `src/lib/demoTreino.ts` (injeta `articulacoesDo`). Plano: `docs/plano-demo-planos-agenda.md`
+- `demo.ts` + `demoModelos.ts` — `gerarTreinoDemo()`: treino automático da demo grátis (frequência, nível, tempo, dores; 5 semanas). No app, use `src/lib/demoTreino.ts` (injeta `articulacoesDo`). Plano: `docs/plano-demo-planos-agenda.md`
 - `meta.ts` — `calcularMeta()`: objetivo (RME) por semana
 - `index.ts` — exports públicas
 - `*.test.ts` — testes (TDD obrigatório)
@@ -351,7 +351,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 - `divisao`: `{ s1: [slots], s2: … }` (slotId → exercício, método, série/rep). Slot pode ter `maquina` (#261): projeção `MaquinaTreino` (`paraSlot`): `ref` opaca, `nome` = rótulo do aluno, tipo e escala; **sem** `local`, `obs`, marca, modelo nem id do catálogo (o contrato estrito recusa). Escolhida na montagem (`SeletorMaquina`) ou só no dia (presencial, `trocarMaquina`). O aluno lê só essa cópia.
 - `progressao`: `{ principais, auxiliares, padrao? }` (linhas por semana); `progressaoExercicio`: `{ [slotId]: linhas }`; `adaptadoEm` (marcarAdaptado)
 - `criadoEm`, `atualizadoEm`
-- `origem: 'demo'` (opcional): treino da demo grátis, id fixo `demo-{uid}`. O lead com `status: 'demo'` no prazo cria **um** (regra `mesoDemoValido`: campos fechados, 4 semanas, 2–5 treinos de até 12 exercícios, sem métodos/trocas/adições); depois só o coach edita (o lead não atualiza nem apaga)
+- `origem: 'demo'` (opcional): treino da demo grátis, id fixo `demo-{uid}`. O lead com `status: 'demo'` no prazo cria **um** (regra `mesoDemoValido`: campos fechados, 5 semanas, progressão w1..w5 de até 6 séries, sem progressaoExercicio, 2–5 treinos de até 12 exercícios, sem métodos/trocas/adições); depois só o coach edita (o lead não atualiza nem apaga)
 
 ### `registros/{regId}`
 - Chave: `{mesoId}_s{semana:02d}_t{treino}` (ex.: `abc_s01_t1`)

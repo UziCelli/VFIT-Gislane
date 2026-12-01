@@ -1,7 +1,8 @@
 // Alertas do coach (sem React nem Firebase, para testar). Arquivado = chave em `arquivados` (chaveAlerta).
+import type { Meso } from '../../../engine'
 import type { Usuario } from '../../../lib/acesso'
 import { chaveAlerta, repsAbaixo, treinosDemorados, type RegistroAlerta } from '../../../lib/alertas'
-import { docParaMeso, type MesoSalvo } from '../../../lib/conversores'
+import { docParaMesoSeguro, type MesoSalvo } from '../../../lib/conversores'
 import type { RegistroResumo } from '../../../lib/resumo'
 import { semanaAtual } from '../../../lib/treino'
 import { treinosAcima } from '../meso/SugestaoTempo'
@@ -9,7 +10,7 @@ import { treinosAcima } from '../meso/SugestaoTempo'
 export type Reg = RegistroAlerta & RegistroResumo
 
 export type AlertaAbaixo = { id: string; chave: string; aluno: string; email: string; mesoId: string; alerta: NonNullable<ReturnType<typeof repsAbaixo>> }
-export type AlertaAcima = { chave: string; d: MesoSalvo & { id: string }; meso: ReturnType<typeof docParaMeso>; a: ReturnType<typeof treinosAcima>[number]; aluno: string; email: string }
+export type AlertaAcima = { chave: string; d: MesoSalvo & { id: string }; meso: Meso; a: ReturnType<typeof treinosAcima>[number]; aluno: string; email: string }
 export type AlertaDemorado = { id: string; chave: string; aluno: string; email: string; mesoId: string; semana: number; treino: number; minutos: number; previsto: number }
 type Grupos = { abaixo: AlertaAbaixo[]; acima: AlertaAcima[]; demorados: AlertaDemorado[] }
 
@@ -28,7 +29,8 @@ export function calcularAlertas(
   for (const d of mesos) {
     const aluno = alunos.find((x) => x.id === d.alunoId)
     if (!aluno || aluno.status === 'arquivado') continue
-    const meso = docParaMeso(d)
+    const meso = docParaMesoSeguro(d)
+    if (!meso) continue
     if (semanaAtual(meso, agora).estado !== 'durante') continue
     const regs = registros.filter((r) => r.mesoId === d.id)
     const alerta = repsAbaixo(meso, regs, agora)

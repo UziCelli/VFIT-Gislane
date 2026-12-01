@@ -1,5 +1,5 @@
 // Escolhe o mesociclo "atual" do aluno: o que está em andamento hoje, senão o mais recente.
-import { docParaMeso, type MesoSalvo } from '../../lib/conversores'
+import { docParaMesoSeguro, mesoDocValido, type MesoSalvo } from '../../lib/conversores'
 import { diaSP } from '../../lib/acesso'
 import { semanaAtual } from '../../lib/treino'
 
@@ -8,12 +8,14 @@ export const dataSP = (d: Date) => new Date(diaSP(d.getTime()) * 86400_000).toIS
 export const DIAS_CURTO = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 export const diaCurto = (data: string) => DIAS_CURTO[new Date(`${data}T12:00:00Z`).getUTCDay()]
 
-export function mesoAtual(mesos: (MesoSalvo & { id: string })[], hoje = new Date()) {
+export function mesoAtual(todos: (MesoSalvo & { id: string })[], hoje = new Date()) {
+  const mesos = todos.filter(mesoDocValido) // doc malformado (ex.: demo gravada por fora do app) não conta
   if (mesos.length === 0) return null
   const maisRecente = (a: { inicio: string }, b: { inicio: string }) => b.inicio.localeCompare(a.inicio)
-  const emAndamento = [...mesos].sort(maisRecente).find((d) => semanaAtual(docParaMeso(d), hoje).estado === 'durante')
+  const emAndamento = [...mesos].sort(maisRecente).find((d) => semanaAtual(docParaMesoSeguro(d)!, hoje).estado === 'durante')
   const doc = emAndamento ?? [...mesos].sort(maisRecente)[0]
-  return { doc, meso: docParaMeso(doc), estado: semanaAtual(docParaMeso(doc), hoje) }
+  const meso = docParaMesoSeguro(doc)!
+  return { doc, meso, estado: semanaAtual(meso, hoje) }
 }
 
 // Meso que ainda não começou, o mais próximo (ou null). O coach monta com antecedência; o aluno só vê a data.

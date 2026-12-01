@@ -18,7 +18,7 @@ Pagamento automático: espera o dono avaliar um repositório grátis; até lá, 
 ## Fase 1a: gerador do treino demo
 
 - Entrada: frequência (2 a 5 treinos por semana), nível (`iniciante` | `intermediario` | `avancado`), tempo por treino (30 a 90 min), início (YYYY-MM-DD), dias da semana opcionais e articulações com dor (ids da anamnese).
-- Saída: um `Meso` comum de 4 semanas (cobre os 30 dias), com `tempoLimiteMin` = tempo informado.
+- Saída: um `Meso` comum de 5 semanas (35 dias cobrem os 30 da promo; a semana 5 repete as reps da 4), com `tempoLimiteMin` = tempo informado.
 - Divisão por frequência: 2 = corpo todo A/B; 3 = corpo todo A/B/C; 4 = superior/inferior x2; 5 = A/B/C/D/E.
 - Volume por nível (séries e reps em `progressao`), progressão leve semana a semana, sem métodos avançados.
 - Tempo: tira auxiliares do fim até a sessão caber no tempo (`prescreverSessao().tempoMin`), nunca abaixo de 4 exercícios.
@@ -40,7 +40,7 @@ Pagamento automático: espera o dono avaliar um repositório grátis; até lá, 
 - **Regra de cadastro:** `status: 'demo'` exige `config/demo` aberta (e `ate` não vencido) e `demoAte` entre agora e agora + 31 dias (30 + 1 dia de folga para o relógio do aparelho). Sem promo, nada muda (`aguardando`). Se a regra recusar o cadastro demo (promo fechou na hora), o app regrava como `aguardando`.
 - **`config/demo`** ganhou o campo opcional `whatsapp` (só dígitos): é o único jeito de ter o botão de WhatsApp do coach, porque o app não guarda telefone (LGPD) e `wa.me/?text=` sem número serve só para o coach escolher o contato. O coach cadastra em Alunos > Leads. Sem número, a tela do lead pede para falar com o coach.
 - **PAR-Q da demo é mais rígido que o do aluno comum:** qualquer "sim" (7 perguntas) trava, não só os 4 graves; vale para toda anamnese do lead e só `liberadoEm` do coach destrava (botão "Liberar treino" da anamnese do lead). Fonte: `pausadoAvisoMedico` em `src/lib/demo.ts`.
-- **Meso demo:** id `demo-{uid}`, só `create` (sem update/delete), `origem: 'demo'`, campos fechados, 4 semanas, 2 a 5 treinos de até 12 exercícios, sem métodos, trocas nem adições. O teste `src/lib/demo.test.ts` confere que o gerador sempre cabe na regra.
+- **Meso demo:** id `demo-{uid}`, só `create` (sem update/delete), `origem: 'demo'`, campos fechados, 5 semanas, progressão só w1..w5 com até 6 séries por semana, sem `progressaoExercicio`, 2 a 5 treinos de até 12 exercícios, sem métodos, trocas nem adições. O teste `src/lib/demo.test.ts` confere que o gerador sempre cabe na regra.
 - **Limite aceito:** a regra não vê a anamnese, então o bloqueio do PAR-Q é do app. Um lead mal-intencionado pode gravar o meso demo por fora do app (e só ele, genérico, sem dado de ninguém). Para fechar de vez seria preciso gravar o meso por um servidor (Cloud Function, plano pago) ou guardar um sinal no perfil que só o coach escreve (ex.: `usuarios.parqOk`), a decidir.
 - **Virar aluno:** `definirAcesso(status: 'ativo', pagoAte)`, o mesmo de Alunos > Liberar, com a conferência de `exclusoes`. `demoAte` fica no perfil sem efeito.
 - **Fim dos 30 dias:** `liberado()` falha sozinho (App agenda a reavaliação no `demoAte`); `SemAcesso` mostra `DemoVencida`. O Worker de push não conhece `demo`: lead não recebe lembretes.

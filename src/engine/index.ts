@@ -18,3 +18,5 @@ export { emGrupo, linhasDoExercicio, METODOS, removerLinha, salvarLinha, semanas
 export type { LinhaMetodo, LinhaSalva } from './planoMetodos'
 export { arredondarNoAparelho, kgAnotado, kgDaPilha, kgDoNivel, kgSentido, nivelParaKg, problemasAparelho, proximoValor, sugestaoNoAparelho, volumeNoAparelho } from './aparelho'
 export type { Aparelho, MaquinaTreino, AparelhoKg, AparelhoNivel, RazaoPolia, TipoAparelho, Unidade } from './aparelho'
+export { gerarTreinoDemo } from './demo'
+export type { ArticulacoesDe, EntradaDemo, NivelDemo } from './demo'

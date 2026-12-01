@@ -42,6 +42,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 - `editarSessao.ts` — treino do dia ajustado no presencial (`meso.sessoes`): iniciar, trocar/tirar/adicionar exercício, pôr/tirar método; `padraoMetodo` (valores iniciais, também usado em `TabMetodos.tsx`)
 - `planoMetodos.ts` — aba Métodos do editor: `linhasDoExercicio` (junta semanas iguais numa linha), `salvarLinha`/`removerLinha` (substituem as semanas da linha), `semanasTexto`, `seriesTexto`, `seriesDoExercicio`
 - `metricas.ts` — `calcularMetricas()`: 1RM, força, volume
+- `demo.ts` + `demoModelos.ts` — `gerarTreinoDemo()`: treino automático da demo grátis (frequência, nível, tempo, dores; 4 semanas). No app, use `src/lib/demoTreino.ts` (injeta `articulacoesDo`). Plano: `docs/plano-demo-planos-agenda.md`
 - `meta.ts` — `calcularMeta()`: objetivo (RME) por semana
 - `index.ts` — exports públicas
 - `*.test.ts` — testes (TDD obrigatório)

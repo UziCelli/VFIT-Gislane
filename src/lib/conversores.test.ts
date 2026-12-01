@@ -341,6 +341,14 @@ describe('docParaMesoSeguro (doc de terceiros malformado)', () => {
     expect(mesoDocUsavel({ ...bom(), progressaoExercicio: { x: null } })).toBe(false) // o que lançaria continua fora
   })
 
+  it('meso demo editado pelo coach (pausa, dois lados, máquina válida) continua válido', () => {
+    const maquina = { ref: 'mq-aaaaaaaaaaaaaaaaaaa1', nome: 'Extensora', tipo: 'maquina', unidade: 'kg', incremento: 5 }
+    const d = { ...bom(), origem: 'demo', divisao: { t1: [{ slotId: 'a', nome: 'x', pausaS: 90, doisLados: true, maquina }] } } as never
+    expect(mesoDocValido(d)).toBe(true)
+    expect(docParaMesoSeguro(d)).not.toBeNull()
+    expect(mesoDocValido({ ...bom(), origem: 'demo', divisao: { t1: [{ slotId: 'a', nome: 'x', doisLados: 'sim' }] } })).toBe(false)
+  })
+
   it('meso do coach com slot de chave extra (maquina) continua válido', () => {
     const d = { ...bom(), origem: 'coach', divisao: { t1: [{ slotId: 'a', nome: 'x', maquina: { tipo: 'invalido', nome: 'x' } }] } } as never
     expect(docParaMesoSeguro(d)).not.toBeNull()

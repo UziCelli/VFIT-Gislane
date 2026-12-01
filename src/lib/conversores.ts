@@ -1,5 +1,6 @@
 // Conversão entre os tipos do motor (src/engine) e os documentos do Firestore. Funções puras.
 import { prescreverSessao, type Cargas, type Meso, type Registros, type Slot } from '../engine'
+import { problemasAparelho } from '../engine/aparelho'
 
 // O Firestore proíbe array dentro de array. Por isso, no documento:
 //   divisao:    Slot[][]            -> { t1: Slot[], t2: Slot[], … }       (t = treino, 1-based)
@@ -93,9 +94,21 @@ const mapaSeq = (m: unknown, p: string, item: (x: unknown) => boolean): boolean 
   return true
 }
 const ehSlot = (x: unknown) => ehObj(x) && typeof x.slotId === 'string' && typeof x.nome === 'string'
-// Slot do meso demo: o gerador só produz { slotId, nome }. Qualquer outra chave (ex.: maquina torta) invalida o doc.
-const ehSlotDemo = (x: unknown) =>
-  ehSlot(x) && Object.keys(x as object).length === 2 && (x as { nome: string }).nome.length > 0 && (x as { slotId: string }).slotId.length > 0
+// Slot do meso demo: o lead grava só { slotId, nome } (a regra confere o tamanho, não o conteúdo). Depois o coach pode
+// editar e acrescentar pausaS, doisLados e maquina: esses valem se tiverem a forma que as telas usam. Outra chave, ou
+// valor torto (ex.: máquina de tipo desconhecido, que derruba o ícone), invalida o doc.
+const CHAVES_SLOT_DEMO = new Set(['slotId', 'nome', 'pausaS', 'doisLados', 'maquina'])
+const ehMaquinaTreino = (m: unknown) =>
+  ehObj(m) && typeof m.ref === 'string' && problemasAparelho({ ...m, id: 'x', local: 'x' }).length === 0
+const ehSlotDemo = (x: unknown) => {
+  if (!ehSlot(x)) return false
+  const s = x as Record<string, unknown>
+  return (s.nome as string).length > 0 && (s.slotId as string).length > 0
+    && Object.keys(s).every((k) => CHAVES_SLOT_DEMO.has(k))
+    && (s.pausaS == null || (typeof s.pausaS === 'number' && Number.isFinite(s.pausaS) && s.pausaS >= 0))
+    && (s.doisLados == null || typeof s.doisLados === 'boolean')
+    && (s.maquina == null || ehMaquinaTreino(s.maquina))
+}
 const ehNumOuNulo = (x: unknown) => x === null || (typeof x === 'number' && Number.isFinite(x))
 const ehProgressao = (m: unknown) => mapaSeq(m, 'w', ehNumOuNulo)
 

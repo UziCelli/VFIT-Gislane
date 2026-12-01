@@ -129,3 +129,25 @@ test('envio offline mostra pendente e, online, "Recebido pelo seu coach"', async
   await expect(page.getByText('Recebido pelo seu coach.')).toBeVisible()
   await expect.poll(async () => (await listarDocs('fisioCheckins')).filter((d) => d.fields.mesoId?.stringValue === mesoId).length).toBe(1)
 })
+
+// 01/12/2026: o check-in passou para o começo do treino (com comentário opcional); o do fim fica só se faltar.
+test('check-in no começo do treino, com comentário', async ({ page }) => {
+  const caio = await criarAluno('Caio Exemplo', 'caio.checkin@exemplo.com', senha)
+  const w = { w1: [8, 8, 8, null, null, null], w2: [8, 8, 8, null, null, null], w3: [8, 8, 8, null, null, null], w4: [8, 8, 8, null, null, null] }
+  mesoId = await criarMeso({ alunoId: caio, nome: 'Meso Caio', frequencia: 3, semanas: 4, inicio: hojeSaoPaulo(), pausaS: 60, divisao: { t1: [{ slotId: 'a', nome: 'Agachamento Livre Halter' }], t2: [{ slotId: 'a', nome: 'Levantamento Terra Barra' }], t3: [{ slotId: 'a', nome: 'Rosca Direta Barra' }] }, progressao: { principais: w, auxiliares: w } })
+  await entrar(page, 'caio.checkin@exemplo.com', /Olá, Caio/)
+  await page.goto(`/#/treino/${mesoId}/1/1`)
+  await expect(page.getByRole('heading', { name: 'Treino 1' })).toBeVisible()
+  await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  const cartao = page.getByRole('region', { name: 'Como você está?' })
+  await expect(cartao.getByText(/Antes de começar/)).toBeVisible()
+  await expect(cartao.getByText('Sentiu dor hoje?')).toHaveCount(0)
+  for (const p of ['Como você dormiu esta noite?', 'Como está o seu estresse?', 'Cansaço ou dor muscular no corpo', 'Como você se alimentou hoje?'])
+    await cartao.getByRole('button', { name: `${p} 4`, exact: true }).click()
+  await cartao.getByLabel('Quer contar algo mais? (opcional)').fill('Dormi pouco.')
+  await cartao.getByRole('button', { name: 'Enviar', exact: true }).click()
+  await expect(page.getByText('Recebido pelo seu coach.')).toBeVisible()
+  await expect.poll(async () => (await listarDocs('fisioCheckins')).filter((d) => d.fields.mesoId?.stringValue === mesoId).length).toBe(1)
+  const d = (await listarDocs('fisioCheckins')).find((x) => x.fields.mesoId?.stringValue === mesoId)!.fields
+  expect(d.comentario.stringValue).toBe('Dormi pouco.')
+})

@@ -14,6 +14,7 @@ export interface Usuario {
   privacidadeVersao?: string // VERSAO_PRIVACIDADE aceita
   selo?: boolean // aluno escolheu mostrar o selo da marca na foto
   estimativaRm?: boolean // carga cinza ajustada às reps de hoje (docs/estimativa-rm.md). Ausente = ainda não escolheu (o pop-up pergunta); false = desligada
+  rankingPublico?: boolean // opt-in: aparece no ranking dos alunos (primeiro nome e números de treino). Ausente = desligado
   mensalidade?: number // R$, definida pelo coach
   pagamentoInformadoEm?: Timestamp // aluno tocou "Já paguei"
   vozDoAppAte?: Timestamp // coroa "Voz do app" (só o coach grava; vale até esta data)

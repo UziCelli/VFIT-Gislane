@@ -56,6 +56,8 @@ export default function RankingAlunos() {
   const [chegou, setChegou] = useState<string | null>(null)
   // Leitura de registros que falhou: a tela mostra o que há, mas o ranking dos alunos não é publicado (XP sairia menor).
   const [falhaRegistros, setFalhaRegistros] = useState(false)
+  // Algum pedaço ainda só do cache do aparelho (offline ou o servidor não respondeu): não publica.
+  const [registrosCache, setRegistrosCache] = useState(true)
   const agora = new Date()
   const hoje = new Date(agora.getTime() - 3 * 3600_000).toISOString().slice(0, 10)
 
@@ -77,16 +79,26 @@ export default function RankingAlunos() {
     const partes: RegistroEvolucao[][] = []
     setRegistros([])
     setFalhaRegistros(false)
+    setRegistrosCache(true)
+    const doCache: boolean[] = []
     const n = Math.ceil(ids.length / 30)
     if (!n) setChegou(chave)
     // Erro (offline sem cache, negado) também conta como chegou: mostra o que há em vez de "Carregando…" para sempre.
-    const pronto = () => { if (partes.filter(Boolean).length === n) setChegou(chave) }
+    const pronto = () => {
+      if (partes.filter(Boolean).length !== n) return
+      setChegou(chave)
+      setRegistrosCache(doCache.some(Boolean))
+    }
+    if (!n) setRegistrosCache(false)
     const fins = Array.from({ length: n }, (_, i) =>
-      onSnapshot(query(collection(db, 'registros'), where('mesoId', 'in', ids.slice(i * 30, i * 30 + 30))), (s) => {
-        partes[i] = s.docs.map((d) => d.data() as RegistroEvolucao)
-        setRegistros(partes.flat())
+      onSnapshot(query(collection(db, 'registros'), where('mesoId', 'in', ids.slice(i * 30, i * 30 + 30))), { includeMetadataChanges: true }, (s) => {
+        doCache[i] = s.metadata.fromCache
+        if (!partes[i] || s.docChanges().length) {
+          partes[i] = s.docs.map((d) => d.data() as RegistroEvolucao)
+          setRegistros(partes.flat())
+        }
         pronto()
-      }, () => { partes[i] ??= []; setFalhaRegistros(true); pronto() }),
+      }, () => { partes[i] ??= []; doCache[i] = false; setFalhaRegistros(true); pronto() }),
     )
     return () => fins.forEach((f) => f())
   }, [chave])
@@ -97,17 +109,20 @@ export default function RankingAlunos() {
   const [cardios, setCardios] = useState<{ alunoId: string; dia: string; min: number }[] | null>(null)
   const [checkins, setCheckins] = useState<{ alunoId: string; em: number }[] | null>(null)
   const [falhaExtras, setFalhaExtras] = useState(false)
+  const [extrasCache, setExtrasCache] = useState({ cardios: true, checkins: true })
   useEffect(() => {
     const ini = diaTexto(j4.inicio)
     const fim = diaTexto(j4.fim)
     const de = Timestamp.fromMillis(inicioDoDiaSP(j4.inicio))
     const ate = Timestamp.fromMillis(inicioDoDiaSP(j4.fim))
     const falha = () => { setFalhaExtras(true); setCardios((x) => x ?? []); setCheckins((x) => x ?? []) }
-    const a = onSnapshot(query(collection(db, 'cardios'), where('dia', '>=', ini), where('dia', '<', fim)), (sn) => {
-      setCardios(sn.docs.map((d) => ({ alunoId: String(d.get('alunoId')), dia: String(d.get('dia')), min: Number(d.get('min')) || 0 })))
+    const a = onSnapshot(query(collection(db, 'cardios'), where('dia', '>=', ini), where('dia', '<', fim)), { includeMetadataChanges: true }, (sn) => {
+      setExtrasCache((x) => ({ ...x, cardios: sn.metadata.fromCache }))
+      if (sn.docChanges().length || sn.size === 0) setCardios(sn.docs.map((d) => ({ alunoId: String(d.get('alunoId')), dia: String(d.get('dia')), min: Number(d.get('min')) || 0 })))
     }, falha)
-    const b = onSnapshot(query(collection(db, 'fisioCheckins'), where('em', '>=', de), where('em', '<', ate)), (sn) => {
-      setCheckins(sn.docs.flatMap((d) => {
+    const b = onSnapshot(query(collection(db, 'fisioCheckins'), where('em', '>=', de), where('em', '<', ate)), { includeMetadataChanges: true }, (sn) => {
+      setExtrasCache((x) => ({ ...x, checkins: sn.metadata.fromCache }))
+      if (sn.docChanges().length || sn.size === 0) setCheckins(sn.docs.flatMap((d) => {
         const em = d.get('em') as Timestamp | null
         return em ? [{ alunoId: String(d.get('alunoId')), em: em.toMillis() }] : []
       }))
@@ -166,7 +181,11 @@ export default function RankingAlunos() {
   // em lote. Falha não quebra a tela: fica no log e tenta de novo na próxima abertura.
   const publicos = useLista<DocRanking>(useMemo(() => collection(db, 'ranking'), []))
   const tentado = useRef('')
-  const pronto = !carregando && !falhaExtras && !falhaRegistros && !publicos.carregando && !publicos.erro && !alunos.erro && !mesos.erro
+  // Independe da aba aberta: exige cardios e check-ins lidos, e tudo confirmado pelo servidor (cache pode estar incompleto
+  // e a gravação ficaria na fila do aparelho, mesmo depois de sair da tela).
+  const pronto = !alunos.carregando && !mesos.carregando && chegou === chave && cardios !== null && checkins !== null
+    && !falhaExtras && !falhaRegistros && !publicos.carregando && !publicos.erro && !alunos.erro && !mesos.erro
+    && !registrosCache && !extrasCache.cardios && !extrasCache.checkins && !alunos.cache && !mesos.cache && !publicos.cache
   useEffect(() => {
     if (!pronto) return
     const um = new Map(porJanela[1].map((l) => [l.id, l]))

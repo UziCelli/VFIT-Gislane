@@ -91,6 +91,9 @@ describe('validarAvisos', () => {
 })
 
 describe('validarAvisos: lembrete do treino', () => {
+  it('aceita o tipo antes-treino', () => {
+    expect(validarAvisos({ projeto: 'forca--app', avisos: [{ uid: 'u1', tipo: 'antes-treino' }] })?.avisos[0].tipo).toBe('antes-treino')
+  })
   it('aceita o tipo treino-hoje', () => {
     expect(validarAvisos({ projeto: 'forca--app', avisos: [{ uid: 'u1', tipo: 'treino-hoje' }] })?.avisos[0].tipo).toBe('treino-hoje')
   })

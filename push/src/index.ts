@@ -21,6 +21,8 @@ const ROBO: Record<Aviso['tipo'], [Mensagem, Tipo]> = {
   'vence-3d': [{ title: 'Mensalidade vence em 3 dias', body: 'Toque para ver como pagar.', tag: 'mensalidade', url: '/#/' }, 'mensalidade'],
   'vence-hoje': [{ title: 'Mensalidade vence hoje', body: 'Toque para ver como pagar.', tag: 'mensalidade', url: '/#/' }, 'mensalidade'],
   'treino-hoje': [{ title: 'Hoje tem treino', body: 'Seu treino de hoje está no app. Toque para começar.', tag: 'lembrete', url: '/' }, 'lembrete'],
+  // Lembrete pelo horário habitual do aluno (robô agenda ~10 min antes). Nunca leva dado de saúde.
+  'antes-treino': [{ title: 'Seu treino está chegando', body: 'Como você dormiu e se alimentou hoje? Abra o app e responda o check-in no começo do treino.', tag: 'lembrete', url: '/' }, 'lembrete'],
 }
 const recado = (texto: string): Mensagem => ({ title: 'Aviso do coach', body: texto, tag: 'recado', url: '/' })
 // Para o coach. A tag leva o uid do aluno: o aviso de um aluno não apaga o de outro na tela do coach.

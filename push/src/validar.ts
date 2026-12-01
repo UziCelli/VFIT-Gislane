@@ -43,7 +43,7 @@ export const uidOk = (u: unknown): u is string => typeof u === 'string' && /^[A-
 // Nome da instância (Durable Object): VFIT = uid puro (o que já está no ar); Gislane = projeto:uid.
 export const nomeDO = (projeto: Projeto, uid: string): string => (projeto === 'forca--app' ? uid : `${projeto}:${uid}`)
 
-export type Aviso = { uid: string; tipo: 'vence-3d' | 'vence-hoje' | 'treino-hoje' }
+export type Aviso = { uid: string; tipo: 'vence-3d' | 'vence-hoje' | 'treino-hoje' | 'antes-treino' }
 
 // Corpo de /aviso-pagamento: projeto da lista, no máximo 20 avisos (limite de 50 subpedidos do plano grátis), só os tipos do contrato.
 // Com `quando` (ms, de agora+1 min até agora+36 h) o Worker guarda e dispara na hora marcada (o agendador do GitHub
@@ -54,7 +54,7 @@ export function validarAvisos(c: unknown, agora = Date.now()): { projeto: Projet
   if (!projeto || !Array.isArray(o?.avisos) || o.avisos.length > 20) return null
   const avisos: Aviso[] = []
   for (const a of o.avisos as { uid?: unknown; tipo?: unknown }[]) {
-    if (!a || !uidOk(a.uid) || (a.tipo !== 'vence-3d' && a.tipo !== 'vence-hoje' && a.tipo !== 'treino-hoje')) return null
+    if (!a || !uidOk(a.uid) || (a.tipo !== 'vence-3d' && a.tipo !== 'vence-hoje' && a.tipo !== 'treino-hoje' && a.tipo !== 'antes-treino')) return null
     avisos.push({ uid: a.uid, tipo: a.tipo })
   }
   const q = o.quando

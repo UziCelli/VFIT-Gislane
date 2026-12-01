@@ -23,7 +23,7 @@ import { cancelarTreino, marcarInicio, marcarRealizado, reabrirTreino, registrar
 import { duracaoTreino, fimDaSessao, TETO_TREINO_MS } from '../../lib/resumo'
 import { diaSP, type Usuario } from '../../lib/acesso'
 import { corpoEhCarga, fracaoPC, preencherCorpo, rebasear } from '../../lib/pesoCorporal'
-import { docParaCargas, docParaMeso, docParaMesoSeguro, mesoDocValido, docsParaLados, docsParaRegistros, docsParaRegistrosReps, docsParaRegistrosRir, lerPc, type MesoSalvo, type NotasDoc, type RegistroDoc } from '../../lib/conversores'
+import { docParaCargas, docParaMeso, docParaMesoSeguro, mesoDocUsavel, docsParaLados, docsParaRegistros, docsParaRegistrosReps, docsParaRegistrosRir, lerPc, type MesoSalvo, type NotasDoc, type RegistroDoc } from '../../lib/conversores'
 import { comPrescricoesRegistradas, lerPrescricaoRegistrada } from '../../lib/prescricaoRegistrada'
 import { db } from '../../lib/firebase'
 import { useAnamnese } from '../anamnese/useAnamnese'
@@ -824,7 +824,7 @@ function ConfirmarCancelar({ series, cancelar, fechar }: { series: number; cance
 
 export default function Treino({ uid, mesoId, semana, treino, base = '', coach }: { uid: string; mesoId: string; semana: number; treino: number; base?: string; coach?: boolean }) {
   const { dados: dadosBrutos, carregando } = useDoc<MesoSalvo>(doc(db, 'mesos', mesoId))
-  const dados = useMemo(() => (dadosBrutos && mesoDocValido(dadosBrutos) ? dadosBrutos : null), [dadosBrutos]) // doc malformado = treino não encontrado
+  const dados = useMemo(() => (dadosBrutos && mesoDocUsavel(dadosBrutos) ? dadosBrutos : null), [dadosBrutos]) // doc malformado = treino não encontrado
   const { dados: docsRegistros, pendente, carregando: carregandoReg } = useLista<RegistroFlag>(
     query(collection(db, 'registros'), where('alunoId', '==', uid), where('mesoId', '==', mesoId)),
   )

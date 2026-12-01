@@ -7,6 +7,7 @@ import {
   docParaMeso,
   docParaMesoSeguro,
   mesoDocValido,
+  mesoDocUsavel,
   docParaReps,
   docParaRir,
   docsParaLados,
@@ -293,7 +294,7 @@ describe('caminhosParaCancelar', () => {
 
 describe('docParaMesoSeguro (doc de terceiros malformado)', () => {
   const bom = () => mesoParaDoc(meso)
-  const ruim = (extra: object) => ({ ...bom(), ...extra }) as never
+  const ruim = (extra: object) => ({ ...bom(), origem: 'demo', ...extra }) as never
 
   it('meso válido converte igual ao docParaMeso', () => {
     expect(mesoDocValido(bom())).toBe(true)
@@ -326,6 +327,13 @@ describe('docParaMesoSeguro (doc de terceiros malformado)', () => {
     ['metodos ausente', { metodos: undefined }],
   ])('%s: null', (_n, extra) => {
     expect(docParaMesoSeguro(ruim(extra))).toBeNull()
+  })
+
+  it('meso do coach mantém o comportamento de sempre: campo legado ausente não some', () => {
+    const legado = { ...bom(), metodos: undefined } as never
+    expect(docParaMesoSeguro(legado)).toEqual(docParaMeso(legado))
+    expect(mesoDocUsavel(legado)).toBe(true)
+    expect(mesoDocUsavel({ ...bom(), progressaoExercicio: { x: null } })).toBe(false) // o que lançaria continua fora
   })
 
   it('doc nulo ou não-objeto: null', () => {

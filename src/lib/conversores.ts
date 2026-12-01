@@ -111,14 +111,20 @@ export function mesoDocValido(d: unknown): d is MesoDoc {
 }
 
 // Como docParaMeso, mas devolve null em vez de lançar quando o documento está malformado.
+// A conferência completa vale só para o meso demo (o único que o próprio aluno grava). Meso do coach mantém o
+// comportamento de sempre: nenhum treino real some por um campo legado; só o que antes lançaria vira null.
 export function docParaMesoSeguro(d: MesoDoc): Meso | null {
-  if (!mesoDocValido(d)) return null
+  if (!ehObj(d)) return null
+  if ((d as { origem?: unknown }).origem === 'demo' && !mesoDocValido(d)) return null
   try {
     return docParaMeso(d)
   } catch {
     return null
   }
 }
+
+// Filtro para listas: o documento vira Meso sem lançar (demo conferido por inteiro; meso do coach como sempre).
+export const mesoDocUsavel = (d: unknown): d is MesoDoc => docParaMesoSeguro(d as MesoDoc) !== null
 
 // Mesmo formato exigido por firestore.rules: {mesoId}_s{WW}_t{T}.
 export const registroId = (mesoId: string, semana: number, treino: number) =>

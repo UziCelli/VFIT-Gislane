@@ -1,5 +1,5 @@
 // Escolhe o mesociclo "atual" do aluno: o que está em andamento hoje, senão o mais recente.
-import { docParaMesoSeguro, mesoDocValido, type MesoSalvo } from '../../lib/conversores'
+import { docParaMesoSeguro, mesoDocUsavel, type MesoSalvo } from '../../lib/conversores'
 import { diaSP } from '../../lib/acesso'
 import { semanaAtual } from '../../lib/treino'
 
@@ -9,7 +9,7 @@ export const DIAS_CURTO = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 export const diaCurto = (data: string) => DIAS_CURTO[new Date(`${data}T12:00:00Z`).getUTCDay()]
 
 export function mesoAtual(todos: (MesoSalvo & { id: string })[], hoje = new Date()) {
-  const mesos = todos.filter(mesoDocValido) // doc malformado (ex.: demo gravada por fora do app) não conta
+  const mesos = todos.filter(mesoDocUsavel) // doc malformado (ex.: demo gravada por fora do app) não conta
   if (mesos.length === 0) return null
   const maisRecente = (a: { inicio: string }, b: { inicio: string }) => b.inicio.localeCompare(a.inicio)
   const emAndamento = [...mesos].sort(maisRecente).find((d) => semanaAtual(docParaMesoSeguro(d)!, hoje).estado === 'durante')

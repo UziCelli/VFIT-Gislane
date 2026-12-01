@@ -53,7 +53,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
   else if ((p = casar('/relatorio/:mesoId', rota))) tela = <RelatorioAluno uid={uid} nome={nome} mesoId={p.mesoId} />
   else if ((p = casar('/avaliacao/:id', rota))) tela = <AvaliacaoAluno key={p.id} uid={uid} nome={nome} id={p.id} />
   else if (rota === '/treino') tela = <Hoje uid={uid} />
-  else if (rota === '/anamnese') tela = <AnamneseAluno uid={uid} />
+  else if (rota === '/anamnese') tela = <AnamneseAluno uid={uid} demo={perfil.status === 'demo'} />
   else if (rota === '/metodos') tela = <GuiaMetodos />
   else if (rota === '/fisio') tela = <FisioAluno uid={uid} pausado={pausado} />
   else if (rota === '/feedback') tela = <EnviarFeedback uid={uid} nome={nome} />
@@ -67,6 +67,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
     if (porta === 'carregando') return <Centro>Carregando…</Centro>
     if (porta === 'erro') return <ErroCarregar tentar={() => location.reload()} />
     if (porta === 'anamnese') return <><Brilho /><ComecarDemo nome={nome} /></>
+    if (porta === 'sincronizar') return <Centro>Confirmando suas respostas… Conecte-se à internet para montar o treino.</Centro>
     if (porta === 'pausa') return <><Brilho /><PausaDemo /></>
     if (porta === 'montar') return <><Brilho /><MontarDemo uid={uid} respostas={anamnese.ultima?.r ?? {}} /></>
   }

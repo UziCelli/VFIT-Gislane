@@ -2332,6 +2332,12 @@ describe('demo grátis', () => {
       ...extra,
     });
     const meso = (uid: string, id = `demo-${uid}`) => doc(db(uid), 'mesos', id);
+    // Anamnese do lead no id fixo a_{uid}: a regra do meso demo lê este caminho (PAR-Q todo "não" ou liberadoEm do coach).
+    const NAO = { coracao: false, dorPeito: false, tontura: false, doencaCronica: false, remedio: false, ossoArticulacao: false, supervisaoMedica: false, declaracao: true };
+    const anam = (aluno: string, r: object = NAO, extra: object = {}) => ({ alunoId: aluno, versao: 2, origem: 'aluno', r, em: serverTimestamp(), atualizadoEm: serverTimestamp(), ...extra });
+    const semear = (id: string, dados: object) =>
+      env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, 'anamneses', id), dados));
+    beforeEach(() => semear('a_lead', anam('lead')));
 
     it('o lead cria um, do gerador, e lê de volta (todas as frequências e níveis)', async () => {
       await assertSucceeds(setDoc(meso('lead'), doc_('lead')));
@@ -2341,6 +2347,7 @@ describe('demo grátis', () => {
         for (const nivel of ['avancado', 'intermediario'] as const) {
           await env.clearFirestore();
           await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, 'usuarios', 'lead'), usuarios.lead));
+          await semear('a_lead', anam('lead'));
           await assertSucceeds(setDoc(meso('lead'), doc_('lead', {}, { frequencia, nivel, tempoMin: 90, inicio: '2026-12-01', dias: undefined })));
         }
     });
@@ -2398,6 +2405,87 @@ describe('demo grátis', () => {
       await assertFails(setDoc(meso('lead'), doc_('lead', { pausaS: 100000 })));
       await assertFails(setDoc(meso('lead'), doc_('lead', { inicio: 'hoje' })));
       await assertFails(setDoc(meso('lead'), doc_('lead', { dias: [1, 2, 3, 4, 5, 6] })));
+    });
+
+    describe('trava do PAR-Q na regra', () => {
+      const SIM = { ...NAO, remedio: true };
+      const lead2 = () => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, 'usuarios', 'lead2'), { papel: 'aluno', nome: 'Lead2', email: 'l2@x.com', status: 'demo', demoAte: futuro }));
+      const liberarCoach = () => updateDoc(doc(db('coach'), 'anamneses', 'a_lead'), { liberadoEm: serverTimestamp(), atualizadoEm: serverTimestamp() });
+
+      it('sem anamnese: nega', async () => {
+        await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore() as unknown as Firestore, 'anamneses', 'a_lead')));
+        await assertFails(setDoc(meso('lead'), doc_('lead')));
+      });
+      it('sete "não": permite', async () => {
+        await assertSucceeds(setDoc(meso('lead'), doc_('lead')));
+      });
+      it.each(['coracao', 'dorPeito', 'tontura', 'doencaCronica', 'remedio', 'ossoArticulacao', 'supervisaoMedica'])('"sim" em %s sem liberação: nega', async (k) => {
+        await semear('a_lead', anam('lead', { ...NAO, [k]: true }));
+        await assertFails(setDoc(meso('lead'), doc_('lead')));
+      });
+      it('"sim" com liberadoEm gravado pelo coach: permite', async () => {
+        await semear('a_lead', anam('lead', SIM));
+        await assertFails(setDoc(meso('lead'), doc_('lead')));
+        await assertSucceeds(liberarCoach());
+        await assertSucceeds(setDoc(meso('lead'), doc_('lead')));
+      });
+      it('anamnese de outra conta não serve (nem a de outro dono no id do lead, nem a de outro lead, nem id automático)', async () => {
+        await lead2();
+        await semear('a_lead', anam('lead2')); // id do lead, mas dona é outra conta
+        await assertFails(setDoc(meso('lead'), doc_('lead')));
+        await semear('a_lead2', anam('lead2')); // a do outro lead não serve para o lead
+        await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore() as unknown as Firestore, 'anamneses', 'a_lead')));
+        await assertFails(setDoc(meso('lead'), doc_('lead')));
+        await semear('qualquer', anam('lead')); // dele, mas fora do id fixo
+        await assertFails(setDoc(meso('lead'), doc_('lead')));
+        await assertSucceeds(setDoc(doc(db('lead2'), 'mesos', 'demo-lead2'), doc_('lead2'))); // cada um com a sua
+      });
+      it('o lead não troca "sim" por "não": nada de regravar, apagar nem criar outra versão', async () => {
+        await assertSucceeds(env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore() as unknown as Firestore, 'anamneses', 'a_lead'))));
+        await assertSucceeds(setDoc(doc(db('lead'), 'anamneses', 'a_lead'), anam('lead', SIM)));
+        await assertFails(setDoc(doc(db('lead'), 'anamneses', 'a_lead'), anam('lead', NAO))); // regravar = update
+        await assertFails(updateDoc(doc(db('lead'), 'anamneses', 'a_lead'), { r: NAO, atualizadoEm: serverTimestamp() }));
+        await assertFails(deleteDoc(doc(db('lead'), 'anamneses', 'a_lead')));
+        await assertFails(setDoc(doc(db('lead'), 'anamneses', 'a_lead_2'), anam('lead', NAO))); // outro id fixo
+        await assertFails(setDoc(doc(collection(db('lead'), 'anamneses')), anam('lead', NAO))); // id automático
+        await assertFails(setDoc(meso('lead'), doc_('lead')));
+      });
+      it('o lead não grava liberadoEm (nem na criação, nem depois, nem em outra anamnese)', async () => {
+        await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore() as unknown as Firestore, 'anamneses', 'a_lead')));
+        await assertFails(setDoc(doc(db('lead'), 'anamneses', 'a_lead'), anam('lead', SIM, { liberadoEm: serverTimestamp() })));
+        await assertSucceeds(setDoc(doc(db('lead'), 'anamneses', 'a_lead'), anam('lead', SIM)));
+        await assertFails(updateDoc(doc(db('lead'), 'anamneses', 'a_lead'), { liberadoEm: serverTimestamp(), atualizadoEm: serverTimestamp() }));
+        await assertFails(setDoc(meso('lead'), doc_('lead')));
+      });
+      it('aluno pago (ativo) continua enviando versões novas com id automático', async () => {
+        await assertSucceeds(setDoc(doc(collection(db('ana'), 'anamneses')), anam('ana', SIM)));
+        await assertSucceeds(setDoc(doc(collection(db('ana'), 'anamneses')), anam('ana', NAO)));
+      });
+    });
+
+    describe('prazo da demo (demoAte relativo ao request.time)', () => {
+      const ajustar = (ms: number) =>
+        env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore() as unknown as Firestore, 'usuarios', 'lead'), { demoAte: Timestamp.fromMillis(Date.now() + ms) }));
+      const HORA = 3600_000;
+      it('dia 29 (falta 1 dia) e dia 30 (faltam poucas horas): ainda cria meso e lê', async () => {
+        await ajustar(25 * HORA);
+        await assertSucceeds(setDoc(meso('lead'), doc_('lead')));
+        await assertSucceeds(getDoc(meso('lead')));
+        await ajustar(HORA);
+        await assertSucceeds(getDoc(meso('lead')));
+      });
+      it('dia 30 libera criar o meso', async () => {
+        await ajustar(HORA);
+        await assertSucceeds(setDoc(meso('lead'), doc_('lead')));
+      });
+      it('depois do demoAte: nega criar e ler (sem carência)', async () => {
+        await assertSucceeds(setDoc(meso('lead'), doc_('lead')));
+        await ajustar(-60_000);
+        await assertFails(getDoc(meso('lead')));
+        await assertFails(getDocs(query(collection(db('lead'), 'mesos'), where('alunoId', '==', 'lead'))));
+        await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore() as unknown as Firestore, 'mesos', 'demo-lead')));
+        await assertFails(setDoc(meso('lead'), doc_('lead')));
+      });
     });
 
     it('aluno comum e anônimo continuam sem criar meso; o coach continua podendo tudo', async () => {

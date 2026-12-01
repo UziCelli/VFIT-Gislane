@@ -53,6 +53,12 @@ export function sugestaoDemo(r: Respostas): SugestaoDemo {
 // Id fixo do meso da demo: 1 por lead (a regra exige este id e só deixa criar).
 export const mesoDemoId = (uid: string) => `demo-${uid}`
 
+// Id fixo da anamnese do lead: a regra do meso demo lê este caminho. O lead só cria (uma vez) e nunca altera.
+export const anamneseDemoId = (uid: string) => `a_${uid}`
+
+// "Virar aluno" com "sim" no PAR-Q sem liberação do coach: só com confirmação explícita (o aluno pago só trava nos 4 sins graves).
+export const podeVirarAluno = (parqPendente: boolean, confirmouRisco: boolean) => !parqPendente || confirmouRisco
+
 export interface ResumoLead {
   diasRestantes: number | null // null = demo vencida (ou sem demoAte)
   vencido: boolean
@@ -75,10 +81,12 @@ export function resumoLead(lead: { demoAte?: Timestamp }, anamneses: Anamnese[],
 
 // Qual tela do lead em demo vem antes do app. Ordem de segurança: sem leitura confiável nada abre; sem anamnese ou com
 // "sim" no PAR-Q sem liberação do coach, nada de treino; com tudo certo e sem treino ainda, monta o treino demo.
-export function portaDemo(a: { carregando: boolean; erro: boolean; semAnamnese: boolean; pausadoDemo: boolean; temMeso: boolean }) {
+// `confirmado` = leitura do servidor (nem cache nem gravação pendente): só ela libera a montagem; antes disso, 'sincronizar'.
+export function portaDemo(a: { carregando: boolean; erro: boolean; semAnamnese: boolean; pausadoDemo: boolean; temMeso: boolean; confirmado: boolean }) {
   if (a.carregando) return 'carregando'
   if (a.erro) return 'erro'
   if (a.semAnamnese) return 'anamnese'
   if (a.pausadoDemo) return 'pausa'
-  return a.temMeso ? 'treino' : 'montar'
+  if (a.temMeso) return 'treino'
+  return a.confirmado ? 'montar' : 'sincronizar'
 }

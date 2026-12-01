@@ -312,6 +312,9 @@ describe('docParaMesoSeguro (doc de terceiros malformado)', () => {
   it.each([
     ['divisao com item nulo', { divisao: { t1: [null] } }],
     ['divisao com slot sem nome', { divisao: { t1: [{ slotId: 'a' }] } }],
+    ['slot demo com maquina inválida', { divisao: { t1: [{ slotId: 'a', nome: 'x', maquina: { tipo: 'invalido', nome: 'x' } }] } }],
+    ['slot demo com chave extra', { divisao: { t1: [{ slotId: 'a', nome: 'x', extra: 1 }] } }],
+    ['slot demo com nome vazio', { divisao: { t1: [{ slotId: 'a', nome: '' }] } }],
     ['divisao não é mapa', { divisao: [] }],
     ['divisao com chave fora de t1..tN', { divisao: { t1: [], t3: [] } }],
     ['principais null', { progressao: { principais: null, auxiliares: {} } }],
@@ -336,6 +339,11 @@ describe('docParaMesoSeguro (doc de terceiros malformado)', () => {
     expect(docParaMesoSeguro(legado)).toEqual(docParaMeso(legado))
     expect(mesoDocUsavel(legado)).toBe(true)
     expect(mesoDocUsavel({ ...bom(), progressaoExercicio: { x: null } })).toBe(false) // o que lançaria continua fora
+  })
+
+  it('meso do coach com slot de chave extra (maquina) continua válido', () => {
+    const d = { ...bom(), origem: 'coach', divisao: { t1: [{ slotId: 'a', nome: 'x', maquina: { tipo: 'invalido', nome: 'x' } }] } } as never
+    expect(docParaMesoSeguro(d)).not.toBeNull()
   })
 
   it('doc nulo ou não-objeto: null', () => {

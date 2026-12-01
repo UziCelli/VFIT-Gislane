@@ -46,7 +46,7 @@ import {
 import type { Meso, SessaoEditada } from '../engine'
 import { DIAS_COROA, fimDoDiaSaoPaulo, hojeMaisDias, proximoVencimento, type Usuario } from './acesso'
 import { CHAVE_RASCUNHO, VERSAO_ANAMNESE, type Respostas } from './anamnese'
-import { demoAteDe, mesoDemoId, promoAberta, type PromoDemo } from './demo'
+import { anamneseDemoId, demoAteDe, mesoDemoId, promoAberta, type PromoDemo } from './demo'
 import { arquivadosVencidos } from './alertas'
 import { paraDoc, somarDias, type AvaliacaoForm } from './avaliacao'
 import { idCardio, type TipoCardio } from './cardio'
@@ -351,8 +351,11 @@ export const apagarAvaliacao = (id: string) => deleteDoc(doc(db, 'avaliacoes', i
 
 // Anamnese do aluno: uma versão nova por envio (nunca sobrescreve). Sem await na tela (offline).
 // Valide com validarRespostas antes: offline, a regra recusaria só ao sincronizar, em silêncio.
-export const enviarAnamnese = (alunoId: string, r: Respostas) =>
-  addDoc(collection(db, 'anamneses'), { alunoId, versao: VERSAO_ANAMNESE, origem: 'aluno', r, em: serverTimestamp(), atualizadoEm: serverTimestamp() })
+// Lead da demo (`demo`): id fixo a_{uid}, uma vez só (a regra do meso demo lê este caminho e não deixa regravar).
+export const enviarAnamnese = (alunoId: string, r: Respostas, demo = false) => {
+  const dados = { alunoId, versao: VERSAO_ANAMNESE, origem: 'aluno', r, em: serverTimestamp(), atualizadoEm: serverTimestamp() }
+  return demo ? setDoc(doc(db, 'anamneses', anamneseDemoId(alunoId)), dados) : addDoc(collection(db, 'anamneses'), dados)
+}
 
 // Coach: nova versão (corrige ou lança pelo aluno presencial), já vista. Anotação e "vista" mexem só
 // em obsCoach/vistaEm (a regra recusa qualquer outro campo). Nunca log de resposta.

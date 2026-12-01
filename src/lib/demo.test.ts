@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Timestamp } from 'firebase/firestore'
 import { gerarTreinoDemo } from './demoTreino'
-import { mesoParaDoc } from './conversores'
+import { docParaMesoSeguro, mesoParaDoc } from './conversores'
 import type { Anamnese, Respostas } from './anamnese'
-import { demoAteDe, doresDaAnamnese, linkWhatsAppCoach, mesoDemoId, pausadoAvisoMedico, portaDemo, promoAberta, resumoLead, sugestaoDemo } from './demo'
+import { anamneseDemoId, demoAteDe, doresDaAnamnese, linkWhatsAppCoach, mesoDemoId, pausadoAvisoMedico, podeVirarAluno, portaDemo, promoAberta, resumoLead, sugestaoDemo } from './demo'
 
 const DIA = 86400_000
 const agora = new Date('2026-12-01T12:00:00-03:00')
@@ -41,7 +41,7 @@ describe('PAR-Q da demo', () => {
 })
 
 describe('portaDemo (ordem de segurança)', () => {
-  const ok = { carregando: false, erro: false, semAnamnese: false, pausadoDemo: false, temMeso: false }
+  const ok = { carregando: false, erro: false, semAnamnese: false, pausadoDemo: false, temMeso: false, confirmado: true }
   it('carregando e erro vêm antes de tudo', () => {
     expect(portaDemo({ ...ok, carregando: true })).toBe('carregando')
     expect(portaDemo({ ...ok, erro: true, temMeso: true })).toBe('erro')
@@ -51,9 +51,24 @@ describe('portaDemo (ordem de segurança)', () => {
     expect(portaDemo({ ...ok, pausadoDemo: true })).toBe('pausa')
     expect(portaDemo({ ...ok, pausadoDemo: true, temMeso: true })).toBe('pausa')
   })
+  it('cache ou gravação pendente não autoriza montar: sincronizar até o servidor confirmar', () => {
+    expect(portaDemo({ ...ok, confirmado: false })).toBe('sincronizar')
+    expect(portaDemo({ ...ok, confirmado: false, temMeso: true })).toBe('treino')
+    expect(portaDemo({ ...ok, confirmado: false, pausadoDemo: true })).toBe('pausa')
+    expect(portaDemo({ ...ok, confirmado: false, semAnamnese: true })).toBe('anamnese')
+  })
   it('liberado: monta o treino; com treino, abre o app', () => {
     expect(portaDemo(ok)).toBe('montar')
     expect(portaDemo({ ...ok, temMeso: true })).toBe('treino')
+  })
+})
+
+describe('anamnese do lead e virar aluno', () => {
+  it('id fixo da anamnese', () => expect(anamneseDemoId('u1')).toBe('a_u1'))
+  it('virar aluno com PAR-Q pendente exige confirmação explícita', () => {
+    expect(podeVirarAluno(false, false)).toBe(true)
+    expect(podeVirarAluno(true, false)).toBe(false)
+    expect(podeVirarAluno(true, true)).toBe(true)
   })
 })
 
@@ -115,6 +130,7 @@ describe('treino demo cabe na regra do Firestore', () => {
           for (const l of Object.values(m)) expect(l.length).toBeLessThanOrEqual(6)
         }
         expect(doc.dias?.length ?? 0).toBeLessThanOrEqual(5)
+        expect(docParaMesoSeguro(doc as never)).not.toBeNull() // slots só { slotId, nome }: passa na conferência estrita do demo
       })
   it('id fixo por lead', () => expect(mesoDemoId('abc')).toBe('demo-abc'))
 })

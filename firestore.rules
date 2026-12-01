@@ -249,11 +249,24 @@ service cloud.firestore {
 
       // Treino da demo grátis: o próprio lead (status 'demo', dentro do prazo) cria UM meso com origem 'demo'.
       // O id fixo demo-{uid} garante 1 por lead; só create (sem update nem delete), então nada de editar nem criar outro.
-      // O app só grava depois da anamnese/PAR-Q (a regra não consegue conferir isso): ela limita o estrago
-      // (um treino genérico, tamanho fixo, 5 semanas, sem métodos) mesmo que alguém grave por fora do app.
+      // Só com a anamnese do próprio lead (id fixo a_{uid}, ver anamneseDemoOk): PAR-Q sem "sim" ou liberadoEm gravado pelo coach.
       allow create: if signedIn() && me().status == 'demo' && liberado()
         && mesoId == 'demo-' + request.auth.uid
+        && anamneseDemoOk()
         && mesoDemoValido(request.resource.data);
+    }
+
+    // PAR-Q: as 7 respostas "não" (false). Chave ausente derruba a conta e nega (hasAll já exige as 7 no envio).
+    // Compacto de propósito: a criação do meso demo está perto do limite de 1000 expressões por regra.
+    function parqTudoNao(r) {
+      return [r.coracao, r.dorPeito, r.tontura, r.doencaCronica, r.remedio, r.ossoArticulacao, r.supervisaoMedica].hasOnly([false]);
+    }
+
+    // Anamnese do lead da demo no caminho fixo anamneses/a_{uid} (o lead só cria nesse id e nunca altera nem apaga,
+    // então um "sim" não é trocado por "não"; só o coach grava liberadoEm). Existe, é dele, e tudo "não" ou liberada pelo coach.
+    function anamneseDemoOk() {
+      let a = get(/databases/$(database)/documents/anamneses/$('a_' + request.auth.uid)).data;
+      return a.alunoId == request.auth.uid && (parqTudoNao(a.r) || a.get('liberadoEm', null) is timestamp);
     }
 
     function dataTexto(v) {
@@ -848,7 +861,9 @@ service cloud.firestore {
       allow read: if isCoach() || (own(resource.data) && liberado());
       allow delete: if isCoach();
 
+      // Lead da demo (status 'demo'): só no id fixo a_{uid}, uma vez (sem update do aluno, então não dá para trocar "sim" por "não").
       allow create: if own(request.resource.data) && liberado()
+        && (me().status != 'demo' || id == 'a_' + request.auth.uid)
         && request.resource.data.keys().hasOnly(['alunoId', 'versao', 'origem', 'r', 'em', 'atualizadoEm'])
         && request.resource.data.keys().hasAll(['alunoId', 'versao', 'origem', 'r', 'em', 'atualizadoEm'])
         && request.resource.data.origem == 'aluno'

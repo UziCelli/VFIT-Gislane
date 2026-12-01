@@ -93,6 +93,9 @@ const mapaSeq = (m: unknown, p: string, item: (x: unknown) => boolean): boolean 
   return true
 }
 const ehSlot = (x: unknown) => ehObj(x) && typeof x.slotId === 'string' && typeof x.nome === 'string'
+// Slot do meso demo: o gerador só produz { slotId, nome }. Qualquer outra chave (ex.: maquina torta) invalida o doc.
+const ehSlotDemo = (x: unknown) =>
+  ehSlot(x) && Object.keys(x as object).length === 2 && (x as { nome: string }).nome.length > 0 && (x as { slotId: string }).slotId.length > 0
 const ehNumOuNulo = (x: unknown) => x === null || (typeof x === 'number' && Number.isFinite(x))
 const ehProgressao = (m: unknown) => mapaSeq(m, 'w', ehNumOuNulo)
 
@@ -107,7 +110,7 @@ export function mesoDocValido(d: unknown): d is MesoDoc {
   if (!ehObj(d)) return false
   if (!Number.isInteger(d.frequencia) || !Number.isInteger(d.semanas) || (d.semanas as number) < 1 || (d.semanas as number) > 52) return false
   if (!dataISOValida(d.inicio)) return false
-  if (!mapaSeq(d.divisao, 't', ehSlot)) return false
+  if (!mapaSeq(d.divisao, 't', d.origem === 'demo' ? ehSlotDemo : ehSlot)) return false
   const p = d.progressao
   if (!ehObj(p) || !ehProgressao(p.principais) || !ehProgressao(p.auxiliares)) return false
   if (p.padrao != null && !ehProgressao(p.padrao)) return false

@@ -4,7 +4,7 @@ import { hojeMaisDias, type Usuario } from '../../../lib/acesso'
 import { apagarAluno, definirAcesso, salvarPromoDemo } from '../../../lib/acoes'
 import { lerAnamnese, type Anamnese } from '../../../lib/anamnese'
 import type { MesoSalvo } from '../../../lib/conversores'
-import { digitosWhatsApp, promoAberta, resumoLead, whatsappValido, type PromoDemo } from '../../../lib/demo'
+import { digitosWhatsApp, podeVirarAluno, promoAberta, resumoLead, whatsappValido, type PromoDemo } from '../../../lib/demo'
 import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useHoje, useLista, useSemInternet } from '../../../lib/hooks'
 import { registrarErro } from '../../../lib/log'
@@ -57,6 +57,7 @@ function CartaoLead({ l, r, onErro }: { l: Lead; r: ReturnType<typeof resumoLead
   const [apagando, setApagando] = useState(false)
   const [data, setData] = useState(() => hojeMaisDias(30))
   const [ocupado, setOcupado] = useState(false)
+  const [confirmouRisco, setConfirmouRisco] = useState(false) // PAR-Q com "sim" sem liberação: o coach assume
 
   // Mesma conferência de "Liberar" em Alunos: aluno apagado hoje não ressuscita (o login só some na limpeza da madrugada).
   async function virar() {
@@ -105,10 +106,19 @@ function CartaoLead({ l, r, onErro }: { l: Lead; r: ReturnType<typeof resumoLead
       {virando ? (
         <div className="space-y-2">
           <p className="text-sm">Virar aluno com acesso até:</p>
+          {r.parqPendente && (
+            <>
+              <Aviso>Este lead marcou "sim" no PAR-Q e você ainda não registrou a liberação médica. Como aluno, o treino abre sem essa trava.</Aviso>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" checked={confirmouRisco} onChange={(e) => setConfirmouRisco(e.target.checked)} className="mt-1 size-4" />
+                <span>Sei do "sim" no PAR-Q e quero virar aluno mesmo assim.</span>
+              </label>
+            </>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <input type="date" aria-label="Acesso até" value={data} onChange={(e) => setData(e.target.value)} className={`${campoBase} px-2 py-1 outline-none focus:border-marca-500`} />
-            <Botao tipo="primario" disabled={!data || ocupado} onClick={virar}>Confirmar</Botao>
-            <Botao onClick={() => setVirando(false)}>Cancelar</Botao>
+            <Botao tipo="primario" disabled={!data || ocupado || !podeVirarAluno(r.parqPendente, confirmouRisco)} onClick={virar}>Confirmar</Botao>
+            <Botao onClick={() => { setVirando(false); setConfirmouRisco(false) }}>Cancelar</Botao>
           </div>
         </div>
       ) : apagando ? (

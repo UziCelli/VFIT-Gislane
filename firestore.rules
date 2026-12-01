@@ -99,18 +99,20 @@ service cloud.firestore {
         && nomeValido(request.resource.data.nome)
         && request.resource.data.email == request.auth.token.email;
 
-      // Só nome, pesoKg, selo, estimativaRm, o aceite da privacidade e o aviso "Já paguei" (pagamentoInformadoEm,
+      // Só nome, pesoKg, selo, estimativaRm, rankingPublico (opt-in do ranking), o aceite da privacidade e o aviso "Já paguei" (pagamentoInformadoEm,
       // só com a hora do servidor; vale também vencido ou bloqueado, que é quando ele precisa pagar —
       // por isso não exige liberado()). E-mail, papel, status, pagoAte e mensalidade: só o coach
       // (o coach troca o próprio e-mail em Minha conta; aluno troca por manutenção — workflow
       // "Alterar e-mail de aluno").
       allow update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'pesoKg', 'selo', 'estimativaRm', 'privacidadeEm', 'privacidadeVersao', 'pagamentoInformadoEm'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'pesoKg', 'selo', 'estimativaRm', 'rankingPublico', 'privacidadeEm', 'privacidadeVersao', 'pagamentoInformadoEm'])
         && nomeValido(request.resource.data.nome)
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['selo'])
             || request.resource.data.selo is bool)
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['estimativaRm'])
             || request.resource.data.estimativaRm is bool)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['rankingPublico'])
+            || request.resource.data.rankingPublico is bool)
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['pesoKg'])
             || pesoValido(request.resource.data.pesoKg))
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['privacidadeEm'])
@@ -119,6 +121,30 @@ service cloud.firestore {
             || versaoValida(request.resource.data.privacidadeVersao))
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['pagamentoInformadoEm'])
             || request.resource.data.pagamentoInformadoEm == request.time);
+    }
+
+    // Ranking visível aos alunos: ranking/{uid} = primeiro nome e números de treino de quem ligou rankingPublico.
+    // Só o coach (2º fator) grava, com chaves e tipos fixos; o aluno liberado e o coach leem a lista; o próprio
+    // aluno apaga o seu (ao desligar o interruptor sai na hora) e o coach apaga qualquer um (LGPD).
+    function inteiroAte(v, max) {
+      return v is int && v >= 0 && v <= max;
+    }
+
+    match /ranking/{uid} {
+      allow read: if isCoach() || liberado();
+      allow delete: if isCoach() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if isCoach()
+        && request.resource.data.keys().hasOnly(['nome', 'xpSemana', 'xp4', 'nivel', 'treinos4', 'volume4', 'sequencia', 'recordes4', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['nome', 'xpSemana', 'xp4', 'nivel', 'treinos4', 'volume4', 'sequencia', 'recordes4', 'atualizadoEm'])
+        && request.resource.data.nome is string && request.resource.data.nome.size() >= 1 && request.resource.data.nome.size() <= 30
+        && inteiroAte(request.resource.data.xpSemana, 1000000)
+        && inteiroAte(request.resource.data.xp4, 1000000)
+        && inteiroAte(request.resource.data.nivel, 1000)
+        && inteiroAte(request.resource.data.treinos4, 1000)
+        && inteiroAte(request.resource.data.volume4, 100000000)
+        && inteiroAte(request.resource.data.sequencia, 1000)
+        && inteiroAte(request.resource.data.recordes4, 10000)
+        && request.resource.data.atualizadoEm == request.time;
     }
 
     // Foto de perfil: fotos/{uid} = { img, atualizadoEm }. img é um JPEG de 192x192 em data URL

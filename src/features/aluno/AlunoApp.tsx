@@ -16,6 +16,7 @@ import ContaAluno from './ContaAluno'
 import Hoje from './Hoje'
 import InicioAluno from './InicioAluno'
 import Treino from './Treino'
+import RankingAluno from './RankingAluno'
 import RelatorioAluno from '../relatorio/RelatorioAluno'
 import AnamneseAluno from '../anamnese/AnamneseAluno'
 import PausaSaude from '../anamnese/PausaSaude'
@@ -48,6 +49,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
   else if (rota === '/metodos') tela = <GuiaMetodos />
   else if (rota === '/fisio') tela = <FisioAluno uid={uid} pausado={pausado} />
   else if (rota === '/feedback') tela = <EnviarFeedback uid={uid} nome={nome} />
+  else if (rota === '/ranking') tela = <RankingAluno uid={uid} perfil={perfil} />
   else if (rota === '/evolucao') tela = <EvolucaoAluno uid={uid} nome={nome} />
   else if (rota === '/conta') tela = <ContaAluno uid={uid} perfil={perfil} abrirTutorial={() => setTutorial(true)} abrirNovidades={() => setNovidades(true)} />
 
@@ -64,7 +66,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
   const interna = !!p || rota === '/anamnese'
   const comBarra = !interna
   const abas = [
-    { rotulo: 'Início', href: '#/', Icone: IcCasa, ativo: rota === '/' },
+    { rotulo: 'Início', href: '#/', Icone: IcCasa, ativo: rota === '/' || rota === '/ranking' },
     { rotulo: 'Treino', href: '#/treino', Icone: IcHaltere, ativo: rota === '/treino' },
     { rotulo: 'Físio', href: '#/fisio', Icone: IcFisio, ativo: rota === '/fisio' },
     { rotulo: 'Evolução', href: '#/evolucao', Icone: IcGrafico, ativo: rota === '/evolucao' },

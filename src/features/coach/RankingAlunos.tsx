@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
-import { collection, onSnapshot, query, Timestamp, where } from 'firebase/firestore'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { collection, doc, onSnapshot, query, serverTimestamp, Timestamp, where, writeBatch } from 'firebase/firestore'
 import { inicioDoDiaSP, type Usuario } from '../../lib/acesso'
 import { docParaMeso, type MesoSalvo } from '../../lib/conversores'
 import { rankingAlunos, type LinhaRanking, type RegistroEvolucao } from '../../lib/evolucao'
 import { db } from '../../lib/firebase'
+import { docRanking, mudancasRanking, type DocRanking } from '../../lib/rankingPublico'
+import { registrarErro } from '../../lib/log'
 import { janelaSemanas, ordenarPor, rankingXp, type ExtrasXp, type LinhaXp } from '../../lib/xp'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet } from '../../lib/hooks'
 import { Cartao, Pagina } from '../../ui'
@@ -110,8 +112,10 @@ export default function RankingAlunos() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [j4.inicio, j4.fim])
 
-  const linhasXp = useMemo(() => {
-    const j = janelaSemanas(new Date(), semanas)
+  // Uma lista por janela: a tela mostra a escolhida e o ranking dos alunos (ranking/{uid}) usa as duas.
+  const porJanela = useMemo(() => {
+    const calcular = (n: number) => {
+    const j = janelaSemanas(new Date(), n)
     const ini = diaTexto(j.inicio)
     const fim = diaTexto(j.fim)
     const extras = new Map<string, ExtrasXp>()
@@ -124,8 +128,11 @@ export default function RankingAlunos() {
       mesos.dados.filter((d) => ids.has(d.alunoId)).map((d) => ({ id: d.id, alunoId: d.alunoId, meso: docParaMeso(d) })),
       registros, extras, j, new Date(),
     )
+    }
+    return { 1: calcular(1), 4: calcular(4) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ativos, mesos.dados, registros, cardios, checkins, semanas, hoje])
+  }, [ativos, mesos.dados, registros, cardios, checkins, hoje])
+  const linhasXp = semanas === 1 ? porJanela[1] : porJanela[4]
 
   const linhas = useMemo(() => {
     const ids = new Set(ativos.map((a) => a.id))
@@ -149,6 +156,39 @@ export default function RankingAlunos() {
   const total = novo ? listaXp.length : listaEv.length
 
   const carregando = alunos.carregando || mesos.carregando || chegou !== chave || (novo && (cardios === null || checkins === null))
+
+  // Ranking dos alunos: grava ranking/{uid} de quem ligou "Aparecer no ranking" e apaga o de quem saiu, está
+  // bloqueado ou inativo. Só com tudo carregado e sem falha nos extras (senão o XP sairia menor), só o que mudou,
+  // em lote. Falha não quebra a tela: fica no log e tenta de novo na próxima abertura.
+  const publicos = useLista<DocRanking>(useMemo(() => collection(db, 'ranking'), []))
+  const tentado = useRef('')
+  const pronto = !carregando && !falhaExtras && !publicos.carregando && !publicos.erro && !alunos.erro && !mesos.erro
+  useEffect(() => {
+    if (!pronto) return
+    const um = new Map(porJanela[1].map((l) => [l.id, l]))
+    const desejado = new Map<string, DocRanking>()
+    for (const l of porJanela[4]) {
+      const a = alunos.dados.find((x) => x.id === l.id)
+      const s1 = um.get(l.id)
+      if (a?.rankingPublico === true && a.status === 'ativo' && s1) desejado.set(l.id, docRanking(a.nome, s1, l))
+    }
+    const { gravar, apagar } = mudancasRanking(desejado, publicos.dados)
+    if (!gravar.length && !apagar.length) return
+    const assinatura = JSON.stringify([gravar, apagar])
+    if (tentado.current === assinatura) return
+    tentado.current = assinatura
+    const ops = [...gravar.map(([id, d]) => ({ id, d })), ...apagar.map((id) => ({ id, d: null }))]
+    void (async () => {
+      for (let i = 0; i < ops.length; i += 400) {
+        const b = writeBatch(db)
+        for (const { id, d } of ops.slice(i, i + 400)) {
+          if (d) b.set(doc(db, 'ranking', id), { ...d, atualizadoEm: serverTimestamp() })
+          else b.delete(doc(db, 'ranking', id))
+        }
+        await b.commit()
+      }
+    })().catch((e) => registrarErro('gravacao', `ranking dos alunos: ${e instanceof Error ? e.message : String(e)}`))
+  }, [pronto, porJanela, alunos.dados, publicos.dados])
   const vazio = aba === 'risco' ? 'Nenhum aluno com treino previsto.' : 'Nenhum aluno ainda.'
   const periodoTexto = semanas === 1 ? 'nesta semana' : 'nas 4 últimas semanas'
   const legenda = novo

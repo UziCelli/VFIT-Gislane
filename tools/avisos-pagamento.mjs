@@ -195,7 +195,7 @@ async function executar() {
   const tres = avisos.filter((a) => a.tipo === 'vence-3d').length
 
   // Manda os avisos em lotes. Agendado: pelo menos um lote (mesmo vazio), para trocar a lista guardada de uma rodada anterior.
-  const mandar = async (lista, hora) => {
+  const mandar = async (lista, hora, limparDia) => {
     let n = 0
     for (let i = 0; i < Math.max(lista.length, hora ? 1 : 0); i += LOTE) {
       const lote = lista.slice(i, i + LOTE)
@@ -203,7 +203,7 @@ async function executar() {
       const res = await fetch(`${PUSH_URL}/aviso-pagamento`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projeto, avisos: lote, ...(hora ? { quando: hora, inicio: i === 0 } : {}) }),
+        body: JSON.stringify({ projeto, avisos: lote, ...(hora ? { quando: hora, inicio: i === 0, ...(limparDia && i === 0 ? { limparDia } : {}) } : {}) }),
       })
       if (!res.ok) throw new Error(`Worker respondeu HTTP ${res.status} (${marca}).`)
       const r = await res.json()
@@ -211,7 +211,7 @@ async function executar() {
     }
     return n
   }
-  let enviados = await mandar(avisos, quando)
+  let enviados = await mandar(avisos, quando, quando ? diaBrasilia(quando) : undefined)
   // Faixas do horário habitual: um envio por faixa (cada `quando` troca só o que já estava guardado para ele).
   let naFaixa = 0
   for (const [hora, lista] of [...faixas].sort((a, b) => a[0] - b[0])) {

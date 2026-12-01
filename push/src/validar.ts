@@ -48,8 +48,8 @@ export type Aviso = { uid: string; tipo: 'vence-3d' | 'vence-hoje' | 'treino-hoj
 // Corpo de /aviso-pagamento: projeto da lista, no máximo 20 avisos (limite de 50 subpedidos do plano grátis), só os tipos do contrato.
 // Com `quando` (ms, de agora+1 min até agora+36 h) o Worker guarda e dispara na hora marcada (o agendador do GitHub
 // atrasa horas; o alarme do Durable Object é pontual). `inicio: true` = 1º lote: troca o que já estava guardado para essa hora.
-export function validarAvisos(c: unknown, agora = Date.now()): { projeto: Projeto; avisos: Aviso[]; quando?: number; inicio: boolean } | null {
-  const o = c as { projeto?: unknown; avisos?: unknown; quando?: unknown; inicio?: unknown } | null
+export function validarAvisos(c: unknown, agora = Date.now()): { projeto: Projeto; avisos: Aviso[]; quando?: number; inicio: boolean; limparDia?: string } | null {
+  const o = c as { projeto?: unknown; avisos?: unknown; quando?: unknown; inicio?: unknown; limparDia?: unknown } | null
   const projeto = PROJETOS.find((p) => p === o?.projeto)
   if (!projeto || !Array.isArray(o?.avisos) || o.avisos.length > 20) return null
   const avisos: Aviso[] = []
@@ -58,9 +58,21 @@ export function validarAvisos(c: unknown, agora = Date.now()): { projeto: Projet
     avisos.push({ uid: a.uid, tipo: a.tipo })
   }
   const q = o.quando
-  if (q === undefined) return { projeto, avisos, inicio: false }
+  if (q === undefined) return o.limparDia === undefined ? { projeto, avisos, inicio: false } : null // limparDia só com quando
   if (typeof q !== 'number' || !Number.isInteger(q) || q < agora + 60_000 || q > agora + 36 * 3600_000) return null
-  return { projeto, avisos, quando: q, inicio: o.inicio === true }
+  // `limparDia` (AAAA-MM-DD, Brasília): o robô pede para apagar os lotes pendentes desse dia antes de guardar este.
+  const d = o.limparDia
+  if (d !== undefined && (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(`${d}T00:00:00-03:00`)))) return null
+  return { projeto, avisos, quando: q, inicio: o.inicio === true, ...(d !== undefined ? { limparDia: d as string } : {}) }
+}
+
+// Chaves da agenda ('ag:<quando>:<id>') cujo `quando` cai no dia `dia` (AAAA-MM-DD) de Brasília: [00:00, 24:00).
+export function chavesDoDia(chaves: string[], dia: string): string[] {
+  const de = Date.parse(`${dia}T00:00:00-03:00`)
+  return chaves.filter((k) => {
+    const q = Number(k.split(':')[1])
+    return Number.isFinite(q) && q >= de && q < de + 86400_000
+  })
 }
 
 // Agenda de avisos (instância '__agenda:<projeto>'): chaves 'ag:<quando com 13 dígitos>:<id>' = lote de até 20 avisos.

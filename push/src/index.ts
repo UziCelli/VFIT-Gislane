@@ -4,7 +4,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { acessoComCache, appCheckOk, ehCoach, lerPermissao, podeAvisarTreino, quemAvisaCoach, registrarAgendamento, type CacheAcesso } from './acesso'
 import { cors } from './cors'
 import { chaveDaConta, chaveDoGoogle, verificarAviso, verificarIdToken, type Projeto } from './jwt'
-import { alvosDe, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, type Aviso, type Inscricao, type Tipo, type TipoCoach } from './validar'
+import { alvosDe, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, chavesDoDia, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, type Aviso, type Inscricao, type Tipo, type TipoCoach } from './validar'
 import { enviarPush, gerarParVapid, type ParVapid } from './webpush'
 import { assinar, conferir, faixa, faltando, idOk, LINK_MS, limitarFaixa, lerMidia, marcarPronto, nomeMidia, ORFAO_MS, PARTE, partesDe, podeApagar, RETENCAO_DIAS, retomar, tamanhoParte, TETO_TOTAL, validarInicio, type Meta } from './midia'
 
@@ -160,8 +160,10 @@ export class Descanso extends DurableObject<Env> {
 
   // Só na instância '__agenda:<projeto>': guarda um lote de avisos para disparar em `quando` (alarme pontual).
   // `limpar` = 1º lote de um envio novo: troca o que estava guardado para essa mesma hora.
-  async agendarAvisos(projeto: Projeto, quando: number, avisos: Aviso[], limpar: boolean) {
+  async agendarAvisos(projeto: Projeto, quando: number, avisos: Aviso[], limpar: boolean, limparDia?: string) {
     const prefixo = prefixoAgenda(quando)
+    // Rodada nova do robô para esse dia: apaga os lotes pendentes dele (aluno que saiu da lista não recebe de uma rodada antiga).
+    if (limparDia) await this.ctx.storage.delete(chavesDoDia([...(await this.ctx.storage.list({ prefix: 'ag:' })).keys()], limparDia))
     if (limpar) await this.ctx.storage.delete([...(await this.ctx.storage.list({ prefix: prefixo })).keys()])
     if (avisos.length) await this.ctx.storage.put(`${prefixo}${crypto.randomUUID()}`, { projeto, avisos })
     const { alarme } = passoAgenda([...(await this.ctx.storage.list({ prefix: 'ag:' })).keys()], 0)
@@ -412,7 +414,7 @@ export default {
       const dados = validarAvisos((j as { corpo: unknown }).corpo)
       if (!dados) return json({ erro: 'avisos inválidos' }, 400)
       if (dados.quando) {
-        await env.DESCANSO.get(env.DESCANSO.idFromName(nomeAgenda(dados.projeto))).agendarAvisos(dados.projeto, dados.quando, dados.avisos, dados.inicio)
+        await env.DESCANSO.get(env.DESCANSO.idFromName(nomeAgenda(dados.projeto))).agendarAvisos(dados.projeto, dados.quando, dados.avisos, dados.inicio, dados.limparDia)
         return json({ ok: true, agendados: dados.avisos.length })
       }
       let enviados = 0

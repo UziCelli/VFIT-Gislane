@@ -115,6 +115,7 @@ Medido em 12 dias: o agendador do GitHub rodou o robô das 8h47 entre 13h19 e 18
 - **Envio:** mesmo dia do lembrete das 6h47; um pedido a `/aviso-pagamento` por faixa, com `quando` = a hora da faixa (`inicio: true` no 1º lote da faixa). Faixa a menos de 2 min ou a mais de 35 h: os alunos dela voltam ao lembrete das 6h47. O robô passou a ler `registros` dos últimos 28 dias (antes 8) só para o `inicioEm`.
 - **Mensagem:** "Seu treino está chegando" / "Como você dormiu e se alimentou hoje?..." sem dado de saúde. O Worker segue pulando quem já concluiu treino no dia.
 - **Um por dia:** o Worker guarda `lembreteEm` ao entregar um `lembrete` e não manda outro no mesmo dia de Brasília; se o horário habitual mudar entre rodadas e sobrar uma faixa antiga, só a primeira a disparar chega.
+- **Rodada nova substitui o dia:** o 1º pedido da rodada (o das 6h47) leva `limparDia` (AAAA-MM-DD do aviso); o Worker apaga todos os lotes pendentes que caem nesse dia de Brasília antes de guardar os novos. Lotes de outros dias não são tocados. Quem saiu da lista (bloqueado, mudou o dia, mudou o horário) não recebe mais de uma rodada antiga.
 
 # Vários aparelhos e "Apagar de vez" (10/11/2026)
 - **Vários aparelhos:** `fixas` no storage do DO = lista de até 3 `{ i: inscrição, d: tipos desligados, em }`. `/inscrever` atualiza o aparelho pelo `endpoint`; `/desinscrever` com `{ endpoint }` tira só aquele (sem `endpoint`, todos). O aviso vai a todos os aparelhos que não desligaram o tipo; 404/410 apaga só a inscrição morta.

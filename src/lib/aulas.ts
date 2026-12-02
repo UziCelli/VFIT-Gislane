@@ -29,7 +29,7 @@ export interface Aula {
 }
 
 // Mesmos limites de firestore.rules.
-export const LIVRES_MAX = 60
+export const LIVRES_MAX = 504 // grade inteira: 7 dias × 72 inícios de 15 em 15 (05:00–22:45)
 export const FIXOS_MAX = 7
 export const DURACAO_MIN = 30
 export const DURACAO_MAX = 180

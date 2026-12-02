@@ -2744,8 +2744,8 @@ describe('agenda', () => {
       await assertFails(setDoc(r, horarios({ duracaoMin: 181 })));
       await assertFails(setDoc(r, horarios({ duracaoMin: 45.5 })));
       await assertSucceeds(setDoc(r, horarios({ duracaoMin: 180 })));
-      await assertSucceeds(setDoc(r, horarios({ livres: Array.from({ length: 60 }, (_, i) => ({ dia: i % 7, hora: '08:00' })) })));
-      await assertFails(setDoc(r, horarios({ livres: Array.from({ length: 61 }, (_, i) => ({ dia: i % 7, hora: '08:00' })) })));
+      await assertSucceeds(setDoc(r, horarios({ livres: Array.from({ length: 504 }, (_, i) => ({ dia: i % 7, hora: '08:00' })) })));
+      await assertFails(setDoc(r, horarios({ livres: Array.from({ length: 505 }, (_, i) => ({ dia: i % 7, hora: '08:00' })) })));
       await assertFails(setDoc(r, horarios({ livres: 'x' })));
     });
     it('config com outro id continua fechada', async () => {

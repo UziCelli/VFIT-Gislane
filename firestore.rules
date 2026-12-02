@@ -336,7 +336,7 @@ service cloud.firestore {
     // Promoção da demo grátis: config/demo = { aberta, ate?, whatsapp? }. Só o coach (2º fator) grava; quem está
     // logado lê (o cadastro lê para decidir se nasce 'demo'). whatsapp = número do coach só com dígitos (DDI+DDD+número),
     // para o botão "Falar com o coach" do lead; opcional.
-    // config/horarios (agenda, fase 3) = { livres: [{ dia 0..6 (0 = domingo), hora 'HH:MM' }] (até 60), duracaoMin 30..180 }:
+    // config/horarios (agenda, fase 3) = { livres: [{ dia 0..6 (0 = domingo), hora 'HH:MM' }] (até 504, a grade inteira de 15 em 15), duracaoMin 30..180 }:
     // horários em que o coach atende. Só o coach grava; quem está logado lê. A regra não itera a lista: o formato de
     // cada item é conferido só no app (src/lib/aulas.ts); o coach é o único que grava.
     match /config/{id} {
@@ -350,7 +350,7 @@ service cloud.firestore {
       allow create, update: if isCoach() && id == 'horarios'
         && request.resource.data.keys().hasOnly(['livres', 'duracaoMin'])
         && request.resource.data.keys().hasAll(['livres', 'duracaoMin'])
-        && request.resource.data.livres is list && request.resource.data.livres.size() <= 60
+        && request.resource.data.livres is list && request.resource.data.livres.size() <= 504
         && request.resource.data.duracaoMin is int && request.resource.data.duracaoMin >= 30 && request.resource.data.duracaoMin <= 180;
       allow delete: if isCoach() && (id == 'demo' || id == 'horarios');
     }

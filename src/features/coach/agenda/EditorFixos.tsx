@@ -81,7 +81,7 @@ export default function EditorFixos({ alunoId, nome, plano, pacote, onFechar, on
         <div className="flex flex-wrap gap-2">
           <Botao
             tipo="primario"
-            disabled={sel === null || rem.carregando}
+            disabled={sel === null || rem.carregando || desm.carregando} // as desmarcações entram na conta das aulas feitas do pacote
             onClick={() => {
               const c = remarcacoesEmConflito(sel ?? [], rem.dados, Date.now())
               if (c.length > 0) setConflitos(c)

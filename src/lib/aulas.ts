@@ -170,13 +170,19 @@ export function podeRemarcar(aula: Aula, remarcacoes: Remarcacao[], uid: string,
   return primeiroNLivre(remarcacoes, uid, semanaDe(aula.inicio), limiteSemana) !== null
 }
 
+// Duas aulas de `duracaoMin` começando em `t` e `o` se sobrepõem.
+export const sobrepoe = (t: number, o: number, duracaoMin: number) => t < o + duracaoMin * MIN && o < t + duracaoMin * MIN
+
 // Horários possíveis para a nova aula: os livres do coach na mesma semana da aula, a mais de 24 h, que o aluno ainda não ocupa.
-export function opcoesDeRemarcacao(aula: Aula, livres: Horario[], aulasDoAluno: Aula[], agora: number): number[] {
+// Com `duracaoMin`, também recusa o que sobrepõe (pela duração) outra aula do aluno, reposições incluídas (horários quebrados:
+// qui 10:30 em cima de qui 10:00). A própria aula que sai só bloqueia o instante exato dela.
+export function opcoesDeRemarcacao(aula: Aula, livres: Horario[], aulasDoAluno: Aula[], agora: number, duracaoMin?: number): number[] {
   const seg = segundaSP(aula.inicio)
   const ocupados = new Set(aulasDoAluno.map((a) => a.inicio))
+  const outras = aulasDoAluno.filter((a) => a.inicio !== aula.inicio)
   return livres
     .map((h) => instanteNaSemana(seg, h))
-    .filter((t) => comAntecedencia(t, agora) && !ocupados.has(t))
+    .filter((t) => comAntecedencia(t, agora) && !ocupados.has(t) && (duracaoMin === undefined || !outras.some((o) => sobrepoe(t, o.inicio, duracaoMin))))
     .sort((a, b) => a - b)
 }
 

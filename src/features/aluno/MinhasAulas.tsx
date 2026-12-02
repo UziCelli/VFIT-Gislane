@@ -246,7 +246,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
           <h2 className="text-base font-bold">Remarcar {rotuloAula(aula.inicio)}</h2>
           {novo === null ? (
             (() => {
-              const op = horarios.dados ? opcoesDeRemarcacao(aula, horarios.dados.livres, todas, agora).filter((t) => !bateComAvaliacao(t, ags.dados, duracao)) : []
+              const op = horarios.dados ? opcoesDeRemarcacao(aula, horarios.dados.livres, todas, agora, duracao).filter((t) => !bateComAvaliacao(t, ags.dados, duracao)) : []
               const hs = op.map(horarioDe)
               const chave = (h: Horario) => `${h.dia}${h.hora}`
               const porHorario = new Map(op.map((t) => [chave(horarioDe(t)), t]))

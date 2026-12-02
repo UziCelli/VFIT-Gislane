@@ -15,6 +15,7 @@ import { criarServidor } from './servidor'
 import { statusDeConexao } from './statusConexao'
 import { apagarPedido, concluirLogin, criarPedido, lerPedido, type KV } from './login'
 import { PedidoOAuth } from './pedido'
+import { redirectPermitido } from './redirect'
 export { PedidoOAuth } from './pedido'
 
 type Env = {
@@ -111,6 +112,7 @@ const loginHandler = {
     if (url.pathname === '/authorize' && request.method === 'GET') {
       try {
         const req = await env.OAUTH_PROVIDER.parseAuthRequest(request)
+        if (!redirectPermitido(req.redirectUri)) return texto('Pedido de conexão inválido.', 400)
         const c = await env.OAUTH_PROVIDER.describeConsent(req)
         const id = await criarPedido(pedidos(env), { req, cliente: c.clientName, host: c.redirectHost, versaoConsentimento: 2 }, agora)
         return Response.redirect(`${env.APP_URL}/#/conectar-claude?pedido=${id}`, 302)

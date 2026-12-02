@@ -81,6 +81,7 @@ for (const pedido of (await db.collection('exclusoes').get()).docs) {
     db.doc(`fotos/${uid}`),
     db.doc(`ranking/${uid}`),
     db.doc(`agenda/${uid}`),
+    db.doc(`pausasParq/${uid}`), // pausa por saúde (PAR-Q)
     db.doc(`usuarios/${uid}`),
   ]
   await apagarLotes(refs)

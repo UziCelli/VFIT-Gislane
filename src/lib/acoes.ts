@@ -47,7 +47,7 @@ import {
 import type { Meso, SessaoEditada } from '../engine'
 import type { DadosPlano } from './planos'
 import { DIAS_COROA, fimDoDiaSaoPaulo, hojeMaisDias, proximoVencimento, type Usuario } from './acesso'
-import { CHAVE_RASCUNHO, VERSAO_ANAMNESE, type Respostas } from './anamnese'
+import { CHAVE_RASCUNHO, parqGrave, VERSAO_ANAMNESE, type Respostas } from './anamnese'
 import { anamneseDemoId, demoAteDe, mesoDemoId, promoAberta, type PromoDemo } from './demo'
 import { arquivadosVencidos } from './alertas'
 import { paraDoc, somarDias, type AvaliacaoForm } from './avaliacao'
@@ -224,6 +224,15 @@ export async function darAcessoAoApp(idPresencial: string, a: { email: string; p
   if (notas.exists()) {
     await setDoc(doc(db, 'notas', uid), { ...notas.data(), alunoId: uid, atualizadoEm: serverTimestamp() }, { merge: true })
     await deleteDoc(notas.ref)
+  }
+  // Pausa PAR-Q (pausasParq/{id}): leva para o uid novo, senão o aluno presencial com "sim" grave perderia a pausa ao ganhar o app.
+  // Cria a nova antes de apagar a antiga, no mesmo lote; repetir depois de uma queda é inofensivo.
+  const pausa = await getDocFromServer(doc(db, 'pausasParq', idPresencial))
+  if (pausa.exists()) {
+    const b = writeBatch(db)
+    b.set(doc(db, 'pausasParq', uid), { alunoId: uid })
+    b.delete(pausa.ref)
+    await b.commit()
   }
   await deleteDoc(antigo)
   await sendPasswordResetEmail(auth, a.email)
@@ -410,7 +419,16 @@ export const apagarAvaliacao = (id: string) => deleteDoc(doc(db, 'avaliacoes', i
 // Lead da demo (`demo`): id fixo a_{uid}, uma vez só (a regra do meso demo lê este caminho e não deixa regravar).
 export const enviarAnamnese = (alunoId: string, r: Respostas, demo = false) => {
   const dados = { alunoId, versao: VERSAO_ANAMNESE, origem: 'aluno', r, em: serverTimestamp(), atualizadoEm: serverTimestamp() }
-  return demo ? setDoc(doc(db, 'anamneses', anamneseDemoId(alunoId)), dados) : addDoc(collection(db, 'anamneses'), dados)
+  return gravarAnamnese(alunoId, r, demo ? doc(db, 'anamneses', anamneseDemoId(alunoId)) : doc(collection(db, 'anamneses')), dados)
+}
+
+// "Sim" grave no PAR-Q: a pausa vai no MESMO lote da anamnese (a regra recusa a anamnese sem ela) e só o coach a tira.
+// A pausa guarda só o alunoId, então regravá-la quando já existe não muda nada e a regra aceita.
+const gravarAnamnese = (alunoId: string, r: Respostas, ref: ReturnType<typeof doc>, dados: object) => {
+  const lote = writeBatch(db)
+  lote.set(ref, dados)
+  if (parqGrave(r)) lote.set(doc(db, 'pausasParq', alunoId), { alunoId })
+  return lote.commit()
 }
 
 // Coach: nova versão (corrige ou lança pelo aluno presencial), já vista. Anotação e "vista" mexem só
@@ -419,13 +437,18 @@ export const enviarAnamnese = (alunoId: string, r: Respostas, demo = false) => {
 // (lead que o coach lança antes de responder). Depois disso, versões novas com id automático, como sempre.
 export const novaVersaoCoach = (alunoId: string, r: Respostas, primeira = false) => {
   const dados = { alunoId, versao: VERSAO_ANAMNESE, origem: 'coach', r, em: serverTimestamp(), atualizadoEm: serverTimestamp(), vistaEm: serverTimestamp() }
-  return primeira ? setDoc(doc(db, 'anamneses', anamneseDemoId(alunoId)), dados) : addDoc(collection(db, 'anamneses'), dados)
+  return gravarAnamnese(alunoId, r, primeira ? doc(db, 'anamneses', anamneseDemoId(alunoId)) : doc(collection(db, 'anamneses')), dados)
 }
 export const anotarAnamnese = (id: string, obsCoach: string) => updateDoc(doc(db, 'anamneses', id), { obsCoach, atualizadoEm: serverTimestamp() })
 export const marcarAnamneseVista = (id: string) => updateDoc(doc(db, 'anamneses', id), { vistaEm: serverTimestamp(), atualizadoEm: serverTimestamp() })
-// Libera o treino pausado por saúde: marca cada anamnese grave ainda sem liberação (sem await: vale offline).
-export const liberarTreinoSaude = (ids: string[]) =>
-  Promise.all(ids.map((id) => updateDoc(doc(db, 'anamneses', id), { liberadoEm: serverTimestamp(), atualizadoEm: serverTimestamp() })))
+// Libera o treino pausado por saúde: marca cada anamnese grave ainda sem liberação e apaga a pausa do servidor
+// (sem ela o aluno volta a ler os mesos e gravar registros). Um lote só; vale offline.
+export const liberarTreinoSaude = (alunoId: string, ids: string[]) => {
+  const lote = writeBatch(db)
+  for (const id of ids) lote.update(doc(db, 'anamneses', id), { liberadoEm: serverTimestamp(), atualizadoEm: serverTimestamp() })
+  lote.delete(doc(db, 'pausasParq', alunoId))
+  return lote.commit()
+}
 
 // ---------- aluno ----------
 

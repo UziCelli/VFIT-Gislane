@@ -1,7 +1,7 @@
 // Planos dos alunos presenciais com app (docs/plano-demo-planos-agenda.md, fase 2). Funções puras; a gravação fica em acoes.ts.
 // planos/{id} = { nome, valor, tipo?, aulasSemana, remarcacoesSemana, aulasPacote?, avaliacoesMes?, ativo, criadoEm } (campos por tipo, ver fase 5a em docs/plano-demo-planos-agenda.md). A cobrança segue pelo Pix atual (mensalidade do perfil).
 import type { Timestamp } from 'firebase/firestore'
-import { aulasDasSemanas, aulasDoPacote, proximas, situacaoPacote, type Aula, type Horario, type Remarcacao, type SituacaoPacote } from './aulas'
+import { aulasDasSemanas, aulasDoPacote, proximas, situacaoPacote, type Aula, type Horario, type PacoteBase, type Remarcacao, type SituacaoPacote } from './aulas'
 
 // tipo ausente = 'mensal' (planos gravados antes da fase 5a continuam valendo, sem migração).
 export type TipoPlano = 'mensal' | 'pacote' | 'online' | 'hibrida'
@@ -117,22 +117,23 @@ export function textoPacoteAluno(restantes: number, total: number, ultimaRotulo:
 }
 
 // Aulas que o aluno enxerga nas `nSemanas` semanas da semana de `agora`. Consultoria não tem aulas. Pacote: só as `aulasPacote`
-// primeiras a partir de `pacoteInicio`; depois que todas começaram (pacote fechado) nenhuma aula futura aparece nem dá para remarcar.
+// restantes a partir de `pacote.desde` (somadas às `pacote.feitas` de antes); depois que todas começaram (pacote fechado) nenhuma aula futura aparece nem dá para remarcar.
 // `todas` guarda tudo (a conferência de cancelar remarcação precisa ver as aulas todas).
 export function aulasDoAluno(
   plano: Pick<Plano, 'tipo' | 'aulasPacote'> | null,
   fixos: Horario[],
   remarcacoes: Remarcacao[],
-  pacoteInicio: string | undefined,
+  base: PacoteBase | undefined,
   agora: number,
   nSemanas = 2,
 ): { todas: Aula[]; doPlano: Aula[]; futuras: Aula[]; pacote: SituacaoPacote | null } {
   // todas = fixos + remarcações das semanas (para conferir conflitos); doPlano = só as aulas que o plano cobre (agenda do coach).
   if (plano && !temAulas(plano.tipo)) return { todas: [], doPlano: [], futuras: [], pacote: null }
   const todas = aulasDasSemanas(fixos, remarcacoes, agora, nSemanas)
-  if (plano?.tipo === 'pacote' && plano.aulasPacote && pacoteInicio) {
-    const inst = aulasDoPacote(fixos, remarcacoes, pacoteInicio, plano.aulasPacote)
-    const pacote = situacaoPacote(inst, plano.aulasPacote, agora)
+  if (plano?.tipo === 'pacote' && plano.aulasPacote && base) {
+    const antes = Math.min(plano.aulasPacote, base.feitas)
+    const inst = aulasDoPacote(fixos, remarcacoes, base.desde, plano.aulasPacote - antes)
+    const pacote = situacaoPacote(inst, plano.aulasPacote, agora, antes)
     const dele = new Set(inst)
     const doPlano = todas.filter((a) => dele.has(a.inicio))
     return { todas, doPlano, futuras: pacote.fechado ? [] : proximas(doPlano, agora), pacote }

@@ -103,16 +103,26 @@ describe('aulasDoAluno (fase 5a)', () => {
   })
   it('pacote: só as aulas do pacote e para depois da última', () => {
     // 3 aulas a partir de ter 08/12: ter 08, qui 10, ter 15
-    const r = aulasDoAluno(pacote, fixos, [], '2026-12-08', sp('2026-12-09 10:00'))
+    const r = aulasDoAluno(pacote, fixos, [], { desde: sp('2026-12-08 00:00'), feitas: 0 }, sp('2026-12-09 10:00'))
     expect(r.futuras.map((a) => a.inicio)).toEqual([sp('2026-12-10 19:00'), sp('2026-12-15 18:00')]) // qui 17 já é depois do pacote
     expect(r.pacote).toMatchObject({ feitas: 1, restantes: 2, fechado: false })
   })
   it('pacote fechado: nenhuma aula futura', () => {
-    const r = aulasDoAluno(pacote, fixos, [], '2026-12-08', sp('2026-12-15 18:30'))
+    const r = aulasDoAluno(pacote, fixos, [], { desde: sp('2026-12-08 00:00'), feitas: 0 }, sp('2026-12-15 18:30'))
     expect(r.pacote?.fechado).toBe(true)
     expect(r.futuras).toEqual([])
   })
-  it('pacote sem pacoteInicio não esconde nada', () => {
+  it('pacote com aulas feitas antes: só as restantes aparecem, a partir de desde', () => {
+    // 3 aulas, 2 feitas antes de qua 09/12 00:00: falta 1 -> qui 10
+    const base = { desde: sp('2026-12-09 00:00'), feitas: 2 }
+    const r = aulasDoAluno(pacote, fixos, [], base, sp('2026-12-09 10:00'))
+    expect(r.futuras.map((a) => a.inicio)).toEqual([sp('2026-12-10 19:00')])
+    expect(r.pacote).toMatchObject({ feitas: 2, restantes: 1, fechado: false })
+    const fim = aulasDoAluno(pacote, fixos, [], base, sp('2026-12-10 19:30'))
+    expect(fim.pacote?.fechado).toBe(true)
+    expect(fim.futuras).toEqual([])
+  })
+  it('pacote sem pacoteDesde não esconde nada', () => {
     expect(aulasDoAluno(pacote, fixos, [], undefined, sp('2026-12-09 10:00')).futuras).toHaveLength(3)
   })
 })

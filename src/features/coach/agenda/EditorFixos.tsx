@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { salvarFixos } from '../../../lib/acoes'
-import { FIXOS_MAX, mesmoHorario, ordenarHorarios, passaDoPlano, remarcacoesEmConflito, rotuloAula, type Horario, type Remarcacao } from '../../../lib/aulas'
+import { FIXOS_MAX, feitasDoPacote, mesmoHorario, ordenarHorarios, passaDoPlano, remarcacoesEmConflito, rotuloAula, type Horario, type PacoteBase, type Remarcacao } from '../../../lib/aulas'
 import type { PlanoComId } from '../../../lib/planos'
 import { registrarErro } from '../../../lib/log'
 import { useFixos, useHorariosCoach, useRemarcacoesDoAluno } from '../../../lib/useAgenda'
@@ -10,7 +10,7 @@ import PainelHorarios from '../../agenda/PainelHorarios'
 
 // Horários fixos semanais do aluno com plano: escolhe entre os horários livres do coach. Passar de aulasSemana só avisa.
 // A gravação não espera (offline): o editor fecha na hora e uma falha do servidor vai para `onErro`, na tela de quem abriu.
-export default function EditorFixos({ alunoId, nome, plano, onFechar, onErro }: { alunoId: string; nome: string; plano?: PlanoComId; onFechar: () => void; onErro: (msg: string) => void }) {
+export default function EditorFixos({ alunoId, nome, plano, pacote, onFechar, onErro }: { alunoId: string; nome: string; plano?: PlanoComId; pacote?: PacoteBase; onFechar: () => void; onErro: (msg: string) => void }) {
   const horarios = useHorariosCoach()
   const atuais = useFixos(alunoId)
   const [sel, setSel] = useState<Horario[] | null>(null)
@@ -33,7 +33,11 @@ export default function EditorFixos({ alunoId, nome, plano, onFechar, onErro }: 
   const n = sel?.length ?? 0
   const gravar = (apagar: string[]) => {
     setErro('')
-    salvarFixos(alunoId, sel ?? [], apagar).catch((e) => {
+    // Pacote em andamento: guarda as aulas já feitas (fixos antigos) e recomeça a contagem agora com os fixos novos.
+    const agora = Date.now()
+    const total = plano?.tipo === 'pacote' ? plano.aulasPacote : undefined
+    const novoPacote = pacote && total ? { feitas: feitasDoPacote(atuais.dados, rem.dados, pacote, total, agora), desde: agora } : undefined
+    salvarFixos(alunoId, sel ?? [], apagar, novoPacote).catch((e) => {
       registrarErro('gravacao', `fixos: ${(e as { code?: string })?.code ?? e}`, e)
       onErro(`Não deu para gravar os horários de ${nome}. Tente de novo.`)
     })

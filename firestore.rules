@@ -94,9 +94,13 @@ service cloud.firestore {
       return v is string && v.size() >= 1 && v.size() <= 64;
     }
 
-    // pacoteInicio do perfil (fase 5a): dia 'YYYY-MM-DD' (SP) em que o pacote de aulas começou. Só o coach grava (o update do aluno é hasOnly).
-    function pacoteInicioValido(v) {
-      return v is string && v.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
+    // Pacote de aulas no perfil (fase 5a): pacoteDesde = instante a partir do qual as aulas contam; pacoteFeitas = aulas já
+    // consumidas antes dele (inteiro 0..200). Só o coach grava (o update do aluno é hasOnly).
+    function pacoteDesdeValido(v) {
+      return v is timestamp;
+    }
+    function pacoteFeitasValido(v) {
+      return v is int && v >= 0 && v <= 200;
     }
 
     match /usuarios/{uid} {
@@ -109,7 +113,8 @@ service cloud.firestore {
         && (request.auth.uid == uid || request.resource.data.papel == 'aluno')
         && (!('mensalidade' in request.resource.data) || mensalidadeValida(request.resource.data.mensalidade))
         && (!('planoId' in request.resource.data) || planoIdValido(request.resource.data.planoId))
-        && (!('pacoteInicio' in request.resource.data) || pacoteInicioValido(request.resource.data.pacoteInicio));
+        && (!('pacoteDesde' in request.resource.data) || pacoteDesdeValido(request.resource.data.pacoteDesde))
+        && (!('pacoteFeitas' in request.resource.data) || pacoteFeitasValido(request.resource.data.pacoteFeitas));
       allow delete: if isCoach();
 
       // Cadastro próprio: sempre aluno, sem pagoAte, com o e-mail do login. Dois jeitos:

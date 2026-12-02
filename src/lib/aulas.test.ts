@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  anoMesSP, aulasDoPacote, aulasNoMes, nomeMes, rotuloDia, situacaoPacote,
+  anoMesSP, aulasDoPacote, aulasNoMes, feitasDoPacote, lerPacote, nomeMes, rotuloDia, situacaoPacote,
   aulasDasSemanas, comAntecedencia, horarioDe, instanteNaSemana, lerFixos, lerHorarios, lerRemarcacao, opcoesDeRemarcacao,
   ocupanteDoOriginal, podeCancelar, podeRemarcar, remarcacoesEmConflito, primeiroNLivre, proximas, remarcacoesNaSemana, rotuloAula, segundaSP, semanaDe, textoRemarcou, ordenarHorarios, type Remarcacao,
 } from './aulas'
@@ -241,38 +241,40 @@ describe('aulasNoMes (fase 5a)', () => {
 
 describe('aulasDoPacote e situacaoPacote (fase 5a)', () => {
   const fixos = [{ dia: 2, hora: '18:00' }, { dia: 4, hora: '19:00' }] // ter e qui
-  it('as 10 primeiras aulas a partir do dia de início, em ordem', () => {
-    const a = aulasDoPacote(fixos, [], '2026-12-02', 10) // quarta
+  it('as 10 primeiras aulas a partir do instante de início, em ordem', () => {
+    const a = aulasDoPacote(fixos, [], sp('2026-12-02 00:00'), 10) // quarta
     expect(a).toHaveLength(10)
     expect(rotuloAula(a[0])).toBe('qui 19:00')
     expect(a[0]).toBe(sp('2026-12-03 19:00'))
     expect(a[9]).toBe(sp('2027-01-05 18:00'))
     expect([...a].sort((x, y) => x - y)).toEqual(a)
   })
-  it('o dia de início conta inteiro (00:00 SP) e aula antes dele não entra', () => {
-    expect(aulasDoPacote(fixos, [], '2026-12-01', 2)).toEqual([sp('2026-12-01 18:00'), sp('2026-12-03 19:00')])
-    expect(aulasDoPacote(fixos, [], '2026-12-02', 1)).toEqual([sp('2026-12-03 19:00')])
+  it('só contam aulas com início >= desde: a de hoje que já começou fica fora, a de mais tarde entra', () => {
+    expect(aulasDoPacote(fixos, [], sp('2026-12-01 00:00'), 2)).toEqual([sp('2026-12-01 18:00'), sp('2026-12-03 19:00')])
+    expect(aulasDoPacote(fixos, [], sp('2026-12-01 17:59'), 1)).toEqual([sp('2026-12-01 18:00')])
+    expect(aulasDoPacote(fixos, [], sp('2026-12-01 18:00'), 1)).toEqual([sp('2026-12-01 18:00')]) // começa no instante: conta
+    expect(aulasDoPacote(fixos, [], sp('2026-12-01 18:01'), 1)).toEqual([sp('2026-12-03 19:00')])
   })
   it('remarcação troca o horário (mesma lógica de aulasDasSemanas)', () => {
     const r = [rem('ana_2026-12-07_1', '2026-12-08 18:00', '2026-12-10 08:00')]
-    const a = aulasDoPacote(fixos, r, '2026-12-07', 4)
+    const a = aulasDoPacote(fixos, r, sp('2026-12-07 00:00'), 4)
     expect(a).toEqual([sp('2026-12-10 08:00'), sp('2026-12-10 19:00'), sp('2026-12-15 18:00'), sp('2026-12-17 19:00')])
   })
   it('remarcação para antes do início do pacote não entra', () => {
     const r = [rem('ana_2026-12-07_1', '2026-12-10 19:00', '2026-12-07 07:00')]
-    expect(aulasDoPacote(fixos, r, '2026-12-08', 2)).toEqual([sp('2026-12-08 18:00'), sp('2026-12-15 18:00')])
+    expect(aulasDoPacote(fixos, r, sp('2026-12-08 00:00'), 2)).toEqual([sp('2026-12-08 18:00'), sp('2026-12-15 18:00')])
   })
-  it('fixos vazios, data inválida e total inválido não travam', () => {
-    expect(aulasDoPacote([], [], '2026-12-02', 10)).toEqual([])
-    expect(aulasDoPacote(fixos, [], 'ontem', 10)).toEqual([])
-    expect(aulasDoPacote(fixos, [], '2026-12-02', 0)).toEqual([])
+  it('fixos vazios, instante inválido e total inválido não travam', () => {
+    expect(aulasDoPacote([], [], sp('2026-12-02 00:00'), 10)).toEqual([])
+    expect(aulasDoPacote(fixos, [], NaN, 10)).toEqual([])
+    expect(aulasDoPacote(fixos, [], sp('2026-12-02 00:00'), 0)).toEqual([])
   })
   it('pacote enorme com 1 fixo respeita o teto de semanas', () => {
-    const a = aulasDoPacote([{ dia: 1, hora: '07:00' }], [], '2026-12-02', 200)
+    const a = aulasDoPacote([{ dia: 1, hora: '07:00' }], [], sp('2026-12-02 00:00'), 200)
     expect(a).toHaveLength(200)
   })
   it('feitas, restantes, última e fechado', () => {
-    const a = aulasDoPacote(fixos, [], '2026-12-02', 4) // qui 03, ter 08, qui 10, ter 15
+    const a = aulasDoPacote(fixos, [], sp('2026-12-02 00:00'), 4) // qui 03, ter 08, qui 10, ter 15
     const meio = situacaoPacote(a, 4, sp('2026-12-09 10:00'))
     expect(meio).toEqual({ feitas: 2, restantes: 2, ultima: sp('2026-12-15 18:00'), fechado: false })
     const comeco = situacaoPacote(a, 4, sp('2026-12-02 10:00'))
@@ -283,7 +285,85 @@ describe('aulasDoPacote e situacaoPacote (fase 5a)', () => {
   it('fixos que não completam o pacote: sem última', () => {
     expect(situacaoPacote([], 10, sp('2026-12-02 10:00'))).toEqual({ feitas: 0, restantes: 10, ultima: null, fechado: false })
   })
-  it('rotuloDia mostra dia da semana e data', () => {
+  it('pacoteFeitas soma às aulas depois de desde; a última é a das aulas restantes', () => {
+    // pacote de 4, 2 já feitas antes de desde (qua 09/12 00:00): faltam 2 -> qui 10 e ter 15
+    const desde = sp('2026-12-09 00:00')
+    const a = aulasDoPacote(fixos, [], desde, 2)
+    expect(situacaoPacote(a, 4, sp('2026-12-09 10:00'), 2)).toEqual({ feitas: 2, restantes: 2, ultima: sp('2026-12-15 18:00'), fechado: false })
+    expect(situacaoPacote(a, 4, sp('2026-12-10 19:01'), 2)).toMatchObject({ feitas: 3, restantes: 1, fechado: false })
+    expect(situacaoPacote(a, 4, sp('2026-12-15 18:01'), 2)).toMatchObject({ feitas: 4, restantes: 0, fechado: true })
+  })
+  it('já feitas >= total: fechado sem precisar de aulas', () => {
+    expect(situacaoPacote([], 3, sp('2026-12-09 10:00'), 3)).toEqual({ feitas: 3, restantes: 0, ultima: null, fechado: true })
+    expect(situacaoPacote([], 3, sp('2026-12-09 10:00'), 9)).toMatchObject({ feitas: 3, fechado: true })
+  })
+  it('pacote de 1 aula: renovar depois da aula do dia libera a próxima', () => {
+    const f = [{ dia: 2, hora: '18:00' }] // ter
+    // aula ter 08/12 18:00 acontece; às 19:00 o pacote (desde = início do dia, como era antes) estaria fechado
+    expect(situacaoPacote(aulasDoPacote(f, [], sp('2026-12-08 00:00'), 1), 1, sp('2026-12-08 19:00')).fechado).toBe(true)
+    // renovado às 19:00: a aula de hoje já começou e não conta; a próxima é ter 15
+    const desde = sp('2026-12-08 19:00')
+    const a = aulasDoPacote(f, [], desde, 1)
+    expect(a).toEqual([sp('2026-12-15 18:00')])
+    expect(situacaoPacote(a, 1, desde)).toEqual({ feitas: 0, restantes: 1, ultima: sp('2026-12-15 18:00'), fechado: false })
+    expect(situacaoPacote(a, 1, sp('2026-12-15 18:01')).fechado).toBe(true)
+  })
+  it('renovar na manhã de uma aula do mesmo dia conta essa aula', () => {
+    const f = [{ dia: 2, hora: '18:00' }]
+    expect(aulasDoPacote(f, [], sp('2026-12-08 09:00'), 1)).toEqual([sp('2026-12-08 18:00')])
+  })
+})
+
+describe('feitasDoPacote e trocar os fixos (fase 5a)', () => {
+  const antigos = [{ dia: 2, hora: '18:00' }, { dia: 4, hora: '19:00' }] // ter e qui
+  const novos = [{ dia: 1, hora: '18:00' }, { dia: 3, hora: '19:00' }] // seg e qua
+  it('conta as feitas com os fixos antigos até agora, sem passar do total', () => {
+    const base = { desde: sp('2026-12-08 00:00'), feitas: 0 }
+    expect(feitasDoPacote(antigos, [], base, 10, sp('2026-12-11 12:00'))).toBe(2) // ter 08 e qui 10
+    expect(feitasDoPacote(antigos, [], base, 1, sp('2026-12-11 12:00'))).toBe(1)
+    expect(feitasDoPacote(antigos, [], { desde: base.desde, feitas: 4 }, 10, sp('2026-12-11 12:00'))).toBe(6)
+    expect(feitasDoPacote(antigos, [], { desde: base.desde, feitas: 15 }, 10, sp('2026-12-11 12:00'))).toBe(10)
+  })
+  it('exemplo do revisor: início 08/12, ter e qui, 2 feitas em 11/12; trocar para seg e qua preserva as 2', () => {
+    const total = 5
+    const base = { desde: sp('2026-12-08 00:00'), feitas: 0 }
+    const agora = sp('2026-12-11 12:00')
+    const feitas = feitasDoPacote(antigos, [], base, total, agora)
+    expect(feitas).toBe(2)
+    // novo estado gravado: feitas = 2, desde = agora; os fixos novos valem só daqui para frente
+    const depois = { desde: agora, feitas }
+    const a = aulasDoPacote(novos, [], depois.desde, total - depois.feitas)
+    expect(a).toEqual([sp('2026-12-14 18:00'), sp('2026-12-16 19:00'), sp('2026-12-21 18:00')]) // seg 14, qua 16, seg 21
+    expect(situacaoPacote(a, total, agora, depois.feitas)).toEqual({ feitas: 2, restantes: 3, ultima: sp('2026-12-21 18:00'), fechado: false })
+    // sem a correção (recalcular desde 08/12 com os fixos novos) as feitas mudariam: seg 14... nada aconteceu, mas seg 08 contaria
+    expect(situacaoPacote(aulasDoPacote(novos, [], base.desde, total), total, agora).feitas).not.toBe(2)
+  })
+  it('trocar duas vezes seguidas continua somando', () => {
+    const total = 6
+    const t1 = sp('2026-12-11 12:00')
+    const f1 = feitasDoPacote(antigos, [], { desde: sp('2026-12-08 00:00'), feitas: 0 }, total, t1) // 2
+    const t2 = sp('2026-12-17 12:00') // depois de seg 14 e qua 16 (fixos novos)
+    expect(feitasDoPacote(novos, [], { desde: t1, feitas: f1 }, total, t2)).toBe(4)
+  })
+})
+
+describe('lerPacote', () => {
+  const ts = (t: number) => ({ toMillis: () => t })
+  it('lê desde e feitas do perfil', () => {
+    expect(lerPacote({ pacoteDesde: ts(5), pacoteFeitas: 3 })).toEqual({ desde: 5, feitas: 3 })
+  })
+  it('sem pacoteDesde ou malformado = sem corte; feitas malformada conta 0', () => {
+    expect(lerPacote({})).toBeUndefined()
+    expect(lerPacote(null)).toBeUndefined()
+    expect(lerPacote({ pacoteDesde: '2026-12-08' })).toBeUndefined()
+    expect(lerPacote({ pacoteDesde: { toMillis: () => NaN } })).toBeUndefined()
+    expect(lerPacote({ pacoteDesde: 123 })).toBeUndefined()
+    for (const f of [undefined, -1, 201, 1.5, '3']) expect(lerPacote({ pacoteDesde: ts(5), pacoteFeitas: f })).toEqual({ desde: 5, feitas: 0 })
+  })
+})
+
+describe('rotuloDia', () => {
+  it('mostra dia da semana e data', () => {
     expect(rotuloDia(sp('2026-12-17 19:00'))).toBe('qui 17/12')
     expect(rotuloDia(sp('2026-12-02 00:30'))).toBe('qua 02/12')
   })

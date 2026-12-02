@@ -12,7 +12,7 @@ import { TEXTO_SEM_INTERNET, useLista, useSemInternet, useValorAtrasado } from '
 import { ir } from '../../../rota'
 import { usePlanos } from '../../../lib/usePlanos'
 import { temAulas, textoPacoteCoach, tipoDoPlano, type PlanoComId } from '../../../lib/planos'
-import { anoMesSP, aulasDoPacote, aulasNoMes, nomeMes, rotuloDia, situacaoPacote } from '../../../lib/aulas'
+import { anoMesSP, aulasDoPacote, lerPacote, aulasNoMes, nomeMes, rotuloDia, situacaoPacote } from '../../../lib/aulas'
 import { useTodasRemarcacoes, useTodosFixos } from '../../../lib/useAgenda'
 import { Avatar } from '../../../avatar'
 import type { Foto } from '../../../lib/acesso'
@@ -110,8 +110,10 @@ export default function Alunos() {
     if (!p || !temAulas(p.tipo) || a.presencial) return null
     const fixos = fixosTodos.get(a.id) ?? []
     if (tipoDoPlano(p) === 'pacote') {
-      if (!a.pacoteInicio || !p.aulasPacote) return null
-      const sit = situacaoPacote(aulasDoPacote(fixos, remarcTodas.filter((r) => r.alunoId === a.id), a.pacoteInicio, p.aulasPacote), p.aulasPacote, agora.getTime())
+      const base = lerPacote(a)
+      if (!base || !p.aulasPacote) return null
+      const antes = Math.min(p.aulasPacote, base.feitas)
+      const sit = situacaoPacote(aulasDoPacote(fixos, remarcTodas.filter((r) => r.alunoId === a.id), base.desde, p.aulasPacote - antes), p.aulasPacote, agora.getTime(), antes)
       return (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-slate-300">{textoPacoteCoach(sit.feitas, p.aulasPacote, sit.ultima !== null ? rotuloDia(sit.ultima) : null, sit.fechado)}</span>
@@ -284,7 +286,7 @@ export default function Alunos() {
             ) : avisando === a.id ? (
               <EnviarAviso ids={[a.id]} para={a.nome} onFechar={() => setAvisando(null)} />
             ) : horarios === a.id ? (
-              <EditorFixos alunoId={a.id} nome={a.nome} plano={planos.find((p) => p.id === a.planoId)} onFechar={() => setHorarios(null)} onErro={setErro} />
+              <EditorFixos alunoId={a.id} nome={a.nome} plano={planos.find((p) => p.id === a.planoId)} pacote={lerPacote(a)} onFechar={() => setHorarios(null)} onErro={setErro} />
             ) : editando === a.id ? (
               <div className="w-full space-y-3 pb-2">
                 <FormularioData padrao={dataPadrao(a)} onConfirmar={(v) => liberar(a.id, v)} onCancelar={() => setEditando(null)} />

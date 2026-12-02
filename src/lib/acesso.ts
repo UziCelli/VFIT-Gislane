@@ -18,7 +18,8 @@ export interface Usuario {
   rankingPublico?: boolean // opt-in: aparece no ranking dos alunos (primeiro nome e números de treino). Ausente = desligado
   mensalidade?: number // R$, definida pelo coach
   planoId?: string // planos/{id} (fase 2); só o coach grava. Atribuir também grava a mensalidade do plano
-  pacoteInicio?: string // 'YYYY-MM-DD' (dia em SP) em que o pacote de aulas começou; só o coach grava (atribuir plano de pacote e Renovar pacote)
+  pacoteDesde?: Timestamp // instante a partir do qual as aulas do pacote contam; só o coach grava (atribuir plano de pacote, Renovar pacote, trocar os fixos)
+  pacoteFeitas?: number // aulas do pacote já consumidas antes de pacoteDesde (0..200); só o coach grava
   pagamentoInformadoEm?: Timestamp // aluno tocou "Já paguei"
   vozDoAppAte?: Timestamp // coroa "Voz do app" (só o coach grava; vale até esta data)
   ajustePrioritario?: boolean // prêmio por feedback: o coach faz o ajuste de treino na frente; só o coach grava

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { salvarFixos } from '../../../lib/acoes'
-import { FIXOS_MAX, mesmoHorario, ordenarHorarios, passaDoPlano, remarcacoesEmConflito, rotuloAula, rotuloHorario, type Horario, type Remarcacao } from '../../../lib/aulas'
+import { FIXOS_MAX, mesmoHorario, ordenarHorarios, passaDoPlano, remarcacoesEmConflito, rotuloAula, type Horario, type Remarcacao } from '../../../lib/aulas'
 import type { PlanoComId } from '../../../lib/planos'
 import { registrarErro } from '../../../lib/log'
 import { useFixos, useHorariosCoach, useRemarcacoesDoAluno } from '../../../lib/useAgenda'
+import { diasDe, horasDe } from '../../../lib/painelHorarios'
 import { Botao } from '../../../ui'
+import PainelHorarios from '../../agenda/PainelHorarios'
 
 // Horários fixos semanais do aluno com plano: escolhe entre os horários livres do coach. Passar de aulasSemana só avisa.
 // A gravação não espera (offline): o editor fecha na hora e uma falha do servidor vai para `onErro`, na tela de quem abriu.
@@ -45,18 +47,12 @@ export default function EditorFixos({ alunoId, nome, plano, onFechar, onErro }: 
       ) : opcoes.length === 0 ? (
         <p className="text-sm text-slate-400">Cadastre seus horários livres em Agenda primeiro.</p>
       ) : (
-        <div className="flex flex-wrap gap-2">
-          {opcoes.map((h) => (
-            <button
-              key={`${h.dia}${h.hora}`}
-              aria-pressed={marcado(h)}
-              className={`min-h-11 rounded-full border px-3 text-sm font-semibold ${marcado(h) ? 'border-marca-400 bg-marca-500 text-white' : 'vidro-tenue text-slate-200'}`}
-              onClick={() => alterna(h)}
-            >
-              {marcado(h) ? '✓ ' : ''}{rotuloHorario(h)}
-            </button>
-          ))}
-        </div>
+        <PainelHorarios
+          dias={diasDe(opcoes)}
+          linhas={horasDe(opcoes)}
+          estado={(h) => (marcado(h) ? 'ativo' : opcoes.some((o) => mesmoHorario(o, h)) ? 'livre' : 'oculto')}
+          onToque={alterna}
+        />
       )}
       {plano && passaDoPlano(n, plano.aulasSemana) && <p className="text-sm text-amber-300">São {n} horários e o plano tem {plano.aulasSemana} {plano.aulasSemana === 1 ? 'aula' : 'aulas'} por semana.</p>}
       {erro && <p className="text-sm text-red-400">{erro}</p>}

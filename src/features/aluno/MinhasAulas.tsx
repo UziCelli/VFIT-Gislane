@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { criarRemarcacao, cancelarRemarcacao } from '../../lib/acoes'
 import {
-  aulasDasSemanas, opcoesDeRemarcacao, podeCancelar, podeRemarcar, primeiroNLivre, proximas, remarcacoesNaSemana, rotuloAula,
-  segundaSP, semanaDe, textoRemarcou, type Aula,
+  aulasDasSemanas, horarioDe, opcoesDeRemarcacao, podeCancelar, podeRemarcar, primeiroNLivre, proximas, remarcacoesNaSemana, rotuloAula,
+  segundaSP, semanaDe, textoRemarcou, type Aula, type Horario,
 } from '../../lib/aulas'
 import { TEXTO_SEM_INTERNET, useHoje, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import { usePlanoDoAluno } from '../../lib/usePlanos'
 import { useFixos, useHorariosCoach, useRemarcacoesDoAluno } from '../../lib/useAgenda'
+import { diasDe, horasDe } from '../../lib/painelHorarios'
+import PainelHorarios from '../agenda/PainelHorarios'
 import { IcSeta } from '../../icones'
 import { Quadro } from '../../vidro'
 import { Aviso, Botao, Msg } from '../../ui'
@@ -125,16 +127,18 @@ export default function MinhasAulas({ uid, planoId }: { uid: string; planoId?: s
           {novo === null ? (
             (() => {
               const op = horarios.dados ? opcoesDeRemarcacao(aula, horarios.dados.livres, todas, agora) : []
+              const hs = op.map(horarioDe)
+              const chave = (h: Horario) => `${h.dia}${h.hora}`
+              const porHorario = new Map(op.map((t) => [chave(horarioDe(t)), t]))
               return op.length === 0 ? (
                 <p className="text-sm text-slate-400">Não há horário livre nesta semana. Fale com seu coach.</p>
               ) : (
-                <div className="flex flex-wrap gap-2">
-                  {op.map((t) => (
-                    <button key={t} className="min-h-11 rounded-full vidro-tenue border px-3 text-sm font-semibold text-slate-200" onClick={() => setNovo(t)}>
-                      {rotuloAula(t)} · {dataCurta(t)}
-                    </button>
-                  ))}
-                </div>
+                <PainelHorarios
+                  dias={diasDe(hs)}
+                  linhas={horasDe(hs)}
+                  estado={(h) => (porHorario.has(chave(h)) ? 'livre' : 'oculto')}
+                  onToque={(h) => setNovo(porHorario.get(chave(h))!)}
+                />
               )
             })()
           ) : (

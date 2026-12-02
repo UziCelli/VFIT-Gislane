@@ -1,0 +1,161 @@
+import { collection, query, where } from 'firebase/firestore'
+import { useMemo, useState } from 'react'
+import type { Usuario } from '../../../lib/acesso'
+import { cancelarRemarcacao, salvarHorariosLivres } from '../../../lib/acoes'
+import { aulasDasSemanas, ocupanteDoOriginal, DIAS_CURTOS, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, horaValida, horarioValido, LIVRES_MAX, mesmoHorario, ordenarHorarios, rotuloAula, segundaSP, type Horario } from '../../../lib/aulas'
+import { db } from '../../../lib/firebase'
+import { useHoje, useLista, useSemInternet, TEXTO_SEM_INTERNET } from '../../../lib/hooks'
+import { registrarErro } from '../../../lib/log'
+import { useHorariosCoach, useTodasRemarcacoes, useTodosFixos } from '../../../lib/useAgenda'
+import { BotaoVoltar } from '../../../voltar'
+import { Aviso, Botao, Campo, campoBase, Cartao, Pagina } from '../../../ui'
+
+const DIA = 24 * 3600_000
+const GRAVAR = 'Não deu para gravar. Tente de novo.'
+const dataCurta = (t: number) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' })
+const primeiro = (n: string) => n.trim().split(/\s+/)[0] || n
+
+// Tela Agenda (fase 3): aulas da semana atual e da próxima (fixos + remarcações) e os horários em que o coach atende.
+// Sem controle de vagas: o aluno não vê a agenda dos outros; o coach vê tudo aqui e pode apagar uma remarcação.
+export default function Agenda() {
+  const agora = useHoje().getTime()
+  const horarios = useHorariosCoach()
+  const fixos = useTodosFixos()
+  const remarcacoes = useTodasRemarcacoes()
+  const alunos = useLista<Usuario>(useMemo(() => query(collection(db, 'usuarios'), where('papel', '==', 'aluno')), []))
+  const semInternet = useSemInternet()
+  const [erro, setErro] = useState('')
+  const [apagando, setApagando] = useState<string | null>(null)
+  const falha = (e: unknown) => {
+    registrarErro('gravacao', `agenda: ${(e as { code?: string })?.code ?? e}`, e)
+    setErro(GRAVAR)
+  }
+
+  const nomes = new Map(alunos.dados.filter((a) => a.status !== 'arquivado').map((a) => [a.id, a.nome]))
+  // Dia a dia: instante do início do dia -> aulas { aluno, inicio, remarcacao }.
+  const seg = segundaSP(agora)
+  const porDia = new Map<number, { alunoId: string; inicio: number; remarcada: boolean; deEm?: number; remarcacaoId?: string; bloqueadaPor?: number }[]>()
+  for (const [alunoId, f] of fixos.dados) {
+    if (!nomes.has(alunoId)) continue
+    const dele = remarcacoes.dados.filter((r) => r.alunoId === alunoId)
+    const aulasDele = aulasDasSemanas(f, dele, agora)
+    for (const a of aulasDele) {
+      const ocupante = a.remarcacaoId && a.deEm !== undefined ? ocupanteDoOriginal({ id: a.remarcacaoId, deEm: a.deEm }, aulasDele) : undefined
+      const dia = seg + Math.floor((a.inicio - seg) / DIA) * DIA
+      porDia.set(dia, [...(porDia.get(dia) ?? []), { alunoId, ...a, bloqueadaPor: ocupante?.inicio }])
+    }
+  }
+  const carregando = (fixos.carregando || alunos.carregando) && fixos.dados.size === 0
+  const semanas = [0, 1].map((s) => Array.from({ length: 7 }, (_, i) => seg + (s * 7 + i) * DIA))
+
+  return (
+    <Pagina titulo="Agenda" voltar={<BotaoVoltar para="/alunos" />}>
+      {erro && <div className="mb-4"><Aviso>{erro}</Aviso></div>}
+      <p className="mb-4 text-xs text-slate-400">Horário de São Paulo. Não há limite de vagas: se dois alunos caírem no mesmo horário, apague uma remarcação.</p>
+      {carregando ? (
+        <p className="text-slate-400">Carregando…</p>
+      ) : fixos.dados.size === 0 ? (
+        <Cartao className="mb-4 text-slate-400">{semInternet ? TEXTO_SEM_INTERNET : 'Nenhum aluno com horário fixo ainda. Em Alunos, abra a engrenagem de um aluno com plano e toque em Horários das aulas.'}</Cartao>
+      ) : (
+        semanas.map((dias, s) => (
+          <section key={s} className="mb-5 space-y-2">
+            <h2 className="text-base font-bold">{s === 0 ? 'Esta semana' : 'Próxima semana'}</h2>
+            {dias.map((d) => {
+              const aulas = (porDia.get(d) ?? []).sort((a, b) => a.inicio - b.inicio)
+              const hoje = agora >= d && agora < d + DIA
+              return (
+                <Cartao key={d} className="space-y-1 !p-3">
+                  <p className={`text-sm font-semibold ${hoje ? 'text-marca-300' : 'text-slate-300'}`}>
+                    {DIAS_LONGOS[new Date(d - 3 * 3600_000).getUTCDay()]} {dataCurta(d)}{hoje ? ' · hoje' : ''}
+                  </p>
+                  {aulas.length === 0 ? (
+                    <p className="text-xs text-slate-400">Sem aulas</p>
+                  ) : (
+                    <ul className="divide-y divide-white/5">
+                      {aulas.map((a) => (
+                        <li key={`${a.alunoId}${a.inicio}`} className="flex min-h-11 items-center gap-2 py-1 text-sm">
+                          <span className="w-12 font-semibold tabular-nums">{rotuloAula(a.inicio).slice(4)}</span>
+                          <span className="min-w-0 flex-1 truncate">{primeiro(nomes.get(a.alunoId) ?? '')}</span>
+                          {a.remarcada && a.deEm !== undefined && <span className="rounded-full bg-amber-500/20 px-2 py-1 text-xs font-semibold text-amber-300">Remarcada de {rotuloAula(a.deEm)}</span>}
+                          {a.remarcacaoId && (a.bloqueadaPor !== undefined ? (
+                            <span className="text-xs text-slate-400">Para apagar, apague antes a remarcação que está em {rotuloAula(a.bloqueadaPor)}</span>
+                          ) : apagando === a.remarcacaoId ? (
+                            <>
+                              <Botao tipo="alerta" onClick={() => { setErro(''); cancelarRemarcacao(a.remarcacaoId!).catch(falha); setApagando(null) }}>Apagar</Botao>
+                              <Botao onClick={() => setApagando(null)}>Voltar</Botao>
+                            </>
+                          ) : (
+                            <Botao onClick={() => setApagando(a.remarcacaoId!)}>Apagar remarcação</Botao>
+                          ))}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Cartao>
+              )
+            })}
+          </section>
+        ))
+      )}
+      <Livres livres={horarios.dados?.livres ?? []} duracaoMin={horarios.dados?.duracaoMin ?? DURACAO_PADRAO} onErro={falha} />
+    </Pagina>
+  )
+}
+
+// Meus horários livres: dia + hora em que o coach atende. Grava ao tocar (sem await: a tela já mostra o valor).
+function Livres({ livres, duracaoMin, onErro }: { livres: Horario[]; duracaoMin: number; onErro: (e: unknown) => void }) {
+  const [dia, setDia] = useState(2)
+  const [hora, setHora] = useState('18:00')
+  const novo: Horario = { dia, hora }
+  const repetido = livres.some((h) => mesmoHorario(h, novo))
+  const cheio = livres.length >= LIVRES_MAX
+  const salvar = (l: Horario[], d = duracaoMin) => salvarHorariosLivres(l, d).catch(onErro)
+  const ok = horarioValido(novo) && horaValida(hora)
+  return (
+    <Cartao className="space-y-3">
+      <h2 className="text-base font-bold">Meus horários livres</h2>
+      <p className="text-xs text-slate-400">Os alunos só remarcam para estes horários.</p>
+      {livres.length === 0 ? (
+        <p className="text-sm text-slate-400">Nenhum horário ainda.</p>
+      ) : (
+        <ul className="flex flex-wrap gap-2">
+          {ordenarHorarios(livres).map((h) => (
+            <li key={`${h.dia}${h.hora}`}>
+              <button
+                aria-label={`Remover ${DIAS_LONGOS[h.dia]} ${h.hora}`}
+                className="min-h-11 rounded-full border border-slate-700 bg-slate-800 px-3 text-sm font-semibold"
+                onClick={() => salvar(livres.filter((x) => !mesmoHorario(x, h)))}
+              >
+                {DIAS_CURTOS[h.dia]} {h.hora} ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (ok && !repetido && !cheio) salvar([...livres, novo])
+        }}
+      >
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-slate-400">Dia</span>
+          <select className={`${campoBase} min-h-11 px-2`} value={dia} onChange={(e) => setDia(Number(e.target.value))}>
+            {DIAS_LONGOS.map((n, i) => <option key={n} value={i}>{n}</option>)}
+          </select>
+        </label>
+        <Campo rotulo="Hora" type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
+        <Botao tipo="primario" disabled={!ok || repetido || cheio}>Adicionar</Botao>
+      </form>
+      {repetido && <p className="text-sm text-amber-300">Esse horário já está na lista.</p>}
+      {cheio && <p className="text-sm text-amber-300">Máximo de {LIVRES_MAX} horários.</p>}
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="text-slate-400">Duração da aula (minutos)</span>
+        <select className={`${campoBase} min-h-11 px-2`} value={duracaoMin} onChange={(e) => salvar(livres, Number(e.target.value))}>
+          {Array.from({ length: (DURACAO_MAX - DURACAO_MIN) / 15 + 1 }, (_, i) => DURACAO_MIN + i * 15).map((m) => <option key={m} value={m}>{m} min</option>)}
+        </select>
+      </label>
+    </Cartao>
+  )
+}

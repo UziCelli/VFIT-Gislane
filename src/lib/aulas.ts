@@ -1,0 +1,192 @@
+// Agenda das aulas presenciais (docs/plano-demo-planos-agenda.md, fase 3). Funções puras; a gravação fica em acoes.ts.
+// Horário sempre de São Paulo (UTC−03:00 fixo, sem horário de verão). Instantes em ms; `dia` 0 = domingo.
+// config/horarios = { livres, duracaoMin }; agenda/{alunoId} = { fixos }; remarcacoes/{alunoId}_{semana}_{n}.
+import { diaSP, inicioDoDiaSP } from './acesso'
+
+export interface Horario {
+  dia: number // 0..6 (0 = domingo)
+  hora: string // 'HH:MM'
+}
+export interface HorariosCoach {
+  livres: Horario[]
+  duracaoMin: number
+}
+export interface Remarcacao {
+  id: string
+  alunoId: string
+  deEm: number
+  paraEm: number
+  semana: string // segunda-feira (SP) da semana de deEm
+}
+export interface Aula {
+  inicio: number
+  remarcada: boolean // veio de uma remarcação (o horário original saiu)
+  deEm?: number // horário fixo de onde saiu
+  remarcacaoId?: string
+}
+
+// Mesmos limites de firestore.rules.
+export const LIVRES_MAX = 60
+export const FIXOS_MAX = 7
+export const DURACAO_MIN = 30
+export const DURACAO_MAX = 180
+export const DURACAO_PADRAO = 60
+export const ANTECEDENCIA_MS = 24 * 3600_000
+const MIN = 60_000
+const H = 3600_000
+const DIA = 24 * H
+const SP = 3 * H
+
+export const DIAS_CURTOS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as const
+export const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'] as const
+
+const HORA_RE = /^([01]\d|2[0-3]):[0-5]\d$/
+export const horaValida = (v: unknown): v is string => typeof v === 'string' && HORA_RE.test(v)
+export const horarioValido = (v: unknown): v is Horario => {
+  if (!v || typeof v !== 'object') return false
+  const x = v as Record<string, unknown>
+  return typeof x.dia === 'number' && Number.isInteger(x.dia) && x.dia >= 0 && x.dia <= 6 && horaValida(x.hora)
+}
+export const mesmoHorario = (a: Horario, b: Horario) => a.dia === b.dia && a.hora === b.hora
+const minutosDe = (hora: string) => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5))
+export const ordenarHorarios = (l: Horario[]) =>
+  [...l].sort((a, b) => ((a.dia + 6) % 7) - ((b.dia + 6) % 7) || minutosDe(a.hora) - minutosDe(b.hora)) // semana começa na segunda
+
+// Lista de horários sem item malformado e sem repetição (o resto do documento não derruba a tela).
+const lerLista = (v: unknown, max: number): Horario[] => {
+  if (!Array.isArray(v)) return []
+  const r: Horario[] = []
+  for (const h of v.slice(0, max)) if (horarioValido(h) && !r.some((x) => mesmoHorario(x, h))) r.push({ dia: h.dia, hora: h.hora })
+  return ordenarHorarios(r)
+}
+
+// config/horarios. Malformado vira null (a tela mostra "sem horários").
+export function lerHorarios(d: unknown): HorariosCoach | null {
+  if (!d || typeof d !== 'object') return null
+  const x = d as Record<string, unknown>
+  if (!Array.isArray(x.livres)) return null
+  const dur = x.duracaoMin
+  const duracaoMin = typeof dur === 'number' && Number.isInteger(dur) && dur >= DURACAO_MIN && dur <= DURACAO_MAX ? dur : DURACAO_PADRAO
+  return { livres: lerLista(x.livres, LIVRES_MAX), duracaoMin }
+}
+
+// agenda/{alunoId}: horários fixos. Malformado vira lista vazia.
+export const lerFixos = (d: unknown): Horario[] =>
+  d && typeof d === 'object' ? lerLista((d as Record<string, unknown>).fixos, FIXOS_MAX) : []
+
+const ms = (v: unknown): number | null => {
+  if (v && typeof (v as { toMillis?: unknown }).toMillis === 'function') {
+    const n = (v as { toMillis: () => number }).toMillis()
+    return Number.isFinite(n) ? n : null
+  }
+  return null
+}
+export function lerRemarcacao(id: string, d: unknown): Remarcacao | null {
+  if (!d || typeof d !== 'object') return null
+  const x = d as Record<string, unknown>
+  const deEm = ms(x.deEm)
+  const paraEm = ms(x.paraEm)
+  if (typeof x.alunoId !== 'string' || typeof x.semana !== 'string' || deEm === null || paraEm === null) return null
+  return { id, alunoId: x.alunoId, deEm, paraEm, semana: x.semana }
+}
+
+// Início (ms) da segunda-feira 00:00 de São Paulo da semana do instante. diaSP 0 (01/01/1970) foi quinta.
+export function segundaSP(t: number): number {
+  const dia = diaSP(t)
+  const dow = (((dia + 4) % 7) + 7) % 7 // 0 = domingo
+  return inicioDoDiaSP(dia - ((dow + 6) % 7))
+}
+// 'YYYY-MM-DD' da segunda-feira (SP) da semana do instante: o campo `semana` da remarcação.
+export const semanaDe = (t: number) => new Date(segundaSP(t) - SP).toISOString().slice(0, 10)
+
+// { dia, hora } de São Paulo de um instante.
+export function horarioDe(t: number): Horario {
+  const local = t - SP
+  const dia = (((Math.floor(local / DIA) + 4) % 7) + 7) % 7
+  const min = Math.floor((((local % DIA) + DIA) % DIA) / MIN)
+  return { dia, hora: `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}` }
+}
+// Instante do horário na semana que começa em `segunda` (ms).
+export const instanteNaSemana = (segunda: number, h: Horario) => segunda + ((h.dia + 6) % 7) * DIA + minutosDe(h.hora) * MIN
+
+export const rotuloHorario = (h: Horario) => `${DIAS_CURTOS[h.dia]} ${h.hora}`
+export const rotuloAula = (t: number) => rotuloHorario(horarioDe(t))
+
+// Aulas do aluno nas `nSemanas` semanas que começam na segunda-feira da semana de `agora`: os fixos de cada semana,
+// tirando o horário de cada remarcação (`deEm`) e pondo o novo (`paraEm`). Passadas incluídas (o aluno filtra com proximas).
+// Nunca devolve duas aulas no mesmo instante: se um fixo coincide com uma remarcada, fica a remarcada (dá para cancelar).
+export function aulasDasSemanas(fixos: Horario[], remarcacoes: Remarcacao[], agora: number, nSemanas = 2): Aula[] {
+  const ini = segundaSP(agora)
+  const fim = ini + nSemanas * 7 * DIA
+  const porDe = new Map(remarcacoes.map((r) => [r.deEm, r]))
+  const porInicio = new Map<number, Aula>()
+  for (let s = 0; s < nSemanas; s++)
+    for (const h of fixos) {
+      const t = instanteNaSemana(ini + s * 7 * DIA, h)
+      if (!porDe.has(t)) porInicio.set(t, { inicio: t, remarcada: false })
+    }
+  for (const r of remarcacoes) if (r.paraEm >= ini && r.paraEm < fim) porInicio.set(r.paraEm, { inicio: r.paraEm, remarcada: true, deEm: r.deEm, remarcacaoId: r.id })
+  return [...porInicio.values()].sort((a, b) => a.inicio - b.inicio)
+}
+// Remarcações futuras que os novos fixos invalidam: a aula original deixou de existir ou o destino cai numa aula fixa
+// que nenhuma outra remarcação válida liberou (ex.: ter→qui e depois sex→ter é válido). Repete até estabilizar,
+// porque cancelar uma remarcação devolve a aula ao horário original e pode ocupar o destino de outra.
+export function remarcacoesEmConflito(fixosNovos: Horario[], remarcacoes: Remarcacao[], agora: number): Remarcacao[] {
+  const eFixo = (t: number) => fixosNovos.some((f) => mesmoHorario(f, horarioDe(t)))
+  const futuras = remarcacoes.filter((r) => r.paraEm >= agora || r.deEm >= agora)
+  const conflito = new Set<string>()
+  for (let mudou = true; mudou; ) {
+    mudou = false
+    const liberados = new Set(futuras.filter((r) => !conflito.has(r.id)).map((r) => r.deEm))
+    for (const r of futuras)
+      if (!conflito.has(r.id) && (!eFixo(r.deEm) || (eFixo(r.paraEm) && !liberados.has(r.paraEm)))) {
+        conflito.add(r.id)
+        mudou = true
+      }
+  }
+  return futuras.filter((r) => conflito.has(r.id))
+}
+export const proximas = (aulas: Aula[], agora: number) => aulas.filter((a) => a.inicio >= agora)
+
+export const remarcacoesNaSemana = (remarcacoes: Remarcacao[], semana: string) => remarcacoes.filter((r) => r.semana === semana).length
+
+// Primeiro n (1..max) livre para o id `{uid}_{semana}_{n}`; null se o limite da semana já foi usado.
+export function primeiroNLivre(remarcacoes: Remarcacao[], uid: string, semana: string, max: number): number | null {
+  const usados = new Set(remarcacoes.map((r) => r.id))
+  for (let n = 1; n <= max; n++) if (!usados.has(`${uid}_${semana}_${n}`)) return n
+  return null
+}
+export const idRemarcacao = (uid: string, semana: string, n: number) => `${uid}_${semana}_${n}`
+
+// Mais de 24 h à frente (24 h exatas não conta no app: a regra confere com a hora do servidor, um pouco depois).
+export const comAntecedencia = (t: number, agora: number) => t - agora > ANTECEDENCIA_MS
+
+// A aula pode ser remarcada: é um horário fixo (a regra só aceita o `deEm` dos fixos), falta mais de 24 h e ainda há n livre na semana.
+export function podeRemarcar(aula: Aula, remarcacoes: Remarcacao[], uid: string, limiteSemana: number, agora: number): boolean {
+  if (aula.remarcada || !comAntecedencia(aula.inicio, agora)) return false
+  return primeiroNLivre(remarcacoes, uid, semanaDe(aula.inicio), limiteSemana) !== null
+}
+
+// Horários possíveis para a nova aula: os livres do coach na mesma semana da aula, a mais de 24 h, que o aluno ainda não ocupa.
+export function opcoesDeRemarcacao(aula: Aula, livres: Horario[], aulasDoAluno: Aula[], agora: number): number[] {
+  const seg = segundaSP(aula.inicio)
+  const ocupados = new Set(aulasDoAluno.map((a) => a.inicio))
+  return livres
+    .map((h) => instanteNaSemana(seg, h))
+    .filter((t) => comAntecedencia(t, agora) && !ocupados.has(t))
+    .sort((a, b) => a - b)
+}
+
+// Pode cancelar a remarcação (voltar ao horário fixo): a aula original ainda está a mais de 24 h e o horário dela
+// não foi ocupado por outra aula do aluno (ex.: outra remarcação foi para lá); senão ficariam duas aulas no mesmo instante.
+export const podeCancelar = (r: Remarcacao, agora: number, aulasDoAluno: Aula[] = []) =>
+  comAntecedencia(r.deEm, agora) && !ocupanteDoOriginal(r, aulasDoAluno)
+// Outra aula do aluno que está no horário original da remarcação (ex.: sex→ter depois de ter→qui). Vale também para o coach:
+// apagar a remarcação nesse caso juntaria duas aulas no mesmo instante.
+export const ocupanteDoOriginal = (r: { id: string; deEm: number }, aulasDoAluno: Aula[]) =>
+  aulasDoAluno.find((a) => a.inicio === r.deEm && a.remarcacaoId !== r.id)
+
+// Aviso (não bloqueia) quando os fixos passam das aulas por semana do plano.
+export const passaDoPlano = (nFixos: number, aulasSemana: number) => nFixos > aulasSemana
+
+export const textoRemarcou = (de: number, para: number) => `Sua aula de ${rotuloAula(de)} passa para ${rotuloAula(para)}`

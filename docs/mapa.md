@@ -8,6 +8,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 |--------|-----------|
 | Mudar acesso/bloqueio por pagamento | `firestore.rules` + `src/lib/acesso.ts` + `tests/rules.test.ts` |
 | Demo grátis de 30 dias (promo do coach, cadastro `demo`, PAR-Q antes do treino, treino gerado, Leads, "Virar aluno") | `docs/plano-demo-planos-agenda.md` (fase 1b) + `src/lib/demo.ts` + `src/features/demo/` + `src/features/coach/leads/Leads.tsx` + `firestore.rules` (`config/demo`, cadastro `demo`, `mesos` demo-{uid}, `liberado()`) + `src/lib/acoes.ts` (`cadastrar`, `lerPromoDemo`, `salvarPromoDemo`, `criarMesoDemo`) |
+| Agenda das aulas presenciais (horários livres, fixos, remarcação com 24 h, aviso `remarcou`) | `docs/plano-demo-planos-agenda.md` (fase 3) + `src/lib/aulas.ts` (+ teste) + `src/lib/useAgenda.ts` + `src/features/coach/agenda/` (`Agenda.tsx`, `EditorFixos.tsx`) + `src/features/aluno/MinhasAulas.tsx` + `firestore.rules` (`config/horarios`, `agenda`, `remarcacoes`) + `src/lib/acoes.ts` (`salvarHorariosLivres`, `salvarFixos`, `criarRemarcacao`, `cancelarRemarcacao`) + `push/src/` (`remarcou`) |
 | Texto/tela de login (Entrar) | `src/features/auth/Entrar.tsx` |
 | QR Code de cadastro (coach mostra, aluno cai no cadastro) | `src/lib/cadastro.ts` (link `/cadastro` da marca) + `src/features/coach/alunos/QrCadastro.tsx` (botão no `Inicio.tsx`) + `Entrar.tsx` (`viaQr`) + `BoasVindas.tsx` (`CartaoInstalar`) + `App.tsx` (tira `/cadastro` do endereço ao logar) |
 | Fluxo do aluno (hoje, evolução, treino) | `src/features/aluno/` |
@@ -345,6 +346,11 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 
 ### `planos/{id}` (fase 2)
 - `nome` (1–40), `valor` (R$, >0 e ≤100000), `aulasSemana` (int 1–7), `remarcacoesSemana` (int 0–2), `ativo` (bool), `criadoEm` (hora do servidor, não muda). Campos fechados. Só o coach (2º fator) cria e altera; ninguém apaga. Aluno lê só o plano do próprio `usuarios/{uid}.planoId`. Código: `src/lib/planos.ts` (+ teste), `usePlanos.ts`, `acoes.ts` (`criarPlano`, `editarPlano`, `ativarPlano`, `atribuirPlano`, `tirarPlano`). Cartão do aluno no `InicioAluno.tsx`.
+
+### `config/horarios`, `agenda/{alunoId}`, `remarcacoes/{id}` (fase 3)
+- `config/horarios`: `livres` (até 60 `{ dia 0..6 (0 = domingo), hora 'HH:MM' }`), `duracaoMin` (30–180). Só o coach (2º fator) grava; logado lê.
+- `agenda/{alunoId}`: `fixos` (até 7 `{ dia, hora }`), `atualizadoEm`. Só o coach grava; o aluno lê só a própria.
+- `remarcacoes/{uid}_{semana}_{n}`: `alunoId`, `deEm`, `paraEm`, `semana` ('YYYY-MM-DD', segunda de SP), `criadaEm`. O aluno cria (24 h de antecedência, mesma semana, horário em `livres`, `deEm` em `fixos`, `n` ≤ `remarcacoesSemana` do plano ativo), não altera, cancela com `deEm` > 24 h; o coach lê e apaga todas. Sem controle de vagas. Lógica: `src/lib/aulas.ts`.
 
 ### `config/demo` (fase 1b da demo grátis)
 - `aberta` (bool), `ate` (timestamp, opcional: fim da promo), `whatsapp` (só dígitos 10–15, opcional: botão "falar com o coach" do lead). Só o coach grava (2º fator); qualquer logado lê; doc ausente = promo fechada. Por projeto, então cada marca liga a sua

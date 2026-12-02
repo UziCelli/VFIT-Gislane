@@ -325,15 +325,23 @@ service cloud.firestore {
     // Promoção da demo grátis: config/demo = { aberta, ate?, whatsapp? }. Só o coach (2º fator) grava; quem está
     // logado lê (o cadastro lê para decidir se nasce 'demo'). whatsapp = número do coach só com dígitos (DDI+DDD+número),
     // para o botão "Falar com o coach" do lead; opcional.
+    // config/horarios (agenda, fase 3) = { livres: [{ dia 0..6 (0 = domingo), hora 'HH:MM' }] (até 60), duracaoMin 30..180 }:
+    // horários em que o coach atende. Só o coach grava; quem está logado lê. A regra não itera a lista: o formato de
+    // cada item é conferido só no app (src/lib/aulas.ts); o coach é o único que grava.
     match /config/{id} {
-      allow read: if signedIn() && id == 'demo';
+      allow read: if signedIn() && (id == 'demo' || id == 'horarios');
       allow create, update: if isCoach() && id == 'demo'
         && request.resource.data.keys().hasOnly(['aberta', 'ate', 'whatsapp'])
         && request.resource.data.keys().hasAll(['aberta'])
         && request.resource.data.aberta is bool
         && (!('ate' in request.resource.data) || request.resource.data.ate is timestamp)
         && (!('whatsapp' in request.resource.data) || (request.resource.data.whatsapp is string && request.resource.data.whatsapp.matches('[0-9]{10,15}')));
-      allow delete: if isCoach() && id == 'demo';
+      allow create, update: if isCoach() && id == 'horarios'
+        && request.resource.data.keys().hasOnly(['livres', 'duracaoMin'])
+        && request.resource.data.keys().hasAll(['livres', 'duracaoMin'])
+        && request.resource.data.livres is list && request.resource.data.livres.size() <= 60
+        && request.resource.data.duracaoMin is int && request.resource.data.duracaoMin >= 30 && request.resource.data.duracaoMin <= 180;
+      allow delete: if isCoach() && (id == 'demo' || id == 'horarios');
     }
 
     // Comprovantes privados, imutáveis e sem conteúdo de treino. Limpeza após 30 dias.
@@ -530,6 +538,63 @@ service cloud.firestore {
         || (signedIn() && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.get('planoId', null) == planoId);
       allow create: if isCoach() && planoValido(request.resource.data) && request.resource.data.criadoEm == request.time;
       allow update: if isCoach() && planoValido(request.resource.data) && request.resource.data.criadoEm == resource.data.criadoEm;
+    }
+
+    // Agenda das aulas presenciais (fase 3, docs/plano-demo-planos-agenda.md). Horário sempre de São Paulo (UTC−03:00 fixo):
+    // `- duration.value(3, 'h')` faz os campos UTC do timestamp virarem a hora local.
+    // agenda/{alunoId} = { fixos: [{ dia 0..6, hora 'HH:MM' }] (até 7), atualizadoEm }. Só o coach grava; o aluno lê a própria.
+    match /agenda/{alunoId} {
+      allow list: if isCoach();
+      allow get: if isCoach() || (signedIn() && alunoId == request.auth.uid);
+      allow create, update: if isCoach()
+        && request.resource.data.keys().hasOnly(['fixos', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['fixos', 'atualizadoEm'])
+        && request.resource.data.fixos is list && request.resource.data.fixos.size() <= 7
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if isCoach();
+    }
+
+    // Horário local de SP de um instante, no formato do app: { dia (0 = domingo), hora 'HH:MM' }. Só aula em ponto de minuto.
+    function horarioSP(t) {
+      let l = t - duration.value(3, 'h');
+      return {
+        'dia': l.dayOfWeek() % 7,
+        'hora': (l.hours() < 10 ? '0' : '') + string(l.hours()) + ':' + (l.minutes() < 10 ? '0' : '') + string(l.minutes())
+      };
+    }
+    // `semana` ('YYYY-MM-DD') tem que ser uma segunda-feira e `t` cair entre segunda 00:00 e a segunda seguinte 00:00 de SP.
+    function naSemana(semana, t) {
+      let ini = timestamp.date(int(semana[0:4]), int(semana[5:7]), int(semana[8:10]));
+      return ini.dayOfWeek() == 1 && t >= ini + duration.value(3, 'h') && t < ini + duration.value(7, 'd') + duration.value(3, 'h');
+    }
+    // remarcacoes/{alunoId}_{semana}_{n}: remarcação pontual de UMA aula, criada pelo aluno. O id com n de 1 até
+    // `remarcacoesSemana` do plano limita a quantidade por semana sem contar documentos. Sem update.
+    // Fora da regra (só no app): a aula `deEm` ser a que já saiu e `paraEm` não bater com outra aula do aluno,
+    // e remarcar duas vezes a mesma aula; sem controle de vagas (o aluno não lê a agenda dos outros).
+    function remarcacaoValida(d, id) {
+      let eu = me();
+      let plano = get(/databases/$(database)/documents/planos/$(eu.get('planoId', 'x'))).data;
+      let n = int(id[id.size() - 1:id.size()]);
+      return d.keys().hasOnly(['alunoId', 'deEm', 'paraEm', 'semana', 'criadaEm'])
+        && d.keys().hasAll(['alunoId', 'deEm', 'paraEm', 'semana', 'criadaEm'])
+        && d.alunoId == request.auth.uid
+        && liberado() && eu.get('planoId', null) is string && plano.ativo == true
+        && d.semana is string && d.semana.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && n >= 1 && n <= plano.remarcacoesSemana
+        && id == request.auth.uid + '_' + d.semana + '_' + string(n)
+        && d.criadaEm == request.time
+        && d.deEm is timestamp && d.paraEm is timestamp && d.deEm != d.paraEm
+        && d.deEm >= request.time + duration.value(24, 'h') && d.paraEm >= request.time + duration.value(24, 'h')
+        && naSemana(d.semana, d.deEm) && naSemana(d.semana, d.paraEm)
+        && d.paraEm.seconds() == 0 && d.paraEm.nanos() == 0
+        && horarioSP(d.paraEm) in get(/databases/$(database)/documents/config/horarios).data.livres
+        && horarioSP(d.deEm) in get(/databases/$(database)/documents/agenda/$(request.auth.uid)).data.fixos;
+    }
+    match /remarcacoes/{id} {
+      allow read: if isCoach() || (signedIn() && resource.data.alunoId == request.auth.uid);
+      allow create: if signedIn() && remarcacaoValida(request.resource.data, id);
+      allow delete: if isCoach()
+        || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.deEm > request.time + duration.value(24, 'h'));
     }
 
     match /maquinas/{id} {

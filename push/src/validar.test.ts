@@ -160,7 +160,7 @@ describe('validarDesligados', () => {
 
 describe('tipoCoachOk', () => {
   it('só os avisos do aluno para o coach', () => {
-    for (const t of ['iniciou', 'concluiu', 'comentou', 'cardio', 'checkin', 'pagou']) expect(tipoCoachOk(t)).toBe(true)
+    for (const t of ['iniciou', 'concluiu', 'comentou', 'cardio', 'checkin', 'pagou', 'remarcou']) expect(tipoCoachOk(t)).toBe(true)
     for (const t of ['treino', 'recado', 'lembrete', '', null, 1, undefined]) expect(tipoCoachOk(t)).toBe(false)
   })
 })

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { definirAjustes } from '../data/catalogo'
 import { corpoEhCarga, fracaoPC, preencherCorpo, rebasear } from './pesoCorporal'
 
 describe('fracaoPC', () => {
@@ -95,5 +96,18 @@ describe('preencherCorpo', () => {
   })
   it('nunca sobrescreve carga existente (nem 0)', () => {
     expect(preencherCorpo([0, 60], 2, 76)).toEqual([])
+  })
+})
+
+describe('corpoEhCarga com ajuste do coach no catálogo', () => {
+  afterEach(() => definirAjustes({}))
+
+  it('carga "corporal" ajustada liga; "total" ajustada desliga; sem ajuste vale o nome', () => {
+    expect(corpoEhCarga('Remada Baixa Barra Neutra')).toBe(false)
+    definirAjustes({ 'remada-baixa-barra-neutra': { carga: 'corporal' } })
+    expect(corpoEhCarga('Remada Baixa Barra Neutra')).toBe(true)
+    expect(corpoEhCarga('Barra Fixa Aberta')).toBe(true)
+    definirAjustes({ 'barra-fixa-aberta': { carga: 'total' } })
+    expect(corpoEhCarga('Barra Fixa Aberta')).toBe(false)
   })
 })

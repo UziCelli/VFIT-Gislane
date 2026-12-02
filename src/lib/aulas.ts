@@ -260,7 +260,8 @@ export function aulasDoPacote(fixos: Horario[], remarcacoes: Remarcacao[], desde
     for (const t of originais) {
       if (r.length >= restantes) break
       const efetivo = porDe.get(t) ?? t
-      if (efetivo < desde || usados.has(efetivo) || pulos.has(efetivo)) continue
+      // `pulos` guarda o instante da aula ORIGINAL: compara com `t`, não com o destino (outra aula remarcada para esse instante conta).
+      if (efetivo < desde || usados.has(efetivo) || pulos.has(t)) continue
       usados.add(efetivo)
       r.push(efetivo)
     }

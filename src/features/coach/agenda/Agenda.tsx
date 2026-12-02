@@ -64,14 +64,17 @@ export default function Agenda() {
     const aulasDele = aulasDoAluno(plano, f, dele, lerPacote(perfil), agora, 2, desmDele, repos.dados.filter((x) => x.alunoId === alunoId)).doPlano
     // Aulas desmarcadas (repoe/cancelada) saem da lista do aluno, mas o coach as vê riscadas com o selo do tipo.
     for (const x of desmDele) {
-      if (x.tipo === 'falta' || x.em < seg || x.em >= fimJanela2 || aulasDele.some((a) => a.inicio === x.em)) continue
-      const dia = seg + Math.floor((x.em - seg) / DIA) * DIA
-      porDia.set(dia, [...(porDia.get(dia) ?? []), { alunoId, inicio: x.em, remarcada: false, desm: x }])
+      // Aula remarcada desmarcada pelo coach: a marca fica na origem (`deEm`) e a linha riscada aparece no destino.
+      const rem = dele.find((r) => r.deEm === x.em)
+      const inicio = rem ? rem.paraEm : x.em
+      if (x.tipo === 'falta' || inicio < seg || inicio >= fimJanela2 || aulasDele.some((a) => a.inicio === inicio && (a.reposicao || (a.remarcada ? a.deEm : a.inicio) === x.em))) continue
+      const dia = seg + Math.floor((inicio - seg) / DIA) * DIA
+      porDia.set(dia, [...(porDia.get(dia) ?? []), rem ? { alunoId, inicio, remarcada: true, deEm: rem.deEm, remarcacaoId: rem.id, desm: x } : { alunoId, inicio, remarcada: false, desm: x }])
     }
     for (const a of aulasDele) {
       const ocupante = a.remarcacaoId && a.deEm !== undefined ? ocupanteDoOriginal({ id: a.remarcacaoId, deEm: a.deEm }, aulasDele, horarios.dados?.duracaoMin ?? DURACAO_PADRAO) : undefined
       const dia = seg + Math.floor((a.inicio - seg) / DIA) * DIA
-      porDia.set(dia, [...(porDia.get(dia) ?? []), { alunoId, ...a, bloqueadaPor: ocupante?.inicio, desm: a.falta ? desmDele.find((x) => x.em === a.inicio) : undefined }])
+      porDia.set(dia, [...(porDia.get(dia) ?? []), { alunoId, ...a, bloqueadaPor: ocupante?.inicio, desm: a.falta ? desmDele.find((x) => x.em === (a.remarcada && a.deEm !== undefined ? a.deEm : a.inicio)) : undefined }])
     }
   }
   // Avaliações físicas agendadas entram no mesmo dia a dia.
@@ -160,7 +163,8 @@ export default function Agenda() {
                           setMenu(null)
                           setConfirmaTroca(null)
                           const antiga = a.desm
-                          const mes = mesDe(a.inicio)
+                          const origem = a.remarcada && a.deEm !== undefined ? a.deEm : a.inicio // a marca é da aula fixa de origem
+                          const mes = mesDe(origem)
                           const todos = desm.dados.filter((x) => x.alunoId === a.alunoId)
                           // Recolocar a aula na lista (Desfazer, ou Mudar para Faltou vindo de repoe/cancelada) não pode cair em cima de
                           // reposição, avaliação ou outra aula do aluno.
@@ -177,7 +181,7 @@ export default function Agenda() {
                           const n = nDoCoach(todos.filter((x) => x.id !== antiga?.id), a.alunoId, mes, tipo)
                           if (n === null) return setErro('Não há mais número livre para marcar nesta aula este mês.')
                           if (antiga) trocarTipoDesmarcacao(antiga, tipo, n, reposDela?.id).catch(falha)
-                          else criarDesmarcacao(a.alunoId, n, a.inicio, tipo, true).catch(falha)
+                          else criarDesmarcacao(a.alunoId, n, origem, tipo, true).catch(falha)
                         }
                         return (
                           <li key={chave} className="py-1 text-sm">

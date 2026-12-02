@@ -1,5 +1,5 @@
 // Reposições de aulas (docs/plano-demo-planos-agenda.md, fase 6). Funções puras; a gravação fica em acoes.ts.
-// desmarcacoes/{alunoId}_{AAAA-MM}_{n} = { alunoId, em, tipo, criadaEm }: `em` = instante da aula fixa original, `AAAA-MM` = mês de SP de `em`.
+// desmarcacoes/{alunoId}_{AAAA-MM}_{n} = { alunoId, em, tipo, criadaEm }: `em` = instante da aula fixa original (a origem, `deEm`, se a aula foi remarcada), `AAAA-MM` = mês de SP de `em`.
 // reposicoes/{mesmo id} = { alunoId, em, criadaEm }: `em` = horário da reposição. Horário sempre de São Paulo (UTC−03:00 fixo).
 import { comAntecedencia, instanteNaSemana, mesmoHorario, segundaSP, sobrepoe, type Aula, type Horario } from './aulas'
 import { mesDe, type Agendamento } from './avaliacaoAgenda'
@@ -95,8 +95,9 @@ export function aplicarDesmarcacoes(aulas: Aula[], desm: Desmarcacao[]): Aula[] 
   const por = new Map(desm.map((d) => [d.em, d.tipo]))
   const r: Aula[] = []
   for (const a of aulas) {
-    // A desmarcação é da aula fixa de origem (instante fixo original). Aula remarcada que ocupa esse instante é outra aula e fica.
-    const t = a.remarcada ? undefined : por.get(a.inicio)
+    // A desmarcação é da aula fixa de origem (instante fixo original): numa aula remarcada é o `deEm`, não o destino. Assim a
+    // remarcada que ocupa o horário de outra aula desmarcada fica, e o coach consegue marcar a própria aula remarcada.
+    const t = por.get(a.remarcada && a.deEm !== undefined ? a.deEm : a.inicio)
     if (t === undefined) r.push(a)
     else if (t === 'falta') r.push({ ...a, falta: true })
   }

@@ -155,6 +155,28 @@ describe('aulasDoAluno com desmarcações e reposições', () => {
     // a remarcação segue cancelável e as opções de remarcação continuam coerentes com a lista exibida
     expect(podeCancelar(rem, AGORA, todas, 60)).toBe(true)
   })
+  it('coach marca a própria aula remarcada: a marca fica na origem (deEm) e vale para os 3 tipos', () => {
+    const rem: Remarcacao = { id: 'm1', alunoId: 'ana', deEm: t(4, 7), paraEm: t(2, 7), semana: '2026-12-07' } // sex → qua 07:00 (qua é fixo)
+    const sem = aulasDoAluno(mensal, fixos, [rem], undefined, AGORA, 1).todas
+    expect(sem.map((a) => a.inicio)).toEqual([t(2, 7)])
+    for (const tipo of ['repoe', 'cancelada'] as const) {
+      const x = d(t(4, 7), tipo, tipo === 'repoe' ? 1 : 50)
+      expect(aulasDoAluno(mensal, fixos, [rem], undefined, AGORA, 1, [x]).todas).toEqual([])
+    }
+    const falta = aulasDoAluno(mensal, fixos, [rem], undefined, AGORA, 1, [d(t(4, 7), 'falta', 50)]).todas
+    expect(falta).toHaveLength(1)
+    expect(falta[0]).toMatchObject({ inicio: t(2, 7), remarcada: true, falta: true })
+    // só "repoe" dá crédito
+    expect(saldoReposicao([d(t(4, 7), 'repoe')], [])).toBe(1)
+    expect(saldoReposicao([d(t(4, 7), 'cancelada', 50), d(t(4, 7), 'falta', 51)], [])).toBe(0)
+  })
+  it('pacote: desmarcar a terça e remarcar a quinta para a terça não faz a aula remarcada sumir', () => {
+    const fx: Horario[] = [{ dia: 2, hora: '10:00' }, { dia: 4, hora: '10:00' }] // ter e qui (dia 0 = domingo no Horario)
+    const ter = Date.UTC(2026, 11, 8, 13), qui = Date.UTC(2026, 11, 10, 13)
+    const rem: Remarcacao = { id: 'm', alunoId: 'ana', deEm: qui, paraEm: ter, semana: '2026-12-07' }
+    // terça desmarcada (repoe) não conta; a quinta, remarcada para a terça, é a aula do pacote
+    expect(aulasDoPacote(fx, [rem], t(0, 9), 1, [ter])).toEqual([ter])
+  })
   it('sem os parâmetros novos nada muda', () => {
     expect(aulasDoAluno(mensal, fixos, [], undefined, AGORA).todas.map((a) => a.inicio)).toEqual([t(2, 7), t(4, 7), t(9, 7), t(11, 7)])
   })

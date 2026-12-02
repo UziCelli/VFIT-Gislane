@@ -492,7 +492,8 @@ service cloud.firestore {
     }
 
     // Exercícios cadastrados pelo coach (catálogo, #259): exerciciosProprios/{id}. Só o coach com 2º fator lê, cria e apaga.
-    // Sem update: o nome é a identidade do exercício no histórico, então não se renomeia (apaga e cadastra outro).
+    // Update só em equipamento, lateralidade, carga e em: o nome é a identidade do exercício no histórico, então não se
+    // renomeia (apaga e cadastra outro). Com sufixo, o equipamento faz parte do nome: não troca.
     // Listas iguais a src/data/catalogo.ts (EQUIPAMENTOS) e src/lib/catalogoProprio.ts. Cada marca tem o próprio Firebase.
     match /exerciciosProprios/{id} {
       allow read, delete: if isCoach();
@@ -509,6 +510,35 @@ service cloud.firestore {
         && request.resource.data.lateralidade in ['bilateral', 'unilateral', 'alternado']
         && request.resource.data.modo is list && request.resource.data.modo.size() <= 1 && request.resource.data.modo.hasOnly(['excentrico'])
         && request.resource.data.carga in ['total', 'por_lado', 'corporal']
+        && nomeValido(request.resource.data.por)
+        && request.resource.data.em == request.time;
+      allow update: if isCoach()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['equipamento', 'lateralidade', 'carga', 'em'])
+        && request.resource.data.equipamento in ['halter', 'halteres', 'barra', 'barra_w', 'barra_hexagonal', 'smith', 'smith_dual',
+          'polia', 'duas_polias', 'maquina_seletora', 'maquina_articulada', 'elastico', 'anilha', 'kettlebell', 'kettlebells',
+          'medicine_ball', 'caneleira', 'peso_do_corpo', 'suspensao', 'bola_suica', 'landmine', 'outro']
+        && (request.resource.data.equipamento == resource.data.equipamento || resource.data.sufixo == false)
+        && request.resource.data.lateralidade in ['bilateral', 'unilateral', 'alternado']
+        && request.resource.data.carga in ['total', 'por_lado', 'corporal']
+        && request.resource.data.em == request.time;
+    }
+
+    // Correções do coach sobre o catálogo base: ajustesCatalogo/{exercicioId}. Só os campos que diferem da base. Qualquer
+    // usuário logado lê (o aluno precisa da carga por lado); só o coach com 2º fator grava e apaga.
+    // Listas iguais a src/data/catalogo.ts (EQUIPAMENTOS, Mecanismo).
+    match /ajustesCatalogo/{exercicioId} {
+      allow read: if signedIn();
+      allow delete: if isCoach();
+      allow create, update: if isCoach()
+        && exercicioId.matches('[a-z0-9-]{1,100}')
+        && request.resource.data.keys().hasOnly(['equipamento', 'mecanismo', 'lateralidade', 'carga', 'por', 'em'])
+        && request.resource.data.keys().hasAll(['por', 'em'])
+        && (!('equipamento' in request.resource.data) || request.resource.data.equipamento in ['halter', 'halteres', 'barra', 'barra_w',
+          'barra_hexagonal', 'smith', 'smith_dual', 'polia', 'duas_polias', 'maquina_seletora', 'maquina_articulada', 'elastico', 'anilha',
+          'kettlebell', 'kettlebells', 'medicine_ball', 'caneleira', 'peso_do_corpo', 'suspensao', 'bola_suica', 'landmine', 'outro'])
+        && (!('mecanismo' in request.resource.data) || request.resource.data.mecanismo in ['pinos', 'anilhas', 'livre', 'corporal', 'elastico', 'nenhum'])
+        && (!('lateralidade' in request.resource.data) || request.resource.data.lateralidade in ['bilateral', 'unilateral', 'alternado'])
+        && (!('carga' in request.resource.data) || request.resource.data.carga in ['total', 'por_lado', 'corporal'])
         && nomeValido(request.resource.data.por)
         && request.resource.data.em == request.time;
     }

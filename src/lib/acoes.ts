@@ -863,6 +863,15 @@ export function sair() {
 // Só cria (o nome é a identidade no histórico: não se renomeia) ou apaga. Sem await (offline).
 export const gravarProprio = (id: string, dados: Record<string, unknown>) => setDoc(doc(db, 'exerciciosProprios', id), { ...dados, em: serverTimestamp() })
 export const apagarProprio = (id: string) => deleteDoc(doc(db, 'exerciciosProprios', id))
+// Corrige equipamento, lateralidade e carga de um próprio já cadastrado (o resto fica travado nas regras).
+export const atualizarProprio = (id: string, campos: { equipamento: string; lateralidade: string; carga: string }) =>
+  updateDoc(doc(db, 'exerciciosProprios', id), { ...campos, em: serverTimestamp() })
+
+// Correção do coach sobre um exercício do catálogo base (ajustesCatalogo/{id}); vale para todos os alunos.
+// Regrava o documento inteiro: campo que voltou ao padrão sai. Sem await (offline).
+export const gravarAjusteCatalogo = (id: string, campos: Record<string, string>) =>
+  setDoc(doc(db, 'ajustesCatalogo', id), { ...campos, por: (auth.currentUser?.displayName || 'Coach').slice(0, 80), em: serverTimestamp() })
+export const apagarAjusteCatalogo = (id: string) => deleteDoc(doc(db, 'ajustesCatalogo', id))
 
 // Máquina do catálogo do coach (maquinas/{id}); dados de validarMaquina em maquinas.ts. Editar regrava o documento
 // inteiro (setDoc sem merge): campo que saiu do cadastro (ex.: trocou de kg para nível) não fica para trás.

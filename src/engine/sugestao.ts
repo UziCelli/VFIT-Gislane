@@ -1,4 +1,4 @@
-import { resolverExercicio } from '../data/catalogo'
+import { ajusteDe, resolverExercicio, type Equipamento as EquipCatalogo } from '../data/catalogo'
 import { prescreverSessao } from './sessao'
 import type { Meso } from './tipos'
 
@@ -26,6 +26,24 @@ export function classificarEquipamento(nome: string): Equipamento {
   if (tem('cadeira', 'maquina', 'leg press', 'smith', 'hack', 'peck deck', 'articulad', 'pendulo', 'flexora', 'extensora'))
     return 'maquina'
   return 'pesoCorporal'
+}
+
+// Equipamento corrigido pelo coach no catálogo (ajustesCatalogo), traduzido para o do motor. Sem correção: null.
+const DO_MOTOR: Partial<Record<EquipCatalogo, Equipamento>> = {
+  maquina_seletora: 'maquina', maquina_articulada: 'maquina', smith: 'maquina', smith_dual: 'maquina',
+  polia: 'polia', duas_polias: 'duasPolias', halter: 'halter', halteres: 'halter', kettlebell: 'halter', kettlebells: 'halter',
+  barra: 'barra', barra_w: 'barra', barra_hexagonal: 'barra',
+}
+export const DE_ANILHA_AJUSTADO: readonly EquipCatalogo[] = ['maquina_articulada', 'smith', 'smith_dual']
+export const equipamentoAjustado = (nome: string): EquipCatalogo | null => {
+  const e = resolverExercicio(nome)
+  return (e && ajusteDe(e.id)?.equipamento) || null
+}
+
+// Equipamento para o motor: o ajuste do coach vence o palpite pelo nome; sem ajuste nada muda.
+export function equipamentoDoMotor(nome: string): Equipamento {
+  const aj = equipamentoAjustado(nome)
+  return aj ? (DO_MOTOR[aj] ?? 'pesoCorporal') : classificarEquipamento(nome)
 }
 
 const ANTAGONISTAS = [
@@ -88,7 +106,7 @@ export function sugerirMetodos(
   const emMetodo = new Set(meso.metodos.filter((m) => m.ativo && m.semana === semana && m.treino === treino).map((m) => m.exercicio))
   const candidatos = sessao.exercicios.flatMap((e): Candidato[] => {
     const grupo = resolverExercicio(e.slot.nome)?.grupo
-    const equip = classificarEquipamento(e.slot.nome)
+    const equip = equipamentoDoMotor(e.slot.nome)
     const entra = grupo && equip !== 'duasPolias' && e.n > 0 && !emMetodo.has(e.pos) && (incluirPrincipais || e.pos > 2)
     return entra ? [{ pos: e.pos, grupo, equip }] : []
   })

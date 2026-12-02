@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { definirAjustes } from '../data/catalogo'
 import { doisLados, doisLadosPadrao, ladosDiferentes, lerCelula, totalLados } from './lados'
 
 describe('doisLados', () => {
@@ -55,5 +56,16 @@ describe('doisLados.json', () => {
     const marcados = (await import('../data/doisLados.json')).default as string[]
     expect(marcados.length).toBe(47)
     expect(marcados.filter((id) => !ids.has(id))).toEqual([])
+  })
+})
+
+describe('doisLadosPadrao com ajuste do coach', () => {
+  afterEach(() => definirAjustes({}))
+  it('o ajuste de carga por lado vale no treino; apagado, volta ao catálogo', () => {
+    expect(doisLadosPadrao('Remada Baixa Barra Neutra')).toBe(false)
+    definirAjustes({ 'remada-baixa-barra-neutra': { carga: 'por_lado' } })
+    expect(doisLadosPadrao('Remada Baixa Barra Neutra')).toBe(true)
+    definirAjustes({})
+    expect(doisLadosPadrao('Remada Baixa Barra Neutra')).toBe(false)
   })
 })

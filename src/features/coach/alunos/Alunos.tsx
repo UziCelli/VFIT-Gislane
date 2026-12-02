@@ -3,13 +3,15 @@ import { agil, saida, suave } from '../../../movimento'
 import { useEffect, useMemo, useState } from 'react'
 import { collection, doc, getDocFromServer, query, where } from 'firebase/firestore'
 import { coroaAtiva, diasParaVencer, hojeMaisDias, type Usuario } from '../../../lib/acesso'
-import { apagarAluno, concluirAjustePrioritario, confirmarPagamento, definirAcesso, salvarMensalidade } from '../../../lib/acoes'
+import { apagarAluno, atribuirPlano, concluirAjustePrioritario, confirmarPagamento, definirAcesso, salvarMensalidade, tirarPlano } from '../../../lib/acoes'
 import { registrarErro } from '../../../lib/log'
 import { docParaMesoSeguro, type MesoSalvo } from '../../../lib/conversores'
 import { filtrosMeso, fimDoMeso, textoFimMeso, type FimMeso, type FiltroMeso } from '../../../lib/fimMeso'
 import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet, useValorAtrasado } from '../../../lib/hooks'
 import { ir } from '../../../rota'
+import { usePlanos } from '../../../lib/usePlanos'
+import type { PlanoComId } from '../../../lib/planos'
 import { Avatar } from '../../../avatar'
 import type { Foto } from '../../../lib/acesso'
 import { contaDoDia, PIX, reais } from '../../aluno/PagarPix'
@@ -95,6 +97,8 @@ export default function Alunos() {
   const fimDe = new Map<string, FimMeso>(alunos.map((a) => [a.id, fimDoMeso(a.id, ciclos, agora)]))
   const [filtro, setFiltro] = useState<FiltroMeso | null>(null)
   const semInternet = useSemInternet()
+  const planos = usePlanos().dados
+  const nomePlano = new Map(planos.map((p) => [p.id, p.nome]))
   const { dados: fotos } = useLista<Foto>(collection(db, 'fotos'))
   const imgs = new Map(fotos.map((f) => [f.id, f.img]))
   const avatar = (a: Aluno) => <Avatar img={imgs.get(a.id)} nome={a.nome} selo={a.selo} coroa={coroaAtiva(a)} tamanho={36} />
@@ -254,7 +258,8 @@ export default function Alunos() {
             ) : editando === a.id ? (
               <div className="w-full space-y-3 pb-2">
                 <FormularioData padrao={dataPadrao(a)} onConfirmar={(v) => liberar(a.id, v)} onCancelar={() => setEditando(null)} />
-                {PIX && <Mensalidade a={a} onSalvo={() => setEditando(null)} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />}
+                {a.status === 'ativo' && !a.presencial && <EscolherPlano a={a} planos={planos} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />}
+                {PIX && <Mensalidade key={a.mensalidade ?? 'sem'} a={a} onSalvo={() => setEditando(null)} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />}
               </div>
             ) : (
               <div className="divide-y divide-white/5">{lista}</div>
@@ -266,7 +271,7 @@ export default function Alunos() {
   }
 
   return (
-    <Pagina titulo="Alunos" acoes={<><Botao onClick={() => ir('/leads')}>{nLeads > 0 ? `Leads (${nLeads})` : 'Leads e demo grátis'}</Botao><Botao tipo="primario" onClick={() => ir('/alunos/novo')}>Novo aluno</Botao></>}>
+    <Pagina titulo="Alunos" acoes={<><Botao onClick={() => ir('/planos')}>Planos</Botao><Botao onClick={() => ir('/leads')}>{nLeads > 0 ? `Leads (${nLeads})` : 'Leads e demo grátis'}</Botao><Botao tipo="primario" onClick={() => ir('/alunos/novo')}>Novo aluno</Botao></>}>
       <div className="mb-4">
         <Campo rotulo="Buscar" placeholder="Nome ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)} />
       </div>
@@ -350,7 +355,7 @@ export default function Alunos() {
                   </span>
                 </button>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Chip a={a} s={s} />
+                  <Chip a={a} s={s} plano={a.planoId ? nomePlano.get(a.planoId) : undefined} />
                   <ChipMeso a={a} f={fimDe.get(a.id)!} />
                   {!a.presencial && <span className="text-sm text-slate-300">{textoVencimento(a)}</span>}
                 </div>
@@ -389,7 +394,7 @@ export default function Alunos() {
                     </td>
                     <td className="p-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Chip a={a} s={s} />
+                        <Chip a={a} s={s} plano={a.planoId ? nomePlano.get(a.planoId) : undefined} />
                         <ChipMeso a={a} f={fimDe.get(a.id)!} />
                       </div>
                     </td>
@@ -464,12 +469,13 @@ function ConfirmarAluno({ id, nome, tipo, onFechar, onBloquear, onErro }: { id: 
   )
 }
 
-function Chip({ a, s }: { a: Aluno; s: { texto: string; cor: string } }) {
+function Chip({ a, s, plano }: { a: Aluno; s: { texto: string; cor: string }; plano?: string }) {
   return a.presencial ? (
     <span className="rounded-full bg-sky-900/50 px-2 py-1 text-xs font-semibold text-sky-300">Presencial</span>
   ) : (
     <>
       <span className={`rounded-full px-2 py-1 text-xs font-semibold ${s.cor}`}>{s.texto}</span>
+      {plano && <span className="rounded-full bg-slate-700 px-2 py-1 text-xs font-semibold text-slate-200">{plano}</span>}
       {PIX && a.mensalidade != null && <span className="text-xs text-slate-400">{reais(a.mensalidade)}/mês</span>}
       {PIX && a.pagamentoInformadoEm && <span className="rounded-full bg-amber-900/50 px-2 py-1 text-xs font-semibold text-amber-300">Informou pagamento</span>}
       {PIX && a.status === 'ativo' && <ComAtraso a={a} />}
@@ -534,5 +540,30 @@ function Mensalidade({ a, onSalvo, onErro }: { a: Aluno; onSalvo: () => void; on
       <Campo rotulo="Mensalidade (R$)" type="number" inputMode="decimal" min={0} step="0.01" value={v} onChange={(e) => setV(e.target.value)} />
       <Botao disabled={v.trim() !== '' && !(n > 0)}>Salvar mensalidade</Botao>
     </form>
+  )
+}
+
+// Plano do aluno com app: só planos ativos (mais o atual, se já foi desativado). Atribuir grava a mensalidade do plano;
+// "Sem plano" tira o plano e mantém a mensalidade. Grava ao escolher (sem await: o valor aparece na linha).
+function EscolherPlano({ a, planos, onErro }: { a: Aluno; planos: PlanoComId[]; onErro: () => void }) {
+  const opcoes = planos.filter((p) => p.ativo || p.id === a.planoId)
+  return (
+    <label className="flex min-w-0 flex-col gap-1 text-sm">
+      <span className="text-slate-400">Plano</span>
+      <select
+        className={`${campoBase} min-h-11 px-2 outline-none focus:border-marca-500`}
+        value={opcoes.some((p) => p.id === a.planoId) ? a.planoId : ''}
+        onChange={(e) => {
+          const p = opcoes.find((x) => x.id === e.target.value)
+          ;(p ? atribuirPlano(a.id, p) : tirarPlano(a.id)).catch(onErro)
+        }}
+      >
+        <option value="">Sem plano</option>
+        {opcoes.map((p) => (
+          <option key={p.id} value={p.id}>{p.nome} · {reais(p.valor)}{p.ativo ? '' : ' (desativado)'}</option>
+        ))}
+      </select>
+      {planos.length === 0 && <span className="text-xs text-slate-400">Crie planos em Planos, no topo desta tela.</span>}
+    </label>
   )
 }

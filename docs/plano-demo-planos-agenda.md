@@ -10,7 +10,7 @@ Pagamento automático: espera o dono avaliar um repositório grátis; até lá, 
 |---|---|---|
 | 1a | Gerador do treino demo (puro, `src/engine/demo.ts`) + modelos de base + testes | nada |
 | 1b (feita, em PR) | Promo sazonal (coach liga/desliga), cadastro demo de 30 dias sem aprovação, anamnese + PAR-Q antes do treino, lista de Leads no coach, "Virar aluno" | 1a; PRs 288 e 292 juntadas (mexem em `firestore.rules` e `acesso.ts`) |
-| 2 | Planos: coach cria (nome, valor, aulas por semana, remarcações por semana) e atribui ao aluno; cobrança pelo Pix atual | 1b |
+| 2 (feita) | Planos: coach cria (nome, valor, aulas por semana, remarcações por semana) e atribui ao aluno; cobrança pelo Pix atual | 1b |
 | 3 | Agenda presencial: horários fixos do aluno, horários livres do coach, remarcação com 24 h de antecedência dentro do limite do plano, aviso push ao coach e ao aluno | 2 |
 | 4 | Novidades do app (nova leva em `Novidades.tsx`) explicando demo, planos e agenda | 3 |
 | Depois | Pagamento dentro do app (gateway) | escolha do dono |
@@ -51,3 +51,12 @@ Pagamento automático: espera o dono avaliar um repositório grátis; até lá, 
 - `planos/{id}`: `{ coachId, nome, valor, aulasSemana, remarcacoesSemana, ativo }`. Aluno ganha `planoId`. Presencial com app usa `modalidade: 'presencial'` (o campo `presencial` atual continua sendo o aluno sem login).
 - `agenda/{alunoId}`: horários fixos (dia da semana + hora). `horarios/{coachId}`: grade de horários livres.
 - `remarcacoes/{id}`: `{ alunoId, de, para, criadaEm }`. Regra: `para` e `de` pelo menos 24 h à frente, horário livre, no máximo `remarcacoesSemana` por semana. Push ao coach ("Fulano remarcou para ter 18h") e confirmação ao aluno.
+
+## Fase 2: planos (feita)
+
+- `planos/{id}`: `{ nome 1..40, valor (mesma regra da mensalidade: >0 e <=100000), aulasSemana 1..7, remarcacoesSemana 0..2, ativo, criadoEm }`, campos fechados. Só o coach cria e altera; ninguém apaga (desativar = `ativo: false`). Sem `coachId` (o app tem um coach só por projeto).
+- Aluno lê (get) só o plano do próprio `planoId`; lista é do coach. `usuarios/{uid}.planoId` (1 a 64 caracteres) só o coach grava: o update do aluno já era `hasOnly`.
+- Atribuir plano grava `planoId` e `mensalidade = plano.valor` numa escrita; tirar plano apaga só o `planoId` (a mensalidade fica). A cobrança segue pelo Pix atual, sem gateway.
+- Editar o valor de um plano com alunos mostra a caixa "Atualizar a mensalidade dos N alunos" (desmarcada); marcada, plano e mensalidades vão num `writeBatch` (limite de 500 escritas por lote; sobra folga para a carteira de um personal). N não conta aluno arquivado.
+- Plano desativado some da escolha para novos alunos; quem já o usa continua com ele (aparece como "desativado" no seletor). A tela do coach é a rota `#/planos` (botão em Alunos, ao lado de Leads); o cartão do aluno fica no Início e some sem plano ou sem leitura.
+

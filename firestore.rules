@@ -89,6 +89,11 @@ service cloud.firestore {
       return v is number && v > 0 && v <= 100000;
     }
 
+    // planoId do perfil do aluno (planos/{id}): texto de 1 a 64 caracteres.
+    function planoIdValido(v) {
+      return v is string && v.size() >= 1 && v.size() <= 64;
+    }
+
     match /usuarios/{uid} {
       // Lê o próprio mesmo bloqueado (o app mostra a tela "bloqueado").
       allow read: if isCoach() || (signedIn() && request.auth.uid == uid);
@@ -97,7 +102,8 @@ service cloud.firestore {
       // (ninguém vira coach pelo app). Apagar: só o coach.
       allow create, update: if isCoach()
         && (request.auth.uid == uid || request.resource.data.papel == 'aluno')
-        && (!('mensalidade' in request.resource.data) || mensalidadeValida(request.resource.data.mensalidade));
+        && (!('mensalidade' in request.resource.data) || mensalidadeValida(request.resource.data.mensalidade))
+        && (!('planoId' in request.resource.data) || planoIdValido(request.resource.data.planoId));
       allow delete: if isCoach();
 
       // Cadastro próprio: sempre aluno, sem pagoAte, com o e-mail do login. Dois jeitos:
@@ -507,6 +513,25 @@ service cloud.firestore {
         && nomeValido(d.por)
         && d.em == request.time;
     }
+    // Planos dos alunos presenciais com app (fase 2): planos/{id}. Só o coach cria e altera; ninguém apaga (desativar = ativo:false).
+    // O aluno lê (get) só o plano do próprio perfil (usuarios/{uid}.planoId, que só o coach grava); lista é do coach.
+    function planoValido(d) {
+      return d.keys().hasOnly(['nome', 'valor', 'aulasSemana', 'remarcacoesSemana', 'ativo', 'criadoEm'])
+        && d.keys().hasAll(['nome', 'valor', 'aulasSemana', 'remarcacoesSemana', 'ativo', 'criadoEm'])
+        && d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 40
+        && mensalidadeValida(d.valor)
+        && d.aulasSemana is int && d.aulasSemana >= 1 && d.aulasSemana <= 7
+        && d.remarcacoesSemana is int && d.remarcacoesSemana >= 0 && d.remarcacoesSemana <= 2
+        && d.ativo is bool;
+    }
+    match /planos/{planoId} {
+      allow list: if isCoach();
+      allow get: if isCoach()
+        || (signedIn() && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.get('planoId', null) == planoId);
+      allow create: if isCoach() && planoValido(request.resource.data) && request.resource.data.criadoEm == request.time;
+      allow update: if isCoach() && planoValido(request.resource.data) && request.resource.data.criadoEm == resource.data.criadoEm;
+    }
+
     match /maquinas/{id} {
       allow read, delete: if isCoach();
       allow create: if isCoach() && id.matches('m-[a-z0-9-]{1,78}') && maquinaValida(request.resource.data);

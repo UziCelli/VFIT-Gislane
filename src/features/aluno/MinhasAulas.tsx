@@ -181,7 +181,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                         <Botao onClick={() => setCancelandoRepo(a.reposicaoId!)}>Cancelar reposição</Botao>
                       )
                     )}
-                    {a.remarcacaoId && a.deEm !== undefined && rem.dados.some((r) => r.id === a.remarcacaoId && podeCancelar(r, agora, todas) && !bateComAvaliacao(r.deEm, ags.dados, duracao)) && (
+                    {a.remarcacaoId && a.deEm !== undefined && rem.dados.some((r) => r.id === a.remarcacaoId && podeCancelar(r, agora, todas, duracao) && !bateComAvaliacao(r.deEm, ags.dados, duracao)) && (
                       cancelando === a.remarcacaoId ? (
                         <>
                           <Botao tipo="alerta" onClick={() => { setErro(''); cancelarRemarcacao(a.remarcacaoId!).catch(falha); setCancelando(null) }}>Voltar para {rotuloAula(a.deEm)}</Botao>

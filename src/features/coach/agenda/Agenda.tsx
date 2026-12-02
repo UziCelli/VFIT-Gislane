@@ -69,7 +69,7 @@ export default function Agenda() {
       porDia.set(dia, [...(porDia.get(dia) ?? []), { alunoId, inicio: x.em, remarcada: false, desm: x }])
     }
     for (const a of aulasDele) {
-      const ocupante = a.remarcacaoId && a.deEm !== undefined ? ocupanteDoOriginal({ id: a.remarcacaoId, deEm: a.deEm }, aulasDele) : undefined
+      const ocupante = a.remarcacaoId && a.deEm !== undefined ? ocupanteDoOriginal({ id: a.remarcacaoId, deEm: a.deEm }, aulasDele, horarios.dados?.duracaoMin ?? DURACAO_PADRAO) : undefined
       const dia = seg + Math.floor((a.inicio - seg) / DIA) * DIA
       porDia.set(dia, [...(porDia.get(dia) ?? []), { alunoId, ...a, bloqueadaPor: ocupante?.inicio, desm: a.falta ? desmDele.find((x) => x.em === a.inicio) : undefined }])
     }

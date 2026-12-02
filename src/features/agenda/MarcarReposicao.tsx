@@ -46,6 +46,11 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, onFech
 
   function confirmar() {
     if (escolhido === null || !alvo) return
+    // Revalida com os dados de agora (algo pode ter mudado desde o toque): o horário ainda precisa estar entre os possíveis.
+    if (!todos.includes(escolhido)) {
+      setEscolhido(null)
+      return setErro('Este horário não está mais disponível. Escolha outro.')
+    }
     setErro('')
     setEnviando(true)
     criarReposicao(alunoId, alvo.id, escolhido, porCoach)
@@ -57,7 +62,7 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, onFech
       })
   }
 
-  if (carregando) return <p className="text-sm text-slate-400">Carregando…</p>
+  if (carregando || ags.carregando || horarios.carregando) return <p className="text-sm text-slate-400">Carregando…</p>
   if (!alvo) return <div className="space-y-3"><p className="text-sm text-slate-400">Nenhuma reposição para marcar.</p><Botao onClick={onFechar}>Fechar</Botao></div>
   return (
     <div className="space-y-3">

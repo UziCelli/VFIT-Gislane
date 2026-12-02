@@ -188,12 +188,13 @@ export function opcoesDeRemarcacao(aula: Aula, livres: Horario[], aulasDoAluno: 
 
 // Pode cancelar a remarcação (voltar ao horário fixo): a aula original ainda está a mais de 24 h e o horário dela
 // não foi ocupado por outra aula do aluno (ex.: outra remarcação foi para lá); senão ficariam duas aulas no mesmo instante.
-export const podeCancelar = (r: Remarcacao, agora: number, aulasDoAluno: Aula[] = []) =>
-  comAntecedencia(r.deEm, agora) && !ocupanteDoOriginal(r, aulasDoAluno)
+export const podeCancelar = (r: Remarcacao, agora: number, aulasDoAluno: Aula[] = [], duracaoMin?: number) =>
+  comAntecedencia(r.deEm, agora) && !ocupanteDoOriginal(r, aulasDoAluno, duracaoMin)
 // Outra aula do aluno que está no horário original da remarcação (ex.: sex→ter depois de ter→qui). Vale também para o coach:
 // apagar a remarcação nesse caso juntaria duas aulas no mesmo instante.
-export const ocupanteDoOriginal = (r: { id: string; deEm: number }, aulasDoAluno: Aula[]) =>
-  aulasDoAluno.find((a) => a.inicio === r.deEm && a.remarcacaoId !== r.id)
+// Com `duracaoMin`, conta também a aula que só sobrepõe o horário original (reposição qui 10:30 em cima de qui 10:00 de 60 min).
+export const ocupanteDoOriginal = (r: { id: string; deEm: number }, aulasDoAluno: Aula[], duracaoMin?: number) =>
+  aulasDoAluno.find((a) => (duracaoMin === undefined ? a.inicio === r.deEm : sobrepoe(a.inicio, r.deEm, duracaoMin)) && a.remarcacaoId !== r.id)
 
 // Aviso (não bloqueia) quando os fixos passam das aulas por semana do plano.
 export const passaDoPlano = (nFixos: number, aulasSemana: number) => nFixos > aulasSemana

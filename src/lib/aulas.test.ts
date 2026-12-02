@@ -135,6 +135,22 @@ describe('podeRemarcar e n livre', () => {
   })
 })
 
+describe('cancelar remarcação com duração', () => {
+  const r1 = rem('r1', '2026-12-10 10:00', '2026-12-11 10:00', '2026-12-07')
+  const agora = sp('2026-12-07 08:00')
+  const remarcada = { inicio: sp('2026-12-11 10:00'), remarcada: true, deEm: r1.deEm, remarcacaoId: 'r1' }
+  const reposicao = { inicio: sp('2026-12-10 10:30'), remarcada: false, reposicao: true }
+  it('reposição que só sobrepõe o horário original impede voltar (com duração)', () => {
+    expect(podeCancelar(r1, agora, [remarcada, reposicao], 60)).toBe(false)
+    expect(ocupanteDoOriginal(r1, [remarcada, reposicao], 60)).toBe(reposicao)
+  })
+  it('sem sobreposição ou sem duração (só instante exato) pode', () => {
+    expect(podeCancelar(r1, agora, [remarcada, { ...reposicao, inicio: sp('2026-12-10 11:00') }], 60)).toBe(true)
+    expect(podeCancelar(r1, agora, [remarcada, reposicao])).toBe(true)
+    expect(podeCancelar(r1, agora, [remarcada], 60)).toBe(true)
+  })
+})
+
 describe('opcoesDeRemarcacao com duração (horários quebrados)', () => {
   const agora = sp('2026-12-07 08:00')
   const aula = { inicio: sp('2026-12-08 18:00'), remarcada: false }

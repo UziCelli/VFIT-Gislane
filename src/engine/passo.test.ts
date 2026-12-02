@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { passoDoAparelho } from './passo'
+import { afterEach, describe, expect, it } from 'vitest'
+import { definirAjustes } from '../data/catalogo'
+import { passoDoAparelho, passoPorLado } from './passo'
 import { arredondarKg } from './rm'
+import { equipamentoDoMotor } from './sugestao'
 
 const arred = (kg: number, nome: string) => arredondarKg(kg, passoDoAparelho(nome))
 
@@ -18,4 +20,33 @@ describe('passoDoAparelho', () => {
     expect(arred(12, 'Crossover')).toBe(12.5)
   })
   it('não reconhecido segue em 0,5 kg', () => expect(arred(20.3, 'Flexão de Braço')).toBe(20.5))
+})
+
+describe('equipamento ajustado pelo coach', () => {
+  const NOME = 'Remada Baixa Barra Neutra'
+  afterEach(() => definirAjustes({}))
+
+  it('sem ajuste o nome decide (barra, 2,5 kg)', () => {
+    expect(equipamentoDoMotor(NOME)).toBe('barra')
+    expect(passoDoAparelho(NOME)).toBe(2.5)
+  })
+  it('seletora: máquina; articulada: anilha, 1,25 kg por lado; halter: degrau do halter', () => {
+    definirAjustes({ 'remada-baixa-barra-neutra': { equipamento: 'maquina_seletora' } })
+    expect(equipamentoDoMotor(NOME)).toBe('maquina')
+    expect(passoPorLado(NOME)).toBe(2.5)
+    definirAjustes({ 'remada-baixa-barra-neutra': { equipamento: 'maquina_articulada' } })
+    expect(equipamentoDoMotor(NOME)).toBe('maquina')
+    expect(passoPorLado(NOME)).toBe(1.25)
+    definirAjustes({ 'remada-baixa-barra-neutra': { equipamento: 'halteres' } })
+    expect(equipamentoDoMotor(NOME)).toBe('halter')
+    expect(arred(7.4, NOME)).toBe(7)
+  })
+  it('equipamento sem correspondência no motor vira peso do corpo', () => {
+    definirAjustes({ 'remada-baixa-barra-neutra': { equipamento: 'elastico' } })
+    expect(equipamentoDoMotor(NOME)).toBe('pesoCorporal')
+  })
+  it('ajuste só de carga não muda o equipamento (segue o nome)', () => {
+    definirAjustes({ 'remada-baixa-barra-neutra': { carga: 'por_lado' } })
+    expect(equipamentoDoMotor(NOME)).toBe('barra')
+  })
 })

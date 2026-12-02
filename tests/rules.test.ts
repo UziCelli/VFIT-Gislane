@@ -2219,6 +2219,20 @@ describe('exerciciosProprios', () => {
     await assertSucceeds(deleteDoc(ex('coach')));
   });
 
+  it('coach corrige só equipamento, lateralidade e carga; com sufixo o equipamento não troca', async () => {
+    await assertSucceeds(setDoc(ex('coach'), ok({ sufixo: false })));
+    await assertSucceeds(updateDoc(ex('coach'), { equipamento: 'maquina_seletora', lateralidade: 'unilateral', carga: 'total', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach'), { base: 'Outro Nome', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach'), { grupo: 'Dorsais', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach'), { sufixo: true, em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach'), { equipamento: 'maquina', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach'), { carga: 'kg', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('ana'), { carga: 'total', em: serverTimestamp() }));
+    await assertSucceeds(setDoc(ex('coach', 'p-com-sufixo'), ok()));
+    await assertSucceeds(updateDoc(ex('coach', 'p-com-sufixo'), { carga: 'total', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach', 'p-com-sufixo'), { equipamento: 'barra', em: serverTimestamp() }));
+  });
+
   it('coach: nega id, equipamento, lados, modo, carga e campos inválidos', async () => {
     await assertFails(setDoc(ex('coach', 'supino'), ok()));
     await assertFails(setDoc(ex('coach'), ok({ equipamento: 'maquina' })));
@@ -2244,6 +2258,45 @@ describe('exerciciosProprios', () => {
       await assertFails(setDoc(ex(uid, 'p-outro'), ok()));
       await assertFails(deleteDoc(ex(uid)));
     }
+  });
+});
+
+// Correções do coach sobre o catálogo base: ajustesCatalogo/{exercicioId}. Qualquer logado lê; só o coach grava.
+describe('ajustesCatalogo', () => {
+  const aj = (uid: string | undefined, id = 'remada-baixa-barra-neutra') => doc(db(uid), 'ajustesCatalogo', id);
+  const ok = (extra: object = {}) => ({ equipamento: 'maquina_seletora', mecanismo: 'pinos', carga: 'total', por: 'Gislane', em: serverTimestamp(), ...extra });
+
+  it('coach grava, atualiza e apaga; aluno e coach leem', async () => {
+    await assertSucceeds(setDoc(aj('coach'), ok()));
+    await assertSucceeds(setDoc(aj('coach'), { lateralidade: 'unilateral', por: 'Gislane', em: serverTimestamp() }));
+    await assertSucceeds(getDoc(aj('coach')));
+    await assertSucceeds(getDoc(aj('ana')));
+    await assertSucceeds(getDocs(collection(db('ana'), 'ajustesCatalogo')));
+    await assertSucceeds(deleteDoc(aj('coach')));
+  });
+
+  it('aluno não grava nem apaga; anônimo e sem login não leem', async () => {
+    await assertSucceeds(setDoc(aj('coach'), ok()));
+    await assertFails(setDoc(aj('ana', 'outro-id'), ok()));
+    await assertFails(setDoc(aj('ana'), ok({ carga: 'por_lado' })));
+    await assertFails(deleteDoc(aj('ana')));
+    await assertFails(getDoc(aj(undefined)));
+  });
+
+  it('coach sem 2º fator não grava', async () => {
+    const semFator = doc(contexto('coach', SEM_FATOR).firestore() as unknown as Firestore, 'ajustesCatalogo', 'remada-baixa-barra-neutra');
+    await assertFails(setDoc(semFator, ok()));
+  });
+
+  it('coach: campo extra, enum inválido, sem por/em ou em antigo são recusados', async () => {
+    await assertFails(setDoc(aj('coach'), ok({ nome: 'Outro' })));
+    await assertFails(setDoc(aj('coach'), ok({ equipamento: 'maquina' })));
+    await assertFails(setDoc(aj('coach'), ok({ mecanismo: 'magico' })));
+    await assertFails(setDoc(aj('coach'), ok({ lateralidade: 'dois' })));
+    await assertFails(setDoc(aj('coach'), ok({ carga: 'kg' })));
+    await assertFails(setDoc(aj('coach'), { carga: 'total', em: serverTimestamp() }));
+    await assertFails(setDoc(aj('coach'), ok({ em: passado })));
+    await assertFails(setDoc(aj('coach', 'Id Inválido'), ok()));
   });
 });
 

@@ -22,6 +22,7 @@ import RelatorioAluno from '../relatorio/RelatorioAluno'
 import AnamneseAluno from '../anamnese/AnamneseAluno'
 import PausaSaude from '../anamnese/PausaSaude'
 import { useAnamnese } from '../anamnese/useAnamnese'
+import { useAjustesCatalogo } from '../catalogo/useAjustes'
 import AvaliacaoAluno from '../avaliacao/AvaliacaoAluno'
 import EnviarFeedback from '../feedback/EnviarFeedback'
 import Tutorial, { tutorialNaoVisto } from './Tutorial'
@@ -42,6 +43,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
   const [tutorial, setTutorial] = useState(tutorialNaoVisto)
   // Novidades: só para quem já conhece o app. Aluno novo vê o tutorial e as novidades ficam como vistas.
   const [novidades, setNovidades] = useState(() => !tutorial && novidadesNaoVistas())
+  useAjustesCatalogo() // correções do coach no catálogo: a carga por lado do treino lê o catálogo ajustado
   const anamnese = useAnamnese(uid)
   const { pausado } = anamnese
   const diasDemo = diasDeDemo(perfil, useHoje())

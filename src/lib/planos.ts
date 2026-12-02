@@ -126,14 +126,16 @@ export function aulasDoAluno(
   pacoteInicio: string | undefined,
   agora: number,
   nSemanas = 2,
-): { todas: Aula[]; futuras: Aula[]; pacote: SituacaoPacote | null } {
-  if (plano && !temAulas(plano.tipo)) return { todas: [], futuras: [], pacote: null }
+): { todas: Aula[]; doPlano: Aula[]; futuras: Aula[]; pacote: SituacaoPacote | null } {
+  // todas = fixos + remarcações das semanas (para conferir conflitos); doPlano = só as aulas que o plano cobre (agenda do coach).
+  if (plano && !temAulas(plano.tipo)) return { todas: [], doPlano: [], futuras: [], pacote: null }
   const todas = aulasDasSemanas(fixos, remarcacoes, agora, nSemanas)
   if (plano?.tipo === 'pacote' && plano.aulasPacote && pacoteInicio) {
     const inst = aulasDoPacote(fixos, remarcacoes, pacoteInicio, plano.aulasPacote)
     const pacote = situacaoPacote(inst, plano.aulasPacote, agora)
     const dele = new Set(inst)
-    return { todas, futuras: pacote.fechado ? [] : proximas(todas.filter((a) => dele.has(a.inicio)), agora), pacote }
+    const doPlano = todas.filter((a) => dele.has(a.inicio))
+    return { todas, doPlano, futuras: pacote.fechado ? [] : proximas(doPlano, agora), pacote }
   }
-  return { todas, futuras: proximas(todas, agora), pacote: null }
+  return { todas, doPlano: todas, futuras: proximas(todas, agora), pacote: null }
 }

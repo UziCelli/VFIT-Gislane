@@ -2,10 +2,12 @@ import { collection, query, where } from 'firebase/firestore'
 import { useMemo, useState } from 'react'
 import type { Usuario } from '../../../lib/acesso'
 import { cancelarRemarcacao, salvarHorariosLivres } from '../../../lib/acoes'
-import { aulasDasSemanas, ocupanteDoOriginal, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, LIVRES_MAX, mesmoHorario, rotuloAula, segundaSP, type Horario } from '../../../lib/aulas'
+import { ocupanteDoOriginal, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, LIVRES_MAX, mesmoHorario, rotuloAula, segundaSP, type Horario } from '../../../lib/aulas'
 import { db } from '../../../lib/firebase'
 import { useHoje, useLista, useSemInternet, TEXTO_SEM_INTERNET } from '../../../lib/hooks'
 import { registrarErro } from '../../../lib/log'
+import { aulasDoAluno } from '../../../lib/planos'
+import { usePlanos } from '../../../lib/usePlanos'
 import { useHorariosCoach, useTodasRemarcacoes, useTodosFixos } from '../../../lib/useAgenda'
 import { BotaoVoltar } from '../../../voltar'
 import { DIAS_SEMANA, horasDoPeriodo, PERIODOS, soCheias, type PeriodoId } from '../../../lib/painelHorarios'
@@ -25,6 +27,7 @@ export default function Agenda() {
   const fixos = useTodosFixos()
   const remarcacoes = useTodasRemarcacoes()
   const alunos = useLista<Usuario>(useMemo(() => query(collection(db, 'usuarios'), where('papel', '==', 'aluno')), []))
+  const planos = usePlanos().dados
   const semInternet = useSemInternet()
   const [erro, setErro] = useState('')
   const [apagando, setApagando] = useState<string | null>(null)
@@ -33,14 +36,19 @@ export default function Agenda() {
     setErro(GRAVAR)
   }
 
-  const nomes = new Map(alunos.dados.filter((a) => a.status !== 'arquivado').map((a) => [a.id, a.nome]))
+  const ativos = alunos.dados.filter((a) => a.status !== 'arquivado')
+  const nomes = new Map(ativos.map((a) => [a.id, a.nome]))
+  const perfis = new Map(ativos.map((a) => [a.id, a]))
   // Dia a dia: instante do início do dia -> aulas { aluno, inicio, remarcacao }.
   const seg = segundaSP(agora)
   const porDia = new Map<number, { alunoId: string; inicio: number; remarcada: boolean; deEm?: number; remarcacaoId?: string; bloqueadaPor?: number }[]>()
   for (const [alunoId, f] of fixos.dados) {
     if (!nomes.has(alunoId)) continue
     const dele = remarcacoes.dados.filter((r) => r.alunoId === alunoId)
-    const aulasDele = aulasDasSemanas(f, dele, agora)
+    const perfil = perfis.get(alunoId)
+    const plano = planos.find((p) => p.id === perfil?.planoId) ?? null
+    // Consultoria não tem aulas; pacote mostra só as aulas do pacote (fechado = nenhuma depois da última).
+    const aulasDele = aulasDoAluno(plano, f, dele, perfil?.pacoteInicio, agora).doPlano
     for (const a of aulasDele) {
       const ocupante = a.remarcacaoId && a.deEm !== undefined ? ocupanteDoOriginal({ id: a.remarcacaoId, deEm: a.deEm }, aulasDele) : undefined
       const dia = seg + Math.floor((a.inicio - seg) / DIA) * DIA

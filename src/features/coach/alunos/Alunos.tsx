@@ -259,7 +259,7 @@ export default function Alunos() {
               <div className="w-full space-y-3 pb-2">
                 <FormularioData padrao={dataPadrao(a)} onConfirmar={(v) => liberar(a.id, v)} onCancelar={() => setEditando(null)} />
                 {a.status === 'ativo' && !a.presencial && <EscolherPlano a={a} planos={planos} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />}
-                {PIX && <Mensalidade a={a} onSalvo={() => setEditando(null)} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />}
+                {PIX && <Mensalidade key={a.mensalidade ?? "sem"} a={a} onSalvo={() => setEditando(null)} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />}
               </div>
             ) : (
               <div className="divide-y divide-white/5">{lista}</div>

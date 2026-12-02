@@ -10,7 +10,7 @@ import { registrarErro } from '../../lib/log'
 import { usePlanoDoAluno } from '../../lib/usePlanos'
 import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach } from '../../lib/useAgenda'
 import { bateComAvaliacao, mesDe, nomeDoMes, rotuloAvaliacao } from '../../lib/avaliacaoAgenda'
-import { N_REPOE_COACH_MAX, podeCancelarReposicao, podeDesmarcar, primeiroNLivre as primeiroNDesmarcacao, saldoReposicao, textoDesmarcar, textoSaldo, textoUsadasMes, usadasNoMes } from '../../lib/reposicoes'
+import { conflitoDaDesmarcacaoNoPacote, textoPacoteEstendido, N_REPOE_COACH_MAX, podeCancelarReposicao, podeDesmarcar, primeiroNLivre as primeiroNDesmarcacao, saldoReposicao, textoDesmarcar, textoSaldo, textoUsadasMes, usadasNoMes } from '../../lib/reposicoes'
 import MarcarReposicao from '../agenda/MarcarReposicao'
 import { diasDe, horasDe } from '../../lib/painelHorarios'
 import PainelHorarios from '../agenda/PainelHorarios'
@@ -110,6 +110,11 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
   function desmarcar(a: Aula) {
     const n = primeiroNDesmarcacao(desm.dados, uid, mesDe(a.inicio), Math.min(reposMes, N_REPOE_COACH_MAX))
     if (n === null) return setErro('Você já usou as reposições deste mês. Fale com o coach.')
+    if (plano?.tipo === 'pacote' && base && plano.aulasPacote) {
+      // Desmarcar estende o pacote em uma aula no fim: ela não pode cair em avaliação ou reposição que já existe.
+      const c = conflitoDaDesmarcacaoNoPacote(fixos.dados, rem.dados, base, plano.aulasPacote, desm.dados, a.inicio, repos.dados, ags.dados, agora, duracao)
+      if (c) { setDesmarcando(null); return setErro(textoPacoteEstendido(c, 'aluno')) }
+    }
     setErro('')
     setDesmarcando(null)
     if (aula?.inicio === a.inicio) { setAula(null); setNovo(null) } // fecha a remarcação aberta desta aula

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { aulasDoPacote, type Horario, type Remarcacao } from './aulas'
 import {
-  aplicarDesmarcacoes, aulasDeReposicao, conflitosDaRenovacao, textoConflitoRenovacao, conflitoNoHorario, conflitosDosFixos, textoConflito, horariosParaReposicao, idDaTroca, idDesmarcacao, lerDesmarcacao, lerReposicao, nDoCoach, podeDesmarcar, primeiroNLivre,
+  aplicarDesmarcacoes, aulasDeReposicao, conflitoDaDesmarcacaoNoPacote, conflitosDoPlanoNovo, textoPacoteEstendido, conflitosDaRenovacao, textoConflitoRenovacao, conflitoNoHorario, conflitosDosFixos, textoConflito, horariosParaReposicao, idDaTroca, idDesmarcacao, lerDesmarcacao, lerReposicao, nDoCoach, podeDesmarcar, primeiroNLivre,
   saldoReposicao, semReposicao, temVagaNoMes, usadasNoMes, type Desmarcacao, type Reposicao,
 } from './reposicoes'
 import { aulasDoAluno } from './planos'
@@ -114,6 +114,36 @@ describe('conflitosDaRenovacao', () => {
     expect(conflitosDaRenovacao(fx, [], quarta9, 1, [r('x', qui + 30 * 60_000)], [], 60)).toEqual([{ tipo: 'reposicao', em: qui + 30 * 60_000 }])
     expect(conflitosDaRenovacao(fx, [], quarta9, 1, [r('x', qui + 60 * 60_000), r('y', quarta9 - H)], [], 60)).toEqual([])
     expect(textoConflitoRenovacao({ tipo: 'avaliacao', em: qui }, 1)).toContain('já tem uma avaliação deste aluno. Apague a avaliação ou mude os horários antes de renovar.')
+  })
+})
+
+describe('troca para mensal e desmarcar em pacote', () => {
+  const fx: Horario[] = [{ dia: 2, hora: '10:00' }, { dia: 4, hora: '10:00' }] // ter e qui 10:00
+  const ter = Date.UTC(2026, 11, 8, 13), qui = Date.UTC(2026, 11, 10, 13)
+  const quarta9 = Date.UTC(2026, 11, 9, 12)
+  const av = [{ id: 'a', alunoId: 'ana', em: qui }] as never[]
+  it('plano mensal novo: as aulas dos fixos não podem cair em avaliação ou reposição', () => {
+    const { todas } = aulasDoAluno({ tipo: 'mensal' }, fx, [], undefined, quarta9, 4, [], [])
+    expect(conflitosDoPlanoNovo(todas, quarta9, [], av, 60)).toEqual([{ tipo: 'avaliacao', em: qui }])
+    expect(conflitosDoPlanoNovo(todas, quarta9, [], [], 60)).toEqual([])
+    // a própria reposição não conflita consigo mesma
+    const comRepo = aulasDoAluno({ tipo: 'mensal' }, fx, [], undefined, quarta9, 4, [], [r('x', Date.UTC(2026, 11, 9, 20))]).todas
+    expect(conflitosDoPlanoNovo(comRepo, quarta9, [r('x', Date.UTC(2026, 11, 9, 20))], [], 60)).toEqual([])
+  })
+  it('desmarcar repoe no pacote de 1 aula estende para a quinta com avaliação: bloqueia', () => {
+    const base = { desde: ter - 2 * DIA, feitas: 0 }
+    const c = conflitoDaDesmarcacaoNoPacote(fx, [], base, 1, [], ter, [], av, ter - DIA, 60)
+    expect(c).toMatchObject({ tipo: 'avaliacao', em: qui, aula: qui })
+    expect(textoPacoteEstendido(c!, 'aluno')).toContain('Fale com o coach')
+    expect(textoPacoteEstendido(c!, 'coach')).toContain('estenderia o pacote do aluno')
+  })
+  it('sem avaliação no horário que entra, ou já desmarcada, não bloqueia; reposição também bloqueia', () => {
+    const base = { desde: ter - 2 * DIA, feitas: 0 }
+    expect(conflitoDaDesmarcacaoNoPacote(fx, [], base, 1, [], ter, [], [], ter - DIA, 60)).toBeNull()
+    expect(conflitoDaDesmarcacaoNoPacote(fx, [], base, 1, [d(ter)], ter, [], av, ter - DIA, 60)).toBeNull()
+    expect(conflitoDaDesmarcacaoNoPacote(fx, [], base, 1, [], ter, [r('x', qui)], [], ter - DIA, 60)).toMatchObject({ tipo: 'reposicao' })
+    // a avaliação cai numa aula que já estava no pacote: nada novo entra
+    expect(conflitoDaDesmarcacaoNoPacote(fx, [], base, 2, [], ter, [], [{ id: 'b', alunoId: 'ana', em: ter }] as never[], ter - DIA, 60)).toBeNull()
   })
 })
 

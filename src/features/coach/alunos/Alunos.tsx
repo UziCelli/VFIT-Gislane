@@ -11,10 +11,10 @@ import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet, useValorAtrasado } from '../../../lib/hooks'
 import { ir } from '../../../rota'
 import { usePlanos } from '../../../lib/usePlanos'
-import { temAulas, textoPacoteCoach, tipoDoPlano, type PlanoComId } from '../../../lib/planos'
+import { aulasDoAluno, temAulas, textoPacoteCoach, tipoDoPlano, type PlanoComId } from '../../../lib/planos'
 import { DURACAO_PADRAO, anoMesSP, aulasDoPacote, lerPacote, aulasNoMes, nomeMes, rotuloDia, situacaoPacote } from '../../../lib/aulas'
 import { useDesmarcacoes, useHorariosCoach, useReposicoes, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
-import { conflitosDaRenovacao, instantesQueNaoContam, saldoReposicao, textoConflitoRenovacao } from '../../../lib/reposicoes'
+import { conflitosDaRenovacao, conflitosDoPlanoNovo, instantesQueNaoContam, saldoReposicao, textoConflitoRenovacao } from '../../../lib/reposicoes'
 import MarcarReposicao from '../../agenda/MarcarReposicao'
 import { Avatar } from '../../../avatar'
 import type { Foto } from '../../../lib/acesso'
@@ -118,15 +118,19 @@ export default function Alunos() {
   const horariosCoach = useHorariosCoach()
   // Renovar o pacote (ou atribuir um plano de pacote) recria as aulas dos fixos: não pode cair em avaliação ou reposição futura do aluno.
   // Devolve o texto do bloqueio (ou null). Espera tudo carregar antes de deixar gravar.
-  const bloqueioRenovacao = (a: Aluno, aulasPacote: number | undefined): string | null => {
-    if (!aulasPacote) return null
+  const bloqueioPlano = (a: Aluno, p: PlanoComId, acao: string): string | null => {
+    if (!temAulas(p.tipo)) return null
     if (avsTodas.carregando || fixosRes.carregando || remarcRes.carregando || desmRes.carregando || reposTodasCarregando || horariosCoach.carregando) return 'Aguarde carregar as avaliações e reposições e tente de novo.'
-    const cs = conflitosDaRenovacao(
-      fixosTodos.get(a.id) ?? [], remarcTodas.filter((r) => r.alunoId === a.id), Date.now(), aulasPacote,
-      reposTodas.filter((r) => r.alunoId === a.id), avsTodas.dados.filter((v) => v.alunoId === a.id),
-      horariosCoach.dados?.duracaoMin ?? DURACAO_PADRAO, instantesQueNaoContam(desmDe(a.id)),
-    )
-    return cs.length > 0 ? textoConflitoRenovacao(cs[0], cs.length - 1) : null
+    const agoraMs = Date.now()
+    const fixos = fixosTodos.get(a.id) ?? []
+    const rem = remarcTodas.filter((r) => r.alunoId === a.id)
+    const repos = reposTodas.filter((r) => r.alunoId === a.id)
+    const ags = avsTodas.dados.filter((v) => v.alunoId === a.id)
+    const dur = horariosCoach.dados?.duracaoMin ?? DURACAO_PADRAO
+    const cs = tipoDoPlano(p) === 'pacote'
+      ? p.aulasPacote ? conflitosDaRenovacao(fixos, rem, agoraMs, p.aulasPacote, repos, ags, dur, instantesQueNaoContam(desmDe(a.id))) : []
+      : conflitosDoPlanoNovo(aulasDoAluno(p, fixos, rem, undefined, agoraMs, 4, desmDe(a.id), repos).todas, agoraMs, repos, ags, dur) // mensal recria as aulas dos fixos
+    return cs.length > 0 ? textoConflitoRenovacao(cs[0], cs.length - 1, acao) : null
   }
   const desmDe = (id: string) => desmTodas.filter((d) => d.alunoId === id)
   const saldoDe = (id: string) => saldoReposicao(desmDe(id), reposTodas.filter((r) => r.alunoId === id))
@@ -146,7 +150,7 @@ export default function Alunos() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-slate-300">{textoPacoteCoach(sit.feitas, p.aulasPacote, sit.ultima !== null ? rotuloDia(sit.ultima) : null, sit.fechado)}</span>
           {sit.fechado && <Botao onClick={() => {
-            const b = bloqueioRenovacao(a, p.aulasPacote)
+            const b = bloqueioPlano(a, p, 'renovar')
             if (b) return setErro(b)
             setErro('')
             renovarPacote(a.id).catch(() => setErro('Não deu para gravar. Tente de novo.'))
@@ -339,7 +343,7 @@ export default function Alunos() {
             ) : editando === a.id ? (
               <div className="w-full space-y-3 pb-2">
                 <FormularioData padrao={dataPadrao(a)} onConfirmar={(v) => liberar(a.id, v)} onCancelar={() => setEditando(null)} />
-                {a.status === 'ativo' && !a.presencial && <EscolherPlano a={a} planos={planos} onErro={() => setErro('Não deu para gravar. Tente de novo.')} bloqueio={(p) => (p.tipo === 'pacote' ? bloqueioRenovacao(a, p.aulasPacote) : null)} onBloqueio={setErro} />}
+                {a.status === 'ativo' && !a.presencial && <EscolherPlano a={a} planos={planos} onErro={() => setErro('Não deu para gravar. Tente de novo.')} bloqueio={(p) => bloqueioPlano(a, p, 'trocar o plano')} onBloqueio={setErro} />}
                 {PIX && <Mensalidade key={a.mensalidade ?? 'sem'} a={a} onSalvo={() => setEditando(null)} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />}
               </div>
             ) : (

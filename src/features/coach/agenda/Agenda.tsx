@@ -11,7 +11,7 @@ import { usePlanos } from '../../../lib/usePlanos'
 import { apagarAgendamentoAvaliacao } from '../../../lib/acoes'
 import { rotuloAvaliacao } from '../../../lib/avaliacaoAgenda'
 import { useDesmarcacoes, useHorariosCoach, useReposicoes, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
-import { conflitoNoHorario, nDoCoach, textoConflito, rotuloSelo, saldoReposicao, TIPOS_DESMARCACAO, type Desmarcacao, type TipoDesmarcacao } from '../../../lib/reposicoes'
+import { conflitoDaDesmarcacaoNoPacote, textoPacoteEstendido, conflitoNoHorario, nDoCoach, textoConflito, rotuloSelo, saldoReposicao, TIPOS_DESMARCACAO, type Desmarcacao, type TipoDesmarcacao } from '../../../lib/reposicoes'
 import { mesDe, nomeDoMes } from '../../../lib/avaliacaoAgenda'
 import { usadasNoMes } from '../../../lib/reposicoes'
 import { BotaoVoltar } from '../../../voltar'
@@ -176,6 +176,19 @@ export default function Agenda() {
                             ]
                             const c = conflitoNoHorario(a.inicio, { aulas: aulasAluno, ags: avaliacoes.dados.filter((v) => v.alunoId === a.alunoId) }, duracaoAula)
                             if (c) return setErro(textoConflito(c))
+                          }
+                          if (tipo === 'repoe' && antiga?.tipo !== 'repoe') {
+                            // "Desmarcou" estende o pacote em uma aula no fim: não pode cair em avaliação ou reposição existente.
+                            const perfilA = perfis.get(a.alunoId)
+                            const planoA = planos.find((p) => p.id === perfilA?.planoId)
+                            const baseA = perfilA ? lerPacote(perfilA) : undefined
+                            if (planoA?.tipo === 'pacote' && baseA && planoA.aulasPacote) {
+                              const c = conflitoDaDesmarcacaoNoPacote(
+                                fixos.dados.get(a.alunoId) ?? [], remarcacoes.dados.filter((r) => r.alunoId === a.alunoId), baseA, planoA.aulasPacote, todos, origem,
+                                repos.dados.filter((r) => r.alunoId === a.alunoId), avaliacoes.dados.filter((v) => v.alunoId === a.alunoId), agora, duracaoAula,
+                              )
+                              if (c) return setErro(textoPacoteEstendido(c, 'coach'))
+                            }
                           }
                           if (tipo === null && antiga) return void apagarDesmarcacao(antiga.id, reposDela?.id).catch(falha)
                           if (tipo === null || tipo === antiga?.tipo) return

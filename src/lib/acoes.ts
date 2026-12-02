@@ -22,6 +22,7 @@ import {
 import { FirebaseError } from 'firebase/app'
 import { registrarErro } from './log'
 import { idAgendamento, mesDe } from './avaliacaoAgenda'
+import { idDesmarcacao, type Desmarcacao, type TipoDesmarcacao } from './reposicoes'
 import { idRemarcacao, ordenarHorarios, semanaDe, type Horario } from './aulas'
 import { acompanharSeries, chavesDeSeries } from './seriesPendentes'
 import {
@@ -162,6 +163,36 @@ export async function criarAgendamentoAvaliacao(alunoId: string, n: number, em: 
   if (!porCoach) avisarCoach('avaliacao')
 }
 export const apagarAgendamentoAvaliacao = (id: string) => deleteDoc(doc(db, 'agendamentosAvaliacao', id))
+
+// Reposições (fase 6). Desmarcação: o id `{alunoId}_{mes}_{n}` limita as do aluno por mês (regras); `n` vem de primeiroNLivre/nDoCoach.
+// `em` = instante da aula fixa original (ms). O aluno só grava `repoe` e avisa o coach; o coach grava qualquer tipo, sem aviso.
+export async function criarDesmarcacao(alunoId: string, n: number, em: number, tipo: TipoDesmarcacao, porCoach: boolean) {
+  await setDoc(doc(db, 'desmarcacoes', idDesmarcacao(alunoId, mesDe(em), n)), { alunoId, em: Timestamp.fromMillis(em), tipo, criadaEm: serverTimestamp() })
+  if (!porCoach) avisarCoach('desmarcou')
+}
+// Aluno (a mais de 24 h, sem reposição ligada) ou coach: desfaz a desmarcação. O coach pode levar a reposição junto (`reposicaoId`).
+export function apagarDesmarcacao(id: string, reposicaoId?: string) {
+  const lote = writeBatch(db)
+  if (reposicaoId) lote.delete(doc(db, 'reposicoes', reposicaoId))
+  lote.delete(doc(db, 'desmarcacoes', id))
+  return lote.commit()
+}
+// Coach: troca o tipo de uma marcação. As faixas de n mudam (repoe 1..49, cancelada/falta 50..99), então apaga a antiga e grava a nova
+// no mesmo lote; se havia reposição ligada, ela sai junto (só `repoe` dá direito).
+export function trocarTipoDesmarcacao(antiga: Desmarcacao, tipo: TipoDesmarcacao, n: number, reposicaoId?: string) {
+  const lote = writeBatch(db)
+  if (reposicaoId) lote.delete(doc(db, 'reposicoes', reposicaoId))
+  lote.delete(doc(db, 'desmarcacoes', antiga.id))
+  lote.set(doc(db, 'desmarcacoes', idDesmarcacao(antiga.alunoId, mesDe(antiga.em), n)), { alunoId: antiga.alunoId, em: Timestamp.fromMillis(antiga.em), tipo, criadaEm: serverTimestamp() })
+  return lote.commit()
+}
+// Reposição de UMA desmarcação `repoe`: o id é o da desmarcação. `em` = horário da reposição (ms).
+export async function criarReposicao(alunoId: string, desmarcacaoId: string, em: number, porCoach: boolean) {
+  await setDoc(doc(db, 'reposicoes', desmarcacaoId), { alunoId, em: Timestamp.fromMillis(em), criadaEm: serverTimestamp() })
+  if (!porCoach) avisarCoach('reposicao')
+}
+// Aluno (a mais de 24 h) ou coach: cancela a reposição e o crédito volta.
+export const cancelarReposicao = (id: string) => deleteDoc(doc(db, 'reposicoes', id))
 
 export const informarPagamento = (uid: string) =>
   updateDoc(doc(db, 'usuarios', uid), { pagamentoInformadoEm: serverTimestamp() })
@@ -350,7 +381,7 @@ export async function excluirMeso(mesoId: string) {
 export async function apagarAluno(uid: string) {
   await getDocFromServer(doc(db, 'usuarios', uid)) // offline: erro na hora (senão o pedido ficaria na fila e a tela esperando)
   await setDoc(doc(db, 'exclusoes', uid), { em: serverTimestamp() })
-  for (const col of ['registros', 'relatorios', 'mesos', 'cardios', 'feedbacks', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'remarcacoes', 'agendamentosAvaliacao']) {
+  for (const col of ['registros', 'relatorios', 'mesos', 'cardios', 'feedbacks', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'remarcacoes', 'agendamentosAvaliacao', 'desmarcacoes', 'reposicoes']) {
     const docs = (await getDocsFromServer(query(collection(db, col), where('alunoId', '==', uid)))).docs
     for (let i = 0; i < docs.length; i += 400) {
       const b = writeBatch(db)

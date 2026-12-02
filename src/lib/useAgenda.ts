@@ -2,6 +2,7 @@
 import { collection, doc, query, where } from 'firebase/firestore'
 import { useMemo } from 'react'
 import { lerFixos, lerHorarios, lerRemarcacao, type Horario, type HorariosCoach, type Remarcacao } from './aulas'
+import { lerDesmarcacao, lerReposicao, type Desmarcacao, type Reposicao } from './reposicoes'
 import { lerAgendamento, type Agendamento } from './avaliacaoAgenda'
 import { db } from './firebase'
 import { useDoc, useLista } from './hooks'
@@ -52,5 +53,18 @@ export function useAgendamentosDoAluno(uid: string | null) {
 export function useTodosAgendamentos() {
   const r = useLista<object>(useMemo(() => query(collection(db, 'agendamentosAvaliacao')), []))
   const dados = useMemo(() => r.dados.map((d) => lerAgendamento(d.id, d)).filter((x): x is Agendamento => !!x), [r.dados])
+  return { ...r, dados }
+}
+
+// Reposições (fase 6). Aluno: só as próprias (a regra exige o where por alunoId). Coach: todas.
+const lerLista = <T,>(dados: (object & { id: string })[], ler: (id: string, d: unknown) => T | null) => dados.map((d) => ler(d.id, d)).filter((x): x is T => !!x)
+export function useDesmarcacoes(uid: string | null | undefined) {
+  const r = useLista<object>(useMemo(() => (uid === undefined ? null : uid === null ? query(collection(db, 'desmarcacoes')) : query(collection(db, 'desmarcacoes'), where('alunoId', '==', uid))), [uid]))
+  const dados = useMemo<Desmarcacao[]>(() => lerLista(r.dados, lerDesmarcacao), [r.dados])
+  return { ...r, dados }
+}
+export function useReposicoes(uid: string | null | undefined) {
+  const r = useLista<object>(useMemo(() => (uid === undefined ? null : uid === null ? query(collection(db, 'reposicoes')) : query(collection(db, 'reposicoes'), where('alunoId', '==', uid))), [uid]))
+  const dados = useMemo<Reposicao[]>(() => lerLista(r.dados, lerReposicao), [r.dados])
   return { ...r, dados }
 }

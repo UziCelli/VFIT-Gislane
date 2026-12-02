@@ -128,13 +128,24 @@ export function aulasDasSemanas(fixos: Horario[], remarcacoes: Remarcacao[], ago
   for (const r of remarcacoes) if (r.paraEm >= ini && r.paraEm < fim) porInicio.set(r.paraEm, { inicio: r.paraEm, remarcada: true, deEm: r.deEm, remarcacaoId: r.id })
   return [...porInicio.values()].sort((a, b) => a.inicio - b.inicio)
 }
-// Remarcações futuras que os novos fixos invalidam: a aula original deixou de existir ou o destino coincide com um fixo.
-export const remarcacoesEmConflito = (fixosNovos: Horario[], remarcacoes: Remarcacao[], agora: number): Remarcacao[] =>
-  remarcacoes.filter(
-    (r) =>
-      (r.paraEm >= agora || r.deEm >= agora) &&
-      (!fixosNovos.some((f) => mesmoHorario(f, horarioDe(r.deEm))) || fixosNovos.some((f) => mesmoHorario(f, horarioDe(r.paraEm)))),
-  )
+// Remarcações futuras que os novos fixos invalidam: a aula original deixou de existir ou o destino cai numa aula fixa
+// que nenhuma outra remarcação válida liberou (ex.: ter→qui e depois sex→ter é válido). Repete até estabilizar,
+// porque cancelar uma remarcação devolve a aula ao horário original e pode ocupar o destino de outra.
+export function remarcacoesEmConflito(fixosNovos: Horario[], remarcacoes: Remarcacao[], agora: number): Remarcacao[] {
+  const eFixo = (t: number) => fixosNovos.some((f) => mesmoHorario(f, horarioDe(t)))
+  const futuras = remarcacoes.filter((r) => r.paraEm >= agora || r.deEm >= agora)
+  const conflito = new Set<string>()
+  for (let mudou = true; mudou; ) {
+    mudou = false
+    const liberados = new Set(futuras.filter((r) => !conflito.has(r.id)).map((r) => r.deEm))
+    for (const r of futuras)
+      if (!conflito.has(r.id) && (!eFixo(r.deEm) || (eFixo(r.paraEm) && !liberados.has(r.paraEm)))) {
+        conflito.add(r.id)
+        mudou = true
+      }
+  }
+  return futuras.filter((r) => conflito.has(r.id))
+}
 export const proximas = (aulas: Aula[], agora: number) => aulas.filter((a) => a.inicio >= agora)
 
 export const remarcacoesNaSemana = (remarcacoes: Remarcacao[], semana: string) => remarcacoes.filter((r) => r.semana === semana).length

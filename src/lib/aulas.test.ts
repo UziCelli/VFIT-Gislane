@@ -174,6 +174,16 @@ describe('remarcacoesEmConflito', () => {
   it('remarcação passada é ignorada', () => {
     expect(remarcacoesEmConflito([qui], [r], sp('2026-12-11 10:00'))).toEqual([])
   })
+  const sex = { dia: 5, hora: '18:00' }
+  const r2 = rem('ana_2026-12-07_2', '2026-12-11 18:00', '2026-12-08 18:00') // sex → ter (que ficou livre)
+  it('destino num fixo liberado por outra remarcação não conflita', () => {
+    expect(remarcacoesEmConflito([ter, sex], [r, r2], agora)).toEqual([])
+    expect(remarcacoesEmConflito([ter, sex, { dia: 1, hora: '07:00' }], [r, r2], agora)).toEqual([])
+  })
+  it('em cadeia: se a remarcação que liberava o destino cai, a outra também cai', () => {
+    // qui vira fixo: ter→qui conflita; a aula de ter volta e sex→ter passa a conflitar também.
+    expect(remarcacoesEmConflito([ter, qui, sex], [r, r2], agora)).toEqual([r, r2])
+  })
 })
 
 describe('aulasDasSemanas sem duplicar', () => {

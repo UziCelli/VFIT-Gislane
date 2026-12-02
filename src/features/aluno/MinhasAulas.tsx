@@ -77,7 +77,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
   const rem = useRemarcacoesDoAluno(uid)
   const horarios = useHorariosCoach()
   // Avaliações marcadas: uma aula não pode ir (remarcar) nem voltar (cancelar a remarcação) para o horário de uma delas.
-  const ags = useAgendamentosDoAluno(plano && plano.avaliacoesMes > 0 ? uid : null)
+  const ags = useAgendamentosDoAluno(uid) // inclui as avulsas que o coach marca sem limite do plano
   const duracao = horarios.dados?.duracaoMin ?? DURACAO_PADRAO
   const semInternet = useSemInternet()
   const [aula, setAula] = useState<Aula | null>(null) // aula que está sendo remarcada

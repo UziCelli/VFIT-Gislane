@@ -29,13 +29,12 @@ import {
   addDoc,
   collection,
   deleteDoc,
-  arrayRemove,
-  arrayUnion,
   deleteField,
   doc,
   FieldPath,
   getDoc,
   getDocFromServer,
+  increment,
   getDocs,
   getDocsFromServer,
   query,
@@ -141,21 +140,18 @@ export function salvarFixos(alunoId: string, fixos: Horario[], apagarRemarcacoes
   return lote.commit()
 }
 
-// config/ocupacao: só inícios ocupados (sem nomes). O coach regrava o doc inteiro; o aluno só acrescenta o próprio horário
-// (a regra aceita 1 item novo). Falha do aluno nunca desfaz a marcação: só registra o erro.
-export const salvarOcupacao = (ocupados: number[], ate: number) =>
-  setDoc(doc(db, 'config', 'ocupacao'), { ocupados: ocupados.map((t) => Timestamp.fromMillis(t)), ate: Timestamp.fromMillis(ate), atualizadoEm: serverTimestamp() })
-export const acrescentarOcupacao = (t: number) =>
-  updateDoc(doc(db, 'config', 'ocupacao'), { ocupados: arrayUnion(Timestamp.fromMillis(t)) }).catch((e) => registrarErro('gravacao', `ocupacao: ${e?.code ?? e}`, e))
-// O aluno que cancela libera o próprio instante (a regra aceita remover 1); a coach recalcula tudo depois.
-export const liberarOcupacao = (t: number) =>
-  updateDoc(doc(db, 'config', 'ocupacao'), { ocupados: arrayRemove(Timestamp.fromMillis(t)) }).catch((e) => registrarErro('gravacao', `ocupacao: ${e?.code ?? e}`, e))
+// config/ocupacao: contagem de alunos por instante (sem nomes). O coach regrava o doc inteiro; o aluno só soma/subtrai 1 do próprio
+// instante (increment). Falha do aluno nunca desfaz a marcação: só registra o erro; a coach recalcula tudo depois.
+export const salvarOcupacao = (contagem: Record<string, number>, ate: number) =>
+  setDoc(doc(db, 'config', 'ocupacao'), { ocupados: contagem, ate: Timestamp.fromMillis(ate), atualizadoEm: serverTimestamp() })
+const mexerOcupacao = (t: number, n: number) =>
+  updateDoc(doc(db, 'config', 'ocupacao'), new FieldPath('ocupados', String(t)), increment(n)).catch((e) => registrarErro('gravacao', `ocupacao: ${e?.code ?? e}`, e))
+export const acrescentarOcupacao = (t: number) => mexerOcupacao(t, 1)
+export const liberarOcupacao = (t: number) => mexerOcupacao(t, -1)
 
 // Remarcação pontual de uma aula, criada pelo próprio aluno. O id `{uid}_{semana}_{n}` limita a quantidade por semana (regras);
 // `n` vem de primeiroNLivre. `deEm` e `paraEm` em ms. Depois de gravar, avisa o coach.
-// `liberarDe`: tira o horário original de config/ocupacao (falso quando o aluno treina junto com outros nele: tirar o instante
-// liberaria a vaga dos colegas também, porque a lista não repete instantes; a sincronização da coach reconcilia depois).
-export async function criarRemarcacao(uid: string, n: number, deEm: number, paraEm: number, liberarDe = true) {
+export async function criarRemarcacao(uid: string, n: number, deEm: number, paraEm: number) {
   const semana = semanaDe(deEm)
   await setDoc(doc(db, 'remarcacoes', idRemarcacao(uid, semana, n)), {
     alunoId: uid,
@@ -165,7 +161,7 @@ export async function criarRemarcacao(uid: string, n: number, deEm: number, para
     criadaEm: serverTimestamp(),
   })
   void acrescentarOcupacao(paraEm)
-  if (liberarDe) void liberarOcupacao(deEm)
+  void liberarOcupacao(deEm)
   avisarCoach('remarcou')
 }
 

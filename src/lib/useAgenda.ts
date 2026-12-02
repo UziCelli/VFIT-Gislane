@@ -3,7 +3,7 @@ import { collection, doc, query, where } from 'firebase/firestore'
 import { useEffect, useMemo } from 'react'
 import { aulasDoAluno, type PlanoComId } from './planos'
 import { usePlanos } from './usePlanos'
-import { instantesOcupados, lerOcupacao, livreDeOutros, ocupacaoGeral, type Ocupante } from './ocupacao'
+import { contagemOcupada, lerOcupacao, livreDeOutros, ocupacaoGeral, type Ocupante } from './ocupacao'
 import { lerPacote } from './aulas'
 import type { Usuario } from './acesso'
 import type { PacoteBase } from './aulas'
@@ -117,7 +117,7 @@ export function useOcupacaoGeral(ativo: boolean, agora: number, nSemanas: number
   return { ocup, nomes, juntos: fixos.juntos, carregando, confirmado }
 }
 
-// config/ocupacao: inícios ocupados por todos os alunos, sem nomes (o aluno lê). null = ainda não existe ou malformado.
+// config/ocupacao: contagem de alunos por instante, sem nomes (o aluno lê). null = ainda não existe ou malformado.
 export function useOcupacao(ativo = true) {
   const r = useDoc<object>(useMemo(() => (ativo ? doc(db, 'config', 'ocupacao') : null), [ativo]))
   const dados = useMemo(() => (r.dados && !r.erro ? lerOcupacao(r.dados) : null), [r.dados, r.erro])
@@ -135,16 +135,17 @@ export function useLivreDeOutros(uid: string | null, ativo: boolean, duracaoMin:
   return Object.assign((t: number) => !ativo || (!carregando && (!o || livreDeOutros(t, o.ocupados, duracaoMin, meus, fx.juntos, o.ate))), { carregando })
 }
 
-// Coach: mantém config/ocupacao em dia. Só grava quando a lista (ordenada) difere da lida; nunca enquanto carrega.
+// Coach: mantém config/ocupacao em dia. Só grava quando a contagem (chaves com valor > 0) difere da lida; nunca enquanto carrega.
 export function useSincronizarOcupacao(agora: number) {
   const geral = useOcupacaoGeral(true, agora, 6)
   const lido = useDoc<object>(useMemo(() => doc(db, 'config', 'ocupacao'), []))
-  const pronto = geral.confirmado && !lido.carregando && !lido.erro && !lido.cache // cache velho ou offline não regrava a lista inteira
-  const novos = useMemo(() => instantesOcupados(geral.ocup, agora, 6), [geral.ocup, agora])
+  const pronto = geral.confirmado && !lido.carregando && !lido.erro && !lido.cache // cache velho ou offline não regrava a contagem inteira
+  const novos = useMemo(() => contagemOcupada(geral.ocup, agora, 6), [geral.ocup, agora])
   const atual = lido.dados ? lerOcupacao(lido.dados)?.ocupados : undefined
-  const igual = !!atual && atual.length === novos.length && [...atual].sort((a, b) => a - b).every((v, i) => v === novos[i])
+  const positivas = (m: Record<string, number>) => Object.entries(m).filter(([, v]) => v > 0)
+  const igual = !!atual && (() => { const a = positivas(atual); return a.length === positivas(novos).length && a.every(([k, v]) => novos[k] === v) })()
   const ate = agora + 6 * 7 * 24 * 3600_000
-  const chave = novos.join(',')
+  const chave = JSON.stringify(novos)
   useEffect(() => {
     if (!pronto || igual || lido.pendente) return
     salvarOcupacao(novos, ate).catch((e) => registrarErro('gravacao', `ocupacao: ${e?.code ?? e}`, e))

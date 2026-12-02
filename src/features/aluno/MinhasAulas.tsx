@@ -123,9 +123,8 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
     setErro('')
     setDesmarcando(null)
     if (aula?.inicio === a.inicio) { setAula(null); setNovo(null) } // fecha a remarcação aberta desta aula
-    // Depois de o servidor aceitar, libera o horário para os outros alunos, menos o "juntos" (tirar o instante liberaria a vaga dos colegas também).
-    const junto = fixos.juntos.some((h) => mesmoHorario(h, horarioDe(a.inicio)))
-    criarDesmarcacao(uid, n, a.inicio, 'repoe', false).then(() => { if (!junto) void liberarOcupacao(a.inicio) }).catch(falha)
+    // Depois de o servidor aceitar, tira o aluno da contagem do horário (os colegas, se houver, continuam nela).
+    criarDesmarcacao(uid, n, a.inicio, 'repoe', false).then(() => { void liberarOcupacao(a.inicio) }).catch(falha)
   }
 
   function confirmar() {
@@ -136,7 +135,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
     if (n === null) return setErro('Você já usou as remarcações desta semana.')
     setErro('')
     setEnviando(true)
-    criarRemarcacao(uid, n, aula.inicio, novo, !fixos.juntos.some((h) => mesmoHorario(h, horarioDe(aula.inicio))))
+    criarRemarcacao(uid, n, aula.inicio, novo)
       .then(() => { setAula(null); setNovo(null); setEnviando(false) })
       .catch(falha)
   }

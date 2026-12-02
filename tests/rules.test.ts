@@ -13,6 +13,8 @@ import {
   collection,
   deleteDoc,
   deleteField,
+  FieldPath,
+  increment,
   doc,
   getDoc,
   getDocs,
@@ -2905,39 +2907,41 @@ describe('agenda', () => {
     describe('config/ocupacao', () => {
       const base = Date.now();
       const ts = (h: number) => Timestamp.fromMillis(base + h * H);
-      const doc600 = (n: number) => ({ ocupados: Array.from({ length: n }, (_, i) => ts(i + 1)), ate: ts(1000), atualizadoEm: serverTimestamp() });
-      const semear = () => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, 'config', 'ocupacao'), { ocupados: [ts(1), ts(2)], ate: ts(1000), atualizadoEm: Timestamp.now() }));
+      const mapa = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [String(base + (i + 1) * H), 1]));
+      const doc600 = (n: number) => ({ ocupados: mapa(n), ate: ts(1000), atualizadoEm: serverTimestamp() });
+      const k = (h: number) => new FieldPath('ocupados', String(base + h * H));
+      const semear = (ocupados: object = mapa(3)) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, 'config', 'ocupacao'), { ocupados, ate: ts(1000), atualizadoEm: Timestamp.now() }));
       it('coach grava o doc inteiro; qualquer logado lê', async () => {
         await assertSucceeds(setDoc(doc(db('coach'), 'config', 'ocupacao'), doc600(3)));
         await assertSucceeds(getDoc(doc(db('ana'), 'config', 'ocupacao')));
         await assertSucceeds(getDoc(doc(db('exp'), 'config', 'ocupacao')));
         await assertFails(getDoc(doc(db(), 'config', 'ocupacao')));
       });
-      it('limite de 600 e chaves fixas', async () => {
+      it('limite de 600 chaves e chaves fixas', async () => {
         const r = doc(db('coach'), 'config', 'ocupacao');
         await assertSucceeds(setDoc(r, doc600(600)));
         await assertFails(setDoc(r, doc600(601)));
+        await assertFails(setDoc(r, { ...doc600(1), ocupados: [ts(1)] }));
         await assertFails(setDoc(r, { ...doc600(1), extra: 1 }));
         await assertFails(setDoc(r, { ...doc600(1), atualizadoEm: Timestamp.fromMillis(1000) }));
       });
-      it('aluno liberado acrescenta 1 e remove 1; não cria, não acrescenta 2, não remove 2, não mexe em ate', async () => {
+      it('aluno liberado mexe em até 2 chaves; não cria, não mexe em 3, não mexe em ate', async () => {
         await assertFails(setDoc(doc(db('ana'), 'config', 'ocupacao'), doc600(1)));
         await semear();
         const r = doc(db('ana'), 'config', 'ocupacao');
-        await assertSucceeds(updateDoc(r, { ocupados: [ts(1), ts(2), ts(3)] }));
-        await assertFails(updateDoc(r, { ocupados: [ts(1), ts(2), ts(3), ts(4), ts(5)] }));
-        await assertFails(updateDoc(r, { ocupados: [ts(1), ts(2), ts(3)], ate: ts(2000) }));
-        await assertSucceeds(updateDoc(r, { ocupados: [ts(1), ts(2)] })); // remove 1
-        await assertFails(updateDoc(r, { ocupados: [] })); // remove 2
-        await assertSucceeds(updateDoc(r, { ocupados: [ts(1), ts(5)] })); // acrescenta 1 e remove 1
+        await assertSucceeds(updateDoc(r, k(1), increment(1))); // 1 chave
+        await assertSucceeds(updateDoc(r, k(9), increment(1))); // chave nova
+        await assertSucceeds(updateDoc(r, k(2), increment(-1), k(3), increment(1))); // 2 chaves
+        await assertFails(updateDoc(r, k(1), increment(1), k(2), increment(1), k(3), increment(1))); // 3 chaves
+        await assertFails(updateDoc(r, k(1), increment(1), 'ate', ts(2000)));
       });
-      it('aluno com pagamento vencido não acrescenta', async () => {
+      it('aluno com pagamento vencido não mexe', async () => {
         await semear();
-        await assertFails(updateDoc(doc(db('exp'), 'config', 'ocupacao'), { ocupados: [ts(1), ts(2), ts(3)] }));
+        await assertFails(updateDoc(doc(db('exp'), 'config', 'ocupacao'), k(1), increment(1)));
       });
       it('aluno não passa de 600', async () => {
-        await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, 'config', 'ocupacao'), { ocupados: doc600(600).ocupados, ate: ts(1000), atualizadoEm: Timestamp.now() }));
-        await assertFails(updateDoc(doc(db('ana'), 'config', 'ocupacao'), { ocupados: [...doc600(600).ocupados, ts(700)] }));
+        await semear(mapa(600));
+        await assertFails(updateDoc(doc(db('ana'), 'config', 'ocupacao'), k(700), increment(1)));
       });
     });
     it('config com outro id continua fechada', async () => {

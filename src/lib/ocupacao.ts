@@ -40,30 +40,44 @@ export function rotuloOcupantes(alunoIds: string[], nomes: Map<string, string>):
   return ids.length > 1 ? `${n} +${ids.length - 1}` : n
 }
 
-// Doc config/ocupacao: só os inícios ocupados (sem nomes nem uids) para o aluno esconder horários de OUTROS alunos.
-// Futuros, dentro da janela de `semanas`, sem repetição, ordenados.
-export function instantesOcupados(ocup: Ocupante[], agora: number, semanas: number): number[] {
+// Doc config/ocupacao: contagem de alunos por instante de início (sem nomes nem uids) para o aluno esconder horários de OUTROS alunos.
+// Chave = instante em ms; valor = quantos alunos distintos têm algo começando nele. Só futuros, dentro da janela de `semanas`.
+export function contagemOcupada(ocup: Ocupante[], agora: number, semanas: number): Record<string, number> {
   const fim = agora + semanas * 7 * DIA
-  return [...new Set(ocup.map((o) => o.inicio).filter((t) => t >= agora && t <= fim))].sort((a, b) => a - b)
+  const por = new Map<number, Set<string>>()
+  for (const o of ocup) if (o.inicio >= agora && o.inicio <= fim) por.set(o.inicio, (por.get(o.inicio) ?? new Set()).add(o.alunoId))
+  return Object.fromEntries([...por].sort((a, b) => a[0] - b[0]).map(([t, ids]) => [String(t), ids.size]))
 }
 
-// Leitura tolerante de config/ocupacao: { ocupados: Timestamp[], ate: Timestamp } -> ms; malformado = null.
-export function lerOcupacao(d: unknown): { ocupados: number[]; ate: number } | null {
+// Leitura tolerante de config/ocupacao: { ocupados: { "<ms>": n }, ate: Timestamp }; malformado = null.
+// Aceita também o formato antigo (lista de Timestamp), cada item contando 1, até a coach regravar.
+export function lerOcupacao(d: unknown): { ocupados: Record<string, number>; ate: number } | null {
   const o = d as { ocupados?: unknown; ate?: unknown } | null
   const ms = (v: unknown) => (v && typeof (v as { toMillis?: unknown }).toMillis === 'function' ? (v as { toMillis: () => number }).toMillis() : NaN)
-  if (!o || !Array.isArray(o.ocupados)) return null
+  if (!o) return null
   const ate = ms(o.ate)
-  const ocupados = o.ocupados.map(ms)
-  return Number.isFinite(ate) && ocupados.every(Number.isFinite) ? { ocupados, ate } : null
+  if (!Number.isFinite(ate)) return null
+  const ocupados: Record<string, number> = {}
+  if (Array.isArray(o.ocupados)) {
+    const l = o.ocupados.map(ms)
+    if (!l.every(Number.isFinite)) return null
+    for (const t of l) ocupados[String(t)] = 1
+  } else if (o.ocupados && typeof o.ocupados === 'object') {
+    for (const [k, v] of Object.entries(o.ocupados)) {
+      if (!/^\d+$/.test(k)) continue
+      if (!Number.isInteger(v)) return null
+      ocupados[k] = v as number
+    }
+  } else return null
+  return { ocupados, ate }
 }
 
-// O horário `t` está livre de OUTROS alunos? Falso se algum instante ocupado o sobrepõe (encostar não conta), exceto os do
-// próprio aluno (`meus`: ele também está no doc) e quando o horário é de um "treinam juntos" dele (`juntos`).
-// `t` depois de `ate` (fora da janela do doc) conta como livre. Limite: a lista não repete instantes, então se outro aluno
-// estiver exatamente no mesmo instante de uma aula do aluno, ele fica escondido (o instante é descontado inteiro).
-export function livreDeOutros(t: number, ocupados: number[], duracaoMin: number, meus: number[], juntos: Horario[], ate: number | null): boolean {
+// O horário `t` está livre de OUTROS alunos? Falso se algum instante com outros alunos o sobrepõe (encostar não conta).
+// Em cada instante `o` com contagem c, os outros são c menos 1 se o instante é do próprio aluno (`meus`); contagem <= 0 = livre.
+// Exceções: quando o horário é de um "treinam juntos" dele (`juntos`) e `t` depois de `ate` (fora da janela do doc) = livre.
+export function livreDeOutros(t: number, ocupados: Record<string, number>, duracaoMin: number, meus: number[], juntos: Horario[], ate: number | null): boolean {
   if (ate !== null && t > ate) return true
   if (juntos.some((j) => mesmoHorario(j, horarioDe(t)))) return true
   const meu = new Set(meus)
-  return !ocupados.some((o) => !meu.has(o) && sobrepoe(t, o, duracaoMin))
+  return !Object.entries(ocupados).some(([k, c]) => c - (meu.has(Number(k)) ? 1 : 0) > 0 && sobrepoe(t, Number(k), duracaoMin))
 }

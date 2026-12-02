@@ -1,14 +1,19 @@
 import { collection, query, where } from 'firebase/firestore'
 import { useMemo, useState } from 'react'
 import type { Usuario } from '../../../lib/acesso'
-import { cancelarRemarcacao, salvarHorariosLivres } from '../../../lib/acoes'
+import { apagarDesmarcacao, cancelarReposicao, cancelarRemarcacao, criarDesmarcacao, salvarHorariosLivres, trocarTipoDesmarcacao } from '../../../lib/acoes'
 import { ocupanteDoOriginal, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, LIVRES_MAX, lerPacote, mesmoHorario, rotuloAula, segundaSP, type Horario } from '../../../lib/aulas'
 import { db } from '../../../lib/firebase'
 import { useHoje, useLista, useSemInternet, TEXTO_SEM_INTERNET } from '../../../lib/hooks'
 import { registrarErro } from '../../../lib/log'
-import { aulasDoAluno } from '../../../lib/planos'
+import { aulasDoAluno, reposicoesDoPlano } from '../../../lib/planos'
 import { usePlanos } from '../../../lib/usePlanos'
-import { useHorariosCoach, useTodasRemarcacoes, useTodosFixos } from '../../../lib/useAgenda'
+import { apagarAgendamentoAvaliacao } from '../../../lib/acoes'
+import { rotuloAvaliacao } from '../../../lib/avaliacaoAgenda'
+import { useDesmarcacoes, useHorariosCoach, useReposicoes, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
+import { conflitoNoHorario, nDoCoach, textoConflito, rotuloSelo, saldoReposicao, TIPOS_DESMARCACAO, type Desmarcacao, type TipoDesmarcacao } from '../../../lib/reposicoes'
+import { mesDe, nomeDoMes } from '../../../lib/avaliacaoAgenda'
+import { usadasNoMes } from '../../../lib/reposicoes'
 import { BotaoVoltar } from '../../../voltar'
 import { DIAS_SEMANA, horasDoPeriodo, PERIODOS, soCheias, type PeriodoId } from '../../../lib/painelHorarios'
 import { Aviso, Botao, campoBase, Cartao, Pagina } from '../../../ui'
@@ -26,6 +31,11 @@ export default function Agenda() {
   const horarios = useHorariosCoach()
   const fixos = useTodosFixos()
   const remarcacoes = useTodasRemarcacoes()
+  const avaliacoes = useTodosAgendamentos()
+  const desm = useDesmarcacoes(null)
+  const repos = useReposicoes(null)
+  const [menu, setMenu] = useState<string | null>(null) // aula com o menu "Marcar" aberto (alunoId + início)
+  const [confirmaTroca, setConfirmaTroca] = useState<{ chave: string; tipo: TipoDesmarcacao | null } | null>(null) // tipo null = desfazer
   const alunos = useLista<Usuario>(useMemo(() => query(collection(db, 'usuarios'), where('papel', '==', 'aluno')), []))
   const planos = usePlanos().dados
   const semInternet = useSemInternet()
@@ -41,30 +51,72 @@ export default function Agenda() {
   const perfis = new Map(ativos.map((a) => [a.id, a]))
   // Dia a dia: instante do início do dia -> aulas { aluno, inicio, remarcacao }.
   const seg = segundaSP(agora)
-  const porDia = new Map<number, { alunoId: string; inicio: number; remarcada: boolean; deEm?: number; remarcacaoId?: string; bloqueadaPor?: number }[]>()
+  type Linha = { alunoId: string; inicio: number; remarcada: boolean; deEm?: number; remarcacaoId?: string; bloqueadaPor?: number; reposicao?: boolean; reposicaoId?: string; falta?: boolean; desm?: Desmarcacao }
+  const porDia = new Map<number, Linha[]>()
+  const fimJanela2 = seg + 14 * DIA
   for (const [alunoId, f] of fixos.dados) {
     if (!nomes.has(alunoId)) continue
     const dele = remarcacoes.dados.filter((r) => r.alunoId === alunoId)
     const perfil = perfis.get(alunoId)
     const plano = planos.find((p) => p.id === perfil?.planoId) ?? null
     // Consultoria não tem aulas; pacote mostra só as aulas do pacote (fechado = nenhuma depois da última).
-    const aulasDele = aulasDoAluno(plano, f, dele, lerPacote(perfil), agora).doPlano
+    const desmDele = desm.dados.filter((x) => x.alunoId === alunoId)
+    const aulasDele = aulasDoAluno(plano, f, dele, lerPacote(perfil), agora, 2, desmDele, repos.dados.filter((x) => x.alunoId === alunoId)).doPlano
+    // Aulas desmarcadas (repoe/cancelada) saem da lista do aluno, mas o coach as vê riscadas com o selo do tipo.
+    for (const x of desmDele) {
+      if (x.tipo === 'falta' || x.em < seg || x.em >= fimJanela2 || aulasDele.some((a) => a.inicio === x.em)) continue
+      const dia = seg + Math.floor((x.em - seg) / DIA) * DIA
+      porDia.set(dia, [...(porDia.get(dia) ?? []), { alunoId, inicio: x.em, remarcada: false, desm: x }])
+    }
     for (const a of aulasDele) {
-      const ocupante = a.remarcacaoId && a.deEm !== undefined ? ocupanteDoOriginal({ id: a.remarcacaoId, deEm: a.deEm }, aulasDele) : undefined
+      const ocupante = a.remarcacaoId && a.deEm !== undefined ? ocupanteDoOriginal({ id: a.remarcacaoId, deEm: a.deEm }, aulasDele, horarios.dados?.duracaoMin ?? DURACAO_PADRAO) : undefined
       const dia = seg + Math.floor((a.inicio - seg) / DIA) * DIA
-      porDia.set(dia, [...(porDia.get(dia) ?? []), { alunoId, ...a, bloqueadaPor: ocupante?.inicio }])
+      porDia.set(dia, [...(porDia.get(dia) ?? []), { alunoId, ...a, bloqueadaPor: ocupante?.inicio, desm: a.falta ? desmDele.find((x) => x.em === a.inicio) : undefined }])
     }
   }
+  // Avaliações físicas agendadas entram no mesmo dia a dia.
+  const avPorDia = new Map<number, { id: string; alunoId: string; em: number }[]>()
+  for (const v of avaliacoes.dados) {
+    if (!nomes.has(v.alunoId)) continue
+    const dia = seg + Math.floor((v.em - seg) / DIA) * DIA
+    avPorDia.set(dia, [...(avPorDia.get(dia) ?? []), v])
+  }
+  // Reposições por aluno: saldo para marcar e o uso do mês ("já usou X de N em dezembro"; o coach não é bloqueado pelo limite).
+  const mesAgora = mesDe(agora)
+  const saldos = ativos
+    .map((al) => {
+      const mine = desm.dados.filter((x) => x.alunoId === al.id)
+      const n = saldoReposicao(mine, repos.dados.filter((x) => x.alunoId === al.id))
+      const N = reposicoesDoPlano(planos.find((p) => p.id === al.planoId))
+      return { id: al.id, nome: al.nome, n, usadas: N > 0 ? ` (já usou ${usadasNoMes(mine, mesAgora)} de ${N} em ${nomeDoMes(mesAgora)})` : '' }
+    })
+    .filter((x) => x.n > 0)
+  // Só deixa gravar ou restaurar horário com tudo carregado.
+  const pronto = !fixos.carregando && !remarcacoes.carregando && !avaliacoes.carregando && !desm.carregando && !repos.carregando && !horarios.carregando
+  const duracaoAula = horarios.dados?.duracaoMin ?? DURACAO_PADRAO
   const carregando = (fixos.carregando || alunos.carregando) && fixos.dados.size === 0
   const semanas = [0, 1].map((s) => Array.from({ length: 7 }, (_, i) => seg + (s * 7 + i) * DIA))
+  // Avaliações depois destas duas semanas (dá para agendar até 4 semanas à frente): lista própria, com o mesmo Apagar.
+  const fimJanela = seg + 14 * DIA
+  const depoisRepos = repos.dados.filter((x) => nomes.has(x.alunoId) && x.em >= fimJanela)
+  const depois = [
+    ...avaliacoes.dados.filter((v) => nomes.has(v.alunoId) && v.em >= fimJanela).map((v) => ({ ...v, repo: false })),
+    ...depoisRepos.map((x) => ({ ...x, repo: true })),
+  ].sort((a, b) => a.em - b.em)
 
   return (
     <Pagina titulo="Agenda" voltar={<BotaoVoltar para="/alunos" />}>
       {erro && <div className="mb-4"><Aviso>{erro}</Aviso></div>}
+      {saldos.length > 0 && (
+        <Cartao className="mb-4 space-y-1 !p-3">
+          <h2 className="text-sm font-bold">Reposições para marcar</h2>
+          {saldos.map((x) => <p key={x.id} className="text-sm text-slate-300">{primeiro(x.nome)}: {x.n} {x.n === 1 ? 'reposição' : 'reposições'} para marcar{x.usadas}</p>)}
+        </Cartao>
+      )}
       <p className="mb-4 text-xs text-slate-400">Horário de São Paulo. Não há limite de vagas: se dois alunos caírem no mesmo horário, apague uma remarcação.</p>
       {carregando ? (
         <p className="text-slate-400">Carregando…</p>
-      ) : fixos.dados.size === 0 ? (
+      ) : fixos.dados.size === 0 && avaliacoes.dados.length === 0 ? (
         <Cartao className="mb-4 text-slate-400">{semInternet ? TEXTO_SEM_INTERNET : 'Nenhum aluno com horário fixo ainda. Em Alunos, abra a engrenagem de um aluno com plano e toque em Horários das aulas.'}</Cartao>
       ) : (
         semanas.map((dias, s) => (
@@ -72,33 +124,114 @@ export default function Agenda() {
             <h2 className="text-base font-bold">{s === 0 ? 'Esta semana' : 'Próxima semana'}</h2>
             {dias.map((d) => {
               const aulas = (porDia.get(d) ?? []).sort((a, b) => a.inicio - b.inicio)
+              const avs = (avPorDia.get(d) ?? []).sort((a, b) => a.em - b.em)
               const hoje = agora >= d && agora < d + DIA
               return (
                 <Cartao key={d} className="space-y-1 !p-3">
                   <p className={`text-sm font-semibold ${hoje ? 'text-marca-300' : 'text-slate-300'}`}>
                     {DIAS_LONGOS[new Date(d - 3 * 3600_000).getUTCDay()]} {dataCurta(d)}{hoje ? ' · hoje' : ''}
                   </p>
-                  {aulas.length === 0 ? (
+                  {aulas.length === 0 && avs.length === 0 ? (
                     <p className="text-xs text-slate-400">Sem aulas</p>
                   ) : (
                     <ul className="divide-y divide-white/5">
-                      {aulas.map((a) => (
-                        <li key={`${a.alunoId}${a.inicio}`} className="flex min-h-11 items-center gap-2 py-1 text-sm">
-                          <span className="w-12 font-semibold tabular-nums">{rotuloAula(a.inicio).slice(4)}</span>
-                          <span className="min-w-0 flex-1 truncate">{primeiro(nomes.get(a.alunoId) ?? '')}</span>
-                          {a.remarcada && a.deEm !== undefined && <span className="rounded-full bg-amber-500/20 px-2 py-1 text-xs font-semibold text-amber-300">Remarcada de {rotuloAula(a.deEm)}</span>}
-                          {a.remarcacaoId && (a.bloqueadaPor !== undefined ? (
-                            <span className="text-xs text-slate-400">Para apagar, apague antes a remarcação que está em {rotuloAula(a.bloqueadaPor)}</span>
-                          ) : apagando === a.remarcacaoId ? (
+                      {avs.map((v) => (
+                        <li key={v.id} className="flex min-h-11 items-center gap-2 py-1 text-sm">
+                          <span className="w-12 font-semibold tabular-nums">{rotuloAvaliacao(v.em).slice(-5)}</span>
+                          <span className="min-w-0 flex-1 truncate">{primeiro(nomes.get(v.alunoId) ?? '')}</span>
+                          <span className="rounded-full bg-emerald-500/20 px-2 py-1 text-xs font-semibold text-emerald-300">Avaliação</span>
+                          {apagando === v.id ? (
                             <>
-                              <Botao tipo="alerta" onClick={() => { setErro(''); cancelarRemarcacao(a.remarcacaoId!).catch(falha); setApagando(null) }}>Apagar</Botao>
+                              <Botao tipo="alerta" onClick={() => { setErro(''); apagarAgendamentoAvaliacao(v.id).catch(falha); setApagando(null) }}>Apagar</Botao>
                               <Botao onClick={() => setApagando(null)}>Voltar</Botao>
                             </>
                           ) : (
-                            <Botao onClick={() => setApagando(a.remarcacaoId!)}>Apagar remarcação</Botao>
-                          ))}
+                            <Botao onClick={() => setApagando(v.id)}>Apagar avaliação</Botao>
+                          )}
                         </li>
                       ))}
+                      {aulas.map((a) => {
+                        const chave = `${a.alunoId}${a.inicio}`
+                        const feita = a.desm !== undefined // desmarcada (riscada) ou com falta
+                        const reposDela = a.desm ? repos.dados.find((r) => r.id === a.desm!.id) : undefined
+                        const aberto = menu === chave
+                        const marcar = (tipo: TipoDesmarcacao | null) => {
+                          setErro('')
+                          setMenu(null)
+                          setConfirmaTroca(null)
+                          const antiga = a.desm
+                          const mes = mesDe(a.inicio)
+                          const todos = desm.dados.filter((x) => x.alunoId === a.alunoId)
+                          // Recolocar a aula na lista (Desfazer, ou Mudar para Faltou vindo de repoe/cancelada) não pode cair em cima de
+                          // reposição, avaliação ou outra aula do aluno.
+                          if (antiga && antiga.tipo !== 'falta' && (tipo === null || tipo === 'falta')) {
+                            const aulasAluno = [
+                              ...[...porDia.values()].flat().filter((l) => l.alunoId === a.alunoId && !(l.desm && l.desm.tipo !== 'falta')).map((l) => ({ inicio: l.inicio, remarcada: false, reposicao: l.reposicao })),
+                              ...repos.dados.filter((r) => r.alunoId === a.alunoId && r.id !== antiga.id).map((r) => ({ inicio: r.em, remarcada: false, reposicao: true })),
+                            ]
+                            const c = conflitoNoHorario(a.inicio, { aulas: aulasAluno, ags: avaliacoes.dados.filter((v) => v.alunoId === a.alunoId) }, duracaoAula, [a.inicio])
+                            if (c) return setErro(textoConflito(c))
+                          }
+                          if (tipo === null && antiga) return void apagarDesmarcacao(antiga.id, reposDela?.id).catch(falha)
+                          if (tipo === null || tipo === antiga?.tipo) return
+                          const n = nDoCoach(todos.filter((x) => x.id !== antiga?.id), a.alunoId, mes, tipo)
+                          if (n === null) return setErro('Não há mais número livre para marcar nesta aula este mês.')
+                          if (antiga) trocarTipoDesmarcacao(antiga, tipo, n, reposDela?.id).catch(falha)
+                          else criarDesmarcacao(a.alunoId, n, a.inicio, tipo, true).catch(falha)
+                        }
+                        return (
+                          <li key={chave} className="py-1 text-sm">
+                            <div className="flex min-h-11 flex-wrap items-center gap-2">
+                              <span className={`w-12 font-semibold tabular-nums ${a.desm && a.desm.tipo !== 'falta' ? 'line-through opacity-60' : ''}`}>{rotuloAula(a.inicio).slice(4)}</span>
+                              <span className={`min-w-0 flex-1 truncate ${a.desm && a.desm.tipo !== 'falta' ? 'line-through opacity-60' : ''}`}>{primeiro(nomes.get(a.alunoId) ?? '')}</span>
+                              {a.desm && <span className="rounded-full bg-red-500/20 px-2 py-1 text-xs font-semibold text-red-300">{rotuloSelo(a.desm.tipo)}</span>}
+                              {a.reposicao && <span className="rounded-full bg-sky-500/20 px-2 py-1 text-xs font-semibold text-sky-300">Reposição</span>}
+                              {a.remarcada && a.deEm !== undefined && <span className="rounded-full bg-amber-500/20 px-2 py-1 text-xs font-semibold text-amber-300">Remarcada de {rotuloAula(a.deEm)}</span>}
+                              {a.reposicao && a.reposicaoId && (apagando === a.reposicaoId ? (
+                                <>
+                                  <Botao tipo="alerta" onClick={() => { setErro(''); cancelarReposicao(a.reposicaoId!).catch(falha); setApagando(null) }}>Apagar</Botao>
+                                  <Botao onClick={() => setApagando(null)}>Voltar</Botao>
+                                </>
+                              ) : (
+                                <Botao onClick={() => setApagando(a.reposicaoId!)}>Apagar reposição</Botao>
+                              ))}
+                              {!a.reposicao && <Botao disabled={!pronto} onClick={() => { setMenu(aberto ? null : chave); setConfirmaTroca(null) }}>{feita ? 'Mudar' : 'Marcar'}</Botao>}
+                              {a.remarcacaoId && !feita && (a.bloqueadaPor === undefined && a.deEm !== undefined && conflitoNoHorario(a.deEm, { aulas: [], ags: avaliacoes.dados.filter((v) => v.alunoId === a.alunoId) }, duracaoAula) ? (
+                                <span className="text-xs text-slate-400">Para apagar, apague antes a avaliação marcada no horário original ({rotuloAula(a.deEm)})</span>
+                              ) : a.bloqueadaPor !== undefined ? (
+                                <span className="text-xs text-slate-400">Para apagar, apague antes a remarcação que está em {rotuloAula(a.bloqueadaPor)}</span>
+                              ) : apagando === a.remarcacaoId ? (
+                                <>
+                                  <Botao tipo="alerta" onClick={() => { setErro(''); cancelarRemarcacao(a.remarcacaoId!).catch(falha); setApagando(null) }}>Apagar</Botao>
+                                  <Botao onClick={() => setApagando(null)}>Voltar</Botao>
+                                </>
+                              ) : (
+                                <Botao onClick={() => setApagando(a.remarcacaoId!)}>Apagar remarcação</Botao>
+                              ))}
+                            </div>
+                            {aberto && (
+                              <div className="space-y-2 pb-2">
+                                {reposDela && confirmaTroca?.chave === chave ? (
+                                  <>
+                                    <p className="text-sm text-amber-300">Esta aula já tem reposição marcada ({rotuloAula(reposDela.em)}). Ela será apagada junto. Continuar?</p>
+                                    <div className="flex gap-2">
+                                      <Botao tipo="alerta" onClick={() => marcar(confirmaTroca.tipo)}>Continuar</Botao>
+                                      <Botao onClick={() => setConfirmaTroca(null)}>Voltar</Botao>
+                                    </div>
+                                  </>
+                                ) : (
+                                  <div className="flex flex-wrap gap-2">
+                                    {TIPOS_DESMARCACAO.map((t) => (
+                                      <Botao key={t.id} disabled={a.desm?.tipo === t.id} onClick={() => (reposDela && t.id !== 'repoe' ? setConfirmaTroca({ chave, tipo: t.id }) : marcar(t.id))}>{t.rotulo}</Botao>
+                                    ))}
+                                    {feita && <Botao tipo="alerta" onClick={() => (reposDela ? setConfirmaTroca({ chave, tipo: null }) : marcar(null))}>Desfazer</Botao>}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </li>
+                        )
+                      })}
                     </ul>
                   )}
                 </Cartao>
@@ -106,6 +239,33 @@ export default function Agenda() {
             })}
           </section>
         ))
+      )}
+      {!carregando && depois.length > 0 && (
+        <section className="mb-5 space-y-2">
+          <h2 className="text-base font-bold">{depoisRepos.length > 0 ? 'Próximas avaliações e reposições' : 'Próximas avaliações'}</h2>
+          <Cartao className="!p-3">
+            <ul className="divide-y divide-white/5">
+              {depois.map((v) => {
+                const chave = `${v.repo ? 'r' : 'a'}:${v.id}` // avaliação e reposição usam o mesmo formato de id
+                return (
+                  <li key={chave} className="flex min-h-11 items-center gap-2 py-1 text-sm">
+                    <span className="font-semibold tabular-nums">{rotuloAvaliacao(v.em)} ({dataCurta(v.em)})</span>
+                    <span className="min-w-0 flex-1 truncate">{primeiro(nomes.get(v.alunoId) ?? '')}</span>
+                    {v.repo && <span className="rounded-full bg-sky-500/20 px-2 py-1 text-xs font-semibold text-sky-300">Reposição</span>}
+                    {apagando === chave ? (
+                      <>
+                        <Botao tipo="alerta" onClick={() => { setErro(''); (v.repo ? cancelarReposicao(v.id) : apagarAgendamentoAvaliacao(v.id)).catch(falha); setApagando(null) }}>Apagar</Botao>
+                        <Botao onClick={() => setApagando(null)}>Voltar</Botao>
+                      </>
+                    ) : (
+                      <Botao onClick={() => setApagando(chave)}>{v.repo ? 'Apagar reposição' : 'Apagar avaliação'}</Botao>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </Cartao>
+        </section>
       )}
       <Livres livres={horarios.dados?.livres ?? []} duracaoMin={horarios.dados?.duracaoMin ?? DURACAO_PADRAO} onErro={falha} />
     </Pagina>

@@ -135,6 +135,35 @@ describe('podeRemarcar e n livre', () => {
   })
 })
 
+describe('cancelar remarcação com duração', () => {
+  const r1 = rem('r1', '2026-12-10 10:00', '2026-12-11 10:00', '2026-12-07')
+  const agora = sp('2026-12-07 08:00')
+  const remarcada = { inicio: sp('2026-12-11 10:00'), remarcada: true, deEm: r1.deEm, remarcacaoId: 'r1' }
+  const reposicao = { inicio: sp('2026-12-10 10:30'), remarcada: false, reposicao: true }
+  it('reposição que só sobrepõe o horário original impede voltar (com duração)', () => {
+    expect(podeCancelar(r1, agora, [remarcada, reposicao], 60)).toBe(false)
+    expect(ocupanteDoOriginal(r1, [remarcada, reposicao], 60)).toBe(reposicao)
+  })
+  it('sem sobreposição ou sem duração (só instante exato) pode', () => {
+    expect(podeCancelar(r1, agora, [remarcada, { ...reposicao, inicio: sp('2026-12-10 11:00') }], 60)).toBe(true)
+    expect(podeCancelar(r1, agora, [remarcada, reposicao])).toBe(true)
+    expect(podeCancelar(r1, agora, [remarcada], 60)).toBe(true)
+  })
+})
+
+describe('opcoesDeRemarcacao com duração (horários quebrados)', () => {
+  const agora = sp('2026-12-07 08:00')
+  const aula = { inicio: sp('2026-12-08 18:00'), remarcada: false }
+  const reposicao = { inicio: sp('2026-12-10 10:00'), remarcada: false, reposicao: true }
+  const livres = [{ dia: 4, hora: '10:30' }, { dia: 4, hora: '11:00' }, { dia: 4, hora: '09:15' }, { dia: 2, hora: '18:30' }]
+  it('recusa destino que sobrepõe outra aula pela duração e aceita o que encosta', () => {
+    expect(opcoesDeRemarcacao(aula, livres, [aula, reposicao], agora, 60).map(rotuloAula)).toEqual(['ter 18:30', 'qui 11:00'])
+  })
+  it('sem duração só o instante exato bloqueia (comportamento antigo)', () => {
+    expect(opcoesDeRemarcacao(aula, livres, [aula, reposicao], agora).map(rotuloAula)).toContain('qui 10:30')
+  })
+})
+
 describe('opcoesDeRemarcacao', () => {
   const livres = [{ dia: 2, hora: '18:00' }, { dia: 4, hora: '19:00' }, { dia: 0, hora: '23:30' }, { dia: 1, hora: '07:00' }]
   const agora = sp('2026-12-07 18:30')

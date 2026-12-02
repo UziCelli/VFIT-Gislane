@@ -23,6 +23,9 @@ export interface Aula {
   remarcada: boolean // veio de uma remarcação (o horário original saiu)
   deEm?: number // horário fixo de onde saiu
   remarcacaoId?: string
+  reposicao?: boolean // aula de reposição (fase 6): não remarca nem desmarca, só cancela
+  reposicaoId?: string
+  falta?: boolean // o coach marcou falta nesta aula (fase 6)
 }
 
 // Mesmos limites de firestore.rules.
@@ -161,30 +164,37 @@ export const idRemarcacao = (uid: string, semana: string, n: number) => `${uid}_
 // Mais de 24 h à frente (24 h exatas não conta no app: a regra confere com a hora do servidor, um pouco depois).
 export const comAntecedencia = (t: number, agora: number) => t - agora > ANTECEDENCIA_MS
 
-// A aula pode ser remarcada: é um horário fixo (a regra só aceita o `deEm` dos fixos), falta mais de 24 h e ainda há n livre na semana.
+// A aula pode ser remarcada: é um horário fixo (nunca reposição) (a regra só aceita o `deEm` dos fixos), falta mais de 24 h e ainda há n livre na semana.
 export function podeRemarcar(aula: Aula, remarcacoes: Remarcacao[], uid: string, limiteSemana: number, agora: number): boolean {
-  if (aula.remarcada || !comAntecedencia(aula.inicio, agora)) return false
+  if (aula.remarcada || aula.reposicao || aula.falta || !comAntecedencia(aula.inicio, agora)) return false
   return primeiroNLivre(remarcacoes, uid, semanaDe(aula.inicio), limiteSemana) !== null
 }
 
+// Duas aulas de `duracaoMin` começando em `t` e `o` se sobrepõem.
+export const sobrepoe = (t: number, o: number, duracaoMin: number) => t < o + duracaoMin * MIN && o < t + duracaoMin * MIN
+
 // Horários possíveis para a nova aula: os livres do coach na mesma semana da aula, a mais de 24 h, que o aluno ainda não ocupa.
-export function opcoesDeRemarcacao(aula: Aula, livres: Horario[], aulasDoAluno: Aula[], agora: number): number[] {
+// Com `duracaoMin`, também recusa o que sobrepõe (pela duração) outra aula do aluno, reposições incluídas (horários quebrados:
+// qui 10:30 em cima de qui 10:00). A própria aula que sai só bloqueia o instante exato dela.
+export function opcoesDeRemarcacao(aula: Aula, livres: Horario[], aulasDoAluno: Aula[], agora: number, duracaoMin?: number): number[] {
   const seg = segundaSP(aula.inicio)
   const ocupados = new Set(aulasDoAluno.map((a) => a.inicio))
+  const outras = aulasDoAluno.filter((a) => a.inicio !== aula.inicio)
   return livres
     .map((h) => instanteNaSemana(seg, h))
-    .filter((t) => comAntecedencia(t, agora) && !ocupados.has(t))
+    .filter((t) => comAntecedencia(t, agora) && !ocupados.has(t) && (duracaoMin === undefined || !outras.some((o) => sobrepoe(t, o.inicio, duracaoMin))))
     .sort((a, b) => a - b)
 }
 
 // Pode cancelar a remarcação (voltar ao horário fixo): a aula original ainda está a mais de 24 h e o horário dela
 // não foi ocupado por outra aula do aluno (ex.: outra remarcação foi para lá); senão ficariam duas aulas no mesmo instante.
-export const podeCancelar = (r: Remarcacao, agora: number, aulasDoAluno: Aula[] = []) =>
-  comAntecedencia(r.deEm, agora) && !ocupanteDoOriginal(r, aulasDoAluno)
+export const podeCancelar = (r: Remarcacao, agora: number, aulasDoAluno: Aula[] = [], duracaoMin?: number) =>
+  comAntecedencia(r.deEm, agora) && !ocupanteDoOriginal(r, aulasDoAluno, duracaoMin)
 // Outra aula do aluno que está no horário original da remarcação (ex.: sex→ter depois de ter→qui). Vale também para o coach:
 // apagar a remarcação nesse caso juntaria duas aulas no mesmo instante.
-export const ocupanteDoOriginal = (r: { id: string; deEm: number }, aulasDoAluno: Aula[]) =>
-  aulasDoAluno.find((a) => a.inicio === r.deEm && a.remarcacaoId !== r.id)
+// Com `duracaoMin`, conta também a aula que só sobrepõe o horário original (reposição qui 10:30 em cima de qui 10:00 de 60 min).
+export const ocupanteDoOriginal = (r: { id: string; deEm: number }, aulasDoAluno: Aula[], duracaoMin?: number) =>
+  aulasDoAluno.find((a) => (duracaoMin === undefined ? a.inicio === r.deEm : sobrepoe(a.inicio, r.deEm, duracaoMin)) && a.remarcacaoId !== r.id)
 
 // Aviso (não bloqueia) quando os fixos passam das aulas por semana do plano.
 export const passaDoPlano = (nFixos: number, aulasSemana: number) => nFixos > aulasSemana
@@ -238,9 +248,10 @@ export function lerPacote(perfil: { pacoteDesde?: unknown; pacoteFeitas?: unknow
 // é >= desde; a aula remarcada mantém o destino, mesmo que caia depois de outro fixo da semana (o corte não troca a aula
 // remarcada por outro fixo). Destino igual a outro fixo: fica uma aula só nesse instante, como em aulasDasSemanas.
 // Fixos vazios ou sem aulas suficientes dentro do teto de semanas devolvem menos de `restantes` instantes (nunca trava).
-export function aulasDoPacote(fixos: Horario[], remarcacoes: Remarcacao[], desde: number, restantes: number): number[] {
+export function aulasDoPacote(fixos: Horario[], remarcacoes: Remarcacao[], desde: number, restantes: number, naoContam: number[] = []): number[] {
   if (!Number.isFinite(desde) || fixos.length === 0 || !Number.isInteger(restantes) || restantes < 1) return []
   const porDe = new Map(remarcacoes.map((r) => [r.deEm, r.paraEm]))
+  const pulos = new Set(naoContam) // desmarcadas `repoe` (fase 6): saem da conta e o pacote se estende uma aula; cancelada e falta contam
   const usados = new Set<number>()
   const r: number[] = []
   const primeira = segundaSP(desde)
@@ -249,7 +260,7 @@ export function aulasDoPacote(fixos: Horario[], remarcacoes: Remarcacao[], desde
     for (const t of originais) {
       if (r.length >= restantes) break
       const efetivo = porDe.get(t) ?? t
-      if (efetivo < desde || usados.has(efetivo)) continue
+      if (efetivo < desde || usados.has(efetivo) || pulos.has(efetivo)) continue
       usados.add(efetivo)
       r.push(efetivo)
     }
@@ -274,9 +285,9 @@ export function situacaoPacote(aulas: number[], total: number, agora: number, an
 
 // Aulas já feitas do pacote até `agora` (com os fixos e remarcações de hoje), contando as `antes` de antes de `desde`.
 // É o que se grava em pacoteFeitas antes de trocar os fixos, para os fixos novos valerem só dali em diante.
-export function feitasDoPacote(fixos: Horario[], remarcacoes: Remarcacao[], pacote: PacoteBase, total: number, agora: number): number {
+export function feitasDoPacote(fixos: Horario[], remarcacoes: Remarcacao[], pacote: PacoteBase, total: number, agora: number, naoContam: number[] = []): number {
   const antes = Math.min(total, pacote.feitas)
-  return situacaoPacote(aulasDoPacote(fixos, remarcacoes, pacote.desde, total - antes), total, agora, antes).feitas
+  return situacaoPacote(aulasDoPacote(fixos, remarcacoes, pacote.desde, total - antes, naoContam), total, agora, antes).feitas
 }
 
 // 'qua 17/12' (dia curto e data, em São Paulo).

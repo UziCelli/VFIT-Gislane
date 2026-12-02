@@ -1,7 +1,10 @@
 // Leitura da agenda (onSnapshot via useDoc/useLista). Documento malformado nunca derruba a tela.
 import { collection, doc, query, where } from 'firebase/firestore'
 import { useMemo } from 'react'
+import { aulasDoAluno, type PlanoComId } from './planos'
+import type { PacoteBase } from './aulas'
 import { lerFixos, lerHorarios, lerRemarcacao, type Horario, type HorariosCoach, type Remarcacao } from './aulas'
+import { lerDesmarcacao, lerReposicao, type Desmarcacao, type Reposicao } from './reposicoes'
 import { lerAgendamento, type Agendamento } from './avaliacaoAgenda'
 import { db } from './firebase'
 import { useDoc, useLista } from './hooks'
@@ -53,4 +56,28 @@ export function useTodosAgendamentos() {
   const r = useLista<object>(useMemo(() => query(collection(db, 'agendamentosAvaliacao')), []))
   const dados = useMemo(() => r.dados.map((d) => lerAgendamento(d.id, d)).filter((x): x is Agendamento => !!x), [r.dados])
   return { ...r, dados }
+}
+
+// Reposições (fase 6). Aluno: só as próprias (a regra exige o where por alunoId). Coach: todas.
+const lerLista = <T,>(dados: (object & { id: string })[], ler: (id: string, d: unknown) => T | null) => dados.map((d) => ler(d.id, d)).filter((x): x is T => !!x)
+export function useDesmarcacoes(uid: string | null | undefined) {
+  const r = useLista<object>(useMemo(() => (uid === undefined ? null : uid === null ? query(collection(db, 'desmarcacoes')) : query(collection(db, 'desmarcacoes'), where('alunoId', '==', uid))), [uid]))
+  const dados = useMemo<Desmarcacao[]>(() => lerLista(r.dados, lerDesmarcacao), [r.dados])
+  return { ...r, dados }
+}
+export function useReposicoes(uid: string | null | undefined) {
+  const r = useLista<object>(useMemo(() => (uid === undefined ? null : uid === null ? query(collection(db, 'reposicoes')) : query(collection(db, 'reposicoes'), where('alunoId', '==', uid))), [uid]))
+  const dados = useMemo<Reposicao[]>(() => lerLista(r.dados, lerReposicao), [r.dados])
+  return { ...r, dados }
+}
+
+// Tudo que as telas do aluno precisam das aulas (fixos, remarcações, desmarcações e reposições já juntos em aulasDoAluno), num lugar só.
+// `uid` null = não lê nada. `carregando` fica true até chegarem as quatro leituras (não ofereça horário antes disso).
+export function useAulasDoAluno(uid: string | null, plano: Pick<PlanoComId, 'tipo' | 'aulasPacote'> | null, base: PacoteBase | undefined, agora: number, nSemanas = 2) {
+  const fixos = useFixos(uid)
+  const rem = useRemarcacoesDoAluno(uid)
+  const desm = useDesmarcacoes(uid ?? undefined)
+  const repos = useReposicoes(uid ?? undefined)
+  const aulas = useMemo(() => aulasDoAluno(plano, fixos.dados, rem.dados, base, agora, nSemanas, desm.dados, repos.dados), [plano, fixos.dados, rem.dados, base, agora, nSemanas, desm.dados, repos.dados])
+  return { ...aulas, fixos, rem, desm, repos, carregando: !!uid && (fixos.carregando || rem.carregando || desm.carregando || repos.carregando) }
 }

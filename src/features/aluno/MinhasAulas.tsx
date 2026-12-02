@@ -1,15 +1,17 @@
 import { useState } from 'react'
-import { criarRemarcacao, cancelarRemarcacao } from '../../lib/acoes'
+import { apagarDesmarcacao, cancelarReposicao, criarDesmarcacao, criarRemarcacao, cancelarRemarcacao } from '../../lib/acoes'
 import {
   anoMesSP, aulasNoMes, DURACAO_PADRAO, horarioDe, nomeMes, opcoesDeRemarcacao, podeCancelar, podeRemarcar, primeiroNLivre, remarcacoesNaSemana, rotuloAula,
   rotuloDia, segundaSP, semanaDe, textoRemarcou, type Aula, type Horario, type PacoteBase,
 } from '../../lib/aulas'
-import { aulasDoAluno, resumoPlano, textoAvaliacoes, textoPacoteAluno, type PlanoComId } from '../../lib/planos'
+import { reposicoesDoPlano, resumoPlano, textoAvaliacoes, textoPacoteAluno, type PlanoComId } from '../../lib/planos'
 import { TEXTO_SEM_INTERNET, useHoje, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import { usePlanoDoAluno } from '../../lib/usePlanos'
-import { useAgendamentosDoAluno, useFixos, useHorariosCoach, useRemarcacoesDoAluno } from '../../lib/useAgenda'
-import { bateComAvaliacao } from '../../lib/avaliacaoAgenda'
+import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach } from '../../lib/useAgenda'
+import { bateComAvaliacao, mesDe, nomeDoMes, rotuloAvaliacao } from '../../lib/avaliacaoAgenda'
+import { N_REPOE_COACH_MAX, podeCancelarReposicao, podeDesmarcar, primeiroNLivre as primeiroNDesmarcacao, saldoReposicao, textoDesmarcar, textoSaldo, textoUsadasMes, usadasNoMes } from '../../lib/reposicoes'
+import MarcarReposicao from '../agenda/MarcarReposicao'
 import { diasDe, horasDe } from '../../lib/painelHorarios'
 import PainelHorarios from '../agenda/PainelHorarios'
 import { IcSeta } from '../../icones'
@@ -24,14 +26,14 @@ const dataCurta = (t: number) => new Date(t).toLocaleDateString('pt-BR', { day: 
 // "Seu pacote fechou. Fale com o coach para renovar."; online e híbrida: o nome do plano (e as avaliações da híbrida).
 export function CartaoDoPlano({ uid, plano, base }: { uid: string; plano: PlanoComId; base?: PacoteBase }) {
   const comAulas = plano.tipo === 'mensal' || plano.tipo === 'pacote'
-  const fixos = useFixos(comAulas ? uid : null)
-  const rem = useRemarcacoesDoAluno(comAulas && plano.tipo === 'pacote' ? uid : null)
   const agora = useHoje().getTime()
+  const a = useAulasDoAluno(comAulas ? uid : null, plano, base, agora)
+  const fixos = a.fixos
   let detalhe: string
   if (plano.tipo === 'hibrida') detalhe = `Inclui ${textoAvaliacoes(plano.avaliacoesMes)}`
   else if (plano.tipo === 'online') detalhe = 'Consultoria online'
   else if (plano.tipo === 'pacote') {
-    const { pacote } = aulasDoAluno(plano, fixos.dados, rem.dados, base, agora)
+    const { pacote } = a
     detalhe = pacote ? textoPacoteAluno(pacote.restantes, plano.aulasPacote ?? 0, pacote.ultima !== null ? rotuloDia(pacote.ultima) : null, pacote.fechado) : resumoPlano(plano)
   } else if (fixos.dados.length > 0) {
     const { ano, mes } = anoMesSP(agora)
@@ -49,12 +51,10 @@ export function CartaoDoPlano({ uid, plano, base }: { uid: string; plano: PlanoC
 // Cartão do Início: só para aluno com plano de aulas e com horários fixos. Mostra a próxima aula.
 export function CartaoAulas({ uid, plano, base }: { uid: string; plano: PlanoComId; base?: PacoteBase }) {
   const comAulas = plano.tipo === 'mensal' || plano.tipo === 'pacote'
-  const fixos = useFixos(comAulas ? uid : null)
-  const rem = useRemarcacoesDoAluno(comAulas ? uid : null)
   const agora = useHoje().getTime()
+  const { fixos, futuras, pacote } = useAulasDoAluno(comAulas ? uid : null, plano, base, agora)
   if (!comAulas || fixos.dados.length === 0) return null
-  const { futuras, pacote } = aulasDoAluno(plano, fixos.dados, rem.dados, base, agora)
-  if (pacote?.fechado) return null
+  if (pacote?.fechado && futuras.length === 0) return null // pacote fechado: some, a menos que ainda haja reposição marcada
   const prox = futuras[0]
   return (
     <a href="#/aulas" className="toque block">
@@ -73,8 +73,6 @@ export function CartaoAulas({ uid, plano, base }: { uid: string; plano: PlanoCom
 export default function MinhasAulas({ uid, planoId, base }: { uid: string; planoId?: string; base?: PacoteBase }) {
   const agora = useHoje().getTime()
   const plano = usePlanoDoAluno(planoId)
-  const fixos = useFixos(uid)
-  const rem = useRemarcacoesDoAluno(uid)
   const horarios = useHorariosCoach()
   // Avaliações marcadas: uma aula não pode ir (remarcar) nem voltar (cancelar a remarcação) para o horário de uma delas.
   const ags = useAgendamentosDoAluno(uid) // inclui as avulsas que o coach marca sem limite do plano
@@ -83,11 +81,20 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
   const [aula, setAula] = useState<Aula | null>(null) // aula que está sendo remarcada
   const [novo, setNovo] = useState<number | null>(null) // horário escolhido, esperando confirmar
   const [cancelando, setCancelando] = useState<string | null>(null)
+  const [desmarcando, setDesmarcando] = useState<number | null>(null) // início da aula que está pedindo confirmação de desmarcar
+  const [cancelandoRepo, setCancelandoRepo] = useState<string | null>(null)
+  const [marcandoRepo, setMarcandoRepo] = useState(false)
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
 
-  const { todas, futuras, pacote } = aulasDoAluno(plano, fixos.dados, rem.dados, base, agora)
+  const { todas, futuras, pacote, fixos, rem, desm, repos, carregando: carregandoAulas } = useAulasDoAluno(uid, plano, base, agora)
+  // Só deixa gravar horário com tudo carregado (aulas, remarcações, desmarcações, reposições, avaliações e horários do coach).
+  const pronto = !carregandoAulas && !ags.carregando && !horarios.carregando
+  // Destinos possíveis de remarcação com os dados de agora (a lista da tela e a revalidação do confirmar usam a mesma conta).
+  const destinos = (a: Aula) => (horarios.dados ? opcoesDeRemarcacao(a, horarios.dados.livres, todas, agora, duracao).filter((t) => !bateComAvaliacao(t, ags.dados, duracao)) : [])
   const seg = segundaSP(agora)
+  // Reposições além das 2 semanas da lista: ficam numa seção própria (senão o aluno não as veria nem cancelaria).
+  const reposDepois = repos.dados.filter((x) => x.em >= seg + 14 * DIA).sort((a, b) => a.em - b.em)
   const limite = plano?.ativo && !pacote?.fechado ? plano.remarcacoesSemana : 0
   const falha = (e: unknown) => {
     registrarErro('gravacao', `remarcacao: ${(e as { code?: string })?.code ?? e}`, e)
@@ -95,8 +102,22 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
     setEnviando(false)
   }
 
+  const reposMes = plano?.ativo ? reposicoesDoPlano(plano) : 0
+  const saldo = saldoReposicao(desm.dados, repos.dados)
+  const mesAgora = mesDe(agora)
+  function desmarcar(a: Aula) {
+    const n = primeiroNDesmarcacao(desm.dados, uid, mesDe(a.inicio), Math.min(reposMes, N_REPOE_COACH_MAX))
+    if (n === null) return setErro('Você já usou as reposições deste mês. Fale com o coach.')
+    setErro('')
+    setDesmarcando(null)
+    if (aula?.inicio === a.inicio) { setAula(null); setNovo(null) } // fecha a remarcação aberta desta aula
+    criarDesmarcacao(uid, n, a.inicio, 'repoe', false).catch(falha)
+  }
+
   function confirmar() {
     if (!aula || novo === null) return
+    if (desm.dados.some((x) => x.em === aula.inicio)) { setAula(null); setNovo(null); return setErro('Esta aula foi desmarcada. Escolha outra para remarcar.') } // origem desmarcada
+    if (!pronto || !destinos(aula).includes(novo)) { setNovo(null); return setErro('Este horário não está mais disponível. Escolha outro.') } // destino revalidado (reposição, avaliação ou aula nova)
     const n = primeiroNLivre(rem.dados, uid, semanaDe(aula.inicio), limite)
     if (n === null) return setErro('Você já usou as remarcações desta semana.')
     setErro('')
@@ -111,7 +132,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
     <main className="mx-auto max-w-md space-y-4 px-4 py-4">
       <BotaoVoltar para="/" />
       <h1 className="text-[28px] leading-tight">Minhas aulas</h1>
-      <p className="text-sm text-slate-400">Você pode remarcar ou cancelar uma remarcação com mais de 24 horas de antecedência.</p>
+      <p className="text-sm text-slate-400">Você pode remarcar, desmarcar ou cancelar uma remarcação com mais de 24 horas de antecedência.</p>
       {erro && <Aviso>{erro}</Aviso>}
       {carregando ? (
         <Msg>Carregando…</Msg>
@@ -132,11 +153,42 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                   <div className="flex items-center gap-2">
                     <p className="min-w-0 flex-1 text-base font-semibold">{rotuloAula(a.inicio)} · {dataCurta(a.inicio)}</p>
                     {a.remarcada && <span className="rounded-full bg-amber-500/20 px-2 py-1 text-xs font-semibold text-amber-300">Remarcada</span>}
+                    {a.reposicao && <span className="rounded-full bg-sky-500/20 px-2 py-1 text-xs font-semibold text-sky-300">Reposição</span>}
+                    {a.falta && <span className="rounded-full bg-red-500/20 px-2 py-1 text-xs font-semibold text-red-300">Faltou</span>}
                   </div>
                   {a.remarcada && a.deEm !== undefined && <p className="text-xs text-slate-400">Era {rotuloAula(a.deEm)}</p>}
                   <div className="flex flex-wrap gap-2">
-                    {podeRemarcar(a, rem.dados, uid, limite, agora) && <Botao onClick={() => { setAula(a); setNovo(null); setErro('') }}>Remarcar</Botao>}
-                    {a.remarcacaoId && a.deEm !== undefined && rem.dados.some((r) => r.id === a.remarcacaoId && podeCancelar(r, agora, todas) && !bateComAvaliacao(r.deEm, ags.dados, duracao)) && (
+                    {pronto && podeRemarcar(a, rem.dados, uid, limite, agora) && <Botao onClick={() => { setAula(a); setNovo(null); setErro('') }}>Remarcar</Botao>}
+                    {pronto && aula?.inicio !== a.inicio && podeDesmarcar(a, desm.dados, uid, reposMes, agora) && (
+                      desmarcando === a.inicio ? (
+                        <div className="w-full space-y-2">
+                          <p className="text-sm">{textoDesmarcar(rotuloAvaliacao(a.inicio))}</p>
+                          <div className="flex gap-2">
+                            <Botao tipo="alerta" disabled={semInternet} onClick={() => desmarcar(a)}>Desmarcar</Botao>
+                            <Botao onClick={() => setDesmarcando(null)}>Manter</Botao>
+                          </div>
+                        </div>
+                      ) : (
+                        <Botao onClick={() => { setDesmarcando(a.inicio); setErro('') }}>Desmarcar</Botao>
+                      )
+                    )}
+                    {pronto && aula?.inicio !== a.inicio && !a.remarcada && !a.reposicao && !a.falta && a.inicio - agora > 24 * 3600_000 && !podeDesmarcar(a, desm.dados, uid, reposMes, agora) && plano?.ativo && (
+                      <p className="w-full text-xs text-slate-400">{reposMes === 0 ? 'Seu plano não tem reposição pelo app.' : 'Neste mês você já usou as reposições do plano.'} Desmarcar não gera reposição: fale com o coach.</p>
+                    )}
+                    {a.reposicao && a.reposicaoId && podeCancelarReposicao({ id: a.reposicaoId, alunoId: uid, em: a.inicio }, agora) && (
+                      cancelandoRepo === a.reposicaoId ? (
+                        <div className="w-full space-y-2">
+                          <p className="text-sm">Cancelar a reposição de {rotuloAvaliacao(a.inicio)}? O crédito volta para você.</p>
+                          <div className="flex gap-2">
+                            <Botao tipo="alerta" onClick={() => { setErro(''); cancelarReposicao(a.reposicaoId!).catch(falha); setCancelandoRepo(null) }}>Cancelar reposição</Botao>
+                            <Botao onClick={() => setCancelandoRepo(null)}>Manter</Botao>
+                          </div>
+                        </div>
+                      ) : (
+                        <Botao onClick={() => setCancelandoRepo(a.reposicaoId!)}>Cancelar reposição</Botao>
+                      )
+                    )}
+                    {pronto && a.remarcacaoId && a.deEm !== undefined && rem.dados.some((r) => r.id === a.remarcacaoId && podeCancelar(r, agora, todas, duracao) && !bateComAvaliacao(r.deEm, ags.dados, duracao)) && (
                       cancelando === a.remarcacaoId ? (
                         <>
                           <Botao tipo="alerta" onClick={() => { setErro(''); cancelarRemarcacao(a.remarcacaoId!).catch(falha); setCancelando(null) }}>Voltar para {rotuloAula(a.deEm)}</Botao>
@@ -154,12 +206,54 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
         })
       )}
 
+      {plano && (reposicoesDoPlano(plano) > 0 || saldo > 0) && (
+        <Quadro className="space-y-2">
+          <h2 className="text-base font-bold">Reposições</h2>
+          {plano && <p className="text-sm text-slate-400">{textoUsadasMes(usadasNoMes(desm.dados, mesAgora), reposicoesDoPlano(plano), nomeDoMes(mesAgora))}</p>}
+          {saldo > 0 ? (
+            <>
+              <p className="text-sm">{textoSaldo(saldo)}</p>
+              {!marcandoRepo && <Botao tipo="primario" disabled={!pronto} onClick={() => { setMarcandoRepo(true); setErro('') }}>Marcar reposição</Botao>}
+            </>
+          ) : (
+            <p className="text-sm text-slate-400">Nenhuma reposição para marcar.</p>
+          )}
+          {marcandoRepo && <MarcarReposicao alunoId={uid} plano={plano} base={base} porCoach={false} onFechar={() => setMarcandoRepo(false)} />}
+          {saldo > 0 && !marcandoRepo && <p className="text-xs text-slate-400">O crédito não vence.</p>}
+        </Quadro>
+      )}
+
+      {reposDepois.length > 0 && (
+        <Quadro className="space-y-2">
+          <h2 className="text-base font-bold">Próximas reposições</h2>
+          {reposDepois.map((x) => (
+            <div key={x.id} className="flex flex-wrap items-center gap-2">
+              <p className="min-w-0 flex-1 text-sm font-semibold">{rotuloAula(x.em)} · {dataCurta(x.em)}</p>
+              <span className="rounded-full bg-sky-500/20 px-2 py-1 text-xs font-semibold text-sky-300">Reposição</span>
+              {podeCancelarReposicao(x, agora) && (
+                cancelandoRepo === x.id ? (
+                  <div className="w-full space-y-2">
+                    <p className="text-sm">Cancelar a reposição de {rotuloAvaliacao(x.em)}? O crédito volta para você.</p>
+                    <div className="flex gap-2">
+                      <Botao tipo="alerta" onClick={() => { setErro(''); cancelarReposicao(x.id).catch(falha); setCancelandoRepo(null) }}>Cancelar reposição</Botao>
+                      <Botao onClick={() => setCancelandoRepo(null)}>Manter</Botao>
+                    </div>
+                  </div>
+                ) : (
+                  <Botao onClick={() => setCancelandoRepo(x.id)}>Cancelar reposição</Botao>
+                )
+              )}
+            </div>
+          ))}
+        </Quadro>
+      )}
+
       {aula && (
         <Quadro className="space-y-3">
           <h2 className="text-base font-bold">Remarcar {rotuloAula(aula.inicio)}</h2>
           {novo === null ? (
             (() => {
-              const op = horarios.dados ? opcoesDeRemarcacao(aula, horarios.dados.livres, todas, agora).filter((t) => !bateComAvaliacao(t, ags.dados, duracao)) : []
+              const op = destinos(aula)
               const hs = op.map(horarioDe)
               const chave = (h: Horario) => `${h.dia}${h.hora}`
               const porHorario = new Map(op.map((t) => [chave(horarioDe(t)), t]))
@@ -178,7 +272,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
             <p className="text-sm">{textoRemarcou(aula.inicio, novo)}.</p>
           )}
           <div className="flex flex-wrap gap-2">
-            {novo !== null && <Botao tipo="primario" carregando={enviando} disabled={enviando || semInternet} onClick={confirmar}>Confirmar</Botao>}
+            {novo !== null && <Botao tipo="primario" carregando={enviando} disabled={enviando || semInternet || !pronto} onClick={confirmar}>Confirmar</Botao>}
             <Botao disabled={enviando} onClick={() => (novo !== null ? setNovo(null) : setAula(null))}>{novo !== null ? 'Escolher outro' : 'Fechar'}</Botao>
           </div>
           {semInternet && novo !== null && <p className="text-xs text-slate-400">{TEXTO_SEM_INTERNET}</p>}

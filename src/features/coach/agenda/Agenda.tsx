@@ -2,7 +2,7 @@ import { collection, query, where } from 'firebase/firestore'
 import { useMemo, useState } from 'react'
 import type { Usuario } from '../../../lib/acesso'
 import { cancelarRemarcacao, salvarHorariosLivres } from '../../../lib/acoes'
-import { ocupanteDoOriginal, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, LIVRES_MAX, mesmoHorario, rotuloAula, segundaSP, type Horario } from '../../../lib/aulas'
+import { ocupanteDoOriginal, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, LIVRES_MAX, lerPacote, mesmoHorario, rotuloAula, segundaSP, type Horario } from '../../../lib/aulas'
 import { db } from '../../../lib/firebase'
 import { useHoje, useLista, useSemInternet, TEXTO_SEM_INTERNET } from '../../../lib/hooks'
 import { registrarErro } from '../../../lib/log'
@@ -51,7 +51,7 @@ export default function Agenda() {
     const perfil = perfis.get(alunoId)
     const plano = planos.find((p) => p.id === perfil?.planoId) ?? null
     // Consultoria não tem aulas; pacote mostra só as aulas do pacote (fechado = nenhuma depois da última).
-    const aulasDele = aulasDoAluno(plano, f, dele, perfil?.pacoteInicio, agora).doPlano
+    const aulasDele = aulasDoAluno(plano, f, dele, lerPacote(perfil), agora).doPlano
     for (const a of aulasDele) {
       const ocupante = a.remarcacaoId && a.deEm !== undefined ? ocupanteDoOriginal({ id: a.remarcacaoId, deEm: a.deEm }, aulasDele) : undefined
       const dia = seg + Math.floor((a.inicio - seg) / DIA) * DIA

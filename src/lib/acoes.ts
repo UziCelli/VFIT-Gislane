@@ -22,7 +22,7 @@ import {
 import { FirebaseError } from 'firebase/app'
 import { registrarErro } from './log'
 import { idAgendamento, mesDe } from './avaliacaoAgenda'
-import { dataSP, idRemarcacao, ordenarHorarios, semanaDe, type Horario } from './aulas'
+import { idRemarcacao, ordenarHorarios, semanaDe, type Horario } from './aulas'
 import { acompanharSeries, chavesDeSeries } from './seriesPendentes'
 import {
   addDoc,
@@ -111,19 +111,21 @@ export function editarPlano(id: string, d: DadosPlano, alunosAtualizarMensalidad
 
 export const ativarPlano = (id: string, ativo: boolean) => updateDoc(doc(db, 'planos', id), { ativo })
 
-// Atribui o plano e a mensalidade numa única escrita. Pacote começa hoje (pacoteInicio); outro tipo apaga o início de um pacote anterior.
+// Atribui o plano e a mensalidade numa única escrita. Pacote começa agora (pacoteDesde = instante atual, 0 aulas feitas);
+// outro tipo apaga os dois campos de um pacote anterior. O instante vem do relógio do app: a mesma hora serve para contar as aulas.
 export const atribuirPlano = (uid: string, plano: { id: string; valor: number; tipo?: TipoPlano }) =>
   updateDoc(doc(db, 'usuarios', uid), {
     planoId: plano.id,
     mensalidade: plano.valor,
-    pacoteInicio: plano.tipo === 'pacote' ? dataSP(Date.now()) : deleteField(),
+    pacoteDesde: plano.tipo === 'pacote' ? Timestamp.now() : deleteField(),
+    pacoteFeitas: plano.tipo === 'pacote' ? 0 : deleteField(),
   })
 
-// Renova o pacote: as aulas voltam a contar a partir de hoje.
-export const renovarPacote = (uid: string) => updateDoc(doc(db, 'usuarios', uid), { pacoteInicio: dataSP(Date.now()) })
+// Renova o pacote: conta de novo a partir de agora (a aula de hoje que já começou não entra; a de mais tarde entra).
+export const renovarPacote = (uid: string) => updateDoc(doc(db, 'usuarios', uid), { pacoteDesde: Timestamp.now(), pacoteFeitas: 0 })
 
-// Tira o plano (e o início do pacote) e mantém a mensalidade como está.
-export const tirarPlano = (uid: string) => updateDoc(doc(db, 'usuarios', uid), { planoId: deleteField(), pacoteInicio: deleteField() })
+// Tira o plano (e o pacote) e mantém a mensalidade como está.
+export const tirarPlano = (uid: string) => updateDoc(doc(db, 'usuarios', uid), { planoId: deleteField(), pacoteDesde: deleteField(), pacoteFeitas: deleteField() })
 
 // ---------- agenda das aulas (fase 3) ----------
 // config/horarios: horários em que o coach atende. agenda/{alunoId}: horários fixos do aluno. Só o coach grava (regras).
@@ -131,8 +133,11 @@ export const salvarHorariosLivres = (livres: Horario[], duracaoMin: number) =>
   setDoc(doc(db, 'config', 'horarios'), { livres: ordenarHorarios(livres).map((h) => ({ dia: h.dia, hora: h.hora })), duracaoMin })
 
 // Grava os fixos e apaga, no mesmo lote, as remarcações que deixaram de valer (o coach pode apagar qualquer uma).
-export function salvarFixos(alunoId: string, fixos: Horario[], apagarRemarcacoes: string[] = []) {
+// `pacote` (aluno com pacote em andamento): no mesmo lote o perfil guarda as aulas já feitas (contadas com os fixos antigos,
+// feitasDoPacote) e recomeça a contagem em `desde`, então os fixos novos valem só dali em diante.
+export function salvarFixos(alunoId: string, fixos: Horario[], apagarRemarcacoes: string[] = [], pacote?: { feitas: number; desde: number }) {
   const lote = writeBatch(db)
+  if (pacote) lote.update(doc(db, 'usuarios', alunoId), { pacoteFeitas: pacote.feitas, pacoteDesde: Timestamp.fromMillis(pacote.desde) })
   lote.set(doc(db, 'agenda', alunoId), { fixos: ordenarHorarios(fixos).map((h) => ({ dia: h.dia, hora: h.hora })), atualizadoEm: serverTimestamp() })
   for (const id of apagarRemarcacoes) lote.delete(doc(db, 'remarcacoes', id))
   return lote.commit()

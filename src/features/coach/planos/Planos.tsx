@@ -115,7 +115,7 @@ function FormPlano({ plano, nAlunos = 0, rotuloSalvar, onSalvar, onCancelar }: {
   const [pacote, setPacote] = useState(plano?.aulasPacote ? String(plano.aulasPacote) : '10')
   const [avali, setAvali] = useState<string | null>(plano && plano.tipo !== 'online' ? String(plano.avaliacoesMes) : null)
   const [atualizar, setAtualizar] = useState(false) // desmarcada por padrão
-  // Editar não troca o tipo de um plano com alunos (um aluno de pacote ficaria sem pacoteInicio).
+  // Editar não troca o tipo de um plano com alunos (um aluno de pacote ficaria sem pacoteDesde).
   const tipoFixo = !!plano && nAlunos > 0
   const avaliPadrao = tipo === 'hibrida' ? '1' : '0'
   const dados: DadosPlano = {

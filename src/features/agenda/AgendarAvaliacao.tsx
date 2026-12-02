@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { criarAgendamentoAvaliacao } from '../../lib/acoes'
 import { aulasDoAluno, type PlanoComId } from '../../lib/planos'
-import { DURACAO_PADRAO, horarioDe, segundaSP } from '../../lib/aulas'
+import { DURACAO_PADRAO, horarioDe, segundaSP, type PacoteBase } from '../../lib/aulas'
 import {
   horariosParaAvaliacao, mesDe, N_MAX_COACH, nomeDoMes, primeiroNLivre, recomendados, rotuloAvaliacao, SEMANAS_AVALIACAO, TEXTO_PRIMEIRA,
   textoRestam, textoSugeridos, textoUsou, ultimaAvaliacao, usadasNoMes,
@@ -19,10 +19,10 @@ const curta = (t: number) => new Date(t).toLocaleDateString('pt-BR', { day: '2-d
 
 // Agendar avaliação física (fase 5b): painel da semana (4 semanas, setas), só horários livres do coach; os perto da última
 // avaliação ficam em destaque ("recomendado"). `max` = avaliações por mês do plano (aluno); sem `max` é o coach (sem limite do plano).
-export default function AgendarAvaliacao({ alunoId, plano, pacoteInicio, max, porCoach, onFechar }: {
+export default function AgendarAvaliacao({ alunoId, plano, base, max, porCoach, onFechar }: {
   alunoId: string
   plano?: PlanoComId | null
-  pacoteInicio?: string
+  base?: PacoteBase
   max?: number
   porCoach: boolean
   onFechar: () => void
@@ -39,7 +39,7 @@ export default function AgendarAvaliacao({ alunoId, plano, pacoteInicio, max, po
   const [erro, setErro] = useState('')
 
   const limite = max ?? N_MAX_COACH
-  const aulas = aulasDoAluno(plano ?? null, fixos.dados, rem.dados, pacoteInicio, agora, SEMANAS_AVALIACAO + 1).todas
+  const aulas = aulasDoAluno(plano ?? null, fixos.dados, rem.dados, base, agora, SEMANAS_AVALIACAO + 1).todas
   const livres = horarios.dados?.livres ?? []
   // Meses do plano sem avaliação sobrando (o coach não tem limite do plano).
   const meses = new Set<string>()

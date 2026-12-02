@@ -2625,17 +2625,31 @@ describe('planos', () => {
     await assertSucceeds(updateDoc(ref('coach', 'p2'), { tipo: 'online', aulasSemana: deleteField(), remarcacoesSemana: deleteField() }));
   });
 
-  it('pacoteInicio: só o coach grava, no formato de data', async () => {
+  it('pacoteDesde e pacoteFeitas: só o coach grava, com tipo e faixa', async () => {
     const bia = doc(db('coach'), 'usuarios', 'bia');
-    await assertSucceeds(updateDoc(bia, { planoId: 'p2', mensalidade: 400, pacoteInicio: '2026-12-02' }));
-    for (const v of ['2026-12-2', '02/12/2026', '', 20261202]) await assertFails(updateDoc(bia, { pacoteInicio: v }));
-    await assertSucceeds(updateDoc(bia, { planoId: deleteField(), pacoteInicio: deleteField() }));
-    await assertFails(updateDoc(doc(db('bia'), 'usuarios', 'bia'), { pacoteInicio: '2026-12-02' })); // aluno não grava
+    await assertSucceeds(updateDoc(bia, { planoId: 'p2', mensalidade: 400, pacoteDesde: Timestamp.now(), pacoteFeitas: 0 }));
+    await assertSucceeds(updateDoc(bia, { pacoteDesde: serverTimestamp(), pacoteFeitas: 200 }));
+    for (const v of ['2026-12-02', 20261202, null]) await assertFails(updateDoc(bia, { pacoteDesde: v }));
+    for (const v of [-1, 201, 1.5, '3', null]) await assertFails(updateDoc(bia, { pacoteFeitas: v }));
+    await assertSucceeds(updateDoc(bia, { planoId: deleteField(), pacoteDesde: deleteField(), pacoteFeitas: deleteField() }));
+    // aluno não grava nenhum dos dois
+    const eu = doc(db('bia'), 'usuarios', 'bia');
+    await assertFails(updateDoc(eu, { pacoteDesde: Timestamp.now() }));
+    await assertFails(updateDoc(eu, { pacoteFeitas: 0 }));
     await env.withSecurityRulesDisabled(async (ctx) => {
-      await setDoc(doc(ctx.firestore() as unknown as Firestore, 'usuarios', 'ana'), { ...usuarios.ana, planoId: 'p1', pacoteInicio: '2026-12-02' });
+      await setDoc(doc(ctx.firestore() as unknown as Firestore, 'usuarios', 'ana'), { ...usuarios.ana, planoId: 'p1', pacoteDesde: Timestamp.now(), pacoteFeitas: 3 });
     });
-    await assertFails(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { pacoteInicio: deleteField() }));
+    await assertFails(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { pacoteDesde: deleteField() }));
+    await assertFails(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { pacoteFeitas: 0 }));
     await assertSucceeds(getDoc(doc(db('ana'), 'usuarios', 'ana'))); // o aluno lê o próprio
+  });
+
+  it('trocar os fixos de um pacote: agenda e perfil no mesmo lote do coach', async () => {
+    const c = db('coach');
+    const lote = writeBatch(c);
+    lote.set(doc(c, 'agenda', 'ana'), { fixos: [{ dia: 1, hora: '18:00' }], atualizadoEm: serverTimestamp() });
+    lote.update(doc(c, 'usuarios', 'ana'), { pacoteFeitas: 2, pacoteDesde: Timestamp.now() });
+    await assertSucceeds(lote.commit());
   });
 
   it('coach atualiza plano e mensalidades dos alunos num lote só', async () => {

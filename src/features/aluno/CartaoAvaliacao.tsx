@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { apagarAgendamentoAvaliacao } from '../../lib/acoes'
-import { comAntecedencia } from '../../lib/aulas'
+import { comAntecedencia, type PacoteBase } from '../../lib/aulas'
 import { mesDe, proximaAvaliacao, rotuloAvaliacao, textoRestam, usadasNoMes } from '../../lib/avaliacaoAgenda'
 import { useHoje } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
@@ -14,7 +14,7 @@ const dataCurta = (t: number) => new Date(t).toLocaleDateString('pt-BR', { day: 
 
 // Cartão "Avaliação física" no Início (fase 5b): só com plano ativo que inclui avaliação. Mostra a próxima marcada
 // (com "Cancelar" a mais de 24 h) e "Agendar avaliação" com quantas restam no mês.
-export default function CartaoAvaliacao({ uid, plano, pacoteInicio }: { uid: string; plano: PlanoComId; pacoteInicio?: string }) {
+export default function CartaoAvaliacao({ uid, plano, base }: { uid: string; plano: PlanoComId; base?: PacoteBase }) {
   const agora = useHoje().getTime()
   const ags = useAgendamentosDoAluno(plano.ativo && plano.avaliacoesMes > 0 ? uid : null)
   const [agendando, setAgendando] = useState(false)
@@ -36,7 +36,7 @@ export default function CartaoAvaliacao({ uid, plano, pacoteInicio }: { uid: str
     <Quadro className="space-y-2">
       <p className="text-base font-bold">Avaliação física</p>
       {agendando ? (
-        <AgendarAvaliacao alunoId={uid} plano={plano} pacoteInicio={pacoteInicio} max={plano.avaliacoesMes} porCoach={false} onFechar={() => setAgendando(false)} />
+        <AgendarAvaliacao alunoId={uid} plano={plano} base={base} max={plano.avaliacoesMes} porCoach={false} onFechar={() => setAgendando(false)} />
       ) : (
         <>
           {prox ? <p className="text-sm text-slate-300">Marcada: {rotuloAvaliacao(prox.em)} ({dataCurta(prox.em)})</p> : <p className="text-sm text-slate-400">{textoRestam(usadas, plano.avaliacoesMes, mesDe(agora))}</p>}

@@ -214,27 +214,33 @@ export function aulasNoMes(fixos: Horario[], ano: number, mes: number): number {
   return total
 }
 
-// 00:00 de São Paulo do dia 'YYYY-MM-DD'; null se a data é inválida.
-export function inicioDoDia(data: string): number | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return null
-  const t = new Date(`${data}T00:00:00-03:00`).getTime()
-  return Number.isFinite(t) ? t : null
-}
-// 'YYYY-MM-DD' (dia de São Paulo) de um instante.
-export const dataSP = (t: number) => new Date(t - SP).toISOString().slice(0, 10)
-
 export const SEMANAS_MAX_PACOTE = 300
-// Os instantes das `total` primeiras aulas do pacote, em ordem, a partir das 00:00 (SP) do dia `inicio` ('YYYY-MM-DD').
+
+// Pacote de aulas no perfil do aluno: `desde` = instante (ms) a partir do qual as aulas contam; `feitas` = aulas já consumidas
+// antes de `desde` (0..200). Atribuir e renovar gravam desde = agora e feitas = 0; trocar os fixos grava as feitas até agora.
+export interface PacoteBase {
+  desde: number
+  feitas: number
+}
+// Lê pacoteDesde/pacoteFeitas do perfil. Sem `pacoteDesde` válido = sem pacote em andamento (undefined: nenhum corte);
+// `pacoteFeitas` ausente ou malformado conta 0.
+export function lerPacote(perfil: { pacoteDesde?: unknown; pacoteFeitas?: unknown } | null | undefined): PacoteBase | undefined {
+  const desde = ms(perfil?.pacoteDesde)
+  if (desde === null) return undefined
+  const f = perfil?.pacoteFeitas
+  return { desde, feitas: typeof f === 'number' && Number.isInteger(f) && f >= 0 && f <= 200 ? f : 0 }
+}
+
+// Os instantes das `restantes` primeiras aulas do pacote, em ordem, a partir do instante `desde` (ms; só conta aula com início >= desde).
 // Reaproveita aulasDasSemanas semana a semana, então as remarcações valem como na agenda. Fixos vazios ou sem aulas
-// suficientes dentro do teto de semanas devolvem menos de `total` instantes (nunca trava).
-export function aulasDoPacote(fixos: Horario[], remarcacoes: Remarcacao[], inicio: string, total: number): number[] {
-  const ini = inicioDoDia(inicio)
-  if (ini === null || fixos.length === 0 || !Number.isInteger(total) || total < 1) return []
+// suficientes dentro do teto de semanas devolvem menos de `restantes` instantes (nunca trava).
+export function aulasDoPacote(fixos: Horario[], remarcacoes: Remarcacao[], desde: number, restantes: number): number[] {
+  if (!Number.isFinite(desde) || fixos.length === 0 || !Number.isInteger(restantes) || restantes < 1) return []
   const r: number[] = []
-  const primeira = segundaSP(ini)
-  for (let s = 0; s < SEMANAS_MAX_PACOTE && r.length < total; s++) {
+  const primeira = segundaSP(desde)
+  for (let s = 0; s < SEMANAS_MAX_PACOTE && r.length < restantes; s++) {
     for (const a of aulasDasSemanas(fixos, remarcacoes, primeira + s * 7 * DIA, 1)) {
-      if (a.inicio >= ini && r.length < total) r.push(a.inicio)
+      if (a.inicio >= desde && r.length < restantes) r.push(a.inicio)
     }
   }
   return r
@@ -246,10 +252,20 @@ export interface SituacaoPacote {
   ultima: number | null // início da última aula do pacote (null se os fixos não completam o pacote)
   fechado: boolean
 }
-// `aulas` = saída de aulasDoPacote. Feita = já começou. Fechado quando todas as `total` aulas já começaram.
-export function situacaoPacote(aulas: number[], total: number, agora: number): SituacaoPacote {
-  const feitas = Math.min(total, aulas.filter((t) => t < agora).length)
-  return { feitas, restantes: Math.max(0, total - feitas), ultima: aulas.length >= total ? aulas[total - 1] : null, fechado: feitas >= total }
+// `aulas` = saída de aulasDoPacote (as `total - antes` aulas depois de `desde`). `antes` = pacoteFeitas. Feita = já começou.
+// Fechado quando as feitas chegam ao `total`.
+export function situacaoPacote(aulas: number[], total: number, agora: number, antes = 0): SituacaoPacote {
+  const ja = Math.min(total, Math.max(0, antes))
+  const faltam = total - ja
+  const feitas = Math.min(total, ja + aulas.filter((t) => t < agora).length)
+  return { feitas, restantes: Math.max(0, total - feitas), ultima: faltam > 0 && aulas.length >= faltam ? aulas[faltam - 1] : null, fechado: feitas >= total }
+}
+
+// Aulas já feitas do pacote até `agora` (com os fixos e remarcações de hoje), contando as `antes` de antes de `desde`.
+// É o que se grava em pacoteFeitas antes de trocar os fixos, para os fixos novos valerem só dali em diante.
+export function feitasDoPacote(fixos: Horario[], remarcacoes: Remarcacao[], pacote: PacoteBase, total: number, agora: number): number {
+  const antes = Math.min(total, pacote.feitas)
+  return situacaoPacote(aulasDoPacote(fixos, remarcacoes, pacote.desde, total - antes), total, agora, antes).feitas
 }
 
 // 'qua 17/12' (dia curto e data, em São Paulo).

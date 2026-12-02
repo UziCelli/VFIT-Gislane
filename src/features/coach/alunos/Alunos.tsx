@@ -603,7 +603,7 @@ function EscolherPlano({ a, planos, onErro }: { a: Aluno; planos: PlanoComId[]; 
       >
         <option value="">Sem plano</option>
         {opcoes.map((p) => (
-          <option key={p.id} value={p.id}>{p.nome} · {reais(p.valor)}{p.ativo ? '' : ' (desativado)'}</option>
+          <option key={p.id} value={p.id}>{p.nome}{p.ativo ? '' : ' (desativado)'}</option>
         ))}
       </select>
       {planos.length === 0 && <span className="text-xs text-slate-400">Crie planos em Planos, no topo desta tela.</span>}

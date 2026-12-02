@@ -536,14 +536,15 @@ service cloud.firestore {
     // O aluno lê (get) só o plano do próprio perfil (usuarios/{uid}.planoId, que só o coach grava); lista é do coach.
     // Fase 5a: `tipo` opcional (ausente = 'mensal', planos antigos seguem válidos). mensal e pacote têm aulasSemana e remarcacoesSemana;
     // pacote também aulasPacote (1..200); online só nome e valor (sem avaliacoesMes); híbrida exige avaliacoesMes (0..4) e não tem aulas.
-    // Fase 6: `reposicoesMes` (0..8, opcional, ausente = 0) só em mensal e pacote: reposições que o aluno ganha por mês.
+    // Fase 6: `valor` é opcional (o preço é por aluno, na mensalidade do perfil; planos antigos com valor seguem válidos).
+    // `reposicoesMes` (0..8, opcional, ausente = 0) só em mensal e pacote: reposições que o aluno ganha por mês.
     // O limite de aulas do pacote fica só no app (a regra não conta aulas).
     function planoValido(d) {
       let tipo = d.get('tipo', 'mensal');
       return d.keys().hasOnly(['nome', 'valor', 'tipo', 'aulasSemana', 'remarcacoesSemana', 'aulasPacote', 'avaliacoesMes', 'reposicoesMes', 'ativo', 'criadoEm'])
-        && d.keys().hasAll(['nome', 'valor', 'ativo', 'criadoEm'])
+        && d.keys().hasAll(['nome', 'ativo', 'criadoEm'])
         && d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 40
-        && mensalidadeValida(d.valor)
+        && (!('valor' in d) || mensalidadeValida(d.valor))
         && tipo in ['mensal', 'pacote', 'online', 'hibrida']
         && (tipo in ['mensal', 'pacote']
             ? (d.keys().hasAll(['aulasSemana', 'remarcacoesSemana'])

@@ -1,20 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { aulasDoAluno, lerPlano, planoIdValido, problemaPlano, resumoPlano, textoAulas, textoAvaliacoes, textoPacoteAluno, textoPacoteCoach, textoRemarcacoes } from './planos'
+import { aulasDoAluno, faltaDefinirReposicoes, lerPlano, planoIdValido, problemaPlano, reposicoesDoPlano, reposicoesPadrao, resumoPlano, textoAulas, textoAvaliacoes, textoPacoteAluno, textoPacoteCoach, textoRemarcacoes } from './planos'
 
-const ok = { nome: 'Plano 2x', valor: 400, aulasSemana: 2, remarcacoesSemana: 1 }
+const ok = { nome: 'Plano 2x', aulasSemana: 2, remarcacoesSemana: 1 }
 
 describe('problemaPlano', () => {
   it('aceita dados válidos e os limites', () => {
     expect(problemaPlano(ok)).toBeNull()
-    expect(problemaPlano({ nome: 'a'.repeat(40), valor: 100000, aulasSemana: 7, remarcacoesSemana: 0 })).toBeNull()
-    expect(problemaPlano({ ...ok, remarcacoesSemana: 2, aulasSemana: 1, valor: 0.01 })).toBeNull()
+    expect(problemaPlano({ nome: 'a'.repeat(40), aulasSemana: 7, remarcacoesSemana: 0 })).toBeNull()
+    expect(problemaPlano({ ...ok, remarcacoesSemana: 2, aulasSemana: 1 })).toBeNull()
   })
   it('recusa nome vazio ou longo', () => {
     expect(problemaPlano({ ...ok, nome: '   ' })).toMatch(/nome/i)
     expect(problemaPlano({ ...ok, nome: 'a'.repeat(41) })).toMatch(/40/)
   })
-  it('recusa valor fora do limite', () => {
-    for (const valor of [0, -5, 100000.01, NaN, Infinity]) expect(problemaPlano({ ...ok, valor })).toMatch(/Valor/)
+  it('valor é legado: plano novo não tem, plano antigo com valor continua lendo, valor inválido é descartado', () => {
+    expect(lerPlano('p', { ...ok, ativo: true })).toMatchObject({ nome: 'Plano 2x' })
+    expect(lerPlano('p', { ...ok, valor: 400, ativo: true })).toMatchObject({ valor: 400 })
+    for (const valor of [0, -5, 100000.01, NaN]) expect(lerPlano('p', { ...ok, valor })).toBeNull()
+  })
+  it('reposições por mês: 0 a 8, padrão pela frequência e aviso de plano antigo', () => {
+    for (const reposicoesMes of [-1, 9, 1.5]) expect(problemaPlano({ ...ok, reposicoesMes })).toMatch(/Reposições/)
+    expect(problemaPlano({ ...ok, reposicoesMes: 8 })).toBeNull()
+    expect([1, 2, 3, 4, 7].map(reposicoesPadrao)).toEqual([2, 2, 1, 1, 1])
+    const antigo = lerPlano('p', { ...ok, ativo: true })!
+    expect(faltaDefinirReposicoes(antigo)).toBe(true)
+    expect(reposicoesDoPlano(antigo)).toBe(0)
+    const novo = lerPlano('p', { ...ok, reposicoesMes: 2, ativo: true })!
+    expect(faltaDefinirReposicoes(novo)).toBe(false)
+    expect(reposicoesDoPlano(novo)).toBe(2)
+    expect(reposicoesDoPlano(lerPlano('p', { nome: 'O', tipo: 'online', ativo: true }))).toBe(0)
+    expect(lerPlano('p', { ...ok, reposicoesMes: 9 })).toBeNull()
   })
   it('recusa aulas e remarcações fora do limite ou fracionadas', () => {
     for (const aulasSemana of [0, 8, 1.5]) expect(problemaPlano({ ...ok, aulasSemana })).toMatch(/Aulas/)
@@ -63,15 +78,15 @@ describe('tipos de plano (fase 5a)', () => {
     expect(lerPlano('p', { ...ok, tipo: 'pacote', aulasPacote: 10 })).toMatchObject({ tipo: 'pacote', aulasPacote: 10 })
     expect(lerPlano('p', { ...ok, tipo: 'pacote' })).toBeNull()
   })
-  it('online só precisa de nome e valor', () => {
-    expect(problemaPlano({ nome: 'Online', valor: 200, tipo: 'online' })).toBeNull()
-    expect(lerPlano('p', { nome: 'Online', valor: 200, tipo: 'online', ativo: true })).toMatchObject({ tipo: 'online', aulasSemana: 0, avaliacoesMes: 0 })
+  it('online só precisa de nome', () => {
+    expect(problemaPlano({ nome: 'Online', tipo: 'online' })).toBeNull()
+    expect(lerPlano('p', { nome: 'Online', tipo: 'online', ativo: true })).toMatchObject({ tipo: 'online', aulasSemana: 0, avaliacoesMes: 0 })
   })
-  it('híbrida: nome, valor e avaliações de 0 a 4, sem aulas', () => {
-    expect(problemaPlano({ nome: 'Híbrida', valor: 300, tipo: 'hibrida', avaliacoesMes: 1 })).toBeNull()
-    for (const avaliacoesMes of [-1, 5, 1.5]) expect(problemaPlano({ nome: 'H', valor: 300, tipo: 'hibrida', avaliacoesMes })).toMatch(/Avaliações/)
-    expect(lerPlano('p', { nome: 'H', valor: 300, tipo: 'hibrida', avaliacoesMes: 2 })).toMatchObject({ tipo: 'hibrida', avaliacoesMes: 2, aulasSemana: 0 })
-    expect(lerPlano('p', { nome: 'H', valor: 300, tipo: 'hibrida', avaliacoesMes: 9 })).toBeNull()
+  it('híbrida: nome e avaliações de 0 a 4, sem aulas', () => {
+    expect(problemaPlano({ nome: 'Híbrida', tipo: 'hibrida', avaliacoesMes: 1 })).toBeNull()
+    for (const avaliacoesMes of [-1, 5, 1.5]) expect(problemaPlano({ nome: 'H', tipo: 'hibrida', avaliacoesMes })).toMatch(/Avaliações/)
+    expect(lerPlano('p', { nome: 'H', tipo: 'hibrida', avaliacoesMes: 2 })).toMatchObject({ tipo: 'hibrida', avaliacoesMes: 2, aulasSemana: 0 })
+    expect(lerPlano('p', { nome: 'H', tipo: 'hibrida', avaliacoesMes: 9 })).toBeNull()
   })
   it('tipo desconhecido é recusado', () => {
     expect(lerPlano('p', { ...ok, tipo: 'semanal' })).toBeNull()
@@ -79,7 +94,7 @@ describe('tipos de plano (fase 5a)', () => {
   })
   it('textos', () => {
     expect(resumoPlano(lerPlano('p', { ...ok, tipo: 'pacote', aulasPacote: 10 })!)).toBe('10 aulas no pacote · 2 aulas por semana · 1 remarcação por semana')
-    expect(resumoPlano(lerPlano('p', { nome: 'H', valor: 3, tipo: 'hibrida', avaliacoesMes: 1 })!)).toBe('Inclui 1 avaliação física por mês')
+    expect(resumoPlano(lerPlano('p', { nome: 'H', tipo: 'hibrida', avaliacoesMes: 1 })!)).toBe('Inclui 1 avaliação física por mês')
     expect(textoAvaliacoes(2)).toBe('2 avaliações físicas por mês')
     expect(textoPacoteCoach(6, 10, 'qua 17/12', false)).toBe('6 de 10 aulas · termina qua 17/12')
     expect(textoPacoteCoach(10, 10, 'qua 17/12', true)).toBe('Pacote fechado')

@@ -88,10 +88,10 @@ export const salvarMensalidade = (uid: string, valor: number | null) =>
 function dadosDoPlano(d: DadosPlano, apagarSobras = false) {
   const tipo = d.tipo ?? 'mensal'
   const sobra = apagarSobras ? deleteField() : undefined
-  const r: Record<string, unknown> = { nome: d.nome.trim(), valor: d.valor, tipo }
+  const r: Record<string, unknown> = { nome: d.nome.trim(), tipo }
   const aulas = temAulas(tipo)
-  if (aulas) Object.assign(r, { aulasSemana: d.aulasSemana, remarcacoesSemana: d.remarcacoesSemana })
-  else if (sobra) Object.assign(r, { aulasSemana: sobra, remarcacoesSemana: sobra })
+  if (aulas) Object.assign(r, { aulasSemana: d.aulasSemana, remarcacoesSemana: d.remarcacoesSemana, reposicoesMes: d.reposicoesMes ?? 0 })
+  else if (sobra) Object.assign(r, { aulasSemana: sobra, remarcacoesSemana: sobra, reposicoesMes: sobra })
   if (tipo === 'pacote') r.aulasPacote = d.aulasPacote
   else if (sobra) r.aulasPacote = sobra
   if (tipo !== 'online') r.avaliacoesMes = d.avaliacoesMes ?? 0
@@ -101,22 +101,16 @@ function dadosDoPlano(d: DadosPlano, apagarSobras = false) {
 
 export const criarPlano = (d: DadosPlano) => addDoc(collection(db, 'planos'), { ...dadosDoPlano(d), ativo: true, criadoEm: serverTimestamp() })
 
-// `alunosAtualizarMensalidade`: ids dos alunos cuja mensalidade passa a ser o novo valor (caixa marcada). Tudo numa escrita só.
-export function editarPlano(id: string, d: DadosPlano, alunosAtualizarMensalidade: string[] = []) {
-  const lote = writeBatch(db)
-  lote.update(doc(db, 'planos', id), dadosDoPlano(d, true))
-  for (const uid of alunosAtualizarMensalidade) lote.update(doc(db, 'usuarios', uid), { mensalidade: d.valor })
-  return lote.commit()
-}
+// O preço não fica no plano (decisão do dono, 02/12/2026): cada aluno tem a própria mensalidade no perfil. Plano antigo mantém o `valor` que já tinha.
+export const editarPlano = (id: string, d: DadosPlano) => updateDoc(doc(db, 'planos', id), dadosDoPlano(d, true))
 
 export const ativarPlano = (id: string, ativo: boolean) => updateDoc(doc(db, 'planos', id), { ativo })
 
-// Atribui o plano e a mensalidade numa única escrita. Pacote começa agora (pacoteDesde = instante atual, 0 aulas feitas);
+// Atribui o plano (a mensalidade do aluno não muda: o preço é definido por aluno). Pacote começa agora (pacoteDesde = instante atual, 0 aulas feitas);
 // outro tipo apaga os dois campos de um pacote anterior. O instante vem do relógio do app: a mesma hora serve para contar as aulas.
-export const atribuirPlano = (uid: string, plano: { id: string; valor: number; tipo?: TipoPlano }) =>
+export const atribuirPlano = (uid: string, plano: { id: string; tipo?: TipoPlano }) =>
   updateDoc(doc(db, 'usuarios', uid), {
     planoId: plano.id,
-    mensalidade: plano.valor,
     pacoteDesde: plano.tipo === 'pacote' ? Timestamp.now() : deleteField(),
     pacoteFeitas: plano.tipo === 'pacote' ? 0 : deleteField(),
   })

@@ -2531,6 +2531,14 @@ describe('planos', () => {
     await assertFails(deleteDoc(ref('coach')));
   });
 
+  it('valor é opcional: plano novo sem valor passa, antigo com valor continua e valor inválido recusa', async () => {
+    const { valor: _v, ...semValor } = plano();
+    await assertSucceeds(setDoc(ref('coach', 'pv1'), semValor));
+    await assertSucceeds(setDoc(ref('coach', 'pv2'), plano()));
+    await assertFails(setDoc(ref('coach', 'pv3'), plano({ valor: 0 })));
+    await assertSucceeds(updateDoc(ref('coach'), { aulasSemana: 3 })); // p1 antigo com valor
+  });
+
   it('reposicoesMes: 0 a 8 em mensal e pacote; fora disso, online e híbrida recusam', async () => {
     for (const reposicoesMes of [0, 3, 8]) await assertSucceeds(setDoc(ref('coach', `pr${reposicoesMes}`), plano({ reposicoesMes })));
     for (const reposicoesMes of [-1, 9, 1.5, '2']) await assertFails(setDoc(ref('coach', 'p8'), plano({ reposicoesMes })));

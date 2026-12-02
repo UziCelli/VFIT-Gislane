@@ -38,6 +38,7 @@ import { cargaVolta, comVolta, semanaDeVolta, travado as travadoAgenda } from '.
 import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../lib/notas'
 import { IcCadeado, IcCheck, IcInfo, IcLapis, IcLixeira, IcMais, IcPausa, IcPlay, IcReiniciar, IcSino, IcSinoMudo, IcVoltar } from '../../icones'
 import { ir, voltar } from '../../rota'
+import { versaoAjustes } from '../../data/catalogo'
 import { Botao, classesBotao, cascata, Centro, item, Modal, Painel, sobe, useDepoisDaEntrada, useMontou, mexe } from '../../ui'
 import { BrilhoBorda } from '../../vidro'
 import { BotaoVoltar } from '../../voltar'
@@ -514,6 +515,7 @@ type Vivo = {
 }
 
 type PropsCartao = {
+  versaoAjustes: number // ajustesCatalogo mudou (carga por lado): o memo precisa ver a diferença
   e: ExercicioPrescrito
   maquinaOculta: boolean // treino antigo sem cópia: máquina do dia desconhecida (#261)
   grupo: { metodo: Metodo; letra: string; ordem: number; total: number } | null
@@ -1178,6 +1180,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
           return (
             <CartaoExercicio
               key={slot}
+              versaoAjustes={versaoAjustes()}
               e={e}
               maquinaOculta={maquinaOculta}
               grupo={gk ? { metodo: gk.split('|')[0] as Metodo, letra: String.fromCharCode(65 + ordemGrupos.indexOf(gk)), ordem: membros.indexOf(e), total: membros.length } : null}

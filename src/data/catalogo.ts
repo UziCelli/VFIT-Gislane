@@ -74,10 +74,12 @@ const COMO_A_CARGA_ENTRA: Record<Equipamento, Mecanismo> = {
 export const mecanismoDe = (e: Equipamento): Mecanismo => COMO_A_CARGA_ENTRA[e]
 
 let AJUSTES = new Map<string, Ajuste>()
+let versao = 0 // muda a cada definirAjustes: componentes memorizados a recebem como prop para re-renderizar
 let MESCLADOS = new Map<string, Exercicio>()
 export function definirAjustes(lista: Record<string, Ajuste>) {
   AJUSTES = new Map()
   MESCLADOS = new Map()
+  versao++
   for (const [id, aj] of Object.entries(lista)) {
     const base = POR_ID.get(id)
     if (!base) continue
@@ -90,6 +92,7 @@ export function definirAjustes(lista: Record<string, Ajuste>) {
     MESCLADOS.set(id, { ...base, ...util })
   }
 }
+export const versaoAjustes = () => versao
 export const ajusteDe = (id: string): Ajuste | undefined => AJUSTES.get(id)
 const chave = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
 // Todo nome conhecido (atual, gerado e apelidos) aponta para um único id. O teste garante que não há colisão.

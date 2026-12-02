@@ -5,7 +5,7 @@ import idsDoisLados from './doisLados.json'
 import catalogo from './exercicios.json'
 import idsIsometricos from './isometricos.json'
 import { isometrico } from '../engine/isometria'
-import { ajusteDe, chaveExercicio, definirAjustes, EQUIPAMENTOS, EXERCICIOS, exercicioPorId, mecanismoDe, nomeAtualizado, nomeGerado, nomesConhecidos, resolverExercicio } from './catalogo'
+import { ajusteDe, chaveExercicio, definirAjustes, EQUIPAMENTOS, EXERCICIOS, exercicioPorId, mecanismoDe, nomeAtualizado, nomeGerado, nomesConhecidos, resolverExercicio, versaoAjustes } from './catalogo'
 
 const idsCatalogo = catalogo.flatMap((g) => g.exercicios.map((e) => e.id))
 
@@ -147,6 +147,12 @@ describe('ajustes do coach sobre o catálogo', () => {
     const e = EXERCICIOS.find((x) => x.sufixo && x.equipamento)!
     definirAjustes({ [e.id]: { equipamento: 'elastico', mecanismo: 'elastico', carga: 'por_lado' } })
     expect(exercicioPorId(e.id)).toMatchObject({ nome: e.nome, equipamento: e.equipamento, carga: 'por_lado' })
+  })
+
+  it('cada definirAjustes muda a versão (cartões memorizados re-renderizam)', () => {
+    const v = versaoAjustes()
+    definirAjustes({ [ID]: { carga: 'por_lado' } })
+    expect(versaoAjustes()).toBe(v + 1)
   })
 
   it('ignora id desconhecido e deriva o mecanismo do equipamento', () => {

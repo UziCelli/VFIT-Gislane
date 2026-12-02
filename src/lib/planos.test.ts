@@ -21,7 +21,7 @@ describe('problemaPlano', () => {
   it('reposições por mês: 0 a 8, padrão pela frequência e aviso de plano antigo', () => {
     for (const reposicoesMes of [-1, 9, 1.5]) expect(problemaPlano({ ...ok, reposicoesMes })).toMatch(/Reposições/)
     expect(problemaPlano({ ...ok, reposicoesMes: 8 })).toBeNull()
-    expect([1, 2, 3, 4, 7].map(reposicoesPadrao)).toEqual([2, 2, 1, 1, 1])
+    expect([1, 2, 3, 4, 5, 6, 7].map(reposicoesPadrao)).toEqual([2, 2, 1, 1, 0, 1, 1])
     const antigo = lerPlano('p', { ...ok, ativo: true })!
     expect(faltaDefinirReposicoes(antigo)).toBe(true)
     expect(reposicoesDoPlano(antigo)).toBe(0)

@@ -99,9 +99,9 @@ export const textoAulas = (p: Pick<Plano, 'aulasSemana'>) => `${plural(p.aulasSe
 export const textoRemarcacoes = (p: Pick<Plano, 'remarcacoesSemana'>) => `${plural(p.remarcacoesSemana, 'remarcação', 'remarcações')} por semana`
 
 export const textoReposicoes = (n: number) => (n === 1 ? '1 reposição por mês' : `${n} reposições por mês`)
-// Padrão sugerido ao criar um plano novo, pela frequência semanal (decisão do dono, 02/12/2026): 1x → 2, 2x → 2, 3x ou mais → 1.
+// Padrão sugerido ao criar um plano novo, pela frequência semanal (decisão do dono, 02/12/2026): 1x/2x → 2; 5x → 0; demais frequências a partir de 3x → 1.
 // Único lugar a mudar se os números mudarem.
-export const reposicoesPadrao = (aulasSemana: number): number => (aulasSemana <= 2 ? 2 : 1)
+export const reposicoesPadrao = (aulasSemana: number): number => (aulasSemana === 5 ? 0 : aulasSemana <= 2 ? 2 : 1)
 // Reposições por mês que o plano dá ao aluno: só mensal e pacote; plano antigo sem o campo vale 0.
 export const reposicoesDoPlano = (p: { tipo?: TipoPlano; reposicoesMes?: number } | null | undefined): number =>
   p && temAulas(tipoDoPlano(p)) ? (p.reposicoesMes ?? 0) : 0

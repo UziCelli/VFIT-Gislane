@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { aulasDoPacote, type Horario, type Remarcacao } from './aulas'
 import {
-  aplicarDesmarcacoes, aulasDeReposicao, horariosParaReposicao, idDaTroca, idDesmarcacao, lerDesmarcacao, lerReposicao, nDoCoach, podeDesmarcar, primeiroNLivre,
+  aplicarDesmarcacoes, aulasDeReposicao, conflitoNoHorario, textoConflito, horariosParaReposicao, idDaTroca, idDesmarcacao, lerDesmarcacao, lerReposicao, nDoCoach, podeDesmarcar, primeiroNLivre,
   saldoReposicao, semReposicao, temVagaNoMes, usadasNoMes, type Desmarcacao, type Reposicao,
 } from './reposicoes'
 import { aulasDoAluno } from './planos'
@@ -181,5 +181,29 @@ describe('aulasDoAluno com desmarcações e reposições', () => {
     const rem: Remarcacao[] = []
     expect(aulasDoPacote(fixos, rem, AGORA, 2, [t(2, 7)])).toEqual([t(4, 7), t(9, 7)])
     expect(aulasDoPacote(fixos, rem, AGORA, 2)).toEqual([t(2, 7), t(4, 7)])
+  })
+})
+
+describe('conflitoNoHorario', () => {
+  const aula = { inicio: t(2, 7), remarcada: false }
+  const repo = { inicio: t(3, 10), remarcada: false, reposicao: true }
+  const av = [{ id: 'a', alunoId: 'ana', em: t(4, 9), mes: '2026-12' }]
+  const ocup = { aulas: [aula, repo], ags: av }
+  it('acusa aula, reposição e avaliação por sobreposição de duração', () => {
+    expect(conflitoNoHorario(t(2, 7, 30), ocup, 60)).toEqual({ tipo: 'aula', em: t(2, 7) })
+    expect(conflitoNoHorario(t(3, 10, 30), ocup, 60)).toEqual({ tipo: 'reposicao', em: t(3, 10) })
+    expect(conflitoNoHorario(t(4, 8, 30), ocup, 60)).toEqual({ tipo: 'avaliacao', em: t(4, 9) })
+  })
+  it('encostar não é conflito; livre devolve null', () => {
+    expect(conflitoNoHorario(t(2, 8), ocup, 60)).toBeNull()
+    expect(conflitoNoHorario(t(2, 6), ocup, 60)).toBeNull()
+    expect(conflitoNoHorario(t(5, 12), ocup, 60)).toBeNull()
+  })
+  it('ignora os inícios pedidos (a própria aula)', () => {
+    expect(conflitoNoHorario(t(2, 7), ocup, 60, [t(2, 7)])).toBeNull()
+  })
+  it('texto do aviso', () => {
+    expect(textoConflito({ tipo: 'avaliacao', em: 0 })).toBe('Esse horário já tem uma avaliação. Apague antes.')
+    expect(textoConflito({ tipo: 'reposicao', em: 0 })).toBe('Esse horário já tem uma reposição. Apague antes.')
   })
 })

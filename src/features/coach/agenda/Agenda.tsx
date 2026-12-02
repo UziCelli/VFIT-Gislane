@@ -11,7 +11,7 @@ import { usePlanos } from '../../../lib/usePlanos'
 import { apagarAgendamentoAvaliacao } from '../../../lib/acoes'
 import { rotuloAvaliacao } from '../../../lib/avaliacaoAgenda'
 import { useDesmarcacoes, useHorariosCoach, useReposicoes, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
-import { nDoCoach, rotuloSelo, saldoReposicao, TIPOS_DESMARCACAO, type Desmarcacao, type TipoDesmarcacao } from '../../../lib/reposicoes'
+import { conflitoNoHorario, nDoCoach, textoConflito, rotuloSelo, saldoReposicao, TIPOS_DESMARCACAO, type Desmarcacao, type TipoDesmarcacao } from '../../../lib/reposicoes'
 import { mesDe, nomeDoMes } from '../../../lib/avaliacaoAgenda'
 import { usadasNoMes } from '../../../lib/reposicoes'
 import { BotaoVoltar } from '../../../voltar'
@@ -91,6 +91,9 @@ export default function Agenda() {
       return { id: al.id, nome: al.nome, n, usadas: N > 0 ? ` (já usou ${usadasNoMes(mine, mesAgora)} de ${N} em ${nomeDoMes(mesAgora)})` : '' }
     })
     .filter((x) => x.n > 0)
+  // Só deixa gravar ou restaurar horário com tudo carregado.
+  const pronto = !fixos.carregando && !remarcacoes.carregando && !avaliacoes.carregando && !desm.carregando && !repos.carregando && !horarios.carregando
+  const duracaoAula = horarios.dados?.duracaoMin ?? DURACAO_PADRAO
   const carregando = (fixos.carregando || alunos.carregando) && fixos.dados.size === 0
   const semanas = [0, 1].map((s) => Array.from({ length: 7 }, (_, i) => seg + (s * 7 + i) * DIA))
   // Avaliações depois destas duas semanas (dá para agendar até 4 semanas à frente): lista própria, com o mesmo Apagar.
@@ -159,7 +162,18 @@ export default function Agenda() {
                           const antiga = a.desm
                           const mes = mesDe(a.inicio)
                           const todos = desm.dados.filter((x) => x.alunoId === a.alunoId)
-                          if (tipo === null && antiga) return void apagarDesmarcacao(antiga.id, reposDela?.id).catch(falha)
+                          if (tipo === null && antiga) {
+                            // Desfazer devolve a aula fixa: não pode cair em cima de reposição, avaliação ou outra aula do aluno.
+                            if (antiga.tipo !== 'falta') {
+                              const aulasAluno = [
+                                ...[...porDia.values()].flat().filter((l) => l.alunoId === a.alunoId && !(l.desm && l.desm.tipo !== 'falta')).map((l) => ({ inicio: l.inicio, remarcada: false, reposicao: l.reposicao })),
+                                ...repos.dados.filter((r) => r.alunoId === a.alunoId && r.id !== antiga.id).map((r) => ({ inicio: r.em, remarcada: false, reposicao: true })),
+                              ]
+                              const c = conflitoNoHorario(a.inicio, { aulas: aulasAluno, ags: avaliacoes.dados.filter((v) => v.alunoId === a.alunoId) }, duracaoAula, [a.inicio])
+                              if (c) return setErro(textoConflito(c))
+                            }
+                            return void apagarDesmarcacao(antiga.id, reposDela?.id).catch(falha)
+                          }
                           if (tipo === null || tipo === antiga?.tipo) return
                           const n = nDoCoach(todos.filter((x) => x.id !== antiga?.id), a.alunoId, mes, tipo)
                           if (n === null) return setErro('Não há mais número livre para marcar nesta aula este mês.')
@@ -182,8 +196,10 @@ export default function Agenda() {
                               ) : (
                                 <Botao onClick={() => setApagando(a.reposicaoId!)}>Apagar reposição</Botao>
                               ))}
-                              {!a.reposicao && <Botao onClick={() => { setMenu(aberto ? null : chave); setConfirmaTroca(null) }}>{feita ? 'Mudar' : 'Marcar'}</Botao>}
-                              {a.remarcacaoId && !feita && (a.bloqueadaPor !== undefined ? (
+                              {!a.reposicao && <Botao disabled={!pronto} onClick={() => { setMenu(aberto ? null : chave); setConfirmaTroca(null) }}>{feita ? 'Mudar' : 'Marcar'}</Botao>}
+                              {a.remarcacaoId && !feita && (a.bloqueadaPor === undefined && a.deEm !== undefined && conflitoNoHorario(a.deEm, { aulas: [], ags: avaliacoes.dados.filter((v) => v.alunoId === a.alunoId) }, duracaoAula) ? (
+                                <span className="text-xs text-slate-400">Para apagar, apague antes a avaliação marcada no horário original ({rotuloAula(a.deEm)})</span>
+                              ) : a.bloqueadaPor !== undefined ? (
                                 <span className="text-xs text-slate-400">Para apagar, apague antes a remarcação que está em {rotuloAula(a.bloqueadaPor)}</span>
                               ) : apagando === a.remarcacaoId ? (
                                 <>

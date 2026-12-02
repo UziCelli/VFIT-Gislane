@@ -87,7 +87,11 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
 
-  const { todas, futuras, pacote, fixos, rem, desm, repos } = useAulasDoAluno(uid, plano, base, agora)
+  const { todas, futuras, pacote, fixos, rem, desm, repos, carregando: carregandoAulas } = useAulasDoAluno(uid, plano, base, agora)
+  // Só deixa gravar horário com tudo carregado (aulas, remarcações, desmarcações, reposições, avaliações e horários do coach).
+  const pronto = !carregandoAulas && !ags.carregando && !horarios.carregando
+  // Destinos possíveis de remarcação com os dados de agora (a lista da tela e a revalidação do confirmar usam a mesma conta).
+  const destinos = (a: Aula) => (horarios.dados ? opcoesDeRemarcacao(a, horarios.dados.livres, todas, agora, duracao).filter((t) => !bateComAvaliacao(t, ags.dados, duracao)) : [])
   const seg = segundaSP(agora)
   // Reposições além das 2 semanas da lista: ficam numa seção própria (senão o aluno não as veria nem cancelaria).
   const reposDepois = repos.dados.filter((x) => x.em >= seg + 14 * DIA).sort((a, b) => a.em - b.em)
@@ -113,6 +117,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
   function confirmar() {
     if (!aula || novo === null) return
     if (desm.dados.some((x) => x.em === aula.inicio)) { setAula(null); setNovo(null); return setErro('Esta aula foi desmarcada. Escolha outra para remarcar.') } // origem desmarcada
+    if (!pronto || !destinos(aula).includes(novo)) { setNovo(null); return setErro('Este horário não está mais disponível. Escolha outro.') } // destino revalidado (reposição, avaliação ou aula nova)
     const n = primeiroNLivre(rem.dados, uid, semanaDe(aula.inicio), limite)
     if (n === null) return setErro('Você já usou as remarcações desta semana.')
     setErro('')
@@ -153,8 +158,8 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                   </div>
                   {a.remarcada && a.deEm !== undefined && <p className="text-xs text-slate-400">Era {rotuloAula(a.deEm)}</p>}
                   <div className="flex flex-wrap gap-2">
-                    {podeRemarcar(a, rem.dados, uid, limite, agora) && <Botao onClick={() => { setAula(a); setNovo(null); setErro('') }}>Remarcar</Botao>}
-                    {aula?.inicio !== a.inicio && podeDesmarcar(a, desm.dados, uid, reposMes, agora) && (
+                    {pronto && podeRemarcar(a, rem.dados, uid, limite, agora) && <Botao onClick={() => { setAula(a); setNovo(null); setErro('') }}>Remarcar</Botao>}
+                    {pronto && aula?.inicio !== a.inicio && podeDesmarcar(a, desm.dados, uid, reposMes, agora) && (
                       desmarcando === a.inicio ? (
                         <div className="w-full space-y-2">
                           <p className="text-sm">{textoDesmarcar(rotuloAvaliacao(a.inicio))}</p>
@@ -167,7 +172,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                         <Botao onClick={() => { setDesmarcando(a.inicio); setErro('') }}>Desmarcar</Botao>
                       )
                     )}
-                    {aula?.inicio !== a.inicio && !a.remarcada && !a.reposicao && !a.falta && a.inicio - agora > 24 * 3600_000 && !podeDesmarcar(a, desm.dados, uid, reposMes, agora) && plano?.ativo && (
+                    {pronto && aula?.inicio !== a.inicio && !a.remarcada && !a.reposicao && !a.falta && a.inicio - agora > 24 * 3600_000 && !podeDesmarcar(a, desm.dados, uid, reposMes, agora) && plano?.ativo && (
                       <p className="w-full text-xs text-slate-400">{reposMes === 0 ? 'Seu plano não tem reposição pelo app.' : 'Neste mês você já usou as reposições do plano.'} Desmarcar não gera reposição: fale com o coach.</p>
                     )}
                     {a.reposicao && a.reposicaoId && podeCancelarReposicao({ id: a.reposicaoId, alunoId: uid, em: a.inicio }, agora) && (
@@ -183,7 +188,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                         <Botao onClick={() => setCancelandoRepo(a.reposicaoId!)}>Cancelar reposição</Botao>
                       )
                     )}
-                    {a.remarcacaoId && a.deEm !== undefined && rem.dados.some((r) => r.id === a.remarcacaoId && podeCancelar(r, agora, todas, duracao) && !bateComAvaliacao(r.deEm, ags.dados, duracao)) && (
+                    {pronto && a.remarcacaoId && a.deEm !== undefined && rem.dados.some((r) => r.id === a.remarcacaoId && podeCancelar(r, agora, todas, duracao) && !bateComAvaliacao(r.deEm, ags.dados, duracao)) && (
                       cancelando === a.remarcacaoId ? (
                         <>
                           <Botao tipo="alerta" onClick={() => { setErro(''); cancelarRemarcacao(a.remarcacaoId!).catch(falha); setCancelando(null) }}>Voltar para {rotuloAula(a.deEm)}</Botao>
@@ -208,7 +213,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
           {saldo > 0 ? (
             <>
               <p className="text-sm">{textoSaldo(saldo)}</p>
-              {!marcandoRepo && <Botao tipo="primario" onClick={() => { setMarcandoRepo(true); setErro('') }}>Marcar reposição</Botao>}
+              {!marcandoRepo && <Botao tipo="primario" disabled={!pronto} onClick={() => { setMarcandoRepo(true); setErro('') }}>Marcar reposição</Botao>}
             </>
           ) : (
             <p className="text-sm text-slate-400">Nenhuma reposição para marcar.</p>
@@ -248,7 +253,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
           <h2 className="text-base font-bold">Remarcar {rotuloAula(aula.inicio)}</h2>
           {novo === null ? (
             (() => {
-              const op = horarios.dados ? opcoesDeRemarcacao(aula, horarios.dados.livres, todas, agora, duracao).filter((t) => !bateComAvaliacao(t, ags.dados, duracao)) : []
+              const op = destinos(aula)
               const hs = op.map(horarioDe)
               const chave = (h: Horario) => `${h.dia}${h.hora}`
               const porHorario = new Map(op.map((t) => [chave(horarioDe(t)), t]))
@@ -267,7 +272,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
             <p className="text-sm">{textoRemarcou(aula.inicio, novo)}.</p>
           )}
           <div className="flex flex-wrap gap-2">
-            {novo !== null && <Botao tipo="primario" carregando={enviando} disabled={enviando || semInternet} onClick={confirmar}>Confirmar</Botao>}
+            {novo !== null && <Botao tipo="primario" carregando={enviando} disabled={enviando || semInternet || !pronto} onClick={confirmar}>Confirmar</Botao>}
             <Botao disabled={enviando} onClick={() => (novo !== null ? setNovo(null) : setAula(null))}>{novo !== null ? 'Escolher outro' : 'Fechar'}</Botao>
           </div>
           {semInternet && novo !== null && <p className="text-xs text-slate-400">{TEXTO_SEM_INTERNET}</p>}

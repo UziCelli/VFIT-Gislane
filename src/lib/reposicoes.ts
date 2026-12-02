@@ -1,7 +1,7 @@
 // Reposições de aulas (docs/plano-demo-planos-agenda.md, fase 6). Funções puras; a gravação fica em acoes.ts.
 // desmarcacoes/{alunoId}_{AAAA-MM}_{n} = { alunoId, em, tipo, criadaEm }: `em` = instante da aula fixa original, `AAAA-MM` = mês de SP de `em`.
 // reposicoes/{mesmo id} = { alunoId, em, criadaEm }: `em` = horário da reposição. Horário sempre de São Paulo (UTC−03:00 fixo).
-import { comAntecedencia, instanteNaSemana, mesmoHorario, segundaSP, type Aula, type Horario } from './aulas'
+import { comAntecedencia, instanteNaSemana, mesmoHorario, segundaSP, sobrepoe, type Aula, type Horario } from './aulas'
 import { mesDe, type Agendamento } from './avaliacaoAgenda'
 
 // 'repoe' dá direito a reposição; 'cancelada' (coach cancelou, não repõe) e 'falta' não dão.
@@ -107,13 +107,22 @@ export const aulasDeReposicao = (repos: Reposicao[]): Aula[] =>
 // Instantes das aulas que não contam no pacote (desmarcadas `repoe`: o pacote se estende uma aula).
 export const instantesQueNaoContam = (desm: Desmarcacao[]) => desm.filter((d) => d.tipo === 'repoe').map((d) => d.em)
 
+// Algo do aluno (aula, reposição ou avaliação) que sobrepõe, pela duração, uma aula que começaria em `t`. `ignorar` = inícios de aula
+// que não contam (ex.: a própria aula que está saindo). Usado ao gravar ou restaurar qualquer horário do aluno.
+export type ConflitoHorario = { tipo: 'aula' | 'reposicao' | 'avaliacao'; em: number }
+export function conflitoNoHorario(t: number, ocupacao: { aulas: Aula[]; ags: Agendamento[] }, duracaoMin: number, ignorar: number[] = []): ConflitoHorario | null {
+  const aula = ocupacao.aulas.find((a) => !ignorar.includes(a.inicio) && sobrepoe(t, a.inicio, duracaoMin))
+  if (aula) return { tipo: aula.reposicao ? 'reposicao' : 'aula', em: aula.inicio }
+  const av = ocupacao.ags.find((a) => sobrepoe(t, a.em, duracaoMin))
+  return av ? { tipo: 'avaliacao', em: av.em } : null
+}
+export const textoConflito = (c: ConflitoHorario) => `Esse horário já tem ${c.tipo === 'avaliacao' ? 'uma avaliação' : c.tipo === 'reposicao' ? 'uma reposição' : 'outra aula'}. Apague antes.`
+
 // Horários em que dá para marcar uma reposição: livres do coach nas `semanas` semanas a partir da segunda da semana de `agora`,
 // a mais de 24 h (o coach passa `comAntecedenciaMin: false`), sem sobrepor (`duracaoMin`) uma aula ou avaliação do aluno e nunca no horário fixo dele.
 export function horariosParaReposicao(
   livres: Horario[], aulas: Aula[], ags: Agendamento[], fixos: Horario[], agora: number, semanas = SEMANAS_REPOSICAO, duracaoMin = 60, exigir24h = true,
 ): number[] {
-  const dur = duracaoMin * MIN
-  const ocupados = [...aulas.map((a) => a.inicio), ...ags.map((a) => a.em)]
   const ini = segundaSP(agora)
   const r = new Set<number>()
   for (let s = 0; s < semanas; s++)
@@ -121,7 +130,7 @@ export function horariosParaReposicao(
       if (fixos.some((f) => mesmoHorario(f, h))) continue
       const t = instanteNaSemana(ini + s * 7 * DIA, h)
       if (exigir24h ? !comAntecedencia(t, agora) : t <= agora) continue
-      if (ocupados.some((o) => t < o + dur && o < t + dur)) continue
+      if (conflitoNoHorario(t, { aulas, ags }, duracaoMin)) continue
       r.add(t)
     }
   return [...r].sort((a, b) => a - b)

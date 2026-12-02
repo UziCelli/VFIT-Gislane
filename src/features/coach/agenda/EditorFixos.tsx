@@ -95,8 +95,8 @@ export default function EditorFixos({ alunoId, nome, plano, pacote, onFechar, on
               const agora = Date.now()
               const c = remarcacoesEmConflito(sel ?? [], rem.dados, agora)
               const apagadas = new Set(c.map((r) => r.id))
-              const antes = aulasDoAluno(plano ?? null, atuais.dados, rem.dados, pacote, agora, SEMANAS_SIMULACAO, desm.dados, repos.dados).doPlano
-              const depois = aulasDoAluno(plano ?? null, sel ?? [], rem.dados.filter((r) => !apagadas.has(r.id)), pacoteNovo(agora) ?? pacote, agora, SEMANAS_SIMULACAO, desm.dados, repos.dados).doPlano
+              const antes = aulasDoAluno(plano ?? null, atuais.dados, rem.dados, pacote, agora, SEMANAS_SIMULACAO, desm.dados, repos.dados).fixas
+              const depois = aulasDoAluno(plano ?? null, sel ?? [], rem.dados.filter((r) => !apagadas.has(r.id)), pacoteNovo(agora) ?? pacote, agora, SEMANAS_SIMULACAO, desm.dados, repos.dados).fixas
               const cf = conflitosDaMudanca(antes, depois, repos.dados, ags.dados, agora, horarios.dados?.duracaoMin ?? DURACAO_PADRAO)
               if (cf.length > 0) {
                 const x = cf[0]

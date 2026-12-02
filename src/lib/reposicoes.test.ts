@@ -272,7 +272,7 @@ describe('conflitosDaMudanca (regra única: aulas antes x depois)', () => {
   const av = (em: number) => ({ id: 'a', alunoId: 'ana', em }) as never
   const pac = (n: number) => ({ tipo: 'pacote' as const, aulasPacote: n })
   const sim = (plano: Parameters<typeof aulasDoAluno>[0], f: Horario[], rem: Remarcacao[], b: { desde: number; feitas: number } | undefined, ds: Desmarcacao[] = [], rp: Reposicao[] = []) =>
-    aulasDoAluno(plano, f, rem, b, quarta9, 12, ds, rp).doPlano
+    aulasDoAluno(plano, f, rem, b, quarta9, 12, ds, rp).fixas // `fixas` não esconde a aula que cai no instante de uma reposição
   const conf = (a: ReturnType<typeof sim>, b: ReturnType<typeof sim>, rp: Reposicao[], ags: never[]) => conflitosDaMudanca(a, b, rp, ags, quarta9, 60)
   const b0 = { desde: ter - DIA, feitas: 0 } // o pacote começou antes da terça 10h (já usada)
 
@@ -315,6 +315,18 @@ describe('conflitosDaMudanca (regra única: aulas antes x depois)', () => {
     const rem: Remarcacao = { id: 'm', alunoId: 'ana', deEm: qui, paraEm: sex, semana: '2026-12-07' } // qui remarcada para sex
     const novos: Horario[] = [...fx, { dia: 5, hora: '10:00' }] // coach adiciona sex: a remarcação cai e a quinta volta
     expect(conf(sim(mensal, fx, [rem], undefined), sim(mensal, novos, [], undefined), [], [av(qui)])).toMatchObject([{ tipo: 'avaliacao', aula: qui }])
+  })
+  it('fixo movido para o horário exato de uma reposição conflita (a lista do aluno prefere a reposição, a simulação não)', () => {
+    const rp = [r('x', sex)] // reposição na sexta 10h
+    const antes = sim(pac(1), [{ dia: 2, hora: '10:00' }], [], { desde: ter + 3 * DIA - 6 * DIA, feitas: 0 }, [], rp)
+    const depois = sim(pac(1), [{ dia: 5, hora: '10:00' }], [], { desde: ter + 3 * DIA - 6 * DIA, feitas: 0 }, [], rp)
+    expect(conf(antes, depois, rp, [])).toMatchObject([{ tipo: 'reposicao', em: sex, aula: sex }])
+    // a lista exibida continua com a reposição no lugar da aula fixa
+    expect(aulasDoAluno(pac(1), [{ dia: 5, hora: '10:00' }], [], { desde: ter - 4 * DIA, feitas: 0 }, quarta9, 12, [], rp).doPlano.filter((a) => a.inicio === sex)).toEqual([expect.objectContaining({ reposicao: true })])
+  })
+  it('"Sem plano" (sem pacoteDesde) devolve todos os fixos: a quinta com avaliação bloqueia', () => {
+    expect(conf(sim(pac(1), fx, [], b0), sim(null, fx, [], undefined), [], [av(qui)])).toMatchObject([{ tipo: 'avaliacao', aula: qui }])
+    expect(conf(sim(pac(1), fx, [], b0), sim(null, fx, [], undefined), [], [])).toEqual([])
   })
   it('texto de renovação', () => {
     expect(textoConflitoRenovacao({ tipo: 'avaliacao', em: qui }, 1)).toContain('já tem uma avaliação deste aluno. Apague a avaliação ou mude os horários antes de renovar.')

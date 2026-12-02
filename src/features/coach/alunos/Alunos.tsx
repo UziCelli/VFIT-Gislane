@@ -118,8 +118,8 @@ export default function Alunos() {
   const horariosCoach = useHorariosCoach()
   // Renovar o pacote (ou atribuir um plano de pacote) recria as aulas dos fixos: não pode cair em avaliação ou reposição futura do aluno.
   // Devolve o texto do bloqueio (ou null). Espera tudo carregar antes de deixar gravar.
-  const bloqueioPlano = (a: Aluno, p: PlanoComId, acao: string): string | null => {
-    if (!temAulas(p.tipo)) return null
+  const bloqueioPlano = (a: Aluno, p: PlanoComId | null, acao: string): string | null => {
+    if (p && !temAulas(p.tipo)) return null // p === null: "Sem plano" também volta a mostrar todos os fixos (sem pacoteDesde)
     if (avsTodas.carregando || fixosRes.carregando || remarcRes.carregando || desmRes.carregando || reposTodasCarregando || horariosCoach.carregando) return 'Aguarde carregar as avaliações e reposições e tente de novo.'
     const agoraMs = Date.now()
     const fixos = fixosTodos.get(a.id) ?? []
@@ -129,10 +129,10 @@ export default function Alunos() {
     const dur = horariosCoach.dados?.duracaoMin ?? DURACAO_PADRAO
     // Regra única: simula as aulas antes (plano e pacote de hoje) e depois (plano novo; pacote recomeça agora) e confere as que entram.
     const planoHoje = planos.find((x) => x.id === a.planoId) ?? null
-    const baseDepois = tipoDoPlano(p) === 'pacote' ? { desde: agoraMs, feitas: 0 } : undefined
+    const baseDepois = p && tipoDoPlano(p) === 'pacote' ? { desde: agoraMs, feitas: 0 } : undefined
     const nc = desmDe(a.id)
-    const antes = aulasDoAluno(planoHoje, fixos, rem, lerPacote(a), agoraMs, SEMANAS_SIMULACAO, nc, repos).doPlano
-    const depois = aulasDoAluno(p, fixos, rem, baseDepois, agoraMs, SEMANAS_SIMULACAO, nc, repos).doPlano
+    const antes = aulasDoAluno(planoHoje, fixos, rem, lerPacote(a), agoraMs, SEMANAS_SIMULACAO, nc, repos).fixas
+    const depois = aulasDoAluno(p, fixos, rem, baseDepois, agoraMs, SEMANAS_SIMULACAO, nc, repos).fixas
     const cs = conflitosDaMudanca(antes, depois, repos, ags, agoraMs, dur)
     return cs.length > 0 ? textoConflitoRenovacao(cs[0], cs.length - 1, acao) : null
   }
@@ -638,7 +638,7 @@ function Mensalidade({ a, onSalvo, onErro }: { a: Aluno; onSalvo: () => void; on
 
 // Plano do aluno com app: só planos ativos (mais o atual, se já foi desativado). Atribuir grava a mensalidade do plano;
 // "Sem plano" tira o plano e mantém a mensalidade. Grava ao escolher (sem await: o valor aparece na linha).
-function EscolherPlano({ a, planos, onErro, bloqueio, onBloqueio }: { a: Aluno; planos: PlanoComId[]; onErro: () => void; bloqueio: (p: PlanoComId) => string | null; onBloqueio: (msg: string) => void }) {
+function EscolherPlano({ a, planos, onErro, bloqueio, onBloqueio }: { a: Aluno; planos: PlanoComId[]; onErro: () => void; bloqueio: (p: PlanoComId | null) => string | null; onBloqueio: (msg: string) => void }) {
   const opcoes = planos.filter((p) => p.ativo || p.id === a.planoId)
   return (
     <label className="flex min-w-0 flex-col gap-1 text-sm">
@@ -648,8 +648,8 @@ function EscolherPlano({ a, planos, onErro, bloqueio, onBloqueio }: { a: Aluno; 
         value={opcoes.some((p) => p.id === a.planoId) ? a.planoId : ''}
         onChange={(e) => {
           const p = opcoes.find((x) => x.id === e.target.value)
-          const b = p ? bloqueio(p) : null
-          if (b) return onBloqueio(b) // pacote novo recria as aulas dos fixos: não pode cair em avaliação ou reposição futura
+          const b = bloqueio(p ?? null)
+          if (b) return onBloqueio(b) // plano novo (ou sem plano) recria as aulas dos fixos: não pode cair em avaliação ou reposição futura
           ;(p ? atribuirPlano(a.id, p) : tirarPlano(a.id)).catch(onErro)
         }}
       >

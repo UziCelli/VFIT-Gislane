@@ -112,7 +112,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
     if (n === null) return setErro('Você já usou as reposições deste mês. Fale com o coach.')
     // Regra única: simula a lista sem e com a desmarcação (pacote se estende) e confere a aula que entra contra avaliações e reposições.
     {
-      const sim = (d: typeof desm.dados) => aulasDoAluno(plano ?? null, fixos.dados, rem.dados, base, agora, SEMANAS_SIMULACAO, d, repos.dados).doPlano
+      const sim = (d: typeof desm.dados) => aulasDoAluno(plano ?? null, fixos.dados, rem.dados, base, agora, SEMANAS_SIMULACAO, d, repos.dados).fixas
       const nova = { id: 'simulada', alunoId: uid, em: a.inicio, tipo: 'repoe' as const }
       const c = conflitosDaMudanca(sim(desm.dados), sim([...desm.dados, nova]), repos.dados, ags.dados, agora, duracao)[0]
       if (c) { setDesmarcando(null); return setErro(textoPacoteEstendido(c, 'aluno')) }

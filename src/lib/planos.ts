@@ -131,6 +131,7 @@ export function textoPacoteAluno(restantes: number, total: number, ultimaRotulo:
 
 // Aulas que o aluno enxerga nas `nSemanas` semanas da semana de `agora`. Consultoria não tem aulas. Pacote: só as `aulasPacote`
 // restantes a partir de `pacote.desde` (somadas às `pacote.feitas` de antes); depois que todas começaram (pacote fechado) nenhuma aula futura aparece nem dá para remarcar.
+// `fixas` = as aulas do plano SEM esconder a que cai no mesmo instante de uma reposição (para simular conflitos: ambas ocupam o horário).
 // `todas` guarda tudo (a conferência de cancelar remarcação precisa ver as aulas todas).
 export function aulasDoAluno(
   plano: Pick<Plano, 'tipo' | 'aulasPacote'> | null,
@@ -141,13 +142,13 @@ export function aulasDoAluno(
   nSemanas = 2,
   desmarcacoes: Desmarcacao[] = [],
   reposicoes: Reposicao[] = [],
-): { todas: Aula[]; doPlano: Aula[]; futuras: Aula[]; pacote: SituacaoPacote | null } {
+): { todas: Aula[]; doPlano: Aula[]; fixas: Aula[]; futuras: Aula[]; pacote: SituacaoPacote | null } {
   // todas = fixos + remarcações das semanas (para conferir conflitos); doPlano = só as aulas que o plano cobre (agenda do coach).
   // Fase 6: desmarcadas `repoe`/`cancelada` saem da lista (`falta` fica marcada) e as reposições marcadas entram como aulas
   // `reposicao: true` (não gastam aula do plano; no pacote, a desmarcada `repoe` não conta e a reposição também não).
   const repos = aulasDeReposicao(reposicoes)
   // Sem aulas no plano (online, híbrida): não há aulas fixas, mas reposição já marcada continua existindo (lista e conflitos).
-  if (plano && !temAulas(plano.tipo)) return { todas: repos, doPlano: repos, futuras: proximas(repos, agora), pacote: null }
+  if (plano && !temAulas(plano.tipo)) return { todas: repos, doPlano: repos, fixas: [], futuras: proximas(repos, agora), pacote: null }
   const comRepos = (aulas: Aula[]) => {
     // Reposição e aula fixa no mesmo instante (dado legado ou fixo trocado depois): fica a reposição, que tem o botão de cancelar
     // e o documento gastando crédito. Esconder a reposição deixaria o crédito preso sem como cancelar.
@@ -161,9 +162,10 @@ export function aulasDoAluno(
     const inst = aulasDoPacote(fixos, remarcacoes, base.desde, plano.aulasPacote - antes, instantesQueNaoContam(desmarcacoes))
     const pacote = situacaoPacote(inst, plano.aulasPacote, agora, antes)
     const dele = new Set(inst)
-    const doPlano = comRepos(dasSemanas.filter((a) => dele.has(a.inicio)))
+    const fixas = dasSemanas.filter((a) => dele.has(a.inicio))
+    const doPlano = comRepos(fixas)
     // Pacote fechado: nenhuma aula do pacote, mas uma reposição já marcada continua aparecendo.
-    return { todas, doPlano, futuras: pacote.fechado ? proximas(repos, agora) : proximas(doPlano, agora), pacote }
+    return { todas, doPlano, fixas, futuras: pacote.fechado ? proximas(repos, agora) : proximas(doPlano, agora), pacote }
   }
-  return { todas, doPlano: todas, futuras: proximas(todas, agora), pacote: null }
+  return { todas, doPlano: todas, fixas: dasSemanas, futuras: proximas(todas, agora), pacote: null }
 }

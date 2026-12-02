@@ -47,8 +47,8 @@ export default function Planos() {
       const rem = remarc.dados.filter((r) => r.alunoId === a.id)
       const ds = desm.dados.filter((x) => x.alunoId === a.id)
       const rp = repos.dados.filter((r) => r.alunoId === a.id)
-      const antes = aulasDoAluno(p, fx, rem, base, agoraMs, SEMANAS_SIMULACAO, ds, rp).doPlano
-      const depois = aulasDoAluno({ ...p, aulasPacote: d.aulasPacote }, fx, rem, base, agoraMs, SEMANAS_SIMULACAO, ds, rp).doPlano
+      const antes = aulasDoAluno(p, fx, rem, base, agoraMs, SEMANAS_SIMULACAO, ds, rp).fixas
+      const depois = aulasDoAluno({ ...p, aulasPacote: d.aulasPacote }, fx, rem, base, agoraMs, SEMANAS_SIMULACAO, ds, rp).fixas
       const c = conflitosDaMudanca(antes, depois, rp, avs.dados.filter((v) => v.alunoId === a.id), agoraMs, horarios.dados?.duracaoMin ?? DURACAO_PADRAO)[0]
       if (c) return textoPacoteMaior(a.nome, c)
     }

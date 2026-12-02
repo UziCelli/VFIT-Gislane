@@ -185,7 +185,7 @@ export default function Agenda() {
                             const fx = fixos.dados.get(a.alunoId) ?? []
                             const rm = remarcacoes.dados.filter((r) => r.alunoId === a.alunoId)
                             const rp = repos.dados.filter((r) => r.alunoId === a.alunoId)
-                            const sim = (d: Desmarcacao[]) => aulasDoAluno(planoA ?? null, fx, rm, baseA, agora, SEMANAS_SIMULACAO, d, rp).doPlano
+                            const sim = (d: Desmarcacao[]) => aulasDoAluno(planoA ?? null, fx, rm, baseA, agora, SEMANAS_SIMULACAO, d, rp).fixas
                             const nova: Desmarcacao = { id: 'simulada', alunoId: a.alunoId, em: origem, tipo: 'repoe' }
                             const c = conflitosDaMudanca(sim(todos), sim([...todos.filter((x) => x.id !== antiga?.id), nova]), rp, avaliacoes.dados.filter((v) => v.alunoId === a.alunoId), agora, duracaoAula)[0]
                             if (c) return setErro(textoPacoteEstendido(c, 'coach'))

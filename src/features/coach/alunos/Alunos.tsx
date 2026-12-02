@@ -13,7 +13,9 @@ import { ir } from '../../../rota'
 import { usePlanos } from '../../../lib/usePlanos'
 import { temAulas, textoPacoteCoach, tipoDoPlano, type PlanoComId } from '../../../lib/planos'
 import { anoMesSP, aulasDoPacote, lerPacote, aulasNoMes, nomeMes, rotuloDia, situacaoPacote } from '../../../lib/aulas'
-import { useTodasRemarcacoes, useTodosFixos } from '../../../lib/useAgenda'
+import { useDesmarcacoes, useReposicoes, useTodasRemarcacoes, useTodosFixos } from '../../../lib/useAgenda'
+import { instantesQueNaoContam, saldoReposicao } from '../../../lib/reposicoes'
+import MarcarReposicao from '../../agenda/MarcarReposicao'
 import { Avatar } from '../../../avatar'
 import type { Foto } from '../../../lib/acesso'
 import { contaDoDia, PIX, reais } from '../../aluno/PagarPix'
@@ -105,6 +107,12 @@ export default function Alunos() {
   const nomePlano = new Map(planos.map((p) => [p.id, p.nome]))
   const fixosTodos = useTodosFixos().dados
   const remarcTodas = useTodasRemarcacoes().dados
+  const desmTodas = useDesmarcacoes(null).dados
+  const reposTodas = useReposicoes(null).dados
+  const desmDe = (id: string) => desmTodas.filter((d) => d.alunoId === id)
+  const saldoDe = (id: string) => saldoReposicao(desmDe(id), reposTodas.filter((r) => r.alunoId === id))
+  // "Reposições: N para marcar" (só quando o aluno tem saldo).
+  const linhaRepos = (a: Aluno) => (a.presencial || saldoDe(a.id) === 0 ? null : <p className="text-sm text-sky-300">Reposições: {saldoDe(a.id)} para marcar</p>)
   // Linha do plano: mensal "Dezembro: 9 aulas"; pacote "6 de 10 aulas · termina qua 17/12" ou "Pacote fechado" + Renovar pacote.
   const linhaPlano = (a: Aluno) => {
     const p = a.planoId ? planos.find((x) => x.id === a.planoId) : undefined
@@ -114,7 +122,7 @@ export default function Alunos() {
       const base = lerPacote(a)
       if (!base || !p.aulasPacote) return null
       const antes = Math.min(p.aulasPacote, base.feitas)
-      const sit = situacaoPacote(aulasDoPacote(fixos, remarcTodas.filter((r) => r.alunoId === a.id), base.desde, p.aulasPacote - antes), p.aulasPacote, agora.getTime(), antes)
+      const sit = situacaoPacote(aulasDoPacote(fixos, remarcTodas.filter((r) => r.alunoId === a.id), base.desde, p.aulasPacote - antes, instantesQueNaoContam(desmDe(a.id))), p.aulasPacote, agora.getTime(), antes)
       return (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-slate-300">{textoPacoteCoach(sit.feitas, p.aulasPacote, sit.ultima !== null ? rotuloDia(sit.ultima) : null, sit.fechado)}</span>
@@ -148,6 +156,7 @@ export default function Alunos() {
   }, [desfazer])
   const [avisando, setAvisando] = useState<string | null>(null) // id do aluno, ou 'todos'
   const [avaliando, setAvaliando] = useState<string | null>(null) // id do aluno com o painel de agendar avaliação aberto
+  const [repondo, setRepondo] = useState<string | null>(null) // id do aluno com o painel de marcar reposição aberto
   const [horarios, setHorarios] = useState<string | null>(null) // id do aluno com o editor de horários fixos aberto
   const nArquivados = alunos.filter((a) => a.status === 'arquivado').length
   const termo = useValorAtrasado(busca, ESPERA_BUSCA_MS).trim().toLowerCase()
@@ -233,6 +242,7 @@ export default function Alunos() {
     setAvisando((v) => (v === 'todos' ? v : null))
     setHorarios(null)
     setAvaliando(null)
+    setRepondo(null)
   }
 
   const ativosApp = alunos.filter((a) => a.status === 'ativo' && !a.presencial).map((a) => a.id)
@@ -252,6 +262,7 @@ export default function Alunos() {
         {!a.presencial && <button className={linhaAcao} onClick={() => setAvisando(a.id)}>Enviar aviso</button>}
         {!a.presencial && a.planoId && temAulas(tipoDoPlano(planos.find((p) => p.id === a.planoId))) && <button className={linhaAcao} onClick={() => setHorarios(a.id)}>Horários das aulas</button>}
         {!a.presencial && a.status === 'ativo' && <button className={linhaAcao} onClick={() => setAvaliando(a.id)}>Agendar avaliação</button>}
+        {!a.presencial && saldoDe(a.id) > 0 && <button className={linhaAcao} onClick={() => setRepondo(a.id)}>Marcar reposição</button>}
         {a.ajustePrioritario && <button className={linhaAcao} onClick={() => { abrir(null); concluirAjustePrioritario(a.id).catch((e) => registrarErro('gravacao', `ajuste: ${e?.code ?? e}`, e)) }}>Ajuste feito</button>}
         {!a.presencial && a.status !== 'bloqueado' && (
           <button className={`${linhaAcao} text-red-400`} onClick={() => setConfirmando({ id: a.id, tipo: 'bloquear' })}>Bloquear</button>
@@ -293,6 +304,11 @@ export default function Alunos() {
               <div className="space-y-2 pb-2">
                 <p className="text-sm font-semibold">Avaliação física de {a.nome}</p>
                 <AgendarAvaliacao alunoId={a.id} plano={planos.find((p) => p.id === a.planoId)} base={lerPacote(a)} porCoach onFechar={() => setAvaliando(null)} />
+              </div>
+            ) : repondo === a.id ? (
+              <div className="space-y-2 pb-2">
+                <p className="text-sm font-semibold">Reposição de {a.nome}</p>
+                <MarcarReposicao alunoId={a.id} plano={planos.find((p) => p.id === a.planoId)} base={lerPacote(a)} porCoach onFechar={() => setRepondo(null)} />
               </div>
             ) : horarios === a.id ? (
               <EditorFixos alunoId={a.id} nome={a.nome} plano={planos.find((p) => p.id === a.planoId)} pacote={lerPacote(a)} onFechar={() => setHorarios(null)} onErro={setErro} />
@@ -401,6 +417,7 @@ export default function Alunos() {
                   {!a.presencial && <span className="text-sm text-slate-300">{textoVencimento(a)}</span>}
                 </div>
                 {linhaPlano(a)}
+                {linhaRepos(a)}
                 {acoes(a)}
               </Cartao>
               </m.div>
@@ -440,6 +457,7 @@ export default function Alunos() {
                         <ChipMeso a={a} f={fimDe.get(a.id)!} />
                       </div>
                       {linhaPlano(a) && <div className="mt-2">{linhaPlano(a)}</div>}
+                      {linhaRepos(a)}
                     </td>
                     <td className="p-3 text-slate-300">{a.presencial ? '' : textoVencimento(a)}</td>
                     <td className="p-3">

@@ -69,7 +69,7 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, onFech
       })
   }
 
-  if (carregando || geral.carregando || ags.carregando || horarios.carregando) return <p className="text-sm text-slate-400">Carregando…</p>
+  if (carregando || geral.carregando || livreDeOutros.carregando || ags.carregando || horarios.carregando) return <p className="text-sm text-slate-400">Carregando…</p>
   if (!alvo) return <div className="space-y-3"><p className="text-sm text-slate-400">Nenhuma reposição para marcar.</p><Botao onClick={onFechar}>Fechar</Botao></div>
   return (
     <div className="space-y-3">

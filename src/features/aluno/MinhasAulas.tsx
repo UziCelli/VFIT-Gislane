@@ -93,9 +93,9 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
   const comAulas = !!plano && (plano.tipo === 'mensal' || plano.tipo === 'pacote')
   const { todas, futuras, pacote, fixos, rem, desm, repos, carregando: carregandoAulas } = useAulasDoAluno(uid, plano ?? { tipo: 'online' }, base, agora)
   // Só deixa gravar horário com tudo carregado (aulas, remarcações, desmarcações, reposições, avaliações e horários do coach).
-  const pronto = !carregandoAulas && !ags.carregando && !horarios.carregando
-  // Destinos possíveis de remarcação com os dados de agora (a lista da tela e a revalidação do confirmar usam a mesma conta).
   const livreDeOutros = useLivreDeOutros(uid, true, duracao, [...todas.map((a) => a.inicio), ...ags.dados.map((v) => v.em)])
+  const pronto = !carregandoAulas && !ags.carregando && !horarios.carregando && !livreDeOutros.carregando
+  // Destinos possíveis de remarcação com os dados de agora (a lista da tela e a revalidação do confirmar usam a mesma conta).
   const destinos = (a: Aula) => (horarios.dados ? opcoesDeRemarcacao(a, horarios.dados.livres, todas, agora, duracao).filter((t) => !bateComAvaliacao(t, ags.dados, duracao) && livreDeOutros(t)) : [])
   const seg = segundaSP(agora)
   // Reposições além das 2 semanas da lista: ficam numa seção própria (senão o aluno não as veria nem cancelaria).
@@ -123,9 +123,9 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
     setErro('')
     setDesmarcando(null)
     if (aula?.inicio === a.inicio) { setAula(null); setNovo(null) } // fecha a remarcação aberta desta aula
-    criarDesmarcacao(uid, n, a.inicio, 'repoe', false).catch(falha)
-    // Libera o horário para os outros alunos, menos o "juntos" (tirar o instante liberaria a vaga dos colegas também).
-    if (!fixos.juntos.some((h) => mesmoHorario(h, horarioDe(a.inicio)))) void liberarOcupacao(a.inicio)
+    // Depois de o servidor aceitar, libera o horário para os outros alunos, menos o "juntos" (tirar o instante liberaria a vaga dos colegas também).
+    const junto = fixos.juntos.some((h) => mesmoHorario(h, horarioDe(a.inicio)))
+    criarDesmarcacao(uid, n, a.inicio, 'repoe', false).then(() => { if (!junto) void liberarOcupacao(a.inicio) }).catch(falha)
   }
 
   function confirmar() {

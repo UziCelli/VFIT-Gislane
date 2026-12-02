@@ -86,7 +86,7 @@ export default function AgendarAvaliacao({ alunoId, plano, base, max, porCoach, 
     ? textoUsou(usadasNoMes(ags.dados, mesAtual), avaliacoesDoPlano(plano), mesAtual)
     : textoRestam(usadasNoMes(ags.dados, mesAtual), max, mesAtual)
   const sugestao = textoSugeridos(rec)
-  if (dadosAulas.carregando || geral.carregando || ags.carregando || horarios.carregando) return <p className="text-sm text-slate-400">Carregando…</p> // só oferece horário com as aulas, desmarcações e reposições carregadas
+  if (dadosAulas.carregando || geral.carregando || livreDeOutros.carregando || ags.carregando || horarios.carregando) return <p className="text-sm text-slate-400">Carregando…</p> // só oferece horário com as aulas, desmarcações e reposições carregadas
   return (
     <div className="space-y-3">
       {(max !== undefined || avaliacoesDoPlano(plano) > 0) && <p className="text-sm text-slate-300">{info}</p>}

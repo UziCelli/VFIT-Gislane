@@ -128,9 +128,11 @@ export function useOcupacao(ativo = true) {
 // Sem o doc (ainda não criado, offline sem cache), tudo livre. Coach (`ativo` false) não filtra: ele tem a pergunta "treinam juntos".
 export function useLivreDeOutros(uid: string | null, ativo: boolean, duracaoMin: number, meus: number[]) {
   const ocup = useOcupacao(ativo)
-  const { juntos } = useFixos(ativo ? uid : null)
+  const fx = useFixos(ativo ? uid : null)
   const o = ocup.dados
-  return (t: number) => !ativo || !o || livreDeOutros(t, o.ocupados, duracaoMin, meus, juntos, o.ate)
+  // Leitura pendente: nada livre (doc ainda não lido ≠ doc confirmado como inexistente). `carregando` para a tela mostrar "Carregando…".
+  const carregando = ativo && (ocup.carregando || fx.carregando)
+  return Object.assign((t: number) => !ativo || (!carregando && (!o || livreDeOutros(t, o.ocupados, duracaoMin, meus, fx.juntos, o.ate))), { carregando })
 }
 
 // Coach: mantém config/ocupacao em dia. Só grava quando a lista (ordenada) difere da lida; nunca enquanto carrega.

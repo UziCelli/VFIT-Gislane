@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { apagarAgendamentoAvaliacao } from '../../lib/acoes'
 import { comAntecedencia, type PacoteBase } from '../../lib/aulas'
-import { mesDe, proximaAvaliacao, rotuloAvaliacao, textoRestam, usadasNoMes } from '../../lib/avaliacaoAgenda'
+import { mesDe, rotuloAvaliacao, textoRestam, usadasNoMes } from '../../lib/avaliacaoAgenda'
 import { useHoje } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import type { PlanoComId } from '../../lib/planos'
@@ -12,22 +12,23 @@ import AgendarAvaliacao from '../agenda/AgendarAvaliacao'
 
 const dataCurta = (t: number) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' })
 
-// Cartão "Avaliação física" no Início (fase 5b): só com plano ativo que inclui avaliação. Mostra a próxima marcada
-// (com "Cancelar" a mais de 24 h) e "Agendar avaliação" com quantas restam no mês.
-export default function CartaoAvaliacao({ uid, plano, base }: { uid: string; plano: PlanoComId; base?: PacoteBase }) {
+// Cartão "Avaliação física" no Início (fase 5b). Mostra TODAS as avaliações futuras do aluno (inclusive as que o coach
+// marcou sem plano ou com plano sem avaliação), cada uma com "Cancelar" a mais de 24 h. "Agendar avaliação" só aparece
+// com plano ativo que inclui avaliação; o painel bloqueia os meses sem saldo.
+export default function CartaoAvaliacao({ uid, plano, base }: { uid: string; plano: PlanoComId | null; base?: PacoteBase }) {
   const agora = useHoje().getTime()
-  const ags = useAgendamentosDoAluno(plano.ativo && plano.avaliacoesMes > 0 ? uid : null)
+  const ags = useAgendamentosDoAluno(uid)
   const [agendando, setAgendando] = useState(false)
-  const [cancelando, setCancelando] = useState(false)
+  const [cancelando, setCancelando] = useState<string | null>(null)
   const [erro, setErro] = useState('')
-  if (!plano.ativo || plano.avaliacoesMes <= 0) return null
-  const prox = proximaAvaliacao(ags.dados, agora)
+  const podeAgendar = !!plano && plano.ativo && plano.avaliacoesMes > 0
+  const futuras = ags.dados.filter((a) => a.em >= agora).sort((a, b) => a.em - b.em)
+  if (!podeAgendar && futuras.length === 0) return null
   const usadas = usadasNoMes(ags.dados, mesDe(agora))
-  const cancelar = () => {
-    if (!prox) return
+  const cancelar = (id: string) => {
     setErro('')
-    setCancelando(false)
-    apagarAgendamentoAvaliacao(prox.id).catch((e) => {
+    setCancelando(null)
+    apagarAgendamentoAvaliacao(id).catch((e) => {
       registrarErro('gravacao', `avaliacao-cancelar: ${(e as { code?: string })?.code ?? e}`, e)
       setErro('Não deu para cancelar. Tente de novo.')
     })
@@ -35,24 +36,27 @@ export default function CartaoAvaliacao({ uid, plano, base }: { uid: string; pla
   return (
     <Quadro className="space-y-2">
       <p className="text-base font-bold">Avaliação física</p>
-      {agendando ? (
+      {agendando && plano ? (
         <AgendarAvaliacao alunoId={uid} plano={plano} base={base} max={plano.avaliacoesMes} porCoach={false} onFechar={() => setAgendando(false)} />
       ) : (
         <>
-          {prox ? <p className="text-sm text-slate-300">Marcada: {rotuloAvaliacao(prox.em)} ({dataCurta(prox.em)})</p> : <p className="text-sm text-slate-400">{textoRestam(usadas, plano.avaliacoesMes, mesDe(agora))}</p>}
+          {futuras.map((a) => (
+            <div key={a.id} className="flex flex-wrap items-center gap-2">
+              <p className="min-w-0 flex-1 text-sm text-slate-300">Marcada: {rotuloAvaliacao(a.em)} ({dataCurta(a.em)})</p>
+              {comAntecedencia(a.em, agora) && (cancelando === a.id ? (
+                <>
+                  <Botao tipo="alerta" onClick={() => cancelar(a.id)}>Cancelar avaliação</Botao>
+                  <Botao onClick={() => setCancelando(null)}>Manter</Botao>
+                </>
+              ) : (
+                <Botao onClick={() => setCancelando(a.id)}>Cancelar</Botao>
+              ))}
+            </div>
+          ))}
+          {podeAgendar && futuras.length === 0 && <p className="text-sm text-slate-400">{textoRestam(usadas, plano.avaliacoesMes, mesDe(agora))}</p>}
           {erro && <p className="text-sm text-red-400">{erro}</p>}
-          <div className="flex flex-wrap gap-2">
-            {/* Sempre aberto: o painel bloqueia só os meses sem saldo (o mês atual cheio não impede o próximo). */}
-            <Botao tipo={prox ? 'secundario' : 'primario'} onClick={() => setAgendando(true)}>Agendar avaliação</Botao>
-            {prox && comAntecedencia(prox.em, agora) && (cancelando ? (
-              <>
-                <Botao tipo="alerta" onClick={cancelar}>Cancelar avaliação</Botao>
-                <Botao onClick={() => setCancelando(false)}>Manter</Botao>
-              </>
-            ) : (
-              <Botao onClick={() => setCancelando(true)}>Cancelar</Botao>
-            ))}
-          </div>
+          {/* Sempre aberto com plano que inclui avaliação: o painel bloqueia só os meses sem saldo. */}
+          {podeAgendar && <Botao tipo={futuras.length > 0 ? 'secundario' : 'primario'} onClick={() => setAgendando(true)}>Agendar avaliação</Botao>}
         </>
       )}
     </Quadro>

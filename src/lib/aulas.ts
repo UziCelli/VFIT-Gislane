@@ -190,3 +190,70 @@ export const ocupanteDoOriginal = (r: { id: string; deEm: number }, aulasDoAluno
 export const passaDoPlano = (nFixos: number, aulasSemana: number) => nFixos > aulasSemana
 
 export const textoRemarcou = (de: number, para: number) => `Sua aula de ${rotuloAula(de)} passa para ${rotuloAula(para)}`
+
+// ---------- tipos de plano (fase 5a) ----------
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'] as const
+export const nomeMes = (mes: number) => MESES[mes - 1] ?? ''
+
+// Ano e mês (1..12) de São Paulo de um instante.
+export function anoMesSP(t: number): { ano: number; mes: number } {
+  const d = new Date(t - SP)
+  return { ano: d.getUTCFullYear(), mes: d.getUTCMonth() + 1 }
+}
+// Dia da semana (0 = domingo) e dia do mês de uma data de calendário não dependem de fuso: contamos no UTC.
+export const diasDoMes = (ano: number, mes: number) => new Date(Date.UTC(ano, mes, 0)).getUTCDate()
+export const diaDaSemana = (ano: number, mes: number, dia: number) => new Date(Date.UTC(ano, mes - 1, dia)).getUTCDay()
+
+// Quantas aulas os fixos dão no mês do calendário (mes 1..12): cada fixo conta uma vez por dia da semana igual dentro do mês.
+// Mês com uma semana ou um dia a mais dá mais aulas pela mesma mensalidade. Não desconta remarcações (elas só trocam o horário).
+export function aulasNoMes(fixos: Horario[], ano: number, mes: number): number {
+  const n = diasDoMes(ano, mes)
+  const dias = new Set(fixos.map((h) => h.dia))
+  let total = 0
+  for (let d = 1; d <= n; d++) if (dias.has(diaDaSemana(ano, mes, d))) total++
+  return total
+}
+
+// 00:00 de São Paulo do dia 'YYYY-MM-DD'; null se a data é inválida.
+export function inicioDoDia(data: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return null
+  const t = new Date(`${data}T00:00:00-03:00`).getTime()
+  return Number.isFinite(t) ? t : null
+}
+// 'YYYY-MM-DD' (dia de São Paulo) de um instante.
+export const dataSP = (t: number) => new Date(t - SP).toISOString().slice(0, 10)
+
+export const SEMANAS_MAX_PACOTE = 300
+// Os instantes das `total` primeiras aulas do pacote, em ordem, a partir das 00:00 (SP) do dia `inicio` ('YYYY-MM-DD').
+// Reaproveita aulasDasSemanas semana a semana, então as remarcações valem como na agenda. Fixos vazios ou sem aulas
+// suficientes dentro do teto de semanas devolvem menos de `total` instantes (nunca trava).
+export function aulasDoPacote(fixos: Horario[], remarcacoes: Remarcacao[], inicio: string, total: number): number[] {
+  const ini = inicioDoDia(inicio)
+  if (ini === null || fixos.length === 0 || !Number.isInteger(total) || total < 1) return []
+  const r: number[] = []
+  const primeira = segundaSP(ini)
+  for (let s = 0; s < SEMANAS_MAX_PACOTE && r.length < total; s++) {
+    for (const a of aulasDasSemanas(fixos, remarcacoes, primeira + s * 7 * DIA, 1)) {
+      if (a.inicio >= ini && r.length < total) r.push(a.inicio)
+    }
+  }
+  return r
+}
+
+export interface SituacaoPacote {
+  feitas: number
+  restantes: number
+  ultima: number | null // início da última aula do pacote (null se os fixos não completam o pacote)
+  fechado: boolean
+}
+// `aulas` = saída de aulasDoPacote. Feita = já começou. Fechado quando todas as `total` aulas já começaram.
+export function situacaoPacote(aulas: number[], total: number, agora: number): SituacaoPacote {
+  const feitas = Math.min(total, aulas.filter((t) => t < agora).length)
+  return { feitas, restantes: Math.max(0, total - feitas), ultima: aulas.length >= total ? aulas[total - 1] : null, fechado: feitas >= total }
+}
+
+// 'qua 17/12' (dia curto e data, em São Paulo).
+export function rotuloDia(t: number): string {
+  const d = new Date(t - SP)
+  return `${DIAS_CURTOS[horarioDe(t).dia]} ${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+}

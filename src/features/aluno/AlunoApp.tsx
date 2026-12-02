@@ -59,7 +59,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
   else if (rota === '/fisio') tela = <FisioAluno uid={uid} pausado={pausado} />
   else if (rota === '/feedback') tela = <EnviarFeedback uid={uid} nome={nome} />
   else if (rota === '/ranking') tela = <RankingAluno uid={uid} perfil={perfil} />
-  else if (rota === '/aulas') tela = <MinhasAulas uid={uid} planoId={perfil.planoId} />
+  else if (rota === '/aulas') tela = <MinhasAulas uid={uid} planoId={perfil.planoId} pacoteInicio={perfil.pacoteInicio} />
   else if (rota === '/evolucao') tela = <EvolucaoAluno uid={uid} nome={nome} />
   else if (rota === '/conta') tela = <ContaAluno uid={uid} perfil={perfil} abrirTutorial={() => setTutorial(true)} abrirNovidades={() => setNovidades(true)} />
 

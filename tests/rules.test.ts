@@ -2589,6 +2589,55 @@ describe('planos', () => {
     await assertSucceeds(updateDoc(bia, { planoId: deleteField() })); // tirar o plano
   });
 
+  it('tipos de plano (fase 5a): campos por tipo e plano antigo sem tipo', async () => {
+    const { aulasSemana: _a, remarcacoesSemana: _r, ...base } = plano();
+    // mensal explícito, pacote, online e híbrida válidos
+    await assertSucceeds(setDoc(ref('coach', 't1'), plano({ tipo: 'mensal', avaliacoesMes: 1 })));
+    await assertSucceeds(setDoc(ref('coach', 't2'), plano({ tipo: 'pacote', aulasPacote: 10, avaliacoesMes: 0 })));
+    await assertSucceeds(setDoc(ref('coach', 't3'), { ...base, tipo: 'online' }));
+    await assertSucceeds(setDoc(ref('coach', 't4'), { ...base, tipo: 'hibrida', avaliacoesMes: 1 }));
+    // plano antigo (sem tipo) continua válido e editável
+    await assertSucceeds(updateDoc(ref('coach', 'p1'), { valor: 410 }));
+    // pacote: aulasPacote 1..200 inteiro e obrigatório
+    for (const aulasPacote of [0, 201, 1.5, '10']) await assertFails(setDoc(ref('coach', 't5'), plano({ tipo: 'pacote', aulasPacote })));
+    await assertSucceeds(setDoc(ref('coach', 't5'), plano({ tipo: 'pacote', aulasPacote: 200 })));
+    await assertFails(setDoc(ref('coach', 't6'), plano({ tipo: 'pacote' }))); // sem aulasPacote
+    await assertFails(setDoc(ref('coach', 't6'), plano({ tipo: 'mensal', aulasPacote: 10 }))); // aulasPacote só no pacote
+    // pacote e mensal exigem aulas e remarcações
+    await assertFails(setDoc(ref('coach', 't6'), { ...base, tipo: 'pacote', aulasPacote: 10 }));
+    await assertFails(setDoc(ref('coach', 't6'), { ...base, tipo: 'mensal' }));
+    // consultoria sem aulas nem remarcações
+    await assertFails(setDoc(ref('coach', 't6'), plano({ tipo: 'online' })));
+    await assertFails(setDoc(ref('coach', 't6'), plano({ tipo: 'hibrida', avaliacoesMes: 1 })));
+    await assertFails(setDoc(ref('coach', 't6'), { ...base, tipo: 'online', aulasPacote: 5 }));
+    // avaliacoesMes: 0..4 inteiro; proibido no online; obrigatório na híbrida
+    for (const avaliacoesMes of [-1, 5, 1.5, '1']) await assertFails(setDoc(ref('coach', 't6'), plano({ avaliacoesMes })));
+    await assertSucceeds(setDoc(ref('coach', 't6'), plano({ avaliacoesMes: 4 })));
+    await assertFails(setDoc(ref('coach', 't7'), { ...base, tipo: 'online', avaliacoesMes: 0 }));
+    await assertFails(setDoc(ref('coach', 't7'), { ...base, tipo: 'hibrida' }));
+    // tipo desconhecido
+    for (const tipo of ['semanal', 5, '']) await assertFails(setDoc(ref('coach', 't7'), plano({ tipo })));
+  });
+
+  it('trocar o tipo na edição exige o documento final válido', async () => {
+    await assertSucceeds(updateDoc(ref('coach'), { tipo: 'pacote', aulasPacote: 12 }));
+    await assertFails(updateDoc(ref('coach', 'p2'), { tipo: 'online' })); // sobraram aulasSemana e remarcacoesSemana
+    await assertSucceeds(updateDoc(ref('coach', 'p2'), { tipo: 'online', aulasSemana: deleteField(), remarcacoesSemana: deleteField() }));
+  });
+
+  it('pacoteInicio: só o coach grava, no formato de data', async () => {
+    const bia = doc(db('coach'), 'usuarios', 'bia');
+    await assertSucceeds(updateDoc(bia, { planoId: 'p2', mensalidade: 400, pacoteInicio: '2026-12-02' }));
+    for (const v of ['2026-12-2', '02/12/2026', '', 20261202]) await assertFails(updateDoc(bia, { pacoteInicio: v }));
+    await assertSucceeds(updateDoc(bia, { planoId: deleteField(), pacoteInicio: deleteField() }));
+    await assertFails(updateDoc(doc(db('bia'), 'usuarios', 'bia'), { pacoteInicio: '2026-12-02' })); // aluno não grava
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore() as unknown as Firestore, 'usuarios', 'ana'), { ...usuarios.ana, planoId: 'p1', pacoteInicio: '2026-12-02' });
+    });
+    await assertFails(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { pacoteInicio: deleteField() }));
+    await assertSucceeds(getDoc(doc(db('ana'), 'usuarios', 'ana'))); // o aluno lê o próprio
+  });
+
   it('coach atualiza plano e mensalidades dos alunos num lote só', async () => {
     const c = db('coach');
     const lote = writeBatch(c);
@@ -2756,6 +2805,23 @@ describe('agenda', () => {
       });
       await assertSucceeds(setDoc(ref('ana', idRem('ana', DE, 2)), rem()));
       await assertFails(setDoc(ref('ana', idRem('ana', DE, 3)), rem()));
+    });
+    it('consultoria não remarca; plano sem tipo e pacote remarcam', async () => {
+      const gravar = (id: string, p: object) => env.withSecurityRulesDisabled(async (ctx) => {
+        const admin = ctx.firestore() as unknown as Firestore;
+        await setDoc(doc(admin, 'planos', id), p);
+        await setDoc(doc(admin, 'usuarios', 'ana'), { ...usuarios.ana, planoId: id });
+      });
+      const { aulasSemana: _a, remarcacoesSemana: _r, ...semAulas } = plano();
+      await gravar('on', { ...semAulas, tipo: 'online' });
+      await assertFails(setDoc(ref('ana', idRem('ana', DE, 1)), rem()));
+      await gravar('hi', { ...semAulas, tipo: 'hibrida', avaliacoesMes: 1 });
+      await assertFails(setDoc(ref('ana', idRem('ana', DE, 1)), rem()));
+      await gravar('pa', plano({ tipo: 'pacote', aulasPacote: 10 }));
+      await assertSucceeds(setDoc(ref('ana', idRem('ana', DE, 1)), rem()));
+      await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore() as unknown as Firestore, 'remarcacoes', idRem('ana', DE, 1))); });
+      await gravar('me', plano({ tipo: 'mensal' }));
+      await assertSucceeds(setDoc(ref('ana', idRem('ana', DE, 1)), rem()));
     });
     it('id tem que ser o do próprio aluno e da semana', async () => {
       await assertFails(setDoc(ref('ana', 'qualquer'), rem()));

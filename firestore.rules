@@ -94,6 +94,11 @@ service cloud.firestore {
       return v is string && v.size() >= 1 && v.size() <= 64;
     }
 
+    // pacoteInicio do perfil (fase 5a): dia 'YYYY-MM-DD' (SP) em que o pacote de aulas começou. Só o coach grava (o update do aluno é hasOnly).
+    function pacoteInicioValido(v) {
+      return v is string && v.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
+    }
+
     match /usuarios/{uid} {
       // Lê o próprio mesmo bloqueado (o app mostra a tela "bloqueado").
       allow read: if isCoach() || (signedIn() && request.auth.uid == uid);
@@ -103,7 +108,8 @@ service cloud.firestore {
       allow create, update: if isCoach()
         && (request.auth.uid == uid || request.resource.data.papel == 'aluno')
         && (!('mensalidade' in request.resource.data) || mensalidadeValida(request.resource.data.mensalidade))
-        && (!('planoId' in request.resource.data) || planoIdValido(request.resource.data.planoId));
+        && (!('planoId' in request.resource.data) || planoIdValido(request.resource.data.planoId))
+        && (!('pacoteInicio' in request.resource.data) || pacoteInicioValido(request.resource.data.pacoteInicio));
       allow delete: if isCoach();
 
       // Cadastro próprio: sempre aluno, sem pagoAte, com o e-mail do login. Dois jeitos:
@@ -523,13 +529,28 @@ service cloud.firestore {
     }
     // Planos dos alunos presenciais com app (fase 2): planos/{id}. Só o coach cria e altera; ninguém apaga (desativar = ativo:false).
     // O aluno lê (get) só o plano do próprio perfil (usuarios/{uid}.planoId, que só o coach grava); lista é do coach.
+    // Fase 5a: `tipo` opcional (ausente = 'mensal', planos antigos seguem válidos). mensal e pacote têm aulasSemana e remarcacoesSemana;
+    // pacote também aulasPacote (1..200); online só nome e valor (sem avaliacoesMes); híbrida exige avaliacoesMes (0..4) e não tem aulas.
+    // O limite de aulas do pacote fica só no app (a regra não conta aulas).
     function planoValido(d) {
-      return d.keys().hasOnly(['nome', 'valor', 'aulasSemana', 'remarcacoesSemana', 'ativo', 'criadoEm'])
-        && d.keys().hasAll(['nome', 'valor', 'aulasSemana', 'remarcacoesSemana', 'ativo', 'criadoEm'])
+      let tipo = d.get('tipo', 'mensal');
+      return d.keys().hasOnly(['nome', 'valor', 'tipo', 'aulasSemana', 'remarcacoesSemana', 'aulasPacote', 'avaliacoesMes', 'ativo', 'criadoEm'])
+        && d.keys().hasAll(['nome', 'valor', 'ativo', 'criadoEm'])
         && d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 40
         && mensalidadeValida(d.valor)
-        && d.aulasSemana is int && d.aulasSemana >= 1 && d.aulasSemana <= 7
-        && d.remarcacoesSemana is int && d.remarcacoesSemana >= 0 && d.remarcacoesSemana <= 2
+        && tipo in ['mensal', 'pacote', 'online', 'hibrida']
+        && (tipo in ['mensal', 'pacote']
+            ? (d.keys().hasAll(['aulasSemana', 'remarcacoesSemana'])
+               && d.aulasSemana is int && d.aulasSemana >= 1 && d.aulasSemana <= 7
+               && d.remarcacoesSemana is int && d.remarcacoesSemana >= 0 && d.remarcacoesSemana <= 2)
+            : !('aulasSemana' in d) && !('remarcacoesSemana' in d))
+        && (tipo == 'pacote'
+            ? (d.keys().hasAll(['aulasPacote']) && d.aulasPacote is int && d.aulasPacote >= 1 && d.aulasPacote <= 200)
+            : !('aulasPacote' in d))
+        && (tipo == 'online'
+            ? !('avaliacoesMes' in d)
+            : (!('avaliacoesMes' in d) || (d.avaliacoesMes is int && d.avaliacoesMes >= 0 && d.avaliacoesMes <= 4)))
+        && (tipo != 'hibrida' || 'avaliacoesMes' in d)
         && d.ativo is bool;
     }
     match /planos/{planoId} {
@@ -574,13 +595,15 @@ service cloud.firestore {
     function remarcacaoValida(d, id) {
       let eu = me();
       let plano = get(/databases/$(database)/documents/planos/$(eu.get('planoId', 'x'))).data;
+      // Só plano com aulas (mensal ou pacote; sem tipo conta como mensal). O limite de aulas do pacote fica só no app.
       let n = int(id[id.size() - 1:id.size()]);
       return d.keys().hasOnly(['alunoId', 'deEm', 'paraEm', 'semana', 'criadaEm'])
         && d.keys().hasAll(['alunoId', 'deEm', 'paraEm', 'semana', 'criadaEm'])
         && d.alunoId == request.auth.uid
         && liberado() && eu.get('planoId', null) is string && plano.ativo == true
+        && plano.get('tipo', 'mensal') in ['mensal', 'pacote']
         && d.semana is string && d.semana.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
-        && n >= 1 && n <= plano.remarcacoesSemana
+        && n >= 1 && n <= plano.get('remarcacoesSemana', 0)
         && id == request.auth.uid + '_' + d.semana + '_' + string(n)
         && d.criadaEm == request.time
         && d.deEm is timestamp && d.paraEm is timestamp && d.deEm != d.paraEm

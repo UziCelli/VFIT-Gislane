@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lerPlano, planoIdValido, problemaPlano, textoAulas, textoRemarcacoes } from './planos'
+import { aulasDoAluno, lerPlano, planoIdValido, problemaPlano, resumoPlano, textoAulas, textoAvaliacoes, textoPacoteAluno, textoPacoteCoach, textoRemarcacoes } from './planos'
 
 const ok = { nome: 'Plano 2x', valor: 400, aulasSemana: 2, remarcacoesSemana: 1 }
 
@@ -47,5 +47,72 @@ describe('textos e id', () => {
     expect(planoIdValido('')).toBe(false)
     expect(planoIdValido('a'.repeat(65))).toBe(false)
     expect(planoIdValido(5)).toBe(false)
+  })
+})
+
+describe('tipos de plano (fase 5a)', () => {
+  const pacote = { ...ok, tipo: 'pacote' as const, aulasPacote: 10 }
+  it('plano antigo sem tipo vale como mensal', () => {
+    expect(lerPlano('p', ok)).toMatchObject({ tipo: 'mensal', avaliacoesMes: 0, aulasSemana: 2 })
+    expect(problemaPlano(ok)).toBeNull()
+  })
+  it('pacote exige aulasPacote de 1 a 200', () => {
+    expect(problemaPlano(pacote)).toBeNull()
+    expect(problemaPlano({ ...pacote, aulasPacote: 200 })).toBeNull()
+    for (const aulasPacote of [0, 201, 1.5, NaN, undefined]) expect(problemaPlano({ ...pacote, aulasPacote })).toMatch(/pacote/)
+    expect(lerPlano('p', { ...ok, tipo: 'pacote', aulasPacote: 10 })).toMatchObject({ tipo: 'pacote', aulasPacote: 10 })
+    expect(lerPlano('p', { ...ok, tipo: 'pacote' })).toBeNull()
+  })
+  it('online só precisa de nome e valor', () => {
+    expect(problemaPlano({ nome: 'Online', valor: 200, tipo: 'online' })).toBeNull()
+    expect(lerPlano('p', { nome: 'Online', valor: 200, tipo: 'online', ativo: true })).toMatchObject({ tipo: 'online', aulasSemana: 0, avaliacoesMes: 0 })
+  })
+  it('híbrida: nome, valor e avaliações de 0 a 4, sem aulas', () => {
+    expect(problemaPlano({ nome: 'Híbrida', valor: 300, tipo: 'hibrida', avaliacoesMes: 1 })).toBeNull()
+    for (const avaliacoesMes of [-1, 5, 1.5]) expect(problemaPlano({ nome: 'H', valor: 300, tipo: 'hibrida', avaliacoesMes })).toMatch(/Avaliações/)
+    expect(lerPlano('p', { nome: 'H', valor: 300, tipo: 'hibrida', avaliacoesMes: 2 })).toMatchObject({ tipo: 'hibrida', avaliacoesMes: 2, aulasSemana: 0 })
+    expect(lerPlano('p', { nome: 'H', valor: 300, tipo: 'hibrida', avaliacoesMes: 9 })).toBeNull()
+  })
+  it('tipo desconhecido é recusado', () => {
+    expect(lerPlano('p', { ...ok, tipo: 'semanal' })).toBeNull()
+    expect(problemaPlano({ ...ok, tipo: 'semanal' as never })).toMatch(/tipo/)
+  })
+  it('textos', () => {
+    expect(resumoPlano(lerPlano('p', { ...ok, tipo: 'pacote', aulasPacote: 10 })!)).toBe('10 aulas no pacote · 2 aulas por semana · 1 remarcação por semana')
+    expect(resumoPlano(lerPlano('p', { nome: 'H', valor: 3, tipo: 'hibrida', avaliacoesMes: 1 })!)).toBe('Inclui 1 avaliação física por mês')
+    expect(textoAvaliacoes(2)).toBe('2 avaliações físicas por mês')
+    expect(textoPacoteCoach(6, 10, 'qua 17/12', false)).toBe('6 de 10 aulas · termina qua 17/12')
+    expect(textoPacoteCoach(10, 10, 'qua 17/12', true)).toBe('Pacote fechado')
+    expect(textoPacoteAluno(4, 10, 'qua 17/12', false)).toBe('Faltam 4 de 10 aulas · última em qua 17/12')
+    expect(textoPacoteAluno(0, 10, null, true)).toBe('Seu pacote fechou. Fale com o coach para renovar.')
+  })
+})
+
+describe('aulasDoAluno (fase 5a)', () => {
+  const sp = (s: string) => new Date(`${s.replace(' ', 'T')}:00-03:00`).getTime()
+  const fixos = [{ dia: 2, hora: '18:00' }, { dia: 4, hora: '19:00' }]
+  const pacote = { tipo: 'pacote' as const, aulasPacote: 3 }
+  it('mensal e sem plano mostram todas as futuras', () => {
+    const agora = sp('2026-12-09 10:00')
+    expect(aulasDoAluno({ tipo: 'mensal' }, fixos, [], undefined, agora).futuras).toHaveLength(3)
+    expect(aulasDoAluno(null, fixos, [], undefined, agora).futuras).toHaveLength(3)
+  })
+  it('consultoria não tem aulas, mesmo com fixos antigos', () => {
+    expect(aulasDoAluno({ tipo: 'online' }, fixos, [], undefined, sp('2026-12-09 10:00')).futuras).toEqual([])
+    expect(aulasDoAluno({ tipo: 'hibrida' }, fixos, [], undefined, sp('2026-12-09 10:00')).todas).toEqual([])
+  })
+  it('pacote: só as aulas do pacote e para depois da última', () => {
+    // 3 aulas a partir de ter 08/12: ter 08, qui 10, ter 15
+    const r = aulasDoAluno(pacote, fixos, [], '2026-12-08', sp('2026-12-09 10:00'))
+    expect(r.futuras.map((a) => a.inicio)).toEqual([sp('2026-12-10 19:00'), sp('2026-12-15 18:00')]) // qui 17 já é depois do pacote
+    expect(r.pacote).toMatchObject({ feitas: 1, restantes: 2, fechado: false })
+  })
+  it('pacote fechado: nenhuma aula futura', () => {
+    const r = aulasDoAluno(pacote, fixos, [], '2026-12-08', sp('2026-12-15 18:30'))
+    expect(r.pacote?.fechado).toBe(true)
+    expect(r.futuras).toEqual([])
+  })
+  it('pacote sem pacoteInicio não esconde nada', () => {
+    expect(aulasDoAluno(pacote, fixos, [], undefined, sp('2026-12-09 10:00')).futuras).toHaveLength(3)
   })
 })

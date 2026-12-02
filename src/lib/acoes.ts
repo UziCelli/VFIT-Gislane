@@ -21,7 +21,7 @@ import {
 } from 'firebase/auth'
 import { FirebaseError } from 'firebase/app'
 import { registrarErro } from './log'
-import { idRemarcacao, ordenarHorarios, semanaDe, type Horario } from './aulas'
+import { dataSP, idRemarcacao, ordenarHorarios, semanaDe, type Horario } from './aulas'
 import { acompanharSeries, chavesDeSeries } from './seriesPendentes'
 import {
   addDoc,
@@ -45,7 +45,7 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import type { Meso, SessaoEditada } from '../engine'
-import type { DadosPlano } from './planos'
+import { temAulas, type DadosPlano, type TipoPlano } from './planos'
 import { DIAS_COROA, fimDoDiaSaoPaulo, hojeMaisDias, proximoVencimento, type Usuario } from './acesso'
 import { CHAVE_RASCUNHO, VERSAO_ANAMNESE, type Respostas } from './anamnese'
 import { anamneseDemoId, demoAteDe, mesoDemoId, promoAberta, type PromoDemo } from './demo'
@@ -83,26 +83,46 @@ export const salvarMensalidade = (uid: string, valor: number | null) =>
 
 // ---------- planos (fase 2) ----------
 // planos/{id}: o coach cria e edita; ninguém apaga (desativar = ativo:false). A cobrança segue pelo Pix (mensalidade do perfil).
-const dadosDoPlano = (d: DadosPlano) => ({ nome: d.nome.trim(), valor: d.valor, aulasSemana: d.aulasSemana, remarcacoesSemana: d.remarcacoesSemana })
+// Só os campos do tipo; na edição (`apagarSobras`), os que o tipo não usa saem do documento (a regra fecha os campos por tipo).
+function dadosDoPlano(d: DadosPlano, apagarSobras = false) {
+  const tipo = d.tipo ?? 'mensal'
+  const sobra = apagarSobras ? deleteField() : undefined
+  const r: Record<string, unknown> = { nome: d.nome.trim(), valor: d.valor, tipo }
+  const aulas = temAulas(tipo)
+  if (aulas) Object.assign(r, { aulasSemana: d.aulasSemana, remarcacoesSemana: d.remarcacoesSemana })
+  else if (sobra) Object.assign(r, { aulasSemana: sobra, remarcacoesSemana: sobra })
+  if (tipo === 'pacote') r.aulasPacote = d.aulasPacote
+  else if (sobra) r.aulasPacote = sobra
+  if (tipo !== 'online') r.avaliacoesMes = d.avaliacoesMes ?? 0
+  else if (sobra) r.avaliacoesMes = sobra
+  return r
+}
 
 export const criarPlano = (d: DadosPlano) => addDoc(collection(db, 'planos'), { ...dadosDoPlano(d), ativo: true, criadoEm: serverTimestamp() })
 
 // `alunosAtualizarMensalidade`: ids dos alunos cuja mensalidade passa a ser o novo valor (caixa marcada). Tudo numa escrita só.
 export function editarPlano(id: string, d: DadosPlano, alunosAtualizarMensalidade: string[] = []) {
   const lote = writeBatch(db)
-  lote.update(doc(db, 'planos', id), dadosDoPlano(d))
+  lote.update(doc(db, 'planos', id), dadosDoPlano(d, true))
   for (const uid of alunosAtualizarMensalidade) lote.update(doc(db, 'usuarios', uid), { mensalidade: d.valor })
   return lote.commit()
 }
 
 export const ativarPlano = (id: string, ativo: boolean) => updateDoc(doc(db, 'planos', id), { ativo })
 
-// Atribui o plano e a mensalidade dele numa única escrita.
-export const atribuirPlano = (uid: string, plano: { id: string; valor: number }) =>
-  updateDoc(doc(db, 'usuarios', uid), { planoId: plano.id, mensalidade: plano.valor })
+// Atribui o plano e a mensalidade numa única escrita. Pacote começa hoje (pacoteInicio); outro tipo apaga o início de um pacote anterior.
+export const atribuirPlano = (uid: string, plano: { id: string; valor: number; tipo?: TipoPlano }) =>
+  updateDoc(doc(db, 'usuarios', uid), {
+    planoId: plano.id,
+    mensalidade: plano.valor,
+    pacoteInicio: plano.tipo === 'pacote' ? dataSP(Date.now()) : deleteField(),
+  })
 
-// Tira o plano e mantém a mensalidade como está.
-export const tirarPlano = (uid: string) => updateDoc(doc(db, 'usuarios', uid), { planoId: deleteField() })
+// Renova o pacote: as aulas voltam a contar a partir de hoje.
+export const renovarPacote = (uid: string) => updateDoc(doc(db, 'usuarios', uid), { pacoteInicio: dataSP(Date.now()) })
+
+// Tira o plano (e o início do pacote) e mantém a mensalidade como está.
+export const tirarPlano = (uid: string) => updateDoc(doc(db, 'usuarios', uid), { planoId: deleteField(), pacoteInicio: deleteField() })
 
 // ---------- agenda das aulas (fase 3) ----------
 // config/horarios: horários em que o coach atende. agenda/{alunoId}: horários fixos do aluno. Só o coach grava (regras).

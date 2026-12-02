@@ -5,7 +5,7 @@ import { ativarPlano, criarPlano, editarPlano } from '../../../lib/acoes'
 import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet } from '../../../lib/hooks'
 import { registrarErro } from '../../../lib/log'
-import { problemaPlano, textoAulas, textoRemarcacoes, type PlanoComId } from '../../../lib/planos'
+import { problemaPlano, resumoPlano, rotuloTipo, temAulas, TIPOS, type DadosPlano, type PlanoComId, type TipoPlano } from '../../../lib/planos'
 import { usePlanos } from '../../../lib/usePlanos'
 import { BotaoVoltar } from '../../../voltar'
 import { Aviso, Botao, Campo, Cartao, Pagina } from '../../../ui'
@@ -82,11 +82,12 @@ function CartaoPlano({ p, n, onEditar, onAtivo }: { p: PlanoComId; n: number; on
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="truncate text-base font-bold">{p.nome}</p>
-          <p className="text-sm">{reais(p.valor)}/mês</p>
+          <p className="text-sm">{reais(p.valor)}{p.tipo === 'pacote' ? ' o pacote' : '/mês'}</p>
+          <p className="text-xs text-slate-400">{rotuloTipo(p.tipo)}</p>
         </div>
         {!p.ativo && <span className="rounded-full bg-slate-700 px-2 py-1 text-xs font-semibold text-slate-300">Desativado</span>}
       </div>
-      <p className="text-sm text-slate-300">{textoAulas(p)} · {textoRemarcacoes(p)}</p>
+      <p className="text-sm text-slate-300">{resumoPlano(p)}</p>
       <p className="text-xs text-slate-400">{n === 0 ? 'Nenhum aluno usa' : n === 1 ? '1 aluno usa' : `${n} alunos usam`}</p>
       <div className="flex flex-wrap gap-2">
         <Botao onClick={onEditar}>Editar</Botao>
@@ -103,15 +104,29 @@ function FormPlano({ plano, nAlunos = 0, rotuloSalvar, onSalvar, onCancelar }: {
   plano?: PlanoComId
   nAlunos?: number
   rotuloSalvar: string
-  onSalvar: (d: { nome: string; valor: number; aulasSemana: number; remarcacoesSemana: number }, atualizarMensalidades: boolean) => void
+  onSalvar: (d: DadosPlano, atualizarMensalidades: boolean) => void
   onCancelar: () => void
 }) {
+  const [tipo, setTipo] = useState<TipoPlano>(plano?.tipo ?? 'mensal')
   const [nome, setNome] = useState(plano?.nome ?? '')
   const [valor, setValor] = useState(plano ? String(plano.valor) : '')
-  const [aulas, setAulas] = useState(plano ? String(plano.aulasSemana) : '2')
-  const [remarc, setRemarc] = useState(plano ? String(plano.remarcacoesSemana) : '1')
+  const [aulas, setAulas] = useState(plano && temAulas(plano.tipo) ? String(plano.aulasSemana) : '2')
+  const [remarc, setRemarc] = useState(plano && temAulas(plano.tipo) ? String(plano.remarcacoesSemana) : '1')
+  const [pacote, setPacote] = useState(plano?.aulasPacote ? String(plano.aulasPacote) : '10')
+  const [avali, setAvali] = useState<string | null>(plano && plano.tipo !== 'online' ? String(plano.avaliacoesMes) : null)
   const [atualizar, setAtualizar] = useState(false) // desmarcada por padrão
-  const dados = { nome, valor: num(valor), aulasSemana: num(aulas), remarcacoesSemana: num(remarc) }
+  // Editar não troca o tipo de um plano com alunos (um aluno de pacote ficaria sem pacoteInicio).
+  const tipoFixo = !!plano && nAlunos > 0
+  const avaliPadrao = tipo === 'hibrida' ? '1' : '0'
+  const dados: DadosPlano = {
+    nome,
+    valor: num(valor),
+    tipo,
+    aulasSemana: temAulas(tipo) ? num(aulas) : undefined,
+    remarcacoesSemana: temAulas(tipo) ? num(remarc) : undefined,
+    aulasPacote: tipo === 'pacote' ? num(pacote) : undefined,
+    avaliacoesMes: tipo === 'online' ? undefined : num(avali ?? avaliPadrao),
+  }
   const problema = problemaPlano(dados)
   const mudouValor = !!plano && dados.valor !== plano.valor
   return (
@@ -124,12 +139,37 @@ function FormPlano({ plano, nAlunos = 0, rotuloSalvar, onSalvar, onCancelar }: {
         }}
       >
         <h2 className="text-base font-bold">{plano ? 'Editar plano' : 'Novo plano'}</h2>
+        {tipoFixo ? (
+          <p className="text-sm text-slate-300">Tipo: <span className="font-semibold">{rotuloTipo(tipo)}</span> (não muda enquanto há alunos no plano)</p>
+        ) : (
+          <div role="radiogroup" aria-label="Tipo do plano" className="grid grid-cols-2 gap-2">
+            {TIPOS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="radio"
+                aria-checked={tipo === t.id}
+                onClick={() => setTipo(t.id)}
+                className={`min-h-14 rounded-2xl border px-3 py-2 text-left text-sm font-semibold ${tipo === t.id ? 'border-marca-500 bg-marca-950/60 text-white' : 'border-slate-700 text-slate-300'}`}
+              >
+                {t.nome}
+              </button>
+            ))}
+          </div>
+        )}
+        <p className="text-xs text-slate-400">{TIPOS.find((t) => t.id === tipo)!.ajuda}</p>
         <Campo rotulo="Nome" maxLength={40} value={nome} onChange={(e) => setNome(e.target.value)} />
-        <Campo rotulo="Valor por mês (R$)" type="number" inputMode="decimal" min={0} step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} />
-        <div className="grid grid-cols-2 gap-3">
-          <Campo rotulo="Aulas por semana" type="number" inputMode="numeric" min={1} max={7} step={1} value={aulas} onChange={(e) => setAulas(e.target.value)} />
-          <Campo rotulo="Remarcações por semana" type="number" inputMode="numeric" min={0} max={2} step={1} value={remarc} onChange={(e) => setRemarc(e.target.value)} />
-        </div>
+        <Campo rotulo={tipo === 'pacote' ? 'Valor do pacote (R$)' : 'Valor por mês (R$)'} type="number" inputMode="decimal" min={0} step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} />
+        {tipo === 'pacote' && <Campo rotulo="Aulas no pacote" type="number" inputMode="numeric" min={1} max={200} step={1} value={pacote} onChange={(e) => setPacote(e.target.value)} />}
+        {temAulas(tipo) && (
+          <div className="grid grid-cols-2 gap-3">
+            <Campo rotulo="Aulas por semana" type="number" inputMode="numeric" min={1} max={7} step={1} value={aulas} onChange={(e) => setAulas(e.target.value)} />
+            <Campo rotulo="Remarcações por semana" type="number" inputMode="numeric" min={0} max={2} step={1} value={remarc} onChange={(e) => setRemarc(e.target.value)} />
+          </div>
+        )}
+        {tipo !== 'online' && (
+          <Campo rotulo="Avaliações físicas por mês" type="number" inputMode="numeric" min={0} max={4} step={1} value={avali ?? avaliPadrao} onChange={(e) => setAvali(e.target.value)} />
+        )}
         {mudouValor && nAlunos > 0 && (
           <label className="flex min-h-11 items-start gap-2 text-sm">
             <input type="checkbox" checked={atualizar} onChange={(e) => setAtualizar(e.target.checked)} className="mt-1 size-4" />

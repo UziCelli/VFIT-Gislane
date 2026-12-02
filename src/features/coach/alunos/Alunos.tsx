@@ -3,7 +3,7 @@ import { agil, saida, suave } from '../../../movimento'
 import { useEffect, useMemo, useState } from 'react'
 import { collection, doc, getDocFromServer, query, where } from 'firebase/firestore'
 import { coroaAtiva, diasParaVencer, hojeMaisDias, type Usuario } from '../../../lib/acesso'
-import { apagarAluno, atribuirPlano, concluirAjustePrioritario, confirmarPagamento, definirAcesso, salvarMensalidade, tirarPlano } from '../../../lib/acoes'
+import { apagarAluno, atribuirPlano, concluirAjustePrioritario, confirmarPagamento, definirAcesso, renovarPacote, salvarMensalidade, tirarPlano } from '../../../lib/acoes'
 import { registrarErro } from '../../../lib/log'
 import { docParaMesoSeguro, type MesoSalvo } from '../../../lib/conversores'
 import { filtrosMeso, fimDoMeso, textoFimMeso, type FimMeso, type FiltroMeso } from '../../../lib/fimMeso'
@@ -11,7 +11,9 @@ import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet, useValorAtrasado } from '../../../lib/hooks'
 import { ir } from '../../../rota'
 import { usePlanos } from '../../../lib/usePlanos'
-import type { PlanoComId } from '../../../lib/planos'
+import { temAulas, textoPacoteCoach, tipoDoPlano, type PlanoComId } from '../../../lib/planos'
+import { anoMesSP, aulasDoPacote, aulasNoMes, nomeMes, rotuloDia, situacaoPacote } from '../../../lib/aulas'
+import { useTodasRemarcacoes, useTodosFixos } from '../../../lib/useAgenda'
 import { Avatar } from '../../../avatar'
 import type { Foto } from '../../../lib/acesso'
 import { contaDoDia, PIX, reais } from '../../aluno/PagarPix'
@@ -100,6 +102,28 @@ export default function Alunos() {
   const semInternet = useSemInternet()
   const planos = usePlanos().dados
   const nomePlano = new Map(planos.map((p) => [p.id, p.nome]))
+  const fixosTodos = useTodosFixos().dados
+  const remarcTodas = useTodasRemarcacoes().dados
+  // Linha do plano: mensal "Dezembro: 9 aulas"; pacote "6 de 10 aulas · termina qua 17/12" ou "Pacote fechado" + Renovar pacote.
+  const linhaPlano = (a: Aluno) => {
+    const p = a.planoId ? planos.find((x) => x.id === a.planoId) : undefined
+    if (!p || !temAulas(p.tipo) || a.presencial) return null
+    const fixos = fixosTodos.get(a.id) ?? []
+    if (tipoDoPlano(p) === 'pacote') {
+      if (!a.pacoteInicio || !p.aulasPacote) return null
+      const sit = situacaoPacote(aulasDoPacote(fixos, remarcTodas.filter((r) => r.alunoId === a.id), a.pacoteInicio, p.aulasPacote), p.aulasPacote, agora.getTime())
+      return (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-slate-300">{textoPacoteCoach(sit.feitas, p.aulasPacote, sit.ultima !== null ? rotuloDia(sit.ultima) : null, sit.fechado)}</span>
+          {sit.fechado && <Botao onClick={() => renovarPacote(a.id).catch(() => setErro('Não deu para gravar. Tente de novo.'))}>Renovar pacote</Botao>}
+        </div>
+      )
+    }
+    if (fixos.length === 0) return null
+    const { ano, mes } = anoMesSP(agora.getTime())
+    const n = aulasNoMes(fixos, ano, mes)
+    return <p className="text-sm text-slate-300">{nomeMes(mes)}: {n} {n === 1 ? 'aula' : 'aulas'}</p>
+  }
   const { dados: fotos } = useLista<Foto>(collection(db, 'fotos'))
   const imgs = new Map(fotos.map((f) => [f.id, f.img]))
   const avatar = (a: Aluno) => <Avatar img={imgs.get(a.id)} nome={a.nome} selo={a.selo} coroa={coroaAtiva(a)} tamanho={36} />
@@ -221,7 +245,7 @@ export default function Alunos() {
         {!a.presencial && a.status === 'ativo' && <button className={linhaAcao} onClick={() => { abrir(null); confirmarPix(a.id, a.pagoAte) }}>Renovar</button>}
         {!a.presencial && a.status === 'ativo' && <button className={linhaAcao} onClick={() => setEditando(a.id)}>Mudar data ou mensalidade</button>}
         {!a.presencial && <button className={linhaAcao} onClick={() => setAvisando(a.id)}>Enviar aviso</button>}
-        {!a.presencial && a.planoId && <button className={linhaAcao} onClick={() => setHorarios(a.id)}>Horários das aulas</button>}
+        {!a.presencial && a.planoId && temAulas(tipoDoPlano(planos.find((p) => p.id === a.planoId))) && <button className={linhaAcao} onClick={() => setHorarios(a.id)}>Horários das aulas</button>}
         {a.ajustePrioritario && <button className={linhaAcao} onClick={() => { abrir(null); concluirAjustePrioritario(a.id).catch((e) => registrarErro('gravacao', `ajuste: ${e?.code ?? e}`, e)) }}>Ajuste feito</button>}
         {!a.presencial && a.status !== 'bloqueado' && (
           <button className={`${linhaAcao} text-red-400`} onClick={() => setConfirmando({ id: a.id, tipo: 'bloquear' })}>Bloquear</button>
@@ -365,6 +389,7 @@ export default function Alunos() {
                   <ChipMeso a={a} f={fimDe.get(a.id)!} />
                   {!a.presencial && <span className="text-sm text-slate-300">{textoVencimento(a)}</span>}
                 </div>
+                {linhaPlano(a)}
                 {acoes(a)}
               </Cartao>
               </m.div>
@@ -403,6 +428,7 @@ export default function Alunos() {
                         <Chip a={a} s={s} plano={a.planoId ? nomePlano.get(a.planoId) : undefined} />
                         <ChipMeso a={a} f={fimDe.get(a.id)!} />
                       </div>
+                      {linhaPlano(a) && <div className="mt-2">{linhaPlano(a)}</div>}
                     </td>
                     <td className="p-3 text-slate-300">{a.presencial ? '' : textoVencimento(a)}</td>
                     <td className="p-3">

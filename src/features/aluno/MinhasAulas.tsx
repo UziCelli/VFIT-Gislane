@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { criarRemarcacao, cancelarRemarcacao } from '../../lib/acoes'
 import {
-  aulasDasSemanas, horarioDe, opcoesDeRemarcacao, podeCancelar, podeRemarcar, primeiroNLivre, proximas, remarcacoesNaSemana, rotuloAula,
-  segundaSP, semanaDe, textoRemarcou, type Aula, type Horario,
+  anoMesSP, aulasNoMes, horarioDe, nomeMes, opcoesDeRemarcacao, podeCancelar, podeRemarcar, primeiroNLivre, remarcacoesNaSemana, rotuloAula,
+  rotuloDia, segundaSP, semanaDe, textoRemarcou, type Aula, type Horario,
 } from '../../lib/aulas'
+import { aulasDoAluno, resumoPlano, textoAvaliacoes, textoPacoteAluno, type PlanoComId } from '../../lib/planos'
 import { TEXTO_SEM_INTERNET, useHoje, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import { usePlanoDoAluno } from '../../lib/usePlanos'
@@ -18,13 +19,42 @@ import { BotaoVoltar } from '../../voltar'
 const DIA = 24 * 3600_000
 const dataCurta = (t: number) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' })
 
-// Cartão do Início: só para aluno com plano e com horários fixos. Mostra a próxima aula.
-export function CartaoAulas({ uid, planoId }: { uid: string; planoId?: string }) {
-  const fixos = useFixos(planoId ? uid : null)
-  const rem = useRemarcacoesDoAluno(planoId ? uid : null)
+// Cartão do plano no Início: mensal "Dezembro: 9 aulas no seu plano"; pacote "Faltam 4 de 10 aulas · última em qua 17/12" ou
+// "Seu pacote fechou. Fale com o coach para renovar."; online e híbrida: o nome do plano (e as avaliações da híbrida).
+export function CartaoDoPlano({ uid, plano, pacoteInicio }: { uid: string; plano: PlanoComId; pacoteInicio?: string }) {
+  const comAulas = plano.tipo === 'mensal' || plano.tipo === 'pacote'
+  const fixos = useFixos(comAulas ? uid : null)
+  const rem = useRemarcacoesDoAluno(comAulas && plano.tipo === 'pacote' ? uid : null)
   const agora = useHoje().getTime()
-  if (!planoId || fixos.dados.length === 0) return null
-  const prox = proximas(aulasDasSemanas(fixos.dados, rem.dados, agora), agora)[0]
+  let detalhe: string
+  if (plano.tipo === 'hibrida') detalhe = `Inclui ${textoAvaliacoes(plano.avaliacoesMes)}`
+  else if (plano.tipo === 'online') detalhe = 'Consultoria online'
+  else if (plano.tipo === 'pacote') {
+    const { pacote } = aulasDoAluno(plano, fixos.dados, rem.dados, pacoteInicio, agora)
+    detalhe = pacote ? textoPacoteAluno(pacote.restantes, plano.aulasPacote ?? 0, pacote.ultima !== null ? rotuloDia(pacote.ultima) : null, pacote.fechado) : resumoPlano(plano)
+  } else if (fixos.dados.length > 0) {
+    const { ano, mes } = anoMesSP(agora)
+    const n = aulasNoMes(fixos.dados, ano, mes)
+    detalhe = `${nomeMes(mes)}: ${n} ${n === 1 ? 'aula' : 'aulas'} no seu plano`
+  } else detalhe = resumoPlano(plano)
+  return (
+    <Quadro>
+      <p className="text-base font-bold">Seu plano: {plano.nome}</p>
+      <p className="text-sm text-slate-400">{detalhe}</p>
+    </Quadro>
+  )
+}
+
+// Cartão do Início: só para aluno com plano de aulas e com horários fixos. Mostra a próxima aula.
+export function CartaoAulas({ uid, plano, pacoteInicio }: { uid: string; plano: PlanoComId; pacoteInicio?: string }) {
+  const comAulas = plano.tipo === 'mensal' || plano.tipo === 'pacote'
+  const fixos = useFixos(comAulas ? uid : null)
+  const rem = useRemarcacoesDoAluno(comAulas ? uid : null)
+  const agora = useHoje().getTime()
+  if (!comAulas || fixos.dados.length === 0) return null
+  const { futuras, pacote } = aulasDoAluno(plano, fixos.dados, rem.dados, pacoteInicio, agora)
+  if (pacote?.fechado) return null
+  const prox = futuras[0]
   return (
     <a href="#/aulas" className="toque block">
       <Quadro className="flex items-center gap-3">
@@ -39,7 +69,7 @@ export function CartaoAulas({ uid, planoId }: { uid: string; planoId?: string })
 }
 
 // Minhas aulas (fase 3): próximas aulas das 2 semanas, remarcar para um horário livre da mesma semana (> 24 h) e cancelar a remarcação.
-export default function MinhasAulas({ uid, planoId }: { uid: string; planoId?: string }) {
+export default function MinhasAulas({ uid, planoId, pacoteInicio }: { uid: string; planoId?: string; pacoteInicio?: string }) {
   const agora = useHoje().getTime()
   const plano = usePlanoDoAluno(planoId)
   const fixos = useFixos(uid)
@@ -52,10 +82,9 @@ export default function MinhasAulas({ uid, planoId }: { uid: string; planoId?: s
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
 
-  const todas = aulasDasSemanas(fixos.dados, rem.dados, agora)
-  const futuras = proximas(todas, agora)
+  const { todas, futuras, pacote } = aulasDoAluno(plano, fixos.dados, rem.dados, pacoteInicio, agora)
   const seg = segundaSP(agora)
-  const limite = plano?.ativo ? plano.remarcacoesSemana : 0
+  const limite = plano?.ativo && !pacote?.fechado ? plano.remarcacoesSemana : 0
   const falha = (e: unknown) => {
     registrarErro('gravacao', `remarcacao: ${(e as { code?: string })?.code ?? e}`, e)
     setErro('Não deu para gravar. Tente de novo.')
@@ -83,7 +112,7 @@ export default function MinhasAulas({ uid, planoId }: { uid: string; planoId?: s
       {carregando ? (
         <Msg>Carregando…</Msg>
       ) : futuras.length === 0 ? (
-        <Quadro className="text-slate-400">{semInternet ? TEXTO_SEM_INTERNET : 'Você ainda não tem aulas marcadas. Fale com seu coach.'}</Quadro>
+        <Quadro className="text-slate-400">{semInternet ? TEXTO_SEM_INTERNET : pacote?.fechado ? 'Seu pacote fechou. Fale com o coach para renovar.' : 'Você ainda não tem aulas marcadas. Fale com seu coach.'}</Quadro>
       ) : (
         [0, 1].map((s) => {
           const ini = seg + s * 7 * DIA

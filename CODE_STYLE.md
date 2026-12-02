@@ -30,6 +30,7 @@ Propósito: mudanças pequenas, legíveis e compatíveis com o treino offline. E
 - **Aviso no nível certo:** o que vale para a semana ou o dia vai uma vez no topo; no item, só o específico dele. Não repita o mesmo aviso em cada card.
 - **Destaque é raro:** borda/fundo colorido só para o que muda a ação do usuário; o resto fica neutro.
 - **Espaço agrupa:** itens relacionados juntos, blocos separados por espaço (`gap`/`mb` da escala vizinha), não por linhas extras.
+- **Cantos aninhados:** raio de dentro = raio de fora − espaço entre eles. Ex.: `rounded-2xl` (16 px) com `p-2` (8 px) → `rounded-lg` (8 px). Se o espaço é grande (≥ raio de fora), os cantos já não se leem juntos: use o raio normal do componente, nunca zero.
 - **Toque e leitura:** alvo ≥ 44 px (`min-h-11`), funciona em 360 px de largura, uma mão, com pressa e suado; estado vazio, carregando e erro sempre ditos.
 - **Feedback e reversão:** toda ação responde na hora; ação destrutiva pede confirmação ou permite desfazer.
 - **Siga o padrão vizinho** (componentes, ícones, espaçamento) antes de criar um novo; mudança visual relevante pede print/conferência em tela estreita.

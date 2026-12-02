@@ -2501,3 +2501,99 @@ describe('demo grátis', () => {
     });
   });
 });
+
+// Planos (fase 2): planos/{id}. Só o coach cria e altera; ninguém apaga; o aluno lê só o plano do próprio perfil.
+describe('planos', () => {
+  const plano = (extra: object = {}) => ({ nome: 'Plano 2x', valor: 400, aulasSemana: 2, remarcacoesSemana: 1, ativo: true, criadoEm: serverTimestamp(), ...extra });
+  const ref = (uid: string | undefined, id = 'p1') => doc(db(uid), 'planos', id);
+  // Dados sem o campo do servidor, para o update (criadoEm precisa continuar igual ao que está salvo).
+  const semCriado = ({ criadoEm: _c, ...r }: Record<string, unknown>) => r;
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const admin = ctx.firestore() as unknown as Firestore;
+      await setDoc(doc(admin, 'planos', 'p1'), { ...plano(), criadoEm: Timestamp.fromMillis(1000) });
+      await setDoc(doc(admin, 'planos', 'p2'), { ...plano({ nome: 'Plano 3x' }), criadoEm: Timestamp.fromMillis(1000) });
+      await setDoc(doc(admin, 'usuarios', 'ana'), { ...usuarios.ana, planoId: 'p1' });
+    });
+  });
+
+  it('coach cria, lê, lista, edita e desativa', async () => {
+    await assertSucceeds(setDoc(ref('coach', 'p9'), plano()));
+    await assertSucceeds(getDoc(ref('coach', 'p9')));
+    await assertSucceeds(getDocs(collection(db('coach'), 'planos')));
+    await assertSucceeds(updateDoc(ref('coach'), { nome: 'Plano 2x Premium', valor: 450.5, aulasSemana: 3, remarcacoesSemana: 2 }));
+    await assertSucceeds(updateDoc(ref('coach'), { ativo: false }));
+    await assertSucceeds(updateDoc(ref('coach'), { ativo: true }));
+  });
+
+  it('coach não apaga', async () => {
+    await assertFails(deleteDoc(ref('coach')));
+  });
+
+  it('coach: nega campo extra, tipos errados e valores fora do limite', async () => {
+    await assertFails(setDoc(ref('coach', 'p9'), plano({ extra: 1 })));
+    await assertFails(setDoc(ref('coach', 'p9'), plano({ nome: '' })));
+    await assertFails(setDoc(ref('coach', 'p9'), plano({ nome: 'a'.repeat(41) })));
+    await assertSucceeds(setDoc(ref('coach', 'p9'), plano({ nome: 'a'.repeat(40) })));
+    for (const valor of [0, -1, 100000.01, '400']) await assertFails(setDoc(ref('coach', 'p8'), plano({ valor })));
+    for (const aulasSemana of [0, 8, 1.5, '2']) await assertFails(setDoc(ref('coach', 'p8'), plano({ aulasSemana })));
+    for (const remarcacoesSemana of [-1, 3, 0.5]) await assertFails(setDoc(ref('coach', 'p8'), plano({ remarcacoesSemana })));
+    await assertFails(setDoc(ref('coach', 'p8'), plano({ ativo: 'sim' })));
+    await assertFails(setDoc(ref('coach', 'p8'), plano({ criadoEm: Timestamp.fromMillis(5) }))); // não é a hora do servidor
+    const { ativo: _a, ...semAtivo } = plano();
+    await assertFails(setDoc(ref('coach', 'p8'), semAtivo));
+    await assertFails(updateDoc(ref('coach'), { extra: 1 }));
+    await assertFails(updateDoc(ref('coach'), { valor: 0 }));
+    await assertFails(updateDoc(ref('coach'), { aulasSemana: 9 }));
+    await assertFails(updateDoc(ref('coach'), { criadoEm: serverTimestamp() })); // criadoEm não muda
+  });
+
+  it('coach sem 2º fator não grava nem lê', async () => {
+    const c = contexto('coach', SEM_FATOR).firestore() as unknown as Firestore;
+    await assertFails(setDoc(doc(c, 'planos', 'p9'), plano()));
+    await assertFails(getDoc(doc(c, 'planos', 'p1')));
+  });
+
+  it('aluno não cria nem edita plano', async () => {
+    await assertFails(setDoc(ref('ana', 'p9'), plano()));
+    await assertFails(updateDoc(ref('ana'), { valor: 1 }));
+    await assertFails(setDoc(ref('ana'), semCriado(plano())));
+    await assertFails(deleteDoc(ref('ana')));
+    await assertFails(setDoc(ref(undefined, 'p9'), plano()));
+  });
+
+  it('aluno lê só o plano do próprio perfil', async () => {
+    await assertSucceeds(getDoc(ref('ana', 'p1')));
+    await assertFails(getDoc(ref('ana', 'p2')));
+    await assertFails(getDoc(ref('bia', 'p1'))); // bia não tem planoId
+    await assertFails(getDocs(collection(db('ana'), 'planos'))); // lista é do coach
+    await assertFails(getDoc(ref(undefined, 'p1')));
+  });
+
+  it('aluno não grava planoId no próprio perfil', async () => {
+    await assertFails(updateDoc(doc(db('bia'), 'usuarios', 'bia'), { planoId: 'p2' }));
+    await assertFails(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { planoId: deleteField() }));
+    await assertFails(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { nome: 'Ana', planoId: 'p2' }));
+    await assertSucceeds(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { nome: 'Ana Maria' })); // o resto continua igual
+  });
+
+  it('coach grava planoId válido (com a mensalidade) e recusa inválido', async () => {
+    const bia = doc(db('coach'), 'usuarios', 'bia');
+    await assertSucceeds(updateDoc(bia, { planoId: 'p2', mensalidade: 400 }));
+    await assertSucceeds(getDoc(ref('bia', 'p2'))); // agora o aluno lê o plano dele
+    await assertSucceeds(updateDoc(bia, { planoId: 'a'.repeat(64) }));
+    await assertFails(updateDoc(bia, { planoId: '' }));
+    await assertFails(updateDoc(bia, { planoId: 'a'.repeat(65) }));
+    await assertFails(updateDoc(bia, { planoId: 5 }));
+    await assertSucceeds(updateDoc(bia, { planoId: deleteField() })); // tirar o plano
+  });
+
+  it('coach atualiza plano e mensalidades dos alunos num lote só', async () => {
+    const c = db('coach');
+    const lote = writeBatch(c);
+    lote.update(doc(c, 'planos', 'p1'), { valor: 500 });
+    lote.update(doc(c, 'usuarios', 'ana'), { mensalidade: 500 });
+    await assertSucceeds(lote.commit());
+  });
+});

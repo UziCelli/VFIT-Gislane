@@ -10,6 +10,8 @@ import { db } from '../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useHoje, useLista, useSemInternet } from '../../lib/hooks'
 import { dataBR } from '../../lib/avaliacao'
 import { fmtMin } from '../../lib/tempo'
+import { textoAulas, textoRemarcacoes } from '../../lib/planos'
+import { usePlanoDoAluno } from '../../lib/usePlanos'
 import { IcTrofeu, IcCartao, IcCheck, IcFogo, IcGrafico, IcLivro, IcPrancheta, IcQueda, IcRelogio, IcSeta } from '../../icones'
 import { escopoPolimento, semanaDePolimento } from '../../lib/polimentoAluno'
 import { ir } from '../../rota'
@@ -41,6 +43,7 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
   const hoje = useHoje()
   const semInternet = useSemInternet()
   const { dados: perfil } = useDoc<Usuario>(doc(db, 'usuarios', uid))
+  const plano = usePlanoDoAluno(perfil?.planoId)
   const relatorios = useRelatoriosLiberados(uid)
   const avaliacoes = useAvaliacoesLiberadas(uid)
   const fisio = useOrientacoes(uid)
@@ -85,6 +88,12 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
       <AvaliacaoPronta a={avaliacoes.dados[0]} />
       {fisio.dados.length > 0 && <a href="#/fisio" className="flex min-h-11 items-center rounded-2xl border border-marca-500/50 bg-marca-950/60 p-4 font-semibold">Físio · {fisio.dados.length} {fisio.dados.length === 1 ? 'orientação do seu coach' : 'orientações do seu coach'}</a>}
       <Quadros pagoAte={perfil?.pagoAte?.toMillis()} ultima={avaliacoes.dados[0]} aoPagar={perfil?.status === 'ativo' && perfil.pagoAte ? () => setPix(true) : undefined} />
+      {plano && (
+        <Quadro>
+          <p className="text-base font-bold">Seu plano: {plano.nome}</p>
+          <p className="text-sm text-slate-400">{textoAulas(plano)} · {textoRemarcacoes(plano)}</p>
+        </Quadro>
+      )}
       <a href="#/ranking" className="toque block">
         <Quadro className="flex items-center gap-3">
           <IconeQuadrado><IcTrofeu className="size-5" /></IconeQuadrado>

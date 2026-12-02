@@ -173,6 +173,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 - `alertas/Alertas.tsx` — aba Alertas (`#/alertas`): reps abaixo da meta, treinos acima do tempo, treinos que demoraram; hooks `useAlertasCoach()` e `useArquivados()` (também usado no Início e no selo)
 - `alertas/calcularAlertas.ts` (+ teste) — `calcularAlertas()` puro (visíveis, `arquivados`, `chave` em cada item) e `chavesAtuais()`
 - `alunos/Alunos.tsx`, `NovoAluno.tsx` — lista (etiqueta "Meso termina em X dias" e filtros Meso vencendo, Meso vencido e Sem próximo meso), cadastro; `alunos/EnviarAviso.tsx` — aviso escrito do coach (para todos ou um aluno; só notificação)
+- `planos/Planos.tsx` — rota `#/planos` (botão em Alunos): lista os planos (valor, aulas e remarcações por semana, quantos alunos usam), cria, edita, desativa/reativa; ao mudar o valor oferece atualizar a mensalidade dos alunos do plano. Escolha do plano do aluno: `EscolherPlano` em `alunos/Alunos.tsx`
 - `leads/Leads.tsx` — rota `#/leads` (botão em Alunos): liga/desliga a promo da demo (`config/demo`: aberta, fecha em, WhatsApp) e lista os leads (dias restantes, PAR-Q pendente, tem treino demo, "Virar aluno", "Anamnese", "Apagar" só se vencida)
 - `meso/EditorMeso.tsx` — editor visual: divisão, métodos, progressão (Config: pausa dos principais e dos auxiliares)
 - `meso/MesosDoAluno.tsx` — central do aluno: cartão AGORA (semana, fim ~dd/mm, treino de hoje, Editar treino / Ver o que ele fez / presencial), cartão PRÓXIMO (montar, editar, "Começar hoje", excluir, ajuste de sobreposição), botão Mais (evolução, avaliação, anamnese, importar, novo) e "Mesos anteriores" recolhido
@@ -291,6 +292,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 | `/alunos` | Alunos | Coach |
 | `/alunos/novo` | NovoAluno | Coach |
 | `/leads` | Leads (promo da demo + lista de leads) | Coach |
+| `/planos` | Planos (lista, criar, editar, desativar) | Coach |
 | `/aluno/:uid` | MesosDoAluno | Coach |
 | `/aluno/:uid/evolucao` | EvolucaoCoach (`PainelEvolucao.tsx`) | Coach |
 | `/aluno/:uid/presencial` | PresencialHoje (`presencial/Presencial.tsx`) | Coach |
@@ -338,7 +340,11 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 - `papel`: 'coach' \| 'aluno'
 - `status`: 'ativo' \| 'aguardando' \| 'bloqueado' \| 'arquivado' \| 'demo'
 - `nome`, `email`, `criadoEm`, `pagoAte` (timestamp), `selo` (bool, opcional), `pesoKg`
+- `planoId` (texto 1–64, opcional): plano do aluno (`planos/{id}`); só o coach grava.
 - `demoAte` (timestamp, só com `status: 'demo'`): cadastro + 30 dias. Na criação a regra exige promo aberta (`config/demo`) e `demoAte` entre agora e agora + 31 d. Ao "Virar aluno" o coach grava `status: 'ativo'` + `pagoAte`; `demoAte` fica sem efeito
+
+### `planos/{id}` (fase 2)
+- `nome` (1–40), `valor` (R$, >0 e ≤100000), `aulasSemana` (int 1–7), `remarcacoesSemana` (int 0–2), `ativo` (bool), `criadoEm` (hora do servidor, não muda). Campos fechados. Só o coach (2º fator) cria e altera; ninguém apaga. Aluno lê só o plano do próprio `usuarios/{uid}.planoId`. Código: `src/lib/planos.ts` (+ teste), `usePlanos.ts`, `acoes.ts` (`criarPlano`, `editarPlano`, `ativarPlano`, `atribuirPlano`, `tirarPlano`). Cartão do aluno no `InicioAluno.tsx`.
 
 ### `config/demo` (fase 1b da demo grátis)
 - `aberta` (bool), `ate` (timestamp, opcional: fim da promo), `whatsapp` (só dígitos 10–15, opcional: botão "falar com o coach" do lead). Só o coach grava (2º fator); qualquer logado lê; doc ausente = promo fechada. Por projeto, então cada marca liga a sua

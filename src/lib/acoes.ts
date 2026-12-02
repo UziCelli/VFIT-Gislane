@@ -44,6 +44,7 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import type { Meso, SessaoEditada } from '../engine'
+import type { DadosPlano } from './planos'
 import { DIAS_COROA, fimDoDiaSaoPaulo, hojeMaisDias, proximoVencimento, type Usuario } from './acesso'
 import { CHAVE_RASCUNHO, VERSAO_ANAMNESE, type Respostas } from './anamnese'
 import { anamneseDemoId, demoAteDe, mesoDemoId, promoAberta, type PromoDemo } from './demo'
@@ -78,6 +79,29 @@ export const definirAcesso = (uid: string, a: { status: Usuario['status']; pagoA
 // Sempre campo a campo (updateDoc), nunca o documento inteiro.
 export const salvarMensalidade = (uid: string, valor: number | null) =>
   updateDoc(doc(db, 'usuarios', uid), { mensalidade: valor === null ? deleteField() : valor })
+
+// ---------- planos (fase 2) ----------
+// planos/{id}: o coach cria e edita; ninguém apaga (desativar = ativo:false). A cobrança segue pelo Pix (mensalidade do perfil).
+const dadosDoPlano = (d: DadosPlano) => ({ nome: d.nome.trim(), valor: d.valor, aulasSemana: d.aulasSemana, remarcacoesSemana: d.remarcacoesSemana })
+
+export const criarPlano = (d: DadosPlano) => addDoc(collection(db, 'planos'), { ...dadosDoPlano(d), ativo: true, criadoEm: serverTimestamp() })
+
+// `alunosAtualizarMensalidade`: ids dos alunos cuja mensalidade passa a ser o novo valor (caixa marcada). Tudo numa escrita só.
+export function editarPlano(id: string, d: DadosPlano, alunosAtualizarMensalidade: string[] = []) {
+  const lote = writeBatch(db)
+  lote.update(doc(db, 'planos', id), dadosDoPlano(d))
+  for (const uid of alunosAtualizarMensalidade) lote.update(doc(db, 'usuarios', uid), { mensalidade: d.valor })
+  return lote.commit()
+}
+
+export const ativarPlano = (id: string, ativo: boolean) => updateDoc(doc(db, 'planos', id), { ativo })
+
+// Atribui o plano e a mensalidade dele numa única escrita.
+export const atribuirPlano = (uid: string, plano: { id: string; valor: number }) =>
+  updateDoc(doc(db, 'usuarios', uid), { planoId: plano.id, mensalidade: plano.valor })
+
+// Tira o plano e mantém a mensalidade como está.
+export const tirarPlano = (uid: string) => updateDoc(doc(db, 'usuarios', uid), { planoId: deleteField() })
 
 export const informarPagamento = (uid: string) =>
   updateDoc(doc(db, 'usuarios', uid), { pagamentoInformadoEm: serverTimestamp() })

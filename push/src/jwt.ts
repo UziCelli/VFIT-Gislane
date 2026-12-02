@@ -58,13 +58,6 @@ export async function verificarAviso(token: string, obterChave: (iss: string, ki
   return c.iss
 }
 
-// Projeto a que a conta de serviço pertence (domínio do e-mail). O robô de um projeto só age nesse projeto:
-// quem chama compara com o `projeto` do corpo para um JWT de uma marca não mexer na outra.
-export const projetoDoRobo = (iss: string): Projeto | null => {
-  const m = ISS_ROBO.exec(iss)
-  return m ? ((m[1] as Projeto) ?? null) : null
-}
-
 export const maxAgeDe = (cacheControl: string | null): number => {
   const m = /max-age=(\d+)/.exec(cacheControl ?? '')
   return m ? Number(m[1]) : 3600

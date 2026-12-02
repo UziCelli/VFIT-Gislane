@@ -3,7 +3,7 @@ import { atenderIA, MAX_CORPO_IA, ROTAS_IA, type AcaoIA, type ResultadoIA } from
 import { DurableObject } from 'cloudflare:workers'
 import { acessoComCache, appCheckOk, ehCoach, lerPermissao, podeAvisarTreino, quemAvisaCoach, registrarAgendamento, type CacheAcesso } from './acesso'
 import { cors } from './cors'
-import { chaveDaConta, chaveDoGoogle, projetoDoRobo, verificarAviso, verificarIdToken, type Projeto } from './jwt'
+import { chaveDaConta, chaveDoGoogle, verificarAviso, verificarIdToken, type Projeto } from './jwt'
 import { alvosDe, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, chavesDoDia, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, type Aviso, type Inscricao, type Tipo, type TipoCoach } from './validar'
 import { enviarPush, gerarParVapid, type ParVapid } from './webpush'
 import { assinar, conferir, faixa, faltando, idOk, LINK_MS, limitarFaixa, lerMidia, marcarPronto, nomeMidia, ORFAO_MS, PARTE, partesDe, podeApagar, RETENCAO_DIAS, retomar, tamanhoParte, TETO_TOTAL, validarInicio, type Meta } from './midia'
@@ -414,13 +414,11 @@ export default {
 
     // Robô diário (GitHub): JWT da conta de serviço, não ID token.
     if (req.method === 'POST' && pathname === '/aviso-pagamento') {
-      const robo = token ? await verificarAviso(token, (iss, kid) => chaveDaConta(iss, kid), agora) : null
-      if (!token || !robo) return json({ erro: 'não autorizado' }, 401)
+      if (!token || !(await verificarAviso(token, (iss, kid) => chaveDaConta(iss, kid), agora))) return json({ erro: 'não autorizado' }, 401)
       const j = await lerJson(64 * 1024)
       if (j instanceof Response) return j
       const dados = validarAvisos((j as { corpo: unknown }).corpo)
       if (!dados) return json({ erro: 'avisos inválidos' }, 400)
-      if (projetoDoRobo(robo) !== dados.projeto) return json({ erro: 'projeto não permitido para esta conta' }, 403)
       if (dados.quando) {
         await env.DESCANSO.get(env.DESCANSO.idFromName(nomeAgenda(dados.projeto))).agendarAvisos(dados.projeto, dados.quando, dados.avisos, dados.inicio, dados.limparDia)
         return json({ ok: true, agendados: dados.avisos.length })
@@ -436,13 +434,11 @@ export default {
 
     // Limpeza LGPD (GitHub): mesmo JWT da conta de serviço. Apaga o que o Worker guarda de cada pessoa apagada.
     if (req.method === 'POST' && pathname === '/esquecer') {
-      const robo = token ? await verificarAviso(token, (iss, kid) => chaveDaConta(iss, kid), agora) : null
-      if (!token || !robo) return json({ erro: 'não autorizado' }, 401)
+      if (!token || !(await verificarAviso(token, (iss, kid) => chaveDaConta(iss, kid), agora))) return json({ erro: 'não autorizado' }, 401)
       const j = await lerJson(32_768)
       if (j instanceof Response) return j
       const dados = validarEsquecer((j as { corpo: unknown }).corpo)
       if (!dados) return json({ erro: 'pedido inválido' }, 400)
-      if (projetoDoRobo(robo) !== dados.projeto) return json({ erro: 'projeto não permitido para esta conta' }, 403)
       // Ids dos vídeos lidos no Firestore pela limpeza: cobre arquivos indexados sob outro id (aluno presencial migrado).
       for (const id of dados.midias) await midia(dados.projeto, id).apagar()
       for (const uid of dados.uids) {

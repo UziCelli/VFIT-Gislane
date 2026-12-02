@@ -67,6 +67,9 @@ export default function Agenda() {
   }
   const carregando = (fixos.carregando || alunos.carregando) && fixos.dados.size === 0
   const semanas = [0, 1].map((s) => Array.from({ length: 7 }, (_, i) => seg + (s * 7 + i) * DIA))
+  // Avaliações depois destas duas semanas (dá para agendar até 4 semanas à frente): lista própria, com o mesmo Apagar.
+  const fimJanela = seg + 14 * DIA
+  const depois = avaliacoes.dados.filter((v) => nomes.has(v.alunoId) && v.em >= fimJanela).sort((a, b) => a.em - b.em)
 
   return (
     <Pagina titulo="Agenda" voltar={<BotaoVoltar para="/alunos" />}>
@@ -132,6 +135,29 @@ export default function Agenda() {
             })}
           </section>
         ))
+      )}
+      {!carregando && depois.length > 0 && (
+        <section className="mb-5 space-y-2">
+          <h2 className="text-base font-bold">Próximas avaliações</h2>
+          <Cartao className="!p-3">
+            <ul className="divide-y divide-white/5">
+              {depois.map((v) => (
+                <li key={v.id} className="flex min-h-11 items-center gap-2 py-1 text-sm">
+                  <span className="font-semibold tabular-nums">{rotuloAvaliacao(v.em)} ({dataCurta(v.em)})</span>
+                  <span className="min-w-0 flex-1 truncate">{primeiro(nomes.get(v.alunoId) ?? '')}</span>
+                  {apagando === v.id ? (
+                    <>
+                      <Botao tipo="alerta" onClick={() => { setErro(''); apagarAgendamentoAvaliacao(v.id).catch(falha); setApagando(null) }}>Apagar</Botao>
+                      <Botao onClick={() => setApagando(null)}>Voltar</Botao>
+                    </>
+                  ) : (
+                    <Botao onClick={() => setApagando(v.id)}>Apagar avaliação</Botao>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Cartao>
+        </section>
       )}
       <Livres livres={horarios.dados?.livres ?? []} duracaoMin={horarios.dados?.duracaoMin ?? DURACAO_PADRAO} onErro={falha} />
     </Pagina>

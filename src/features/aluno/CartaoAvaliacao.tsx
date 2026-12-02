@@ -42,7 +42,8 @@ export default function CartaoAvaliacao({ uid, plano, base }: { uid: string; pla
           {prox ? <p className="text-sm text-slate-300">Marcada: {rotuloAvaliacao(prox.em)} ({dataCurta(prox.em)})</p> : <p className="text-sm text-slate-400">{textoRestam(usadas, plano.avaliacoesMes, mesDe(agora))}</p>}
           {erro && <p className="text-sm text-red-400">{erro}</p>}
           <div className="flex flex-wrap gap-2">
-            {!prox || usadas < plano.avaliacoesMes ? <Botao tipo={prox ? 'secundario' : 'primario'} onClick={() => setAgendando(true)}>Agendar avaliação</Botao> : null}
+            {/* Sempre aberto: o painel bloqueia só os meses sem saldo (o mês atual cheio não impede o próximo). */}
+            <Botao tipo={prox ? 'secundario' : 'primario'} onClick={() => setAgendando(true)}>Agendar avaliação</Botao>
             {prox && comAntecedencia(prox.em, agora) && (cancelando ? (
               <>
                 <Botao tipo="alerta" onClick={cancelar}>Cancelar avaliação</Botao>

@@ -2726,13 +2726,11 @@ describe('agenda', () => {
       const longe = agora + 3 * DIA;
       await preparar(longe, agora + 10 * H);
       await assertFails(setDoc(ref('ana', idRem('ana', longe)), rem({}, longe, agora + 10 * H)));
-      // 25 h: as duas pontas passam (se caírem na mesma semana de SP)
+      // 25 h: as duas pontas passam. Se a virada de semana de SP cair logo depois de de25, a nova aula fica 30 min antes.
       const de25 = agora + 25 * H;
-      const para25 = de25 + H;
-      if (segundaSP(de25).texto === segundaSP(para25).texto) {
-        await preparar(de25, para25);
-        await assertSucceeds(setDoc(ref('ana', idRem('ana', de25)), rem({}, de25, para25)));
-      }
+      const para25 = segundaSP(de25).texto === segundaSP(de25 + H).texto ? de25 + H : de25 - 30 * 60000;
+      await preparar(de25, para25);
+      await assertSucceeds(setDoc(ref('ana', idRem('ana', de25)), rem({}, de25, para25)));
     });
     it('recusa paraEm fora da semana e semana errada', async () => {
       await assertFails(setDoc(ref('ana', idRem()), rem({ paraEm: Timestamp.fromMillis(PARA + 7 * DIA) })));

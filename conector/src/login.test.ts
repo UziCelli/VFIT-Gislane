@@ -4,6 +4,7 @@ import { limparCacheAppCheck } from './appcheck'
 import { criarPedido, concluirLogin, lerPedido, VALIDADE_PEDIDO_MS, type Deps, type KV } from './login'
 
 const te = new TextEncoder()
+const REQ = { redirectUri: 'https://claude.ai/api/mcp/auth_callback' }
 const AGORA = 1_800_000_000_000
 let par: CryptoKeyPair
 beforeAll(async () => {
@@ -41,7 +42,7 @@ const corpo = async (pedido: string, extra: object = {}) => ({ pedido, idToken: 
 describe('pedido', () => {
   it('vale 10 minutos', async () => {
     const kv = memoria()
-    const id = await criarPedido(kv, { req: {}, cliente: 'Claude', host: 'claude.ai' }, AGORA)
+    const id = await criarPedido(kv, { req: REQ, cliente: 'Claude', host: 'claude.ai' }, AGORA)
     expect((await lerPedido(kv, id, AGORA + VALIDADE_PEDIDO_MS))?.host).toBe('claude.ai')
     expect(await lerPedido(kv, id, AGORA + VALIDADE_PEDIDO_MS + 1)).toBeNull()
     expect(kv.m.size).toBe(0) // vencido é apagado
@@ -65,7 +66,7 @@ describe('concluirLogin com App Check', () => {
     }) as typeof fetch
     t.d.appId = '1:2:web:abc'
     t.d.debugToken = 'dbg'
-    const id = await criarPedido(t.kv, { req: {}, cliente: 'Claude', host: 'claude.ai' }, AGORA)
+    const id = await criarPedido(t.kv, { req: REQ, cliente: 'Claude', host: 'claude.ai' }, AGORA)
     expect((await concluirLogin(t.d, await corpo(id))).status).toBe(200)
     expect(ac).toBe('ac-login')
   })
@@ -74,16 +75,24 @@ describe('concluirLogin com App Check', () => {
 describe('concluirLogin', () => {
   it('coach com 2º fator conecta e o refreshToken segue para o OAuth; o pedido some', async () => {
     const t = montar('coach', jwt())
-    const id = await criarPedido(t.kv, { req: { a: 1 }, cliente: 'Claude', host: 'claude.ai' }, AGORA)
+    const id = await criarPedido(t.kv, { req: REQ, cliente: 'Claude', host: 'claude.ai' }, AGORA)
     expect(await concluirLogin(t.d, await corpo(id))).toEqual({ status: 200, redirectTo: 'https://claude.ai/volta?uid=coach1' })
     expect(t.kv.m.size).toBe(0)
+  })
+  it('recusa pedido cujo retorno não é o Claude por https, sem consultar nada', async () => {
+    for (const req of [{ redirectUri: 'https://evil.com/cb' }, { redirectUri: 'http://claude.ai/cb' }, { redirectUri: 'http://localhost:1/cb' }, {}, null]) {
+      const t = montar('coach', jwt())
+      const id = await criarPedido(t.kv, { req, cliente: 'C', host: 'claude.ai' }, AGORA)
+      expect(await concluirLogin(t.d, await corpo(id))).toEqual({ status: 400, erro: 'Pedido de conexão inválido.' })
+      expect(t.chamadas).toEqual([])
+    }
   })
   it('só ativa escrita quando a versão exibida coincide com o pedido do servidor', async () => {
     for (const [armazenada, enviada, esperada] of [[2, 2, 2], [undefined, undefined, undefined], [undefined, 2, undefined]] as const) {
       const t = montar('coach', jwt())
       let versao: number | undefined
       t.d.completar = async (_req, _uid, _refresh, v) => { versao = v; return 'https://example.com' }
-      const id = await criarPedido(t.kv, { req: {}, cliente: 'C', host: 'h', versaoConsentimento: armazenada }, AGORA)
+      const id = await criarPedido(t.kv, { req: REQ, cliente: 'C', host: 'h', versaoConsentimento: armazenada }, AGORA)
       expect((await concluirLogin(t.d, await corpo(id, { versaoConsentimento: enviada }))).status).toBe(200)
       expect(versao).toBe(esperada)
     }
@@ -91,7 +100,7 @@ describe('concluirLogin', () => {
   it('não conclui pedido de escrita quando o app antigo não mostrou a nova autorização', async () => {
     for (const versaoConsentimento of [undefined, 1, 3, null]) {
       const t = montar('coach', jwt())
-      const id = await criarPedido(t.kv, { req: {}, cliente: 'C', host: 'h', versaoConsentimento: 2 }, AGORA)
+      const id = await criarPedido(t.kv, { req: REQ, cliente: 'C', host: 'h', versaoConsentimento: 2 }, AGORA)
       const resultado = await concluirLogin(t.d, await corpo(id, { versaoConsentimento }))
       expect(resultado).toEqual({ status: 400, erro: 'Esta página está desatualizada. Atualize o app e reabra o pedido original de conexão para conferir as novas permissões.' })
       expect(t.chamadas).toEqual([])
@@ -100,15 +109,15 @@ describe('concluirLogin', () => {
   })
   it('pedido reusado ou vencido = recusa', async () => {
     const t = montar('coach', jwt())
-    const id = await criarPedido(t.kv, { req: {}, cliente: 'C', host: 'h' }, AGORA)
+    const id = await criarPedido(t.kv, { req: REQ, cliente: 'C', host: 'h' }, AGORA)
     await concluirLogin(t.d, await corpo(id))
     expect((await concluirLogin(t.d, await corpo(id))).status).toBe(400)
-    const velho = await criarPedido(t.kv, { req: {}, cliente: 'C', host: 'h' }, AGORA - VALIDADE_PEDIDO_MS - 1)
+    const velho = await criarPedido(t.kv, { req: REQ, cliente: 'C', host: 'h' }, AGORA - VALIDADE_PEDIDO_MS - 1)
     expect((await concluirLogin(t.d, await corpo(velho))).status).toBe(400)
   })
   it('só uma de duas aprovações simultâneas usa o mesmo pedido', async () => {
     const t = montar('coach', jwt())
-    const id = await criarPedido(t.kv, { req: {}, cliente: 'C', host: 'h' }, AGORA)
+    const id = await criarPedido(t.kv, { req: REQ, cliente: 'C', host: 'h' }, AGORA)
     const c = await corpo(id)
     const resultados = await Promise.all([concluirLogin(t.d, c), concluirLogin(t.d, c)])
     expect(resultados.map((r) => r.status).sort()).toEqual([200, 400])
@@ -120,19 +129,19 @@ describe('concluirLogin', () => {
   })
   it('sem 2º fator = recusa e mantém o pedido para tentar de novo', async () => {
     const t = montar('coach', jwt())
-    const id = await criarPedido(t.kv, { req: {}, cliente: 'C', host: 'h' }, AGORA)
+    const id = await criarPedido(t.kv, { req: REQ, cliente: 'C', host: 'h' }, AGORA)
     expect((await concluirLogin(t.d, { pedido: id, idToken: await jwt({}, false), refreshToken: 'r' })).status).toBe(403)
     expect(t.kv.m.size).toBe(1)
   })
   it('aluno (papel diferente de coach) = recusa', async () => {
     const t = montar('aluno', jwt())
-    const id = await criarPedido(t.kv, { req: {}, cliente: 'C', host: 'h' }, AGORA)
+    const id = await criarPedido(t.kv, { req: REQ, cliente: 'C', host: 'h' }, AGORA)
     expect((await concluirLogin(t.d, await corpo(id))).status).toBe(403)
   })
   it('token renovado sem 2º fator ou de outra pessoa = recusa', async () => {
     for (const renovado of [jwt({}, false), jwt({ sub: 'outro' }), jwt({ aud: 'gislane-personal-trainer', iss: 'https://securetoken.google.com/gislane-personal-trainer' })]) {
       const t = montar('coach', renovado)
-      const id = await criarPedido(t.kv, { req: {}, cliente: 'C', host: 'h' }, AGORA)
+      const id = await criarPedido(t.kv, { req: REQ, cliente: 'C', host: 'h' }, AGORA)
       expect((await concluirLogin(t.d, await corpo(id))).status).toBe(403)
     }
   })
@@ -147,14 +156,14 @@ describe('concluirLogin', () => {
     ]
     for (const [renovado, erro] of casos) {
       const t = montar('coach', renovado)
-      const id = await criarPedido(t.kv, { req: {}, cliente: 'C', host: 'h' }, AGORA)
+      const id = await criarPedido(t.kv, { req: REQ, cliente: 'C', host: 'h' }, AGORA)
       expect(await concluirLogin(t.d, await corpo(id))).toEqual({ status: 403, erro })
       expect(t.kv.m.size).toBe(1)
     }
   })
   it('token de outro projeto (Gislane) = recusa; corpo incompleto = 400', async () => {
     const t = montar('coach', jwt())
-    const id = await criarPedido(t.kv, { req: {}, cliente: 'C', host: 'h' }, AGORA)
+    const id = await criarPedido(t.kv, { req: REQ, cliente: 'C', host: 'h' }, AGORA)
     const g = await jwt({ aud: 'gislane-personal-trainer', iss: 'https://securetoken.google.com/gislane-personal-trainer' })
     expect((await concluirLogin(t.d, { pedido: id, idToken: g, refreshToken: 'r' })).status).toBe(403)
     expect((await concluirLogin(t.d, { pedido: id })).status).toBe(400)
@@ -165,7 +174,7 @@ describe('concluirLogin', () => {
 describe('falhas na conferência', () => {
   it('distingue falha no perfil e falha na renovação sem mostrar detalhes internos', async () => {
     const t = montar('coach', jwt())
-    const id = await criarPedido(t.kv, { req: {}, cliente: 'C', host: 'h' }, AGORA)
+    const id = await criarPedido(t.kv, { req: REQ, cliente: 'C', host: 'h' }, AGORA)
     const c = await corpo(id)
     const original = t.d.buscar
     t.d.buscar = (async (url: string, init?: RequestInit) => {
@@ -185,7 +194,7 @@ describe('falhas na conferência', () => {
 describe('diagnóstico seguro do login', () => {
   it('distingue recusa do perfil, renovação recusada e token renovado inválido', async () => {
     const t = montar('coach', jwt({}, false))
-    const id = await criarPedido(t.kv, { req: {}, cliente: 'C', host: 'h' }, AGORA)
+    const id = await criarPedido(t.kv, { req: REQ, cliente: 'C', host: 'h' }, AGORA)
     const c = await corpo(id)
     const original = t.d.buscar
     for (const status of [401, 403]) {
@@ -201,7 +210,7 @@ describe('diagnóstico seguro do login', () => {
   })
   it('respostas desconhecidas ou malformadas do Firebase são falhas de serviço, sem expor detalhes', async () => {
     const t = montar('coach', jwt())
-    const id = await criarPedido(t.kv, { req: {}, cliente: 'C', host: 'h' }, AGORA)
+    const id = await criarPedido(t.kv, { req: REQ, cliente: 'C', host: 'h' }, AGORA)
     const c = await corpo(id)
     const original = t.d.buscar
     for (const respostaFirebase of [resposta({ error: { message: 'segredo privado' } }, 400), resposta({ error: { message: 'INVALID_REFRESH_TOKEN' } }, 503), new Response('segredo privado', { status: 200 })]) {

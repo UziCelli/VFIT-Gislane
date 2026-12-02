@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { b64u } from './b64'
-import { chaveDaConta, maxAgeDe, verificarAviso, verificarIdToken } from './jwt'
+import { chaveDaConta, maxAgeDe, projetoDoRobo, verificarAviso, verificarIdToken } from './jwt'
 
 const te = new TextEncoder()
 const AGORA = 1_800_000_000 // segundos
@@ -103,6 +103,16 @@ const ISS = 'robo@forca--app.iam.gserviceaccount.com'
 const AVISO = { iss: ISS, aud: 'vfit-push-avisos', iat: AGORA - 10, exp: AGORA + 300 }
 const obterRobo = async (iss: string, kid: string) => (iss === ISS && kid === 'k1' ? par.publicKey : null)
 const verAviso = (t: string) => verificarAviso(t, obterRobo, AGORA)
+
+describe('projetoDoRobo', () => {
+  it('deriva o projeto do e-mail da conta de serviço', () => {
+    expect(projetoDoRobo('robo@forca--app.iam.gserviceaccount.com')).toBe('forca--app')
+    expect(projetoDoRobo('a1-b@gislane-personal-trainer.iam.gserviceaccount.com')).toBe('gislane-personal-trainer')
+  })
+  it('devolve null para qualquer outro formato', () => {
+    for (const iss of ['robo@outro.iam.gserviceaccount.com', 'robo@forca--app.iam.gserviceaccount.com.evil.com', '', 'forca--app']) expect(projetoDoRobo(iss)).toBeNull()
+  })
+})
 
 describe('verificarAviso', () => {
   it('aceita JWT da conta de serviço de cada projeto', async () => {

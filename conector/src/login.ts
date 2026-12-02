@@ -3,6 +3,7 @@
 import { b64u } from '../../push/src/b64'
 import { verificarIdToken } from '../../push/src/jwt'
 import { tokenAppCheck } from './appcheck'
+import { redirectPermitido } from './redirect'
 import { ErroConector, ErroRenovacaoRecusada, Firestore, RECONECTAR, refererDoProjeto, trocarToken, type Buscar } from './firestore'
 
 export const VALIDADE_PEDIDO_MS = 10 * 60_000
@@ -64,6 +65,8 @@ export async function concluirLogin(d: Deps, corpo: unknown): Promise<Resultado>
   if (!idToken || !refreshToken) return nega(400, 'Pedido incompleto.')
   const pedido = await lerPedido(d.kv, c.pedido, d.agora)
   if (!pedido) return nega(400, 'Este pedido venceu ou já foi usado. Volte ao assistente e conecte de novo.')
+  // Pedido gravado antes da regra ou forjado: o retorno só pode ir ao Claude.
+  if (!redirectPermitido((pedido.req as { redirectUri?: unknown } | null)?.redirectUri)) return nega(400, 'Pedido de conexão inválido.')
   if (pedido.versaoConsentimento === 2 && c.versaoConsentimento !== 2) return nega(400, 'Esta página está desatualizada. Atualize o app e reabra o pedido original de conexão para conferir as novas permissões.')
   const agoraS = Math.floor(d.agora / 1000)
   const quem = await verificarIdToken(idToken, d.obterChave, agoraS, true)

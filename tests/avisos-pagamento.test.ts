@@ -87,6 +87,12 @@ describe('assinarJwt', () => {
     expect(s.length).toBeGreaterThan(0)
   })
 
+  it('o projeto da conta de serviço (iss) é o que o Worker compara com o `projeto` do corpo', () => {
+    const iss = JSON.parse(Buffer.from(assinarJwt(sa, agoraSeg).split('.')[1], 'base64url').toString()).iss
+    // Contrato com push/src/jwt.ts (`projetoDoRobo`, testado em jwt.test.ts): o domínio do e-mail é o projeto.
+    expect(/^[a-z0-9-]+@([a-z0-9-]+)\.iam\.gserviceaccount\.com$/.exec(iss)?.[1]).toBe('forca--app')
+  })
+
   it('assinatura confere com a chave pública e muda se o conteúdo mudar', () => {
     const token = assinarJwt(sa, agoraSeg)
     const [h, p, s] = token.split('.')

@@ -74,20 +74,22 @@ function Campo({ p, v, mudar }: { p: Pergunta; v: unknown; mudar: (x: unknown) =
 // `coach`: o coach corrige ou lança pelo aluno (origem 'coach'); `aoFim` volta à ficha.
 export type ModoCoach = { aoFim: () => void }
 
-export default function AnamneseAluno({ uid }: { uid: string }) {
+// `demo`: lead da demo grátis. Envia uma vez (id fixo); depois só o coach muda (a regra do treino demo lê este documento).
+export default function AnamneseAluno({ uid, demo = false }: { uid: string; demo?: boolean }) {
   const { carregando, ultima, anotacao, motivo } = useAnamnese(uid)
   if (carregando) return <Centro>Carregando…</Centro>
-  return <Conteudo uid={uid} ultima={ultima} anotacao={anotacao} motivo={motivo} />
+  return <Conteudo uid={uid} ultima={ultima} anotacao={anotacao} motivo={motivo} demo={demo} />
 }
 
-export function Conteudo({ uid, ultima, anotacao = '', motivo, coach }: { uid: string; ultima: ReturnType<typeof useAnamnese>['ultima']; anotacao?: string; motivo: 'primeira' | 'ciclo' | null; coach?: ModoCoach }) {
+export function Conteudo({ uid, ultima, anotacao = '', motivo, coach, demo = false }: { uid: string; ultima: ReturnType<typeof useAnamnese>['ultima']; anotacao?: string; motivo: 'primeira' | 'ciclo' | null; coach?: ModoCoach; demo?: boolean }) {
   const chave = (coach ? 'coach-' : '') + uid // rascunho do coach não se mistura com o do aluno
   // Rascunho do aparelho vale só se for mais novo que a última resposta enviada (pendente conta como mais nova).
   const [rasc] = useState(() => {
     const d = ler(chave)
     return d && (!ultima || (ultima.em != null && ultima.em < d.t)) ? d : null
   })
-  const [editando, setEditando] = useState(!ultima || !!rasc || !!coach)
+  const travadoDemo = demo && !coach && !!ultima // lead já respondeu: não reenvia (só o coach altera)
+  const [editando, setEditando] = useState(!ultima || !!coach || (!travadoDemo && !!rasc))
   const [enviado, setEnviado] = useState<Respostas | null>(null)
   const [etapa, setEtapa] = useState(rasc?.etapa ?? 0)
   const [menor, setMenor] = useState(rasc?.menor ?? ultima?.r.responsavelConfirmou === true)
@@ -147,7 +149,7 @@ export function Conteudo({ uid, ultima, anotacao = '', motivo, coach }: { uid: s
     }
     setErro('')
     setEnviando(true)
-    ;(coach ? novaVersaoCoach : enviarAnamnese)(uid, final as Respostas)
+    ;(coach ? novaVersaoCoach(uid, final as Respostas, !ultima) : enviarAnamnese(uid, final as Respostas, demo))
       .then(() => { apagar(chave); coach?.aoFim() })
       .catch((e) => {
         registrarErro('gravacao', `anamnese: ${e?.code ?? e}`, e) // só o código, nunca a resposta
@@ -188,8 +190,14 @@ export function Conteudo({ uid, ultima, anotacao = '', motivo, coach }: { uid: s
         )}
         {erro && <Aviso>{erro}</Aviso>}
         <div className="space-y-2">
-          {motivo === 'ciclo' && <Botao tipo="primario" tamanho="lg" className="w-full" onClick={() => enviar({ ...ultima.r, declaracao: true })}>Nada mudou</Botao>}
-          <Botao tipo={motivo === 'ciclo' ? 'vidro' : 'primario'} tamanho={motivo === 'ciclo' ? 'md' : 'lg'} className="w-full" onClick={() => setEditando(true)}>Atualizar minhas respostas</Botao>
+          {travadoDemo ? (
+            <p className="text-sm text-slate-400">Para mudar alguma resposta, fale com seu coach.</p>
+          ) : (
+            <>
+              {motivo === 'ciclo' && <Botao tipo="primario" tamanho="lg" className="w-full" onClick={() => enviar({ ...ultima.r, declaracao: true })}>Nada mudou</Botao>}
+              <Botao tipo={motivo === 'ciclo' ? 'vidro' : 'primario'} tamanho={motivo === 'ciclo' ? 'md' : 'lg'} className="w-full" onClick={() => setEditando(true)}>Atualizar minhas respostas</Botao>
+            </>
+          )}
         </div>
       </main>
     )

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { collection, query, where } from 'firebase/firestore'
-import { docParaMeso } from '../../../lib/conversores'
+import { docParaMesoSeguro } from '../../../lib/conversores'
 import { relatoriosParaRevisar } from '../../../lib/relatorio'
 import { avaliacoesParaFazer, corteAvaliacoes } from '../../../lib/avaliacao'
 import type { Usuario } from '../../../lib/acesso'
@@ -68,7 +68,7 @@ export default function Inicio({ nome }: { nome: string }) {
     )
 
   const nomeDe = new Map(alunos.dados.filter((a) => a.status !== 'arquivado').map((a) => [a.id, a.nome]))
-  const mesosAtivos = mesos.dados.filter((d) => nomeDe.has(d.alunoId)).map((d) => ({ id: d.id, alunoId: d.alunoId, meso: docParaMeso(d), nome: d.nome }))
+  const mesosAtivos = mesos.dados.filter((d) => nomeDe.has(d.alunoId)).flatMap((d) => { const meso = docParaMesoSeguro(d); return meso ? [{ id: d.id, alunoId: d.alunoId, meso, nome: d.nome }] : [] })
   const paraRevisar = relatoriosParaRevisar(mesosAtivos, new Set(liberados.dados.map((x) => x.id)), agora)
   const sinaisTreino = [
     ...alertas.abaixo.map((a) => ({ alunoId: mesos.dados.find((m) => m.id === a.mesoId)?.alunoId ?? '', motivo: 'Repetições abaixo da meta · revisar' })),

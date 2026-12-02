@@ -1,5 +1,5 @@
 // Gerador do treino demo (docs/plano-demo-planos-agenda.md, Fase 1a). Puro e determinístico:
-// mesma entrada = mesmo Meso. Sem métodos avançados; 4 semanas (cobrem os 30 dias da promo).
+// mesma entrada = mesmo Meso. Sem métodos avançados; 5 semanas (35 dias cobrem os 30 da promo).
 import { MODELOS_DEMO, type ModeloExercicio } from './demoModelos'
 import { prescreverSessao } from './sessao'
 import type { Meso, Slot } from './tipos'
@@ -19,14 +19,14 @@ export interface EntradaDemo {
 // quem chama injeta a função (ver src/lib/demoTreino.ts). Sem ela, a troca por dor não acontece.
 export type ArticulacoesDe = (nome: string) => readonly string[]
 
-const SEMANAS = 4
+const SEMANAS = 5
 const MIN_EXERCICIOS = 4
 
-// Séries por semana e reps por semana (progressão leve: reps sobem, séries fixas). Reps: iniciante 10–15; demais 8–12.
+// Séries por semana e reps por semana (progressão leve: reps sobem até a semana 4, a 5ª repete a 4ª; séries fixas). Reps: iniciante 10–15; demais 8–12.
 const NIVEIS: Record<NivelDemo, { principais: { series: number; reps: number[] }; auxiliares: { series: number; reps: number[] }; pausaS: number; pausaPrincipaisS: number }> = {
-  iniciante: { principais: { series: 3, reps: [10, 11, 12, 12] }, auxiliares: { series: 2, reps: [12, 13, 14, 15] }, pausaS: 60, pausaPrincipaisS: 90 },
-  intermediario: { principais: { series: 4, reps: [8, 9, 10, 10] }, auxiliares: { series: 3, reps: [10, 11, 12, 12] }, pausaS: 60, pausaPrincipaisS: 90 },
-  avancado: { principais: { series: 5, reps: [8, 9, 10, 10] }, auxiliares: { series: 4, reps: [10, 11, 12, 12] }, pausaS: 75, pausaPrincipaisS: 120 },
+  iniciante: { principais: { series: 3, reps: [10, 11, 12, 12, 12] }, auxiliares: { series: 2, reps: [12, 13, 14, 15, 15] }, pausaS: 60, pausaPrincipaisS: 90 },
+  intermediario: { principais: { series: 4, reps: [8, 9, 10, 10, 10] }, auxiliares: { series: 3, reps: [10, 11, 12, 12, 12] }, pausaS: 60, pausaPrincipaisS: 90 },
+  avancado: { principais: { series: 5, reps: [8, 9, 10, 10, 10] }, auxiliares: { series: 4, reps: [10, 11, 12, 12, 12] }, pausaS: 75, pausaPrincipaisS: 120 },
 }
 
 const prender = (v: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(v)))
@@ -64,16 +64,13 @@ export function gerarTreinoDemo(entrada: EntradaDemo, articulacoesDo?: Articulac
     pausaS: cfg.pausaS,
     pausaPrincipaisS: cfg.pausaPrincipaisS,
     divisao,
-    progressao: { principais: linhas(cfg.principais.series, cfg.principais.reps), auxiliares: aux, padrao: aux },
+    // Sem `padrao` nem `progressaoExercicio`: o motor usa principais nas posições 1–2 e auxiliares nas demais.
+    progressao: { principais: linhas(cfg.principais.series, cfg.principais.reps), auxiliares: aux },
     metodos: [],
     tempoLimiteMin: tempoMin,
     ...(dias?.length === frequencia ? { dias } : {}),
   }
 
-  // `padrao` vale para todos; as posições 1–2 (principais) ganham linha própria.
-  meso.progressaoExercicio = Object.fromEntries(
-    divisao.flatMap((slots) => slots.slice(0, 2).map((s) => [s.slotId, linhas(cfg.principais.series, cfg.principais.reps)])),
-  )
   // Tempo: tira o último auxiliar (nunca as posições 1–2) até caber, sem ficar abaixo de 4 exercícios.
   // As reps sobem ao longo das semanas: confere pela semana mais pesada (a última), então a semana 1 também cabe.
   for (let t = 1; t <= frequencia; t++) {

@@ -31,7 +31,9 @@ describe('gerarTreinoDemo', () => {
     const m = gerar({ frequencia, tempoMin: 90 })
     expect(m.divisao).toHaveLength(frequencia)
     expect(m.frequencia).toBe(frequencia)
-    expect(m.semanas).toBe(4)
+    expect(m.semanas).toBe(5)
+    expect(m.progressaoExercicio).toBeUndefined()
+    expect(m.progressao.padrao).toBeUndefined()
     expect(m.metodos).toEqual([])
     const ids = m.divisao.flat().map((s) => s.slotId)
     expect(new Set(ids).size).toBe(ids.length)
@@ -113,7 +115,7 @@ describe('gerarTreinoDemo', () => {
   it('o motor prescreve todas as semanas e treinos', () => {
     for (const frequencia of [2, 3, 4, 5] as const) {
       const m = gerar({ frequencia, nivel: 'iniciante', tempoMin: 60 })
-      for (let semana = 1; semana <= 4; semana++) {
+      for (let semana = 1; semana <= 5; semana++) {
         for (let t = 1; t <= frequencia; t++) {
           const s = prescreverSessao(m, semana, t)
           expect(s).not.toBeNull()
@@ -127,6 +129,6 @@ describe('gerarTreinoDemo', () => {
   it('progressão leve: reps não diminuem entre semanas', () => {
     const m = gerar()
     const reps = (w: number) => prescreverSessao(m, w, 1)!.exercicios.map((e) => e.reps[0])
-    for (let w = 2; w <= 4; w++) reps(w).forEach((r, i) => expect(r).toBeGreaterThanOrEqual(reps(w - 1)[i]))
+    for (let w = 2; w <= 5; w++) reps(w).forEach((r, i) => expect(r).toBeGreaterThanOrEqual(reps(w - 1)[i]))
   })
 })

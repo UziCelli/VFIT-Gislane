@@ -5,8 +5,9 @@ export interface Usuario {
   papel: 'coach' | 'aluno'
   nome: string
   email: string
-  status: 'aguardando' | 'ativo' | 'bloqueado' | 'arquivado'
+  status: 'aguardando' | 'ativo' | 'bloqueado' | 'arquivado' | 'demo'
   pagoAte?: Timestamp
+  demoAte?: Timestamp // fim da demo grátis (status 'demo'): cadastro + 30 dias; só vale com a promo aberta no cadastro
   criadoEm?: Timestamp
   pesoKg?: number // peso corporal do aluno (20..300), usado no checkbox PC
   presencial?: boolean // aluno sem app/login (o coach anota as cargas); email '' e sem pagoAte
@@ -41,12 +42,26 @@ export const fimDoDiaSaoPaulo = (data: string) => new Date(`${data}T23:59:59.999
 // Tolerância depois do vencimento (CDC): o acesso só pausa 7 dias após o pagoAte. Igual em firestore.rules e push/.
 export const CARENCIA_DIAS = 7
 
-// Coach sempre entra. Aluno: igual à regra (ativo e agora < pagoAte + 7 dias).
+// Demo grátis: 30 dias a partir do cadastro (a regra confere demoAte <= agora + 30 d, com 1 dia de folga).
+export const DIAS_DEMO = 30
+
+// Coach sempre entra. Aluno: igual à regra (ativo e agora < pagoAte + 7 dias; demo e agora < demoAte, sem tolerância).
 export function liberado(u: Usuario | null, agora: Date) {
   if (!u) return false
   if (u.papel === 'coach') return true
+  if (u.status === 'demo') return !!u.demoAte && agora.getTime() < u.demoAte.toMillis()
   return u.status === 'ativo' && !!u.pagoAte && agora.getTime() < u.pagoAte.toMillis() + CARENCIA_DIAS * DIA
 }
+
+// Dias que faltam da demo (arredondado para cima; 0 = acaba hoje ainda). null = não é lead em demo ou já venceu.
+export function diasDeDemo(u: Usuario | null, agora: Date) {
+  if (!u || u.papel !== 'aluno' || u.status !== 'demo' || !u.demoAte) return null
+  const falta = u.demoAte.toMillis() - agora.getTime()
+  return falta > 0 ? Math.ceil(falta / DIA) : null
+}
+
+// Lead cuja demo já acabou: o app mostra o convite para virar aluno.
+export const demoVencida = (u: Usuario | null, agora: Date) => !!u && u.papel === 'aluno' && u.status === 'demo' && !liberado(u, agora)
 
 // Dias de atraso (calendário de São Paulo) de aluno ativo com app que já venceu mas ainda está liberado. null = não se aplica.
 export function emAtraso(u: Usuario | null, agora: Date) {

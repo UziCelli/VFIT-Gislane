@@ -2,7 +2,7 @@ import { collection, query, where } from 'firebase/firestore'
 import { useMemo } from 'react'
 import type { Meso } from '../../engine'
 import { lerAnamnese, maisRecente, type Anamnese } from '../../lib/anamnese'
-import { docParaMeso, type MesoSalvo } from '../../lib/conversores'
+import { docParaMesoSeguro, type MesoSalvo } from '../../lib/conversores'
 import { doresDaAnamnese } from '../../lib/fisio'
 import { db } from '../../lib/firebase'
 import { useLista } from '../../lib/hooks'
@@ -22,7 +22,7 @@ export function useProgressao(comDor: string[], uid: string | null = null) {
   const mesos = useLista<MesoSalvo>(useMemo(() => uid ? query(collection(db, 'mesos'), where('alunoId', '==', uid)) : query(collection(db, 'mesos')), [uid]))
   const anamneses = useLista<object>(useMemo(() => uid ? query(collection(db, 'anamneses'), where('alunoId', '==', uid)) : query(collection(db, 'anamneses')), [uid]))
   const progressao = useMemo(() => {
-    const mapa = new Map<string, Meso>(mesos.dados.map((m) => [m.id, docParaMeso(m)]))
+    const mapa = new Map<string, Meso>(mesos.dados.flatMap((m) => { const meso = docParaMesoSeguro(m); return meso ? [[m.id, meso] as const] : [] }))
     const agora = new Date()
     return ids.flatMap((id) => sinaisProgressao(id, mapa, registros.dados, agora))
   }, [ids, mesos.dados, registros.dados])

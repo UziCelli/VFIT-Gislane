@@ -5,7 +5,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { evolucaoExercicio } from '../../engine'
 import type { Usuario } from '../../lib/acesso'
 import { diaSP } from '../../lib/acesso'
-import { docParaMeso, docsParaRegistros, docsParaRegistrosReps, type MesoSalvo, type RegistroDoc } from '../../lib/conversores'
+import { docParaMesoSeguro, docsParaRegistros, docsParaRegistrosReps, type MesoSalvo, type RegistroDoc } from '../../lib/conversores'
 import { comparacaoToneladas, historicoExercicios, painelEvolucao, type Conquista, type RegistroEvolucao } from '../../lib/evolucao'
 import { diaNumero, type CardioDoc } from '../../lib/cardio'
 import { db } from '../../lib/firebase'
@@ -50,7 +50,7 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
   const [soMeso, setSoMeso] = useState(false)
   const [exercicio, setExercicio] = useState('')
 
-  const mesos = useMemo(() => mesosL.dados.map((d) => ({ id: d.id, meso: comPrescricoesRegistradas(docParaMeso(d), regsL.dados.filter((r) => r.mesoId === d.id)), nome: d.nome })), [mesosL.dados, regsL.dados])
+  const mesos = useMemo(() => mesosL.dados.flatMap((d) => { const meso = docParaMesoSeguro(d); return meso ? [{ id: d.id, meso: comPrescricoesRegistradas(meso, regsL.dados.filter((r) => r.mesoId === d.id)), nome: d.nome }] : [] }), [mesosL.dados, regsL.dados])
   const atual = useMemo(() => mesoAtual(mesosL.dados), [mesosL.dados])
   const mesoId = soMeso ? atual?.doc.id : undefined
   const agora = new Date()

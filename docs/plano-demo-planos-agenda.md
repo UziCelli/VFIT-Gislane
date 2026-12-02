@@ -9,7 +9,7 @@ Pagamento automático: espera o dono avaliar um repositório grátis; até lá, 
 | Fase | O que entrega | Depende de |
 |---|---|---|
 | 1a | Gerador do treino demo (puro, `src/engine/demo.ts`) + modelos de base + testes | nada |
-| 1b | Promo sazonal (coach liga/desliga), cadastro demo de 30 dias sem aprovação, anamnese + PAR-Q antes do treino, lista de Leads no coach, "Virar aluno" | 1a; PRs 288 e 292 juntadas (mexem em `firestore.rules` e `acesso.ts`) |
+| 1b (feita, em PR) | Promo sazonal (coach liga/desliga), cadastro demo de 30 dias sem aprovação, anamnese + PAR-Q antes do treino, lista de Leads no coach, "Virar aluno" | 1a; PRs 288 e 292 juntadas (mexem em `firestore.rules` e `acesso.ts`) |
 | 2 | Planos: coach cria (nome, valor, aulas por semana, remarcações por semana) e atribui ao aluno; cobrança pelo Pix atual | 1b |
 | 3 | Agenda presencial: horários fixos do aluno, horários livres do coach, remarcação com 24 h de antecedência dentro do limite do plano, aviso push ao coach e ao aluno | 2 |
 | 4 | Novidades do app (nova leva em `Novidades.tsx`) explicando demo, planos e agenda | 3 |
@@ -18,7 +18,7 @@ Pagamento automático: espera o dono avaliar um repositório grátis; até lá, 
 ## Fase 1a: gerador do treino demo
 
 - Entrada: frequência (2 a 5 treinos por semana), nível (`iniciante` | `intermediario` | `avancado`), tempo por treino (30 a 90 min), início (YYYY-MM-DD), dias da semana opcionais e articulações com dor (ids da anamnese).
-- Saída: um `Meso` comum de 4 semanas (cobre os 30 dias), com `tempoLimiteMin` = tempo informado.
+- Saída: um `Meso` comum de 5 semanas (35 dias cobrem os 30 da promo; a semana 5 repete as reps da 4), com `tempoLimiteMin` = tempo informado.
 - Divisão por frequência: 2 = corpo todo A/B; 3 = corpo todo A/B/C; 4 = superior/inferior x2; 5 = A/B/C/D/E.
 - Volume por nível (séries e reps em `progressao`), progressão leve semana a semana, sem métodos avançados.
 - Tempo: tira auxiliares do fim até a sessão caber no tempo (`prescreverSessao().tempoMin`), nunca abaixo de 4 exercícios.
@@ -34,6 +34,17 @@ Pagamento automático: espera o dono avaliar um repositório grátis; até lá, 
 - Sem "sim": o app gera o treino (1a) e grava um meso com `origem: 'demo'` do próprio aluno (regra limita: 1 por lead, só com status demo, tamanho máximo).
 - Coach: aba Leads (nome, dias restantes, PAR-Q pendente, treinou ou não) e "Virar aluno" (status `ativo`, `pagoAte`, plano).
 - Fim dos 30 dias: acesso pausa sozinho (tela com convite para virar aluno e o WhatsApp do coach). Leads vencidos entram na limpeza LGPD como os demais.
+
+### Decisões da implementação (fase 1b, 01/12/2026)
+
+- **Regra de cadastro:** `status: 'demo'` exige `config/demo` aberta (e `ate` não vencido) e `demoAte` entre agora e agora + 31 dias (30 + 1 dia de folga para o relógio do aparelho). Sem promo, nada muda (`aguardando`). Se a regra recusar o cadastro demo (promo fechou na hora), o app regrava como `aguardando`.
+- **`config/demo`** ganhou o campo opcional `whatsapp` (só dígitos): é o único jeito de ter o botão de WhatsApp do coach, porque o app não guarda telefone (LGPD) e `wa.me/?text=` sem número serve só para o coach escolher o contato. O coach cadastra em Alunos > Leads. Sem número, a tela do lead pede para falar com o coach.
+- **PAR-Q da demo é mais rígido que o do aluno comum:** qualquer "sim" (7 perguntas) trava, não só os 4 graves; vale para toda anamnese do lead e só `liberadoEm` do coach destrava (botão "Liberar treino" da anamnese do lead). Fonte: `pausadoAvisoMedico` em `src/lib/demo.ts`.
+- **Meso demo:** id `demo-{uid}`, só `create` (sem update/delete), `origem: 'demo'`, campos fechados, 5 semanas, progressão só w1..w5 com até 6 séries por semana, sem `progressaoExercicio`, 2 a 5 treinos de até 12 exercícios, sem métodos, trocas nem adições. O teste `src/lib/demo.test.ts` confere que o gerador sempre cabe na regra.
+- **Trava também na regra (fechada):** o meso demo só é criado se existir `anamneses/a_{uid}` do próprio lead com as 7 respostas do PAR-Q "não" **ou** `liberadoEm` gravado pelo coach (`anamneseDemoOk` em `firestore.rules`). O lead só cria a anamnese nesse id fixo, uma vez; não altera nem apaga (nem cria outra versão), então não dá para trocar "sim" por "não". `liberadoEm` só o coach grava. Pós-demo (aluno ativo) volta a enviar versões com id automático. O app só libera a montagem com leitura confirmada do servidor (`confirmado` em `useAnamnese`; cache ou gravação pendente = "Confirmando suas respostas…"). "Virar aluno" com "sim" sem liberação avisa o coach e pede confirmação explícita (o aluno pago só trava nos 4 sins graves). Limite que sobra: o próprio lead declara as respostas; o coach apagar a anamnese do lead permite ele refazer.
+- **Virar aluno:** `definirAcesso(status: 'ativo', pagoAte)`, o mesmo de Alunos > Liberar, com a conferência de `exclusoes`. `demoAte` fica no perfil sem efeito.
+- **Fim dos 30 dias:** `liberado()` falha sozinho (App agenda a reavaliação no `demoAte`); `SemAcesso` mostra `DemoVencida`. O Worker de push não conhece `demo`: lead não recebe lembretes.
+- **LGPD:** a Limpeza LGPD só apaga quem tem pedido em `exclusoes`; não existe expurgo de inativos. Lead vencido aparece em Leads com "Apagar" (mesmo `apagarAluno`), que cria o pedido. Expurgo automático de leads vencidos (ex.: 90 dias) ficou como decisão do dono.
 
 ## Fases 2 e 3 (desenho resumido)
 

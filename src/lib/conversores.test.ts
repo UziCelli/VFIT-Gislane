@@ -5,6 +5,9 @@ import {
   caminhosParaCancelar,
   docParaCargas,
   docParaMeso,
+  docParaMesoSeguro,
+  mesoDocValido,
+  mesoDocUsavel,
   docParaReps,
   docParaRir,
   docsParaLados,
@@ -286,5 +289,73 @@ describe('caminhosParaCancelar', () => {
   })
   it('registro vazio: nada a apagar', () => {
     expect(caminhosParaCancelar({})).toEqual([])
+  })
+})
+
+describe('docParaMesoSeguro (doc de terceiros malformado)', () => {
+  const bom = () => mesoParaDoc(meso)
+  const ruim = (extra: object) => ({ ...bom(), origem: 'demo', ...extra }) as never
+
+  it('meso válido converte igual ao docParaMeso', () => {
+    expect(mesoDocValido(bom())).toBe(true)
+    expect(docParaMesoSeguro(bom())).toEqual(docParaMeso(bom()))
+    const comEx = mesoParaDoc({ ...meso, progressaoExercicio: { a: [[10, null]] }, progressao: { ...meso.progressao, padrao: [[12]] } })
+    expect(docParaMesoSeguro(comEx)).toEqual(docParaMeso(comEx))
+  })
+
+  it('progressaoExercicio { x: null } devolve null em vez de lançar', () => {
+    const d = ruim({ progressaoExercicio: { x: null } })
+    expect(() => docParaMeso(d)).toThrow()
+    expect(docParaMesoSeguro(d)).toBeNull()
+  })
+
+  it.each([
+    ['divisao com item nulo', { divisao: { t1: [null] } }],
+    ['divisao com slot sem nome', { divisao: { t1: [{ slotId: 'a' }] } }],
+    ['slot demo com maquina inválida', { divisao: { t1: [{ slotId: 'a', nome: 'x', maquina: { tipo: 'invalido', nome: 'x' } }] } }],
+    ['slot demo com chave extra', { divisao: { t1: [{ slotId: 'a', nome: 'x', extra: 1 }] } }],
+    ['slot demo com nome vazio', { divisao: { t1: [{ slotId: 'a', nome: '' }] } }],
+    ['divisao não é mapa', { divisao: [] }],
+    ['divisao com chave fora de t1..tN', { divisao: { t1: [], t3: [] } }],
+    ['principais null', { progressao: { principais: null, auxiliares: {} } }],
+    ['semana de progressão não é lista', { progressao: { principais: { w1: 5 }, auxiliares: { w1: [10] } } }],
+    ['reps texto', { progressao: { principais: { w1: ['dez'] }, auxiliares: { w1: [10] } } }],
+    ['padrao inválido', { progressao: { ...bom().progressao, padrao: { w1: null } } }],
+    ['progressaoExercicio não é mapa', { progressaoExercicio: 'x' }],
+    ['progressaoExercicio com chave torta', { progressaoExercicio: { a: { w2: [10] } } }],
+    ['semanas 0', { semanas: 0 }],
+    ['semanas texto', { semanas: '5' }],
+    ['semanas fracionária', { semanas: 2.5 }],
+    ['sem inicio', { inicio: undefined }],
+    ['inicio mês 00', { inicio: '2026-00-01' }],
+    ['inicio 30 de fevereiro', { inicio: '2026-02-30' }],
+    ['metodos ausente', { metodos: undefined }],
+  ])('%s: null', (_n, extra) => {
+    expect(docParaMesoSeguro(ruim(extra))).toBeNull()
+  })
+
+  it('meso do coach mantém o comportamento de sempre: campo legado ausente não some', () => {
+    const legado = { ...bom(), metodos: undefined } as never
+    expect(docParaMesoSeguro(legado)).toEqual(docParaMeso(legado))
+    expect(mesoDocUsavel(legado)).toBe(true)
+    expect(mesoDocUsavel({ ...bom(), progressaoExercicio: { x: null } })).toBe(false) // o que lançaria continua fora
+  })
+
+  it('meso demo editado pelo coach (pausa, dois lados, máquina válida) continua válido', () => {
+    const maquina = { ref: 'mq-aaaaaaaaaaaaaaaaaaa1', nome: 'Extensora', tipo: 'maquina', unidade: 'kg', incremento: 5 }
+    const d = { ...bom(), origem: 'demo', divisao: { t1: [{ slotId: 'a', nome: 'x', pausaS: 90, doisLados: true, maquina }] } } as never
+    expect(mesoDocValido(d)).toBe(true)
+    expect(docParaMesoSeguro(d)).not.toBeNull()
+    expect(mesoDocValido({ ...bom(), origem: 'demo', divisao: { t1: [{ slotId: 'a', nome: 'x', doisLados: 'sim' }] } })).toBe(false)
+  })
+
+  it('meso do coach com slot de chave extra (maquina) continua válido', () => {
+    const d = { ...bom(), origem: 'coach', divisao: { t1: [{ slotId: 'a', nome: 'x', maquina: { tipo: 'invalido', nome: 'x' } }] } } as never
+    expect(docParaMesoSeguro(d)).not.toBeNull()
+  })
+
+  it('doc nulo ou não-objeto: null', () => {
+    expect(docParaMesoSeguro(null as never)).toBeNull()
+    expect(docParaMesoSeguro('x' as never)).toBeNull()
   })
 })

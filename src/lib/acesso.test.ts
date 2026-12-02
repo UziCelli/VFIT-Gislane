@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Timestamp } from 'firebase/firestore'
-import { CARENCIA_DIAS, coroaAtiva, diasParaVencer, emAtraso, faltaSegundoFator, fimDoDiaSaoPaulo, hojeMaisDias, liberado, proximoVencimento, vencePerto, type Usuario } from './acesso'
+import { CARENCIA_DIAS, coroaAtiva, demoVencida, diasDeDemo, diasParaVencer, emAtraso, faltaSegundoFator, fimDoDiaSaoPaulo, hojeMaisDias, liberado, proximoVencimento, vencePerto, type Usuario } from './acesso'
 
 const sp = (iso: string) => new Date(`${iso}-03:00`)
 const ts = (d: Date) => Timestamp.fromDate(d)
@@ -28,6 +28,44 @@ describe('liberado', () => {
   })
   it('coach sempre', () => expect(liberado({ ...aluno, papel: 'coach', pagoAte: undefined }, agora)).toBe(true))
   it('sem perfil', () => expect(liberado(null, agora)).toBe(false))
+})
+
+describe('liberado: demo grátis', () => {
+  const fim = sp('2026-12-31T12:00')
+  const lead: Usuario = { papel: 'aluno', nome: 'Léo', email: 'l@x.com', status: 'demo', demoAte: ts(fim) }
+  const ms = fim.getTime()
+
+  it('no prazo: liberado', () => expect(liberado(lead, sp('2026-12-20T12:00'))).toBe(true))
+  it('sem carência: no instante do demoAte já pausa (o ativo tem 7 dias)', () => {
+    expect(liberado(lead, new Date(ms - 1))).toBe(true)
+    expect(liberado(lead, new Date(ms))).toBe(false)
+    expect(liberado(lead, new Date(ms + 86400_000))).toBe(false)
+  })
+  it('sem demoAte não libera; pagoAte não vale para a demo', () => {
+    expect(liberado({ ...lead, demoAte: undefined }, sp('2026-12-20T12:00'))).toBe(false)
+    expect(liberado({ ...lead, demoAte: undefined, pagoAte: ts(fim) }, sp('2026-12-20T12:00'))).toBe(false)
+  })
+  it('demoAte sozinho não libera outro status', () => {
+    for (const status of ['aguardando', 'bloqueado', 'arquivado'] as const) expect(liberado({ ...lead, status }, sp('2026-12-20T12:00'))).toBe(false)
+  })
+  it('virou aluno (ativo): vale o pagoAte, não o demoAte', () => {
+    const virou: Usuario = { ...lead, status: 'ativo', pagoAte: ts(sp('2027-01-31T12:00')) }
+    expect(liberado(virou, sp('2027-01-10T12:00'))).toBe(true)
+  })
+
+  it('diasDeDemo: arredonda para cima, null depois do fim ou fora da demo', () => {
+    expect(diasDeDemo(lead, new Date(ms - 86400_000 * 29.5))).toBe(30)
+    expect(diasDeDemo(lead, new Date(ms - 3600_000))).toBe(1)
+    expect(diasDeDemo(lead, new Date(ms))).toBeNull()
+    expect(diasDeDemo({ ...lead, status: 'ativo' }, new Date(ms - 3600_000))).toBeNull()
+    expect(diasDeDemo(null, new Date(ms - 3600_000))).toBeNull()
+  })
+  it('demoVencida: só lead que passou do prazo', () => {
+    expect(demoVencida(lead, new Date(ms + 1))).toBe(true)
+    expect(demoVencida(lead, new Date(ms - 1))).toBe(false)
+    expect(demoVencida({ ...lead, status: 'bloqueado' }, new Date(ms + 1))).toBe(false)
+    expect(demoVencida({ ...lead, papel: 'coach' }, new Date(ms + 1))).toBe(false)
+  })
 })
 
 describe('emAtraso', () => {

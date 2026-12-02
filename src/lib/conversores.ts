@@ -1,5 +1,6 @@
 // Conversão entre os tipos do motor (src/engine) e os documentos do Firestore. Funções puras.
 import { prescreverSessao, type Cargas, type Meso, type Registros, type Slot } from '../engine'
+import { problemasAparelho } from '../engine/aparelho'
 
 // O Firestore proíbe array dentro de array. Por isso, no documento:
 //   divisao:    Slot[][]            -> { t1: Slot[], t2: Slot[], … }       (t = treino, 1-based)
@@ -78,6 +79,75 @@ export function docParaMeso(d: MesoDoc): Meso {
     }),
   }
 }
+
+// Documento de terceiros (o lead grava o próprio meso demo; as regras não olham dentro das listas) pode vir
+// malformado. Estas funções conferem a forma que docParaMeso e o motor leem, sem lançar: doc ruim vira null.
+const ehObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+// Mapa { p1: [...], p2: [...] } com chaves consecutivas a partir de 1 (a forma que deMapa lê), cada item aprovado por `item`.
+const mapaSeq = (m: unknown, p: string, item: (x: unknown) => boolean): boolean => {
+  if (!ehObj(m)) return false
+  const n = Object.keys(m).length
+  for (let i = 1; i <= n; i++) {
+    const l = m[`${p}${i}`]
+    if (!Array.isArray(l) || !l.every(item)) return false
+  }
+  return true
+}
+const ehSlot = (x: unknown) => ehObj(x) && typeof x.slotId === 'string' && typeof x.nome === 'string'
+// Slot do meso demo: o lead grava só { slotId, nome } (a regra confere o tamanho, não o conteúdo). Depois o coach pode
+// editar e acrescentar pausaS, doisLados e maquina: esses valem se tiverem a forma que as telas usam. Outra chave, ou
+// valor torto (ex.: máquina de tipo desconhecido, que derruba o ícone), invalida o doc.
+const CHAVES_SLOT_DEMO = new Set(['slotId', 'nome', 'pausaS', 'doisLados', 'maquina'])
+const ehMaquinaTreino = (m: unknown) =>
+  ehObj(m) && typeof m.ref === 'string' && problemasAparelho({ ...m, id: 'x', local: 'x' }).length === 0
+const ehSlotDemo = (x: unknown) => {
+  if (!ehSlot(x)) return false
+  const s = x as Record<string, unknown>
+  return (s.nome as string).length > 0 && (s.slotId as string).length > 0
+    && Object.keys(s).every((k) => CHAVES_SLOT_DEMO.has(k))
+    && (s.pausaS == null || (typeof s.pausaS === 'number' && Number.isFinite(s.pausaS) && s.pausaS >= 0))
+    && (s.doisLados == null || typeof s.doisLados === 'boolean')
+    && (s.maquina == null || ehMaquinaTreino(s.maquina))
+}
+const ehNumOuNulo = (x: unknown) => x === null || (typeof x === 'number' && Number.isFinite(x))
+const ehProgressao = (m: unknown) => mapaSeq(m, 'w', ehNumOuNulo)
+
+// 'YYYY-MM-DD' que existe no calendário (2026-00-01 e 2026-02-30 não passam): o app soma dias a partir dela.
+const dataISOValida = (v: unknown): boolean => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
+  const t = new Date(`${v}T00:00:00Z`)
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === v
+}
+
+export function mesoDocValido(d: unknown): d is MesoDoc {
+  if (!ehObj(d)) return false
+  if (!Number.isInteger(d.frequencia) || !Number.isInteger(d.semanas) || (d.semanas as number) < 1 || (d.semanas as number) > 52) return false
+  if (!dataISOValida(d.inicio)) return false
+  if (!mapaSeq(d.divisao, 't', d.origem === 'demo' ? ehSlotDemo : ehSlot)) return false
+  const p = d.progressao
+  if (!ehObj(p) || !ehProgressao(p.principais) || !ehProgressao(p.auxiliares)) return false
+  if (p.padrao != null && !ehProgressao(p.padrao)) return false
+  if (d.progressaoExercicio != null) {
+    if (!ehObj(d.progressaoExercicio) || !Object.values(d.progressaoExercicio).every(ehProgressao)) return false
+  }
+  return Array.isArray(d.metodos)
+}
+
+// Como docParaMeso, mas devolve null em vez de lançar quando o documento está malformado.
+// A conferência completa vale só para o meso demo (o único que o próprio aluno grava). Meso do coach mantém o
+// comportamento de sempre: nenhum treino real some por um campo legado; só o que antes lançaria vira null.
+export function docParaMesoSeguro(d: MesoDoc): Meso | null {
+  if (!ehObj(d)) return null
+  if ((d as { origem?: unknown }).origem === 'demo' && !mesoDocValido(d)) return null
+  try {
+    return docParaMeso(d)
+  } catch {
+    return null
+  }
+}
+
+// Filtro para listas: o documento vira Meso sem lançar (demo conferido por inteiro; meso do coach como sempre).
+export const mesoDocUsavel = (d: unknown): d is MesoDoc => docParaMesoSeguro(d as MesoDoc) !== null
 
 // Mesmo formato exigido por firestore.rules: {mesoId}_s{WW}_t{T}.
 export const registroId = (mesoId: string, semana: number, treino: number) =>

@@ -7,7 +7,8 @@ rules_version = '2';
 // papel = 'coach' (e status = 'ativo').
 //
 // Aluno "liberado" = papel 'aluno', status 'ativo' e agora < pagoAte + 7 dias (tolerância; CARENCIA_DIAS em src/lib/acesso.ts).
-// Aluno bloqueado, vencido há mais de 7 dias ou aguardando não lê nem escreve mesos/registros.
+// Lead da demo grátis (status 'demo') = liberado até demoAte, SEM tolerância (src/lib/acesso.ts espelha).
+// Aluno bloqueado, vencido há mais de 7 dias, aguardando ou lead com a demo vencida não lê nem escreve mesos/registros.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -38,8 +39,20 @@ service cloud.firestore {
     function liberado() {
       return signedIn()
         && me().papel == 'aluno'
-        && me().status == 'ativo'
-        && request.time < me().pagoAte + duration.value(7, 'd');
+        && ((me().status == 'ativo' && request.time < me().pagoAte + duration.value(7, 'd'))
+            || (me().status == 'demo' && request.time < me().get('demoAte', request.time)));
+    }
+
+    // Demo grátis (docs/plano-demo-planos-agenda.md, fase 1b): config/demo = { aberta, ate?, whatsapp? }.
+    // Aberta e (sem `ate` ou agora < ate). Doc ausente = fechada (o get falha e nega).
+    function promoAberta() {
+      let c = get(/databases/$(database)/documents/config/demo).data;
+      return c.aberta == true && request.time < c.get('ate', request.time + duration.value(1, 'd'));
+    }
+
+    // 30 dias de demo, com folga de 1 dia para o relógio do aparelho (o cliente soma 30 d ao próprio relógio).
+    function demoAteValido(t) {
+      return t is timestamp && t > request.time && t <= request.time + duration.value(31, 'd');
     }
 
     function own(data) {
@@ -87,15 +100,17 @@ service cloud.firestore {
         && (!('mensalidade' in request.resource.data) || mensalidadeValida(request.resource.data.mensalidade));
       allow delete: if isCoach();
 
-      // Cadastro próprio: sempre aluno aguardando, sem pagoAte, com o e-mail do login.
+      // Cadastro próprio: sempre aluno, sem pagoAte, com o e-mail do login. Dois jeitos:
+      // 'aguardando' (o coach libera) ou 'demo' (só com a promo aberta, com demoAte dentro de 30 dias).
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['papel', 'status', 'nome', 'email', 'criadoEm', 'privacidadeEm', 'privacidadeVersao'])
+        && request.resource.data.keys().hasOnly(['papel', 'status', 'nome', 'email', 'criadoEm', 'privacidadeEm', 'privacidadeVersao', 'demoAte'])
         && request.resource.data.keys().hasAll(['papel', 'status', 'nome', 'email'])
         && request.resource.data.get('criadoEm', request.time) == request.time
         && request.resource.data.get('privacidadeEm', request.time) == request.time
         && (!('privacidadeVersao' in request.resource.data) || versaoValida(request.resource.data.privacidadeVersao))
         && request.resource.data.papel == 'aluno'
-        && request.resource.data.status == 'aguardando'
+        && ((request.resource.data.status == 'aguardando' && !('demoAte' in request.resource.data))
+            || (request.resource.data.status == 'demo' && demoAteValido(request.resource.data.get('demoAte', null)) && promoAberta()))
         && nomeValido(request.resource.data.nome)
         && request.resource.data.email == request.auth.token.email;
 
@@ -231,6 +246,88 @@ service cloud.firestore {
     match /mesos/{mesoId} {
       allow read: if isCoach() || (own(resource.data) && liberado());
       allow write: if isCoach();
+
+      // Treino da demo grátis: o próprio lead (status 'demo', dentro do prazo) cria UM meso com origem 'demo'.
+      // O id fixo demo-{uid} garante 1 por lead; só create (sem update nem delete), então nada de editar nem criar outro.
+      // Só com a anamnese do próprio lead (id fixo a_{uid}, ver anamneseDemoOk): PAR-Q sem "sim" ou liberadoEm gravado pelo coach.
+      allow create: if signedIn() && me().status == 'demo' && liberado()
+        && mesoId == 'demo-' + request.auth.uid
+        && anamneseDemoOk()
+        && mesoDemoValido(request.resource.data);
+    }
+
+    // PAR-Q: as 7 respostas "não" (false). Chave ausente derruba a conta e nega (hasAll já exige as 7 no envio).
+    // Compacto de propósito: a criação do meso demo está perto do limite de 1000 expressões por regra.
+    function parqTudoNao(r) {
+      return [r.coracao, r.dorPeito, r.tontura, r.doencaCronica, r.remedio, r.ossoArticulacao, r.supervisaoMedica].hasOnly([false]);
+    }
+
+    // Anamnese do lead da demo no caminho fixo anamneses/a_{uid} (o lead só cria nesse id e nunca altera nem apaga,
+    // então um "sim" não é trocado por "não"; só o coach grava liberadoEm). Existe, é dele, e tudo "não" ou liberada pelo coach.
+    function anamneseDemoOk() {
+      let a = get(/databases/$(database)/documents/anamneses/$('a_' + request.auth.uid)).data;
+      return a.alunoId == request.auth.uid && (parqTudoNao(a.r) || a.get('liberadoEm', null) is timestamp);
+    }
+
+    function dataTexto(v) {
+      return v is string && v.matches('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])');
+    }
+
+    // Lista de exercícios do treino t{n}: ausente ou até 12 itens (o gerador entrega até 7).
+    function treinoDemo(div, k) {
+      return !(k in div) || (div[k] is list && div[k].size() <= 12);
+    }
+
+    // Semana w{n} de uma progressão: ausente ou lista de até 6 séries (o gerador entrega até 5). O conteúdo das
+    // séries não dá para checar em regra sem laço; o app descarta meso malformado (docParaMesoSeguro).
+    function semanaProgDemo(m, k) {
+      return !(k in m) || (m[k] is list && m[k].size() <= 6);
+    }
+
+    // Mapa de progressão do meso demo: só w1..w5 (5 semanas).
+    function mapaProgDemo(m) {
+      return m is map && m.keys().hasOnly(['w1', 'w2', 'w3', 'w4', 'w5'])
+        && semanaProgDemo(m, 'w1') && semanaProgDemo(m, 'w2') && semanaProgDemo(m, 'w3') && semanaProgDemo(m, 'w4') && semanaProgDemo(m, 'w5');
+    }
+
+    // Campos que o gerador (src/engine/demo.ts + mesoParaDoc) grava. Divisão: t1..t5 (2 a 5 treinos).
+    function mesoDemoValido(d) {
+      return d.keys().hasOnly(['alunoId', 'nome', 'origem', 'criadoEm', 'atualizadoEm', 'frequencia', 'semanas', 'inicio', 'pausaS', 'pausaPrincipaisS', 'divisao', 'progressao', 'progressaoExercicio', 'metodos', 'tempoLimiteMin', 'dias', 'trocas', 'adicoes'])
+        && d.keys().hasAll(['alunoId', 'nome', 'origem', 'criadoEm', 'frequencia', 'semanas', 'inicio', 'divisao', 'progressao', 'metodos'])
+        && d.alunoId == request.auth.uid
+        && d.origem == 'demo'
+        && d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 60
+        && d.criadoEm == request.time
+        && d.get('atualizadoEm', request.time) == request.time
+        && d.frequencia is int && d.frequencia >= 2 && d.frequencia <= 5
+        && d.semanas == 5
+        && dataTexto(d.inicio)
+        && d.get('pausaS', 60) is int && d.get('pausaS', 60) >= 0 && d.get('pausaS', 60) <= 600
+        && d.get('pausaPrincipaisS', 60) is int && d.get('pausaPrincipaisS', 60) >= 0 && d.get('pausaPrincipaisS', 60) <= 600
+        && d.get('tempoLimiteMin', 30) is int && d.get('tempoLimiteMin', 30) >= 30 && d.get('tempoLimiteMin', 30) <= 90
+        && d.divisao is map && d.divisao.keys().hasOnly(['t1', 't2', 't3', 't4', 't5']) && d.divisao.size() == d.frequencia
+        && treinoDemo(d.divisao, 't1') && treinoDemo(d.divisao, 't2') && treinoDemo(d.divisao, 't3')
+        && treinoDemo(d.divisao, 't4') && treinoDemo(d.divisao, 't5')
+        && d.progressao is map && d.progressao.keys().hasOnly(['principais', 'auxiliares', 'padrao'])
+        && mapaProgDemo(d.progressao.principais) && mapaProgDemo(d.progressao.auxiliares) && mapaProgDemo(d.progressao.get('padrao', {}))
+        && d.get('progressaoExercicio', {}) == {}
+        && d.metodos is list && d.metodos.size() == 0
+        && d.get('trocas', {}) == {} && d.get('adicoes', {}) == {}
+        && d.get('dias', []) is list && d.get('dias', []).size() <= 5;
+    }
+
+    // Promoção da demo grátis: config/demo = { aberta, ate?, whatsapp? }. Só o coach (2º fator) grava; quem está
+    // logado lê (o cadastro lê para decidir se nasce 'demo'). whatsapp = número do coach só com dígitos (DDI+DDD+número),
+    // para o botão "Falar com o coach" do lead; opcional.
+    match /config/{id} {
+      allow read: if signedIn() && id == 'demo';
+      allow create, update: if isCoach() && id == 'demo'
+        && request.resource.data.keys().hasOnly(['aberta', 'ate', 'whatsapp'])
+        && request.resource.data.keys().hasAll(['aberta'])
+        && request.resource.data.aberta is bool
+        && (!('ate' in request.resource.data) || request.resource.data.ate is timestamp)
+        && (!('whatsapp' in request.resource.data) || (request.resource.data.whatsapp is string && request.resource.data.whatsapp.matches('[0-9]{10,15}')));
+      allow delete: if isCoach() && id == 'demo';
     }
 
     // Comprovantes privados, imutáveis e sem conteúdo de treino. Limpeza após 30 dias.
@@ -764,7 +861,9 @@ service cloud.firestore {
       allow read: if isCoach() || (own(resource.data) && liberado());
       allow delete: if isCoach();
 
+      // Lead da demo (status 'demo'): só no id fixo a_{uid}, uma vez (sem update do aluno, então não dá para trocar "sim" por "não").
       allow create: if own(request.resource.data) && liberado()
+        && (me().status != 'demo' || id == 'a_' + request.auth.uid)
         && request.resource.data.keys().hasOnly(['alunoId', 'versao', 'origem', 'r', 'em', 'atualizadoEm'])
         && request.resource.data.keys().hasAll(['alunoId', 'versao', 'origem', 'r', 'em', 'atualizadoEm'])
         && request.resource.data.origem == 'aluno'

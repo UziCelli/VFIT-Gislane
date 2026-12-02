@@ -23,7 +23,7 @@ import { cancelarTreino, marcarInicio, marcarRealizado, reabrirTreino, registrar
 import { duracaoTreino, fimDaSessao, TETO_TREINO_MS } from '../../lib/resumo'
 import { diaSP, type Usuario } from '../../lib/acesso'
 import { corpoEhCarga, fracaoPC, preencherCorpo, rebasear } from '../../lib/pesoCorporal'
-import { docParaCargas, docParaMeso, docsParaLados, docsParaRegistros, docsParaRegistrosReps, docsParaRegistrosRir, lerPc, type MesoSalvo, type NotasDoc, type RegistroDoc } from '../../lib/conversores'
+import { docParaCargas, docParaMeso, docParaMesoSeguro, mesoDocUsavel, docsParaLados, docsParaRegistros, docsParaRegistrosReps, docsParaRegistrosRir, lerPc, type MesoSalvo, type NotasDoc, type RegistroDoc } from '../../lib/conversores'
 import { comPrescricoesRegistradas, lerPrescricaoRegistrada } from '../../lib/prescricaoRegistrada'
 import { db } from '../../lib/firebase'
 import { useAnamnese } from '../anamnese/useAnamnese'
@@ -823,7 +823,8 @@ function ConfirmarCancelar({ series, cancelar, fechar }: { series: number; cance
 }
 
 export default function Treino({ uid, mesoId, semana, treino, base = '', coach }: { uid: string; mesoId: string; semana: number; treino: number; base?: string; coach?: boolean }) {
-  const { dados, carregando } = useDoc<MesoSalvo>(doc(db, 'mesos', mesoId))
+  const { dados: dadosBrutos, carregando } = useDoc<MesoSalvo>(doc(db, 'mesos', mesoId))
+  const dados = useMemo(() => (dadosBrutos && mesoDocUsavel(dadosBrutos) ? dadosBrutos : null), [dadosBrutos]) // doc malformado = treino não encontrado
   const { dados: docsRegistros, pendente, carregando: carregandoReg } = useLista<RegistroFlag>(
     query(collection(db, 'registros'), where('alunoId', '==', uid), where('mesoId', '==', mesoId)),
   )
@@ -875,7 +876,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   // useLista mantém o mesmo objeto dos documentos que não mudaram; mesmaLista devolve a lista anterior se nada mudou.
   const outrosRegistros = useMesmaLista(todosRegistros.filter((r) => !(r.mesoId === mesoId && r.semana === semana && r.treino === treino)))
   const historico = useMemo(
-    () => historicoExercicios(todosMesos.map((x) => ({ id: x.id, meso: docParaMeso(x), nome: x.nome })), outrosRegistros),
+    () => historicoExercicios(todosMesos.flatMap((x) => { const meso = docParaMesoSeguro(x); return meso ? [{ id: x.id, meso, nome: x.nome }] : [] }), outrosRegistros),
     [todosMesos, outrosRegistros],
   )
   // Meso anterior do aluno (maior início antes do atual), já convertido, para a sugestão da 1ª semana de um ciclo novo.
@@ -884,7 +885,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     const inicio = docParaMeso(dados).inicio.slice(0, 10)
     const ant = todosMesos
       .filter((x) => x.id !== mesoId)
-      .map((x) => ({ x, m: docParaMeso(x) }))
+      .flatMap((x) => { const m = docParaMesoSeguro(x); return m ? [{ x, m }] : [] })
       .filter(({ m }) => m.inicio.slice(0, 10) < inicio)
       .sort((a, b) => b.m.inicio.localeCompare(a.m.inicio))[0]
     const docs = ant ? outrosRegistros.filter((r) => r.mesoId === ant.x.id) : []
@@ -924,7 +925,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const [confirmarCancelar, setConfirmarCancelar] = useState(false) // confirmação do próprio app (não o confirm() do navegador)
   const [confirmarFim, setConfirmarFim] = useState(false) // 2º toque no "Concluir": aluno pediu, concluía sem querer
   const historicoResumo = useMemo(
-    () => (verResumo ? historicoExercicios(todosMesos.map((x) => ({ id: x.id, meso: docParaMeso(x), nome: x.nome })), todosRegistros) : null),
+    () => (verResumo ? historicoExercicios(todosMesos.flatMap((x) => { const meso = docParaMesoSeguro(x); return meso ? [{ id: x.id, meso, nome: x.nome }] : [] }), todosRegistros) : null),
     [verResumo, todosMesos, todosRegistros],
   )
   // Plano do dia: só refaz quando muda o que o define (agenda, cópia da prescrição), não a cada carga anotada.

@@ -34,6 +34,7 @@ import TutorialCoach, { tutorialCoachNaoVisto } from './TutorialCoach'
 // baixam ao abrir, e todas são pré-carregadas quando o aparelho fica livre (trocar de tela segue instantâneo).
 const NovoAluno = preguicosa(() => import('./alunos/NovoAluno').then((m) => m.default))
 const Alunos = preguicosa(() => import('./alunos/Alunos').then((m) => m.default))
+const Leads = preguicosa(() => import('./leads/Leads').then((m) => m.default))
 const MesosDoAluno = preguicosa(() => import('./meso/MesosDoAluno').then((m) => m.default))
 const EditorMeso = preguicosa(() => import('./meso/EditorMeso').then((m) => m.default))
 const VisaoSemana = preguicosa(() => import('./semana/VisaoSemana').then((m) => m.default))
@@ -50,13 +51,13 @@ const Maquinas = preguicosa(() => import('../catalogo/Maquinas').then((m) => m.d
 const MinhaConta = preguicosa(() => import('../conta/MinhaConta').then((m) => m.default))
 const ConectarClaude = preguicosa(() => import('../conta/ConectarClaude').then((m) => m.default))
 const ConfirmarTreinoMcp = preguicosa(() => import('../conta/ConfirmarTreinoMcp').then((m) => m.default))
-const TELAS = [Alunos, MesosDoAluno, EditorMeso, VisaoSemana, NovoAluno, RankingAlunos, RelatorioCoach, AvaliacoesCoach, AvaliacaoCoach, AnamneseCoach, EvolucaoCoach, FisioCoach, RegistrosAluno, Catalogo, Maquinas, MinhaConta, ConectarClaude, ConfirmarTreinoMcp]
+const TELAS = [Alunos, Leads, MesosDoAluno, EditorMeso, VisaoSemana, NovoAluno, RankingAlunos, RelatorioCoach, AvaliacoesCoach, AvaliacaoCoach, AnamneseCoach, EvolucaoCoach, FisioCoach, RegistrosAluno, Catalogo, Maquinas, MinhaConta, ConectarClaude, ConfirmarTreinoMcp]
 
 const ativaAba = (rota: string) =>
   rota.startsWith('/confirmar-treino-mcp') ? 'propostas'
   : rota === '/alertas' || rota === '/ranking' || rota === '/feedbacks' || rota === '/metodos' || rota === '/conta' ? rota.slice(1)
   : rota === '/fisio' || rota === '/referencias' || rota === '/videos' || rota === '/catalogo' || rota === '/maquinas' ? 'metodos'
-  : rota === '/alunos' || rota.startsWith('/alunos/') || rota.startsWith('/aluno/') || rota.startsWith('/meso/') ? 'alunos'
+  : rota === '/alunos' || rota === '/leads' || rota.startsWith('/alunos/') || rota.startsWith('/aluno/') || rota.startsWith('/meso/') ? 'alunos'
   : 'inicio' // '/' e rotas desconhecidas (a tela padrão é o Início)
 
 // Menu do coach: abas embaixo no celular, menu lateral fixo no computador (≥ lg).
@@ -149,6 +150,7 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
   if (presencial) tela = <Grupo rota={rota} />
   else if (rota === '/alertas') tela = <Alertas />
   else if (rota === '/alunos') tela = <Alunos />
+  else if (rota === '/leads') tela = <Leads />
   else if (rota === '/alunos/novo') tela = <NovoAluno />
   else if ((p = casar('/aluno/:uid', rota))) tela = <MesosDoAluno key={p.uid} uid={p.uid} />
   else if ((p = casar('/aluno/:uid/evolucao', rota))) tela = <EvolucaoCoach key={p.uid} uid={p.uid} />

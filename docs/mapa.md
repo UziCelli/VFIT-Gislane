@@ -7,6 +7,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 | Tarefa | Arquivo(s) |
 |--------|-----------|
 | Mudar acesso/bloqueio por pagamento | `firestore.rules` + `src/lib/acesso.ts` + `tests/rules.test.ts` |
+| Demo grátis de 30 dias (promo do coach, cadastro `demo`, PAR-Q antes do treino, treino gerado, Leads, "Virar aluno") | `docs/plano-demo-planos-agenda.md` (fase 1b) + `src/lib/demo.ts` + `src/features/demo/` + `src/features/coach/leads/Leads.tsx` + `firestore.rules` (`config/demo`, cadastro `demo`, `mesos` demo-{uid}, `liberado()`) + `src/lib/acoes.ts` (`cadastrar`, `lerPromoDemo`, `salvarPromoDemo`, `criarMesoDemo`) |
 | Texto/tela de login (Entrar) | `src/features/auth/Entrar.tsx` |
 | QR Code de cadastro (coach mostra, aluno cai no cadastro) | `src/lib/cadastro.ts` (link `/cadastro` da marca) + `src/features/coach/alunos/QrCadastro.tsx` (botão no `Inicio.tsx`) + `Entrar.tsx` (`viaQr`) + `BoasVindas.tsx` (`CartaoInstalar`) + `App.tsx` (tira `/cadastro` do endereço ao logar) |
 | Fluxo do aluno (hoje, evolução, treino) | `src/features/aluno/` |
@@ -42,14 +43,15 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 - `editarSessao.ts` — treino do dia ajustado no presencial (`meso.sessoes`): iniciar, trocar/tirar/adicionar exercício, pôr/tirar método; `padraoMetodo` (valores iniciais, também usado em `TabMetodos.tsx`)
 - `planoMetodos.ts` — aba Métodos do editor: `linhasDoExercicio` (junta semanas iguais numa linha), `salvarLinha`/`removerLinha` (substituem as semanas da linha), `semanasTexto`, `seriesTexto`, `seriesDoExercicio`
 - `metricas.ts` — `calcularMetricas()`: 1RM, força, volume
-- `demo.ts` + `demoModelos.ts` — `gerarTreinoDemo()`: treino automático da demo grátis (frequência, nível, tempo, dores; 4 semanas). No app, use `src/lib/demoTreino.ts` (injeta `articulacoesDo`). Plano: `docs/plano-demo-planos-agenda.md`
+- `demo.ts` + `demoModelos.ts` — `gerarTreinoDemo()`: treino automático da demo grátis (frequência, nível, tempo, dores; 5 semanas). No app, use `src/lib/demoTreino.ts` (injeta `articulacoesDo`). Plano: `docs/plano-demo-planos-agenda.md`
 - `meta.ts` — `calcularMeta()`: objetivo (RME) por semana
 - `index.ts` — exports públicas
 - `*.test.ts` — testes (TDD obrigatório)
 
 ### `src/lib/` — Firestore, estado, cálculos com dados
 - `firebase.ts` — inicializa Firebase, emulador, offline
-- `acesso.ts` — `liberado()`, `bloqueado()`: verifica status/pagamento
+- `acesso.ts` — `liberado()`, `bloqueado()`: verifica status/pagamento; lead `demo` = liberado até `demoAte`, sem carência (`diasDeDemo`, `demoVencida`)
+- `demo.ts` (+ `demo.test.ts`) — demo grátis, funções puras: `promoAberta`, `demoAteDe` (+30 d), `pausadoAvisoMedico` (qualquer "sim" no PAR-Q sem `liberadoEm`), `portaDemo` (ordem das telas do lead; `sincronizar` até o servidor confirmar), `anamneseDemoId`, `podeVirarAluno`, `sugestaoDemo`, `resumoLead`, `linkWhatsAppCoach`. O teste confere que o treino do gerador cabe na regra `mesoDemoValido`
 - `acoes.ts` — `salvarRegistro()`, `atualizarRegistro()`: grava no Firestore campo a campo; `pedirAcesso()` recria o perfil sumido (transação)
 - `alertas.ts` (+ `alertas.test.ts`) — `repsAbaixo()` e `treinosDemorados()` (7 dias; limites em constantes no topo); `chaveAlerta` (id de `arquivados/{chave}`) e `arquivadosVencidos()`
 - `fimMeso.ts` (+ teste) — `fimDoMeso()` (dias até o fim do ciclo atual e se o próximo já está montado), `mesosAcabando()` (aviso de 14 dias no topo do Início do coach), `filtrosMeso()`/`textoFimMeso()` (filtros e etiqueta em Alunos)
@@ -147,6 +149,9 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 - `useAnamnese.ts` — hook de leitura das anamneses (aluno: a própria; coach: todas do aluno)
 - Cartão no Início do aluno e "Minha anamnese" na Conta; cartão "Anamneses" e selo Atenção no coach (`MesosDoAluno.tsx`, `coach/inicio/Inicio.tsx`)
 
+### `src/features/demo/` — Telas do lead da demo grátis (aluno `status: 'demo'`; fase 1b)
+- `AlunoApp.tsx` decide a tela com `portaDemo` (`src/lib/demo.ts`): sem anamnese → `ComecarDemo`; algum "sim" no PAR-Q sem `liberadoEm` → `PausaDemo` (WhatsApp do coach para mandar a liberação médica); sem treino → `MontarDemo` (frequência 2–5, nível, tempo; grava o meso `demo-{uid}`); com treino → app normal + faixa `AvisoDemo`. `DemoVencida` (via `SemAcesso` em `App.tsx`): convite para virar aluno. `useWhatsAppCoach` lê `config/demo.whatsapp`
+
 ### `src/features/metodos/` — Guia e ícones dos métodos (rota `#/metodos`, aluno e coach)
 - `IconeMetodo.tsx` — ícone SVG animado por método
 - `GuiaMetodos.tsx` — página "Guia de métodos" + botão "Mostrar as notas de novo"
@@ -168,6 +173,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 - `alertas/Alertas.tsx` — aba Alertas (`#/alertas`): reps abaixo da meta, treinos acima do tempo, treinos que demoraram; hooks `useAlertasCoach()` e `useArquivados()` (também usado no Início e no selo)
 - `alertas/calcularAlertas.ts` (+ teste) — `calcularAlertas()` puro (visíveis, `arquivados`, `chave` em cada item) e `chavesAtuais()`
 - `alunos/Alunos.tsx`, `NovoAluno.tsx` — lista (etiqueta "Meso termina em X dias" e filtros Meso vencendo, Meso vencido e Sem próximo meso), cadastro; `alunos/EnviarAviso.tsx` — aviso escrito do coach (para todos ou um aluno; só notificação)
+- `leads/Leads.tsx` — rota `#/leads` (botão em Alunos): liga/desliga a promo da demo (`config/demo`: aberta, fecha em, WhatsApp) e lista os leads (dias restantes, PAR-Q pendente, tem treino demo, "Virar aluno", "Anamnese", "Apagar" só se vencida)
 - `meso/EditorMeso.tsx` — editor visual: divisão, métodos, progressão (Config: pausa dos principais e dos auxiliares)
 - `meso/MesosDoAluno.tsx` — central do aluno: cartão AGORA (semana, fim ~dd/mm, treino de hoje, Editar treino / Ver o que ele fez / presencial), cartão PRÓXIMO (montar, editar, "Começar hoje", excluir, ajuste de sobreposição), botão Mais (evolução, avaliação, anamnese, importar, novo) e "Mesos anteriores" recolhido
 - `meso/ImportarPlanilha.tsx` — "Importar da planilha": lê o .xlsx no aparelho (`lib/xlsx.ts` + `lib/planilha.ts`) e grava meso + cargas num lote (`importarMeso` em `acoes.ts`)
@@ -284,6 +290,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 | `/acao` | AcaoEmail | Público |
 | `/alunos` | Alunos | Coach |
 | `/alunos/novo` | NovoAluno | Coach |
+| `/leads` | Leads (promo da demo + lista de leads) | Coach |
 | `/aluno/:uid` | MesosDoAluno | Coach |
 | `/aluno/:uid/evolucao` | EvolucaoCoach (`PainelEvolucao.tsx`) | Coach |
 | `/aluno/:uid/presencial` | PresencialHoje (`presencial/Presencial.tsx`) | Coach |
@@ -329,8 +336,12 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 
 ### `usuarios/{uid}`
 - `papel`: 'coach' \| 'aluno'
-- `status`: 'ativo' \| 'aguardando' \| 'bloqueado'
+- `status`: 'ativo' \| 'aguardando' \| 'bloqueado' \| 'arquivado' \| 'demo'
 - `nome`, `email`, `criadoEm`, `pagoAte` (timestamp), `selo` (bool, opcional), `pesoKg`
+- `demoAte` (timestamp, só com `status: 'demo'`): cadastro + 30 dias. Na criação a regra exige promo aberta (`config/demo`) e `demoAte` entre agora e agora + 31 d. Ao "Virar aluno" o coach grava `status: 'ativo'` + `pagoAte`; `demoAte` fica sem efeito
+
+### `config/demo` (fase 1b da demo grátis)
+- `aberta` (bool), `ate` (timestamp, opcional: fim da promo), `whatsapp` (só dígitos 10–15, opcional: botão "falar com o coach" do lead). Só o coach grava (2º fator); qualquer logado lê; doc ausente = promo fechada. Por projeto, então cada marca liga a sua
 
 ### `fotos/{uid}`
 - `img` (data URL JPEG 192×192, ≤ 60000 caracteres), `atualizadoEm`. Aluno grava a própria; o coach lê todas (`Alunos.tsx`).
@@ -340,6 +351,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 - `divisao`: `{ s1: [slots], s2: … }` (slotId → exercício, método, série/rep). Slot pode ter `maquina` (#261): projeção `MaquinaTreino` (`paraSlot`): `ref` opaca, `nome` = rótulo do aluno, tipo e escala; **sem** `local`, `obs`, marca, modelo nem id do catálogo (o contrato estrito recusa). Escolhida na montagem (`SeletorMaquina`) ou só no dia (presencial, `trocarMaquina`). O aluno lê só essa cópia.
 - `progressao`: `{ principais, auxiliares, padrao? }` (linhas por semana); `progressaoExercicio`: `{ [slotId]: linhas }`; `adaptadoEm` (marcarAdaptado)
 - `criadoEm`, `atualizadoEm`
+- `origem: 'demo'` (opcional): treino da demo grátis, id fixo `demo-{uid}`. O lead com `status: 'demo'` no prazo cria **um** (regra `mesoDemoValido`: campos fechados, 5 semanas, progressão w1..w5 de até 6 séries, sem progressaoExercicio, 2–5 treinos de até 12 exercícios, sem métodos/trocas/adições); depois só o coach edita (o lead não atualiza nem apaga)
 
 ### `registros/{regId}`
 - Chave: `{mesoId}_s{semana:02d}_t{treino}` (ex.: `abc_s01_t1`)
@@ -480,6 +492,7 @@ Onde já houve falha ou onde errar custa caro. Cada linha diz o que protege e co
 | Abertura do app | `src/main.tsx` | Renderizar só **depois** de carregar `motionFeatures`. Com o `LazyMotion` assíncrono, o `AnimatePresence mode="wait"` perdia a saída da tela de abertura e o login nunca aparecia (~5% das aberturas; corrigido na Entrega 3). | e2e: 1º `goto('/')` de todo spec |
 | Telas baixadas ao abrir (29/11/2026) | `src/lib/telas.tsx` (`tela`, `usePronta`, `baixarDepois`), `App.tsx`, `PainelCoach.tsx` | O aluno não baixa o painel do coach: `AlunoApp`, `PainelCoach`, `Entrar`, `SenhaSegura`, `Aceite`, `Instalar`, `AcaoEmail` e as telas do coach (menos Início, Alertas, Opiniões, Guias, presencial e vídeos, que o menu/Início já importam) são `import()`. Na casca, a parte ainda baixando segue na mesma `<Abertura>` (mesma chave: nada remonta); o papel do aparelho (`forca-papel`) já começa a baixar a certa antes do login terminar. No coach, as telas restantes pré-carregam quando o aparelho fica livre. Tela já baixada monta direto; a escolha fica fixa na montagem (trocar remontaria e perderia o digitado). Arquivo que sumiu (publicação nova) recarrega 1 vez; falhou de novo, mostra "Tentar de novo". **Não importar de forma estática** um módulo que é `import()` (o Rolldown avisa `INEFFECTIVE_DYNAMIC_IMPORT` e a divisão some). | e2e: entrada, coach, aluno |
 | Cargas nunca se perdem | `src/lib/acoes.ts` | Gravar sempre campo a campo (`cargas.<slot>.sN`, `setDoc merge`); nunca sobrescrever o registro inteiro. | `tests/rules.test.ts`, e2e aluno offline |
+| Demo grátis (01/12/2026, fase 1b) | `firestore.rules` (`liberado`, `promoAberta`, `usuarios` create, `mesos` create, `config/demo`), `src/lib/demo.ts`, `acesso.ts`, `acoes.ts` (`cadastrar`), `src/features/demo/`, `AlunoApp.tsx`, `AnamneseCoach.tsx`, `Leads.tsx` | Lead = `status: 'demo'` + `demoAte` (cadastro + 30 d; regra aceita até 31 d e só com `config/demo` aberta). `liberado()` (regras e `acesso.ts`) aceita demo no prazo **sem** carência. **PAR-Q:** qualquer "sim" (não só os 4 graves) sem `liberadoEm` do coach = sem treino; vale para toda anamnese do lead (responder de novo não desfaz). **Trava na regra:** o meso demo exige `anamneses/a_{uid}` do lead (`anamneseDemoOk`): PAR-Q 7x "não" ou `liberadoEm` do coach; o lead só cria nesse id, uma vez (sem update/delete/outra versão; `enviarAnamnese(..., demo)`); `liberadoEm` só o coach grava. O app libera a montagem só com leitura confirmada do servidor (`useAnamnese().confirmado`, `portaDemo` → `sincronizar`). "Virar aluno" com PAR-Q pendente pede confirmação explícita (`podeVirarAluno`). A regra de criação do meso está perto do limite de 1000 expressões: mantenha as funções compactas. Meso demo: cada slot só tem `slotId` e `nome` (`mesoDocValido` estrito para `origem: 'demo'`). Sem cadastro offline de promo: `cadastrar` lê `config/demo` do servidor; erro ou promo fechada = `aguardando` como sempre. `pedirAcesso` (perfil sumido) continua sempre `aguardando`. Lead não entra em Alunos nem na lista do presencial até virar aluno. O Worker de push (`push/src/acesso.ts`) não conhece `demo`: lead não recebe lembretes (sem custo novo). **LGPD:** não há expurgo automático de inativos; lead vencido fica até o coach tocar em "Apagar" (cria `exclusoes`, a Limpeza LGPD apaga o resto). | `src/lib/demo.test.ts`, `acesso.test.ts`, `tests/rules.test.ts` ("demo grátis") |
 | Permissões | `firestore.rules` | Aluno só lê o próprio treino e escreve o próprio registro, com `status=='ativo'` e `pagoAte` + 7 dias de tolerância (CDC) no futuro (`CARENCIA_DIAS` em `acesso.ts`, regra e Worker iguais); `hasOnly` nos campos. | `tests/rules.test.ts` (emulador) |
 | Salvar meso | `src/lib/conversores.ts` | Firestore não aceita array dentro de array → `paraMapa`; campos opcionais nunca `undefined`. | `conversores.test.ts`, e2e coach |
 | Motor | `src/engine/` | Fonte da verdade: `docs/logica-planilha.md`; TDD obrigatório. | `src/engine/*.test.ts` |

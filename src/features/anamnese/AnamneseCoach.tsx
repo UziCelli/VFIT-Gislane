@@ -2,7 +2,8 @@ import { collection, doc, query, where } from 'firebase/firestore'
 import { useMemo, useState } from 'react'
 import { diaSP, type Usuario } from '../../lib/acesso'
 import { anotarAnamnese, liberarTreinoSaude, marcarAnamneseVista } from '../../lib/acoes'
-import { lerAnamnese, maisRecente, parqGrave, pausadoSaude, sinaisAtencao, type Anamnese } from '../../lib/anamnese'
+import { avisoMedico, lerAnamnese, maisRecente, parqGrave, pausadoSaude, sinaisAtencao, type Anamnese } from '../../lib/anamnese'
+import { pausadoAvisoMedico } from '../../lib/demo'
 import { dataBR } from '../../lib/avaliacao'
 import { db } from '../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet } from '../../lib/hooks'
@@ -41,9 +42,12 @@ export default function AnamneseCoach({ uid }: { uid: string }) {
   if (!aluno.carregando && !aluno.dados) return <main className="mx-auto max-w-md px-4 py-4"><BotaoVoltar para="/" /><p className="py-6 text-center text-slate-400">Aluno não encontrado.</p></main>
   if (novaVersao && !an.carregando) return <Conteudo uid={uid} ultima={ultima} motivo={null} coach={{ aoFim: () => { setNovaVersao(false); setEscolhida(null) } }} />
 
-  const pausado = pausadoSaude(an.dados)
-  const pendentes = an.dados.filter((a) => parqGrave(a.r) && a.liberadoEm === null)
-  const liberadas = an.dados.filter((a) => parqGrave(a.r) && a.liberadoEm !== null)
+  // Lead da demo: QUALQUER "sim" no PAR-Q pausa o treino (aluno comum: só os 4 sins graves). Mesmo botão "Liberar treino".
+  const demo = aluno.dados?.status === 'demo'
+  const trava = demo ? avisoMedico : parqGrave
+  const pausado = demo ? pausadoAvisoMedico(an.dados) : pausadoSaude(an.dados)
+  const pendentes = an.dados.filter((a) => trava(a.r) && a.liberadoEm === null)
+  const liberadas = an.dados.filter((a) => trava(a.r) && a.liberadoEm !== null)
   const sinais = atual ? sinaisAtencao(atual.r) : []
   const rotuloAcao = aluno.dados?.presencial || !ultima ? 'Lançar pelo aluno' : 'Nova versão'
   return (

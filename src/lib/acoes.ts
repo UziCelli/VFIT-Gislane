@@ -46,6 +46,7 @@ import {
 import type { Meso, SessaoEditada } from '../engine'
 import { DIAS_COROA, fimDoDiaSaoPaulo, hojeMaisDias, proximoVencimento, type Usuario } from './acesso'
 import { CHAVE_RASCUNHO, VERSAO_ANAMNESE, type Respostas } from './anamnese'
+import { anamneseDemoId, demoAteDe, mesoDemoId, promoAberta, type PromoDemo } from './demo'
 import { arquivadosVencidos } from './alertas'
 import { paraDoc, somarDias, type AvaliacaoForm } from './avaliacao'
 import { idCardio, type TipoCardio } from './cardio'
@@ -350,13 +351,20 @@ export const apagarAvaliacao = (id: string) => deleteDoc(doc(db, 'avaliacoes', i
 
 // Anamnese do aluno: uma versão nova por envio (nunca sobrescreve). Sem await na tela (offline).
 // Valide com validarRespostas antes: offline, a regra recusaria só ao sincronizar, em silêncio.
-export const enviarAnamnese = (alunoId: string, r: Respostas) =>
-  addDoc(collection(db, 'anamneses'), { alunoId, versao: VERSAO_ANAMNESE, origem: 'aluno', r, em: serverTimestamp(), atualizadoEm: serverTimestamp() })
+// Lead da demo (`demo`): id fixo a_{uid}, uma vez só (a regra do meso demo lê este caminho e não deixa regravar).
+export const enviarAnamnese = (alunoId: string, r: Respostas, demo = false) => {
+  const dados = { alunoId, versao: VERSAO_ANAMNESE, origem: 'aluno', r, em: serverTimestamp(), atualizadoEm: serverTimestamp() }
+  return demo ? setDoc(doc(db, 'anamneses', anamneseDemoId(alunoId)), dados) : addDoc(collection(db, 'anamneses'), dados)
+}
 
 // Coach: nova versão (corrige ou lança pelo aluno presencial), já vista. Anotação e "vista" mexem só
 // em obsCoach/vistaEm (a regra recusa qualquer outro campo). Nunca log de resposta.
-export const novaVersaoCoach = (alunoId: string, r: Respostas) =>
-  addDoc(collection(db, 'anamneses'), { alunoId, versao: VERSAO_ANAMNESE, origem: 'coach', r, em: serverTimestamp(), atualizadoEm: serverTimestamp(), vistaEm: serverTimestamp() })
+// `primeira` (o aluno ainda não tem anamnese): grava no id fixo a_{uid}, o mesmo que a regra do treino demo lê
+// (lead que o coach lança antes de responder). Depois disso, versões novas com id automático, como sempre.
+export const novaVersaoCoach = (alunoId: string, r: Respostas, primeira = false) => {
+  const dados = { alunoId, versao: VERSAO_ANAMNESE, origem: 'coach', r, em: serverTimestamp(), atualizadoEm: serverTimestamp(), vistaEm: serverTimestamp() }
+  return primeira ? setDoc(doc(db, 'anamneses', anamneseDemoId(alunoId)), dados) : addDoc(collection(db, 'anamneses'), dados)
+}
 export const anotarAnamnese = (id: string, obsCoach: string) => updateDoc(doc(db, 'anamneses', id), { obsCoach, atualizadoEm: serverTimestamp() })
 export const marcarAnamneseVista = (id: string) => updateDoc(doc(db, 'anamneses', id), { vistaEm: serverTimestamp(), atualizadoEm: serverTimestamp() })
 // Libera o treino pausado por saúde: marca cada anamnese grave ainda sem liberação (sem await: vale offline).
@@ -607,10 +615,11 @@ export function sincronizarEmail(uid: string, perfilEmail: string) {
   if (email && email !== perfilEmail) updateDoc(doc(db, 'usuarios', uid), { email }).catch(() => {})
 }
 
-// Perfil exatamente como a regra exige: aluno aguardando, sem pagoAte.
-const perfilCadastro = (nome: string, email: string) => ({
+// Perfil exatamente como a regra exige: aluno aguardando (ou 'demo' com demoAte, só com a promo aberta), sem pagoAte.
+const perfilCadastro = (nome: string, email: string, demo = false) => ({
   papel: 'aluno',
-  status: 'aguardando',
+  status: demo ? 'demo' : 'aguardando',
+  ...(demo && { demoAte: demoAteDe(new Date()) }),
   nome,
   email: email.toLowerCase(), // o da regra: igual ao do login
   criadoEm: serverTimestamp(),
@@ -623,9 +632,39 @@ export async function cadastrar(nome: string, email: string, senha: string) {
   if (problemaSenha(senha)) throw new FirebaseError('auth/weak-password', problemaSenha(senha))
   email = email.trim()
   const { user } = await createUserWithEmailAndPassword(auth, email, senha)
-  await setDoc(doc(db, 'usuarios', user.uid), perfilCadastro(nome, user.email ?? email))
+  // Promo da demo grátis aberta (config/demo, lida do servidor já logado)? Nasce 'demo' por 30 dias. Sem promo, erro ou
+  // regra recusando (promo fechou agora): cai no fluxo de sempre, 'aguardando'.
+  const demo = promoAberta(await lerPromoDemo(), new Date())
+  const ref = doc(db, 'usuarios', user.uid)
+  if (demo) {
+    try {
+      await setDoc(ref, perfilCadastro(nome, user.email ?? email, true))
+      return user
+    } catch (e) {
+      if ((e as FirebaseError)?.code !== 'permission-denied') throw e
+    }
+  }
+  await setDoc(ref, perfilCadastro(nome, user.email ?? email))
   return user
 }
+
+// ---------- demo grátis (fase 1b) ----------
+
+// Promoção do projeto: config/demo. Sempre do servidor (cache velho abriria/fecharia a promo errada). Sem doc ou erro = null (fechada).
+export const lerPromoDemo = () =>
+  getDocFromServer(doc(db, 'config', 'demo')).then((d) => (d.exists() ? (d.data() as PromoDemo) : null), () => null)
+
+// Coach liga/desliga. `ate` = YYYY-MM-DD (fim do dia em São Paulo) ou vazio = sem data. whatsapp = só dígitos ou vazio.
+export const salvarPromoDemo = (p: { aberta: boolean; ate: string; whatsapp: string }) =>
+  setDoc(doc(db, 'config', 'demo'), {
+    aberta: p.aberta,
+    ...(p.ate && { ate: Timestamp.fromDate(fimDoDiaSaoPaulo(p.ate)) }),
+    ...(p.whatsapp && { whatsapp: p.whatsapp }),
+  })
+
+// O próprio lead grava UM treino demo (id fixo; a regra só deixa criar, com status demo e dentro do prazo).
+export const criarMesoDemo = (uid: string, meso: Meso) =>
+  setDoc(doc(db, 'mesos', mesoDemoId(uid)), { nome: 'Treino demo', ...mesoParaDoc(meso), alunoId: uid, origem: 'demo', criadoEm: serverTimestamp(), atualizadoEm: serverTimestamp() })
 
 // Login sem perfil (sumiu): recria como aguardando. Transação = sempre no servidor, nunca fila offline,
 // e nunca por cima de um perfil que já exista (erro "ja-existe").

@@ -5,7 +5,7 @@ import type { Usuario } from '../../../lib/acesso'
 import { darAcessoAoApp, duplicarMeso, excluirMeso, salvarMeso, salvarProximoMeso } from '../../../lib/acoes'
 import { registrarErro } from '../../../lib/log'
 import type { Meso } from '../../../engine'
-import { docParaMeso, type MesoSalvo } from '../../../lib/conversores'
+import { docParaMeso, mesoDocUsavel, type MesoSalvo } from '../../../lib/conversores'
 import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet } from '../../../lib/hooks'
 import { ir } from '../../../rota'
@@ -67,8 +67,9 @@ export default function MesosDoAluno({ uid }: { uid: string }) {
   const hoje = new Date()
   const hojeISO = dataSP(hoje)
   const agora = mesoAtual(mesos.dados.filter((d) => d.inicio.slice(0, 10) <= hojeISO), hoje) // ciclo que o aluno vê (ou o último que terminou)
-  const prox = proximoMeso(mesos.dados, hoje)
-  const anteriores = mesos.dados
+  const validos = mesos.dados.filter(mesoDocUsavel) // doc malformado (ex.: demo gravada por fora do app) não entra nas telas
+  const prox = proximoMeso(validos, hoje)
+  const anteriores = validos
     .filter((d) => d.id !== agora?.doc.id && d.id !== prox?.id)
     .sort((a, b) => b.inicio.localeCompare(a.inicio))
 

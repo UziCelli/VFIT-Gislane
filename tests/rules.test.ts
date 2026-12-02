@@ -837,10 +837,12 @@ describe('segredos (chave da IA)', () => {
     }),
   );
 
-  it('coach lê, troca e apaga a chave', async () => {
+  it('coach lê e apaga a chave antiga, mas ninguém grava mais (a chave vive no Worker push)', async () => {
     await assertSucceeds(getDoc(ref('coach')));
-    await assertSucceeds(gravar('coach'));
+    await assertFails(gravar('coach'));
+    await assertFails(gravar('coach', { atualizadoEm: serverTimestamp() }, 'ia'));
     await assertSucceeds(deleteDoc(ref('coach')));
+    await assertFails(gravar('coach'));
   });
 
   it('aluno (liberado ou não), anônimo e coach sem 2º fator não leem nem gravam', async () => {
@@ -1024,6 +1026,7 @@ describe('ranking', () => {
     await assertFails(getDocs(collection(db(), 'ranking')));
     await assertFails(getDoc(rk('exp')));
     await assertFails(getDoc(rk('blq')));
+    await assertFails(getDoc(rk('lead'))); // lead da demo (status 'demo') não vê o ranking
   });
 
   it('aluno não cria nem altera ranking, nem o próprio', async () => {
@@ -1912,7 +1915,7 @@ describe('anamneses', () => {
       await assertSucceeds(setDoc(an('ana', 'a1'), nova()));
       await assertSucceeds(
         setDoc(an('ana', 'a2'), nova({}, {
-          coracao: true, parqQual: 'Pressão alta', gestante: 'naoSeAplica', cirurgia12m: false, fuma: true,
+          doencaCronica: true, parqQual: 'Pressão alta', gestante: 'naoSeAplica', cirurgia12m: false, fuma: true,
           dores: ['ombro', 'joelho'], lesoes: 'Menisco 2019', sono: '5a7', trabalho: 'emPe', estresse: 'alto',
           objetivo: 'saude', experiencia: 'nunca', tempoParado: 'mais1a', diasSemana: 3, minutos: 'ate30',
           outrasAtividades: 'Pilates', algoMais: '', responsavelConfirmou: true,
@@ -2052,6 +2055,151 @@ describe('anamneses', () => {
       await assertFails(updateDoc(doc(d, 'anamneses', 'an_ana'), { obsCoach: 'x', atualizadoEm: serverTimestamp() }));
       await assertFails(deleteDoc(doc(d, 'anamneses', 'an_ana')));
     });
+  });
+});
+
+// Pausa por saúde (PAR-Q com "sim" grave): pausasParq/{uid}. Criada no mesmo lote da anamnese; só o coach apaga.
+describe('pausa por saúde (PAR-Q)', () => {
+  const pausa = (uid: string | undefined, id = 'ana') => doc(db(uid), 'pausasParq', id);
+  const resp = (extra: object = {}) => ({
+    coracao: false, dorPeito: false, tontura: false, doencaCronica: false,
+    remedio: false, ossoArticulacao: false, supervisaoMedica: false, declaracao: true, ...extra,
+  });
+  const anamnese = (uid: string, r: object = {}) => ({
+    alunoId: uid, versao: 1, origem: 'aluno', r: resp(r), em: serverTimestamp(), atualizadoEm: serverTimestamp(),
+  });
+  const aniv = (uid: string | undefined, id: string) => doc(db(uid), 'anamneses', id);
+  const comPausa = (uid = 'ana') =>
+    env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, 'pausasParq', uid), { alunoId: uid }));
+  const GRAVES = ['coracao', 'dorPeito', 'tontura', 'supervisaoMedica'];
+
+  it('sem pausa o aluno lê o meso e grava registro', async () => {
+    await assertSucceeds(getDoc(doc(db('ana'), 'mesos', 'm_ana')));
+    await assertSucceeds(getDocs(query(collection(db('ana'), 'mesos'), where('alunoId', '==', 'ana'))));
+    await assertSucceeds(updateDoc(reg('ana', 'm_ana_s01_t1'), { 'cargas.sup.s2': 50, atualizadoEm: serverTimestamp() }));
+  });
+
+  it('com pausa o aluno não lê mesos nem grava registros (novo ou existente)', async () => {
+    await comPausa();
+    await assertFails(getDoc(doc(db('ana'), 'mesos', 'm_ana')));
+    await assertFails(getDocs(query(collection(db('ana'), 'mesos'), where('alunoId', '==', 'ana'))));
+    await assertFails(updateDoc(reg('ana', 'm_ana_s01_t1'), { 'cargas.sup.s2': 50, atualizadoEm: serverTimestamp() }));
+    await assertFails(setDoc(reg('ana', 'm_ana_s01_t2'), { ...registro('ana', 1, 2), atualizadoEm: serverTimestamp() }));
+    // A pausa de uma aluna não afeta a outra.
+    await assertSucceeds(getDoc(doc(db('bia'), 'mesos', 'm_bia')));
+  });
+
+  it('o coach segue lendo mesos e registros de aluno pausado', async () => {
+    await comPausa();
+    await assertSucceeds(getDoc(doc(db('coach'), 'mesos', 'm_ana')));
+    await assertSucceeds(getDoc(reg('coach', 'm_ana_s01_t1')));
+    await assertSucceeds(updateDoc(reg('coach', 'm_ana_s01_t1'), { 'cargas.sup.s2': 50, atualizadoEm: serverTimestamp() }));
+  });
+
+  it('anamnese com "sim" grave só entra junto da pausa, no mesmo lote', async () => {
+    for (const k of GRAVES) {
+      await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore() as unknown as Firestore, 'pausasParq', 'ana')));
+      await assertFails(setDoc(aniv('ana', `sem_${k}`), anamnese('ana', { [k]: true })));
+      const f = db('ana');
+      const b = writeBatch(f);
+      b.set(doc(f, 'anamneses', `com_${k}`), anamnese('ana', { [k]: true }));
+      b.set(doc(f, 'pausasParq', 'ana'), { alunoId: 'ana' });
+      await assertSucceeds(b.commit());
+    }
+  });
+
+  it('pausa gravada em outro momento não vale: a regra olha o lote', async () => {
+    await assertSucceeds(setDoc(pausa('ana'), { alunoId: 'ana' }));
+    await assertSucceeds(setDoc(aniv('ana', 'ja_existia'), anamnese('ana', { coracao: true }))); // pausa já existe depois da gravação
+    await env.clearFirestore();
+    await env.withSecurityRulesDisabled(async (ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, 'usuarios', 'ana'), usuarios.ana));
+    await assertFails(setDoc(aniv('ana', 'sem_pausa'), anamnese('ana', { coracao: true })));
+  });
+
+  it('anamnese sem "sim" grave (ou só "sim" leve) não exige pausa', async () => {
+    await assertSucceeds(setDoc(aniv('ana', 'leve'), anamnese('ana', { doencaCronica: true, remedio: true, ossoArticulacao: true })));
+    await assertSucceeds(setDoc(aniv('bia', 'tudo_nao'), anamnese('bia')));
+  });
+
+  it('lote com pausa de outro aluno não serve; pausa só com alunoId igual ao uid', async () => {
+    const f = db('ana');
+    const b = writeBatch(f);
+    b.set(doc(f, 'anamneses', 'x'), anamnese('ana', { tontura: true }));
+    b.set(doc(f, 'pausasParq', 'bia'), { alunoId: 'bia' });
+    await assertFails(b.commit());
+    await assertFails(setDoc(pausa('ana', 'bia'), { alunoId: 'bia' }));
+    await assertFails(setDoc(pausa('ana'), { alunoId: 'bia' }));
+    await assertFails(setDoc(pausa('ana'), { alunoId: 'ana', extra: 1 }));
+  });
+
+  it('aluno não apaga nem altera a própria pausa; regravar igual é inofensivo', async () => {
+    await comPausa();
+    await assertFails(deleteDoc(pausa('ana')));
+    await assertFails(updateDoc(pausa('ana'), { alunoId: 'bia' }));
+    await assertFails(updateDoc(pausa('ana'), { liberada: true }));
+    await assertSucceeds(setDoc(pausa('ana'), { alunoId: 'ana' }));
+    await assertFails(getDoc(doc(db('ana'), 'mesos', 'm_ana')));
+  });
+
+  it('aluno lê só a própria pausa; outros alunos e anônimo não', async () => {
+    await comPausa();
+    await assertSucceeds(getDoc(pausa('ana')));
+    await assertFails(getDoc(pausa('bia', 'ana')));
+    await assertFails(getDoc(pausa(undefined)));
+  });
+
+  it('coach apaga a pausa (libera) e o aluno volta a ler e gravar', async () => {
+    await comPausa();
+    await assertSucceeds(deleteDoc(pausa('coach')));
+    await assertSucceeds(getDoc(doc(db('ana'), 'mesos', 'm_ana')));
+    await assertSucceeds(updateDoc(reg('ana', 'm_ana_s01_t1'), { 'cargas.sup.s2': 50, atualizadoEm: serverTimestamp() }));
+  });
+
+  it('coach sem 2º fator não apaga a pausa', async () => {
+    await comPausa();
+    await assertFails(deleteDoc(doc(contexto('coach', SEM_FATOR).firestore() as unknown as Firestore, 'pausasParq', 'ana')));
+  });
+
+  it('coach libera em lote: anamnese ganha liberadoEm e a pausa some', async () => {
+    await comPausa();
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore() as unknown as Firestore, 'anamneses', 'g1'), { ...anamnese('ana', { coracao: true }), em: Timestamp.now(), atualizadoEm: Timestamp.now() }),
+    );
+    const f = db('coach');
+    const b = writeBatch(f);
+    b.update(doc(f, 'anamneses', 'g1'), { liberadoEm: serverTimestamp(), atualizadoEm: serverTimestamp() });
+    b.delete(doc(f, 'pausasParq', 'ana'));
+    await assertSucceeds(b.commit());
+    await assertSucceeds(getDoc(doc(db('ana'), 'mesos', 'm_ana')));
+  });
+
+  it('coach lança anamnese grave pelo aluno e cria a pausa dele', async () => {
+    const f = db('coach');
+    const b = writeBatch(f);
+    b.set(doc(f, 'anamneses', 'c1'), { ...anamnese('ana', { dorPeito: true }), origem: 'coach' });
+    b.set(doc(f, 'pausasParq', 'ana'), { alunoId: 'ana' });
+    await assertSucceeds(b.commit());
+    await assertFails(getDoc(doc(db('ana'), 'mesos', 'm_ana')));
+  });
+
+  it('coach transfere a pausa do presencial para o uid novo (darAcessoAoApp): cria a nova e apaga a antiga', async () => {
+    await comPausa('ana');
+    const f = db('coach');
+    const b = writeBatch(f);
+    b.set(doc(f, 'pausasParq', 'bia'), { alunoId: 'bia' });
+    b.delete(doc(f, 'pausasParq', 'ana'));
+    await assertSucceeds(b.commit());
+    await assertFails(getDoc(doc(db('bia'), 'mesos', 'm_bia')));
+    await assertSucceeds(getDoc(doc(db('ana'), 'mesos', 'm_ana')));
+    // Aluno não faz o mesmo: não apaga a pausa e não cria a de outro.
+    await assertFails(deleteDoc(pausa('bia', 'bia')));
+    await assertFails(setDoc(pausa('ana', 'bia'), { alunoId: 'bia' }));
+  });
+
+  it('id a_* só no próprio uid (a_{uid}); outro a_ é negado', async () => {
+    await assertFails(setDoc(aniv('ana', 'a_bia'), anamnese('ana')));
+    await assertFails(setDoc(aniv('ana', 'a_'), anamnese('ana')));
+    await assertSucceeds(setDoc(aniv('ana', 'a_ana'), anamnese('ana')));
   });
 });
 
@@ -2310,7 +2458,13 @@ describe('demo grátis', () => {
     it('anamnese: o lead no prazo cria a própria; vencido não; liberadoEm só o coach', async () => {
       const r = { coracao: true, dorPeito: false, tontura: false, doencaCronica: false, remedio: false, ossoArticulacao: false, supervisaoMedica: false, declaracao: true };
       const nova = (aluno: string) => ({ alunoId: aluno, versao: 2, origem: 'aluno', r, em: serverTimestamp(), atualizadoEm: serverTimestamp() });
-      await assertSucceeds(setDoc(doc(db('lead'), 'anamneses', 'a_lead'), nova('lead')));
+      // "Sim" grave exige a pausa no mesmo lote (pausasParq); sem ela, negado.
+      await assertFails(setDoc(doc(db('lead'), 'anamneses', 'a_lead'), nova('lead')));
+      const fl = db('lead');
+      const lote = writeBatch(fl);
+      lote.set(doc(fl, 'anamneses', 'a_lead'), nova('lead'));
+      lote.set(doc(fl, 'pausasParq', 'lead'), { alunoId: 'lead' });
+      await assertSucceeds(lote.commit());
       await assertFails(setDoc(doc(db('leadv'), 'anamneses', 'a_leadv'), nova('leadv')));
       await assertFails(updateDoc(doc(db('lead'), 'anamneses', 'a_lead'), { liberadoEm: serverTimestamp(), atualizadoEm: serverTimestamp() }));
       await assertSucceeds(updateDoc(doc(db('coach'), 'anamneses', 'a_lead'), { liberadoEm: serverTimestamp(), atualizadoEm: serverTimestamp() }));

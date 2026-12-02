@@ -152,7 +152,8 @@ service cloud.firestore {
     }
 
     match /ranking/{uid} {
-      allow read: if isCoach() || liberado();
+      // Só aluno ativo (não lead da demo) e o coach: o ranking mostra nomes de outros alunos.
+      allow read: if isCoach() || (liberado() && me().status == 'ativo');
       allow delete: if isCoach() || (signedIn() && request.auth.uid == uid);
       // Só de quem está com o opt-in ligado agora: uma tela do coach aberta há tempo não republica quem já saiu.
       allow create, update: if isCoach()
@@ -249,8 +250,29 @@ service cloud.firestore {
                 && 'texto' in request.resource.data));
     }
 
+    // Pausa por saúde (PAR-Q com "sim" grave): pausasParq/{uid} = { alunoId }. Enquanto existir, o aluno não lê mesos
+    // nem grava registros. O aluno cria (junto da anamnese, no mesmo lote) e nunca apaga; só o coach apaga, ao liberar.
+    function semPausaParq() {
+      return !exists(/databases/$(database)/documents/pausasParq/$(request.auth.uid));
+    }
+
+    // Mesmos 4 "sim" de PARQ_GRAVES em src/lib/anamnese.ts. Chave ausente conta como não.
+    function parqGrave(r) {
+      return r.get('coracao', false) == true || r.get('dorPeito', false) == true || r.get('tontura', false) == true || r.get('supervisaoMedica', false) == true;
+    }
+
+    match /pausasParq/{uid} {
+      allow read: if isCoach() || (signedIn() && request.auth.uid == uid);
+      // Aluno: só a própria. Regravar é inofensivo (único campo fixo, igual ao já gravado), por isso o lote do app
+      // pode sempre incluir a pausa. Nunca apaga. Coach lança junto da anamnese que ele lança pelo aluno.
+      allow create, update: if (signedIn() && request.auth.uid == uid || isCoach())
+        && request.resource.data.keys().hasOnly(['alunoId'])
+        && request.resource.data.alunoId == uid;
+      allow delete: if isCoach();
+    }
+
     match /mesos/{mesoId} {
-      allow read: if isCoach() || (own(resource.data) && liberado());
+      allow read: if isCoach() || (own(resource.data) && liberado() && semPausaParq());
       allow write: if isCoach();
 
       // Treino da demo grátis: o próprio lead (status 'demo', dentro do prazo) cria UM meso com origem 'demo'.
@@ -359,7 +381,7 @@ service cloud.firestore {
       allow read: if isCoach() || (own(resource.data) && liberado());
       allow write: if isCoach();
 
-      allow create: if own(request.resource.data) && liberado()
+      allow create: if own(request.resource.data) && liberado() && semPausaParq()
         && request.resource.data.keys().hasOnly(
              ['alunoId', 'mesoId', 'semana', 'treino', 'realizado', 'realizadoEm', 'inicioEm', 'cargas', 'reps', 'lados', 'rir', 'pc', 'atualizadoEm', 'prescricaoRegistrada'])
         && request.resource.data.get('prescricaoRegistrada', '') is string
@@ -385,7 +407,7 @@ service cloud.firestore {
       // reps = reps feitas (opcional), mesmo formato das cargas.
       // lados = kg do lado esquerdo por série (exercício de 2 lados); cargas guarda o total. Mesma validação (map).
       // pc = kg do corpo usado por exercício (slotId → número; 0 = desligado).
-      allow update: if own(resource.data) && liberado()
+      allow update: if own(resource.data) && liberado() && semPausaParq()
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['realizado', 'realizadoEm', 'inicioEm', 'cargas', 'reps', 'lados', 'rir', 'pc', 'atualizadoEm', 'prescricaoRegistrada'])
         && request.resource.data.get('prescricaoRegistrada', '') is string
@@ -954,6 +976,10 @@ service cloud.firestore {
       // Lead da demo (status 'demo'): só no id fixo a_{uid}, uma vez (sem update do aluno, então não dá para trocar "sim" por "não").
       allow create: if own(request.resource.data) && liberado()
         && (me().status != 'demo' || id == 'a_' + request.auth.uid)
+        && (!id.matches('a_.*') || id == 'a_' + request.auth.uid)
+        // "Sim" grave só entra com a pausa gravada no mesmo lote (a UI sozinha não basta).
+        && (!parqGrave(request.resource.data.r)
+            || existsAfter(/databases/$(database)/documents/pausasParq/$(request.auth.uid)))
         && request.resource.data.keys().hasOnly(['alunoId', 'versao', 'origem', 'r', 'em', 'atualizadoEm'])
         && request.resource.data.keys().hasAll(['alunoId', 'versao', 'origem', 'r', 'em', 'atualizadoEm'])
         && request.resource.data.origem == 'aluno'
@@ -987,13 +1013,8 @@ service cloud.firestore {
     // Só o coach (com 2º fator) lê, grava e apaga; aluno e anônimo nunca. O backup semanal ignora esta coleção.
     match /segredos/{id} {
       allow read, delete: if isCoach() && id == 'ia';
-      allow create, update: if isCoach() && id == 'ia'
-        && request.resource.data.keys().hasOnly(['chave', 'atualizadoEm'])
-        && request.resource.data.keys().hasAll(['chave', 'atualizadoEm'])
-        && request.resource.data.chave is string
-        && request.resource.data.chave.size() >= 20 && request.resource.data.chave.size() <= 300
-        && request.resource.data.chave.matches('sk-ant-.*')
-        && request.resource.data.atualizadoEm == request.time;
+      // A chave vive no Durable Object do Worker push; o app não grava mais aqui.
+      allow create, update: if false;
     }
 
     // Até 20 documentos imutáveis por conta aprovada/dia UTC, mesmo fora do app.

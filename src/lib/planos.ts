@@ -1,6 +1,7 @@
 // Planos dos alunos presenciais com app (docs/plano-demo-planos-agenda.md, fase 2). Funções puras; a gravação fica em acoes.ts.
 // planos/{id} = { nome, valor? (legado: o preço agora é por aluno, na mensalidade do perfil), tipo?, aulasSemana, remarcacoesSemana, aulasPacote?, avaliacoesMes?, reposicoesMes?, ativo, criadoEm } (campos por tipo, ver fase 5a em docs/plano-demo-planos-agenda.md). A cobrança segue pelo Pix atual (mensalidade do perfil).
 import type { Timestamp } from 'firebase/firestore'
+import { aplicarDesmarcacoes, aulasDeReposicao, instantesQueNaoContam, type Desmarcacao, type Reposicao } from './reposicoes'
 import { aulasDasSemanas, aulasDoPacote, proximas, situacaoPacote, type Aula, type Horario, type PacoteBase, type Remarcacao, type SituacaoPacote } from './aulas'
 
 // tipo ausente = 'mensal' (planos gravados antes da fase 5a continuam valendo, sem migração).
@@ -138,17 +139,28 @@ export function aulasDoAluno(
   base: PacoteBase | undefined,
   agora: number,
   nSemanas = 2,
+  desmarcacoes: Desmarcacao[] = [],
+  reposicoes: Reposicao[] = [],
 ): { todas: Aula[]; doPlano: Aula[]; futuras: Aula[]; pacote: SituacaoPacote | null } {
   // todas = fixos + remarcações das semanas (para conferir conflitos); doPlano = só as aulas que o plano cobre (agenda do coach).
+  // Fase 6: desmarcadas `repoe`/`cancelada` saem da lista (`falta` fica marcada) e as reposições marcadas entram como aulas
+  // `reposicao: true` (não gastam aula do plano; no pacote, a desmarcada `repoe` não conta e a reposição também não).
   if (plano && !temAulas(plano.tipo)) return { todas: [], doPlano: [], futuras: [], pacote: null }
-  const todas = aulasDasSemanas(fixos, remarcacoes, agora, nSemanas)
+  const repos = aulasDeReposicao(reposicoes)
+  const comRepos = (aulas: Aula[]) => {
+    const tem = new Set(aulas.map((a) => a.inicio))
+    return [...aulas, ...repos.filter((r) => !tem.has(r.inicio))].sort((a, b) => a.inicio - b.inicio)
+  }
+  const dasSemanas = aplicarDesmarcacoes(aulasDasSemanas(fixos, remarcacoes, agora, nSemanas), desmarcacoes)
+  const todas = comRepos(dasSemanas)
   if (plano?.tipo === 'pacote' && plano.aulasPacote && base) {
     const antes = Math.min(plano.aulasPacote, base.feitas)
-    const inst = aulasDoPacote(fixos, remarcacoes, base.desde, plano.aulasPacote - antes)
+    const inst = aulasDoPacote(fixos, remarcacoes, base.desde, plano.aulasPacote - antes, instantesQueNaoContam(desmarcacoes))
     const pacote = situacaoPacote(inst, plano.aulasPacote, agora, antes)
     const dele = new Set(inst)
-    const doPlano = todas.filter((a) => dele.has(a.inicio))
-    return { todas, doPlano, futuras: pacote.fechado ? [] : proximas(doPlano, agora), pacote }
+    const doPlano = comRepos(dasSemanas.filter((a) => dele.has(a.inicio)))
+    // Pacote fechado: nenhuma aula do pacote, mas uma reposição já marcada continua aparecendo.
+    return { todas, doPlano, futuras: pacote.fechado ? proximas(repos, agora) : proximas(doPlano, agora), pacote }
   }
   return { todas, doPlano: todas, futuras: proximas(todas, agora), pacote: null }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { aulasDoPacote, type Horario, type Remarcacao } from './aulas'
 import {
-  aplicarDesmarcacoes, aulasDeReposicao, conflitoDaDesmarcacaoNoPacote, conflitosDoPlanoNovo, textoPacoteEstendido, conflitosDaRenovacao, textoConflitoRenovacao, conflitoNoHorario, conflitosDosFixos, textoConflito, horariosParaReposicao, idDaTroca, idDesmarcacao, lerDesmarcacao, lerReposicao, nDoCoach, podeDesmarcar, primeiroNLivre,
+  aplicarDesmarcacoes, aulasDeReposicao, conflitoDaDesmarcacaoNoPacote, conflitoDoPacoteMaior, conflitosDasRestauradas, textoPacoteMaior, conflitosDoPlanoNovo, textoPacoteEstendido, conflitosDaRenovacao, textoConflitoRenovacao, conflitoNoHorario, conflitosDosFixos, textoConflito, horariosParaReposicao, idDaTroca, idDesmarcacao, lerDesmarcacao, lerReposicao, nDoCoach, podeDesmarcar, primeiroNLivre,
   saldoReposicao, semReposicao, temVagaNoMes, usadasNoMes, type Desmarcacao, type Reposicao,
 } from './reposicoes'
 import { aulasDoAluno } from './planos'
@@ -144,6 +144,32 @@ describe('troca para mensal e desmarcar em pacote', () => {
     expect(conflitoDaDesmarcacaoNoPacote(fx, [], base, 1, [], ter, [r('x', qui)], [], ter - DIA, 60)).toMatchObject({ tipo: 'reposicao' })
     // a avaliação cai numa aula que já estava no pacote: nada novo entra
     expect(conflitoDaDesmarcacaoNoPacote(fx, [], base, 2, [], ter, [], [{ id: 'b', alunoId: 'ana', em: ter }] as never[], ter - DIA, 60)).toBeNull()
+  })
+})
+
+describe('aumentar pacote e restaurar aulas ao cancelar remarcações', () => {
+  const fx: Horario[] = [{ dia: 2, hora: '10:00' }, { dia: 4, hora: '10:00' }] // ter e qui 10:00
+  const ter = Date.UTC(2026, 11, 8, 13), qui = Date.UTC(2026, 11, 10, 13), sex = Date.UTC(2026, 11, 11, 13)
+  const quarta9 = Date.UTC(2026, 11, 9, 12)
+  it('pacote de 1 aula (terça usada) vira 2: a quinta com avaliação bloqueia', () => {
+    const base = { desde: ter - 2 * DIA, feitas: 0 }
+    const av = [{ id: 'a', alunoId: 'ana', em: qui }] as never[]
+    const c = conflitoDoPacoteMaior(fx, [], base, 1, 2, [], [], av, quarta9, 60)
+    expect(c).toMatchObject({ tipo: 'avaliacao', aula: qui })
+    expect(textoPacoteMaior('Ana', c!)).toContain('Aumentar o pacote criaria aula de Ana em')
+    expect(conflitoDoPacoteMaior(fx, [], base, 1, 2, [], [], [], quarta9, 60)).toBeNull()
+    expect(conflitoDoPacoteMaior(fx, [], base, 2, 1, [], [], av, quarta9, 60)).toBeNull() // diminuir não cria aula
+    expect(conflitoDoPacoteMaior(fx, [], base, 1, 2, [], [r('x', qui)], [], quarta9, 60)).toMatchObject({ tipo: 'reposicao' })
+  })
+  it('cancelar remarcação devolve a aula original: avaliação ali bloqueia', () => {
+    // ter remarcada para sex; avaliação marcada na terça liberada; coach adiciona sex aos fixos
+    const rem: Remarcacao = { id: 'm', alunoId: 'ana', deEm: ter, paraEm: sex, semana: '2026-12-07' }
+    const novos: Horario[] = [...fx, { dia: 5, hora: '10:00' }]
+    const av = [{ id: 'a', alunoId: 'ana', em: ter }] as never[]
+    expect(conflitosDasRestauradas(novos, [rem], [], av, ter - 3 * DIA, 60)).toEqual([{ tipo: 'avaliacao', em: ter }])
+    expect(conflitosDasRestauradas(novos, [rem], [], [], ter - 3 * DIA, 60)).toEqual([])
+    // o horário original deixou de ser fixo: a aula não volta
+    expect(conflitosDasRestauradas([{ dia: 4, hora: '10:00' }], [rem], [], av, ter - 3 * DIA, 60)).toEqual([])
   })
 })
 

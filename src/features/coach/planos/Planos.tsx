@@ -7,6 +7,9 @@ import { TEXTO_SEM_INTERNET, useLista, useSemInternet } from '../../../lib/hooks
 import { registrarErro } from '../../../lib/log'
 import { faltaDefinirReposicoes, problemaPlano, reposicoesPadrao, resumoPlano, rotuloTipo, temAulas, TIPOS, type DadosPlano, type PlanoComId, type TipoPlano } from '../../../lib/planos'
 import { usePlanos } from '../../../lib/usePlanos'
+import { DURACAO_PADRAO, lerPacote } from '../../../lib/aulas'
+import { conflitoDoPacoteMaior, textoPacoteMaior } from '../../../lib/reposicoes'
+import { useDesmarcacoes, useHorariosCoach, useReposicoes, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
 import { BotaoVoltar } from '../../../voltar'
 import { Aviso, Botao, Campo, Cartao, Pagina } from '../../../ui'
 
@@ -16,6 +19,12 @@ const GRAVAR = 'Não deu para gravar. Tente de novo.'
 export default function Planos() {
   const planos = usePlanos()
   const alunos = useLista<Usuario>(useMemo(() => query(collection(db, 'usuarios'), where('papel', '==', 'aluno')), []))
+  const fixos = useTodosFixos()
+  const remarc = useTodasRemarcacoes()
+  const desm = useDesmarcacoes(null)
+  const repos = useReposicoes(null)
+  const avs = useTodosAgendamentos()
+  const horarios = useHorariosCoach()
   const semInternet = useSemInternet()
   const [criando, setCriando] = useState(false)
   const [editando, setEditando] = useState<string | null>(null)
@@ -26,6 +35,22 @@ export default function Planos() {
   }
   // Alunos com este plano (não conta arquivado: já saiu da carteira).
   const usam = (id: string) => alunos.dados.filter((a) => a.planoId === id && a.status !== 'arquivado')
+  // Aumentar as aulas de um pacote em uso reativa aulas dos fixos dos alunos: não podem cair em avaliação ou reposição. Devolve o texto do bloqueio.
+  const bloqueioPacote = (p: PlanoComId, d: DadosPlano): string | null => {
+    if (p.tipo !== 'pacote' || !p.aulasPacote || !d.aulasPacote || d.aulasPacote <= p.aulasPacote) return null
+    if (fixos.carregando || remarc.carregando || desm.carregando || repos.carregando || avs.carregando || horarios.carregando || alunos.carregando) return 'Aguarde carregar as avaliações e reposições e tente de novo.'
+    const agoraMs = Date.now()
+    for (const a of usam(p.id)) {
+      const base = lerPacote(a)
+      if (!base) continue
+      const c = conflitoDoPacoteMaior(
+        fixos.dados.get(a.id) ?? [], remarc.dados.filter((r) => r.alunoId === a.id), base, p.aulasPacote, d.aulasPacote, desm.dados.filter((x) => x.alunoId === a.id),
+        repos.dados.filter((r) => r.alunoId === a.id), avs.dados.filter((v) => v.alunoId === a.id), agoraMs, horarios.dados?.duracaoMin ?? DURACAO_PADRAO,
+      )
+      if (c) return textoPacoteMaior(a.nome, c)
+    }
+    return null
+  }
   const carregando = planos.carregando || alunos.carregando
 
   return (
@@ -59,6 +84,8 @@ export default function Planos() {
                   rotuloSalvar="Salvar"
                   onCancelar={() => setEditando(null)}
                   onSalvar={(d) => {
+                    const b = bloqueioPacote(p, d)
+                    if (b) return setErro(b)
                     setErro('')
                     editarPlano(p.id, d).catch(falha)
                     setEditando(null)

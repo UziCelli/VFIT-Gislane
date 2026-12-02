@@ -1,7 +1,7 @@
 // Reposições de aulas (docs/plano-demo-planos-agenda.md, fase 6). Funções puras; a gravação fica em acoes.ts.
 // desmarcacoes/{alunoId}_{AAAA-MM}_{n} = { alunoId, em, tipo, criadaEm }: `em` = instante da aula fixa original (a origem, `deEm`, se a aula foi remarcada), `AAAA-MM` = mês de SP de `em`.
 // reposicoes/{mesmo id} = { alunoId, em, criadaEm }: `em` = horário da reposição. Horário sempre de São Paulo (UTC−03:00 fixo).
-import { aulasDoPacote, comAntecedencia, instanteNaSemana, mesmoHorario, segundaSP, sobrepoe, type Aula, type Horario, type Remarcacao } from './aulas'
+import { aulasDoPacote, comAntecedencia, horarioDe, instanteNaSemana, mesmoHorario, segundaSP, sobrepoe, type Aula, type Horario, type Remarcacao } from './aulas'
 import { mesDe, rotuloAvaliacao, type Agendamento } from './avaliacaoAgenda'
 
 // 'repoe' dá direito a reposição; 'cancelada' (coach cancelou, não repõe) e 'falta' não dão.
@@ -178,6 +178,14 @@ export const textoConflitoRenovacao = (c: ConflitoFixo, outros = 0, acao = 'reno
 // Desmarcar `repoe` num pacote estende o pacote em uma aula (a desmarcada não conta). Devolve a aula que ENTRA no pacote por causa da
 // desmarcação de `origem` se ela cair em avaliação ou reposição do aluno; null se não há conflito (ou se já estava desmarcada).
 export type ConflitoPacote = ConflitoFixo & { aula: number }
+// Aulas que ENTRAM no pacote (em `depois` e não em `antes`, a partir de `agora`) e caem em avaliação ou reposição do aluno.
+function conflitoDasNovas(antes: number[], depois: number[], repos: Reposicao[], ags: Agendamento[], agora: number, duracaoMin: number): ConflitoPacote | null {
+  for (const aula of depois.filter((t) => !antes.includes(t) && t >= agora)) {
+    const c = conflitosDeAulas([aula], agora, repos, ags, duracaoMin)[0]
+    if (c) return { ...c, aula }
+  }
+  return null
+}
 export function conflitoDaDesmarcacaoNoPacote(
   fixos: Horario[], remarcacoes: Remarcacao[], base: { desde: number; feitas: number }, aulasPacote: number, desm: Desmarcacao[], origem: number,
   repos: Reposicao[], ags: Agendamento[], agora: number, duracaoMin: number,
@@ -187,11 +195,25 @@ export function conflitoDaDesmarcacaoNoPacote(
   const restantes = aulasPacote - Math.min(aulasPacote, base.feitas)
   const antes = aulasDoPacote(fixos, remarcacoes, base.desde, restantes, atuais)
   const depois = aulasDoPacote(fixos, remarcacoes, base.desde, restantes, [...atuais, origem])
-  for (const aula of depois.filter((t) => !antes.includes(t) && t >= agora)) {
-    const c = conflitosDeAulas([aula], agora, repos, ags, duracaoMin)[0]
-    if (c) return { ...c, aula }
-  }
-  return null
+  return conflitoDasNovas(antes, depois, repos, ags, agora, duracaoMin)
+}
+// Aumentar `aulasAntes` -> `aulasDepois` no plano de pacote reativa aulas dos fixos do aluno: as que entram não podem cair em avaliação ou reposição.
+export function conflitoDoPacoteMaior(
+  fixos: Horario[], remarcacoes: Remarcacao[], base: { desde: number; feitas: number }, aulasAntes: number, aulasDepois: number, desm: Desmarcacao[],
+  repos: Reposicao[], ags: Agendamento[], agora: number, duracaoMin: number,
+): ConflitoPacote | null {
+  if (!(aulasDepois > aulasAntes)) return null
+  const nc = instantesQueNaoContam(desm)
+  const n = (total: number) => aulasDoPacote(fixos, remarcacoes, base.desde, total - Math.min(total, base.feitas), nc)
+  return conflitoDasNovas(n(aulasAntes), n(aulasDepois), repos, ags, agora, duracaoMin)
+}
+export const textoPacoteMaior = (nome: string, c: ConflitoPacote) =>
+  `Aumentar o pacote criaria aula de ${nome} em ${rotuloAvaliacao(c.aula)}, em cima de ${c.tipo === 'avaliacao' ? 'uma avaliação' : 'uma reposição'}. Mude ${c.tipo === 'avaliacao' ? 'a avaliação' : 'a reposição'} antes.`
+// Salvar fixos que cancela remarcações devolve ao horário original as aulas cujo `deEm` continua sendo fixo: também não podem cair em
+// avaliação ou reposição (os fixos novos em si são conferidos por conflitosDosFixos).
+export function conflitosDasRestauradas(fixosNovos: Horario[], apagadas: Remarcacao[], repos: Reposicao[], ags: Agendamento[], agora: number, duracaoMin: number): ConflitoFixo[] {
+  const aulas = apagadas.filter((r) => r.deEm >= agora && fixosNovos.some((f) => mesmoHorario(f, horarioDe(r.deEm)))).map((r) => r.deEm)
+  return conflitosDeAulas(aulas, agora, repos, ags, duracaoMin)
 }
 export const textoPacoteEstendido = (c: ConflitoPacote, quem: 'aluno' | 'coach') => {
   const o = c.tipo === 'avaliacao' ? 'uma avaliação' : 'uma reposição'

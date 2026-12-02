@@ -3,7 +3,7 @@ import { salvarFixos } from '../../../lib/acoes'
 import { DURACAO_PADRAO, FIXOS_MAX, feitasDoPacote, mesmoHorario, ordenarHorarios, passaDoPlano, remarcacoesEmConflito, rotuloAula, type Horario, type PacoteBase, type Remarcacao } from '../../../lib/aulas'
 import type { PlanoComId } from '../../../lib/planos'
 import { registrarErro } from '../../../lib/log'
-import { conflitosDosFixos, instantesQueNaoContam } from '../../../lib/reposicoes'
+import { conflitosDasRestauradas, conflitosDosFixos, instantesQueNaoContam } from '../../../lib/reposicoes'
 import { rotuloAvaliacao } from '../../../lib/avaliacaoAgenda'
 import { useAgendamentosDoAluno, useDesmarcacoes, useReposicoes, useFixos, useHorariosCoach, useRemarcacoesDoAluno } from '../../../lib/useAgenda'
 import { diasDe, horasDe } from '../../../lib/painelHorarios'
@@ -95,6 +95,9 @@ export default function EditorFixos({ alunoId, nome, plano, pacote, onFechar, on
               }
               setErro('')
               const c = remarcacoesEmConflito(sel ?? [], rem.dados, Date.now())
+              // Cancelar remarcações devolve aulas ao horário original: elas também não podem cair em avaliação ou reposição.
+              const rs = conflitosDasRestauradas(sel ?? [], c, repos.dados, ags.dados, Date.now(), horarios.dados?.duracaoMin ?? DURACAO_PADRAO)
+              if (rs.length > 0) return setErro(`Cancelar as remarcações devolveria uma aula em cima d${rs[0].tipo === 'reposicao' ? 'a reposição' : 'a avaliação'} de ${rotuloAvaliacao(rs[0].em)}. ${rs[0].tipo === 'reposicao' ? 'Cancele a reposição' : 'Apague a avaliação'} ou escolha outros horários.`)
               if (c.length > 0) setConflitos(c)
               else gravar([])
             }}

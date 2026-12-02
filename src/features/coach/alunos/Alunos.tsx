@@ -12,9 +12,9 @@ import { TEXTO_SEM_INTERNET, useLista, useSemInternet, useValorAtrasado } from '
 import { ir } from '../../../rota'
 import { usePlanos } from '../../../lib/usePlanos'
 import { temAulas, textoPacoteCoach, tipoDoPlano, type PlanoComId } from '../../../lib/planos'
-import { anoMesSP, aulasDoPacote, lerPacote, aulasNoMes, nomeMes, rotuloDia, situacaoPacote } from '../../../lib/aulas'
-import { useDesmarcacoes, useReposicoes, useTodasRemarcacoes, useTodosFixos } from '../../../lib/useAgenda'
-import { instantesQueNaoContam, saldoReposicao } from '../../../lib/reposicoes'
+import { DURACAO_PADRAO, anoMesSP, aulasDoPacote, lerPacote, aulasNoMes, nomeMes, rotuloDia, situacaoPacote } from '../../../lib/aulas'
+import { useDesmarcacoes, useHorariosCoach, useReposicoes, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
+import { conflitosDaRenovacao, instantesQueNaoContam, saldoReposicao, textoConflitoRenovacao } from '../../../lib/reposicoes'
 import MarcarReposicao from '../../agenda/MarcarReposicao'
 import { Avatar } from '../../../avatar'
 import type { Foto } from '../../../lib/acesso'
@@ -105,10 +105,29 @@ export default function Alunos() {
   const semInternet = useSemInternet()
   const planos = usePlanos().dados
   const nomePlano = new Map(planos.map((p) => [p.id, p.nome]))
-  const fixosTodos = useTodosFixos().dados
-  const remarcTodas = useTodasRemarcacoes().dados
-  const desmTodas = useDesmarcacoes(null).dados
-  const reposTodas = useReposicoes(null).dados
+  const fixosRes = useTodosFixos()
+  const fixosTodos = fixosRes.dados
+  const remarcRes = useTodasRemarcacoes()
+  const remarcTodas = remarcRes.dados
+  const desmRes = useDesmarcacoes(null)
+  const desmTodas = desmRes.dados
+  const reposRes = useReposicoes(null)
+  const reposTodas = reposRes.dados
+  const reposTodasCarregando = reposRes.carregando
+  const avsTodas = useTodosAgendamentos()
+  const horariosCoach = useHorariosCoach()
+  // Renovar o pacote (ou atribuir um plano de pacote) recria as aulas dos fixos: não pode cair em avaliação ou reposição futura do aluno.
+  // Devolve o texto do bloqueio (ou null). Espera tudo carregar antes de deixar gravar.
+  const bloqueioRenovacao = (a: Aluno, aulasPacote: number | undefined): string | null => {
+    if (!aulasPacote) return null
+    if (avsTodas.carregando || fixosRes.carregando || remarcRes.carregando || desmRes.carregando || reposTodasCarregando || horariosCoach.carregando) return 'Aguarde carregar as avaliações e reposições e tente de novo.'
+    const cs = conflitosDaRenovacao(
+      fixosTodos.get(a.id) ?? [], remarcTodas.filter((r) => r.alunoId === a.id), Date.now(), aulasPacote,
+      reposTodas.filter((r) => r.alunoId === a.id), avsTodas.dados.filter((v) => v.alunoId === a.id),
+      horariosCoach.dados?.duracaoMin ?? DURACAO_PADRAO, instantesQueNaoContam(desmDe(a.id)),
+    )
+    return cs.length > 0 ? textoConflitoRenovacao(cs[0], cs.length - 1) : null
+  }
   const desmDe = (id: string) => desmTodas.filter((d) => d.alunoId === id)
   const saldoDe = (id: string) => saldoReposicao(desmDe(id), reposTodas.filter((r) => r.alunoId === id))
   // "Reposições: N para marcar" (só quando o aluno tem saldo).
@@ -126,7 +145,12 @@ export default function Alunos() {
       return (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-slate-300">{textoPacoteCoach(sit.feitas, p.aulasPacote, sit.ultima !== null ? rotuloDia(sit.ultima) : null, sit.fechado)}</span>
-          {sit.fechado && <Botao onClick={() => renovarPacote(a.id).catch(() => setErro('Não deu para gravar. Tente de novo.'))}>Renovar pacote</Botao>}
+          {sit.fechado && <Botao onClick={() => {
+            const b = bloqueioRenovacao(a, p.aulasPacote)
+            if (b) return setErro(b)
+            setErro('')
+            renovarPacote(a.id).catch(() => setErro('Não deu para gravar. Tente de novo.'))
+          }}>Renovar pacote</Botao>}
         </div>
       )
     }
@@ -315,7 +339,7 @@ export default function Alunos() {
             ) : editando === a.id ? (
               <div className="w-full space-y-3 pb-2">
                 <FormularioData padrao={dataPadrao(a)} onConfirmar={(v) => liberar(a.id, v)} onCancelar={() => setEditando(null)} />
-                {a.status === 'ativo' && !a.presencial && <EscolherPlano a={a} planos={planos} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />}
+                {a.status === 'ativo' && !a.presencial && <EscolherPlano a={a} planos={planos} onErro={() => setErro('Não deu para gravar. Tente de novo.')} bloqueio={(p) => (p.tipo === 'pacote' ? bloqueioRenovacao(a, p.aulasPacote) : null)} onBloqueio={setErro} />}
                 {PIX && <Mensalidade key={a.mensalidade ?? 'sem'} a={a} onSalvo={() => setEditando(null)} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />}
               </div>
             ) : (
@@ -606,7 +630,7 @@ function Mensalidade({ a, onSalvo, onErro }: { a: Aluno; onSalvo: () => void; on
 
 // Plano do aluno com app: só planos ativos (mais o atual, se já foi desativado). Atribuir grava a mensalidade do plano;
 // "Sem plano" tira o plano e mantém a mensalidade. Grava ao escolher (sem await: o valor aparece na linha).
-function EscolherPlano({ a, planos, onErro }: { a: Aluno; planos: PlanoComId[]; onErro: () => void }) {
+function EscolherPlano({ a, planos, onErro, bloqueio, onBloqueio }: { a: Aluno; planos: PlanoComId[]; onErro: () => void; bloqueio: (p: PlanoComId) => string | null; onBloqueio: (msg: string) => void }) {
   const opcoes = planos.filter((p) => p.ativo || p.id === a.planoId)
   return (
     <label className="flex min-w-0 flex-col gap-1 text-sm">
@@ -616,6 +640,8 @@ function EscolherPlano({ a, planos, onErro }: { a: Aluno; planos: PlanoComId[]; 
         value={opcoes.some((p) => p.id === a.planoId) ? a.planoId : ''}
         onChange={(e) => {
           const p = opcoes.find((x) => x.id === e.target.value)
+          const b = p ? bloqueio(p) : null
+          if (b) return onBloqueio(b) // pacote novo recria as aulas dos fixos: não pode cair em avaliação ou reposição futura
           ;(p ? atribuirPlano(a.id, p) : tirarPlano(a.id)).catch(onErro)
         }}
       >

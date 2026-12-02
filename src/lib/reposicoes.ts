@@ -1,8 +1,8 @@
 // Reposições de aulas (docs/plano-demo-planos-agenda.md, fase 6). Funções puras; a gravação fica em acoes.ts.
 // desmarcacoes/{alunoId}_{AAAA-MM}_{n} = { alunoId, em, tipo, criadaEm }: `em` = instante da aula fixa original (a origem, `deEm`, se a aula foi remarcada), `AAAA-MM` = mês de SP de `em`.
 // reposicoes/{mesmo id} = { alunoId, em, criadaEm }: `em` = horário da reposição. Horário sempre de São Paulo (UTC−03:00 fixo).
-import { comAntecedencia, instanteNaSemana, mesmoHorario, segundaSP, sobrepoe, type Aula, type Horario } from './aulas'
-import { mesDe, type Agendamento } from './avaliacaoAgenda'
+import { aulasDoPacote, comAntecedencia, instanteNaSemana, mesmoHorario, segundaSP, sobrepoe, type Aula, type Horario, type Remarcacao } from './aulas'
+import { mesDe, rotuloAvaliacao, type Agendamento } from './avaliacaoAgenda'
 
 // 'repoe' dá direito a reposição; 'cancelada' (coach cancelou, não repõe) e 'falta' não dão.
 export type TipoDesmarcacao = 'repoe' | 'cancelada' | 'falta'
@@ -153,6 +153,21 @@ export function horariosParaReposicao(
     }
   return [...r].sort((a, b) => a - b)
 }
+
+// Renovar o pacote (ou atribuir um plano de pacote) volta a criar aulas dos fixos a partir de `desde`. Devolve as avaliações e reposições
+// futuras do aluno que cairiam (pela duração) em cima das `aulasPacote` aulas que a renovação cria, para o coach resolver antes.
+export function conflitosDaRenovacao(
+  fixos: Horario[], remarcacoes: Remarcacao[], desde: number, aulasPacote: number, repos: Reposicao[], ags: Agendamento[], duracaoMin: number, naoContam: number[] = [],
+): ConflitoFixo[] {
+  const aulas = aulasDoPacote(fixos, remarcacoes, desde, aulasPacote, naoContam)
+  const itens: ConflitoFixo[] = [
+    ...repos.filter((x) => x.em >= desde).map((x) => ({ tipo: 'reposicao' as const, em: x.em })),
+    ...ags.filter((x) => x.em >= desde).map((x) => ({ tipo: 'avaliacao' as const, em: x.em })),
+  ]
+  return itens.filter((it) => aulas.some((t) => sobrepoe(t, it.em, duracaoMin))).sort((a, b) => a.em - b.em)
+}
+export const textoConflitoRenovacao = (c: ConflitoFixo, outros = 0) =>
+  `${rotuloAvaliacao(c.em)} já tem ${c.tipo === 'avaliacao' ? 'uma avaliação' : 'uma reposição'} deste aluno. ${c.tipo === 'avaliacao' ? 'Apague a avaliação' : 'Cancele a reposição'} ou mude os horários antes de renovar.${outros > 0 ? ` (mais ${outros} ${outros === 1 ? 'conflito' : 'conflitos'})` : ''}`
 
 // A reposição de uma desmarcação pode ser cancelada pelo aluno: a mais de 24 h.
 export const podeCancelarReposicao = (r: Reposicao, agora: number) => comAntecedencia(r.em, agora)

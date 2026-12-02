@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { aulasDoPacote, type Horario, type Remarcacao } from './aulas'
 import {
-  aplicarDesmarcacoes, aulasDeReposicao, conflitoNoHorario, conflitosDosFixos, textoConflito, horariosParaReposicao, idDaTroca, idDesmarcacao, lerDesmarcacao, lerReposicao, nDoCoach, podeDesmarcar, primeiroNLivre,
+  aplicarDesmarcacoes, aulasDeReposicao, conflitosDaRenovacao, textoConflitoRenovacao, conflitoNoHorario, conflitosDosFixos, textoConflito, horariosParaReposicao, idDaTroca, idDesmarcacao, lerDesmarcacao, lerReposicao, nDoCoach, podeDesmarcar, primeiroNLivre,
   saldoReposicao, semReposicao, temVagaNoMes, usadasNoMes, type Desmarcacao, type Reposicao,
 } from './reposicoes'
 import { aulasDoAluno } from './planos'
@@ -95,6 +95,25 @@ describe('aplicarDesmarcacoes e aulasDeReposicao', () => {
       { inicio: t(1, 18), remarcada: false, reposicao: true, reposicaoId: 'b' },
       { inicio: t(3, 18), remarcada: false, reposicao: true, reposicaoId: 'a' },
     ])
+  })
+})
+
+describe('conflitosDaRenovacao', () => {
+  // dia 0 = domingo no Horario: ter e qui 10:00
+  const fx: Horario[] = [{ dia: 2, hora: '10:00' }, { dia: 4, hora: '10:00' }]
+  const ter = Date.UTC(2026, 11, 8, 13), qui = Date.UTC(2026, 11, 10, 13)
+  const quarta9 = Date.UTC(2026, 11, 9, 12)
+  it('pacote de 1 aula: a avaliação na quinta 10h só bate quando a renovação a alcança', () => {
+    const av = [{ id: 'a', alunoId: 'ana', em: qui }] as never[]
+    // renovando na quarta 9h, a próxima aula do pacote é a de quinta
+    expect(conflitosDaRenovacao(fx, [], quarta9, 1, [], av, 60)).toEqual([{ tipo: 'avaliacao', em: qui }])
+    // renovando antes da terça, a aula criada é a de terça: a avaliação de quinta não entra
+    expect(conflitosDaRenovacao(fx, [], ter - 2 * DIA, 1, [], av, 60)).toEqual([])
+  })
+  it('reposição futura que sobrepõe pela duração conta; passada ou distante não', () => {
+    expect(conflitosDaRenovacao(fx, [], quarta9, 1, [r('x', qui + 30 * 60_000)], [], 60)).toEqual([{ tipo: 'reposicao', em: qui + 30 * 60_000 }])
+    expect(conflitosDaRenovacao(fx, [], quarta9, 1, [r('x', qui + 60 * 60_000), r('y', quarta9 - H)], [], 60)).toEqual([])
+    expect(textoConflitoRenovacao({ tipo: 'avaliacao', em: qui }, 1)).toContain('já tem uma avaliação deste aluno. Apague a avaliação ou mude os horários antes de renovar.')
   })
 })
 

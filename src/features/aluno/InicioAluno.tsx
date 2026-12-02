@@ -92,7 +92,7 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
       <Quadros pagoAte={perfil?.pagoAte?.toMillis()} ultima={avaliacoes.dados[0]} aoPagar={perfil?.status === 'ativo' && perfil.pagoAte ? () => setPix(true) : undefined} />
       {plano && <CartaoDoPlano uid={uid} plano={plano} base={lerPacote(perfil)} />}
       <CartaoAvaliacao uid={uid} plano={plano} base={lerPacote(perfil)} />
-      {plano && <CartaoAulas uid={uid} plano={plano} base={lerPacote(perfil)} />}
+      <CartaoAulas uid={uid} plano={plano ?? null} base={lerPacote(perfil)} />
       <a href="#/ranking" className="toque block">
         <Quadro className="flex items-center gap-3">
           <IconeQuadrado><IcTrofeu className="size-5" /></IconeQuadrado>

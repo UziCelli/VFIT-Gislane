@@ -49,20 +49,21 @@ export function CartaoDoPlano({ uid, plano, base }: { uid: string; plano: PlanoC
 }
 
 // Cartão do Início: só para aluno com plano de aulas e com horários fixos. Mostra a próxima aula.
-export function CartaoAulas({ uid, plano, base }: { uid: string; plano: PlanoComId; base?: PacoteBase }) {
-  const comAulas = plano.tipo === 'mensal' || plano.tipo === 'pacote'
+export function CartaoAulas({ uid, plano, base }: { uid: string; plano: PlanoComId | null; base?: PacoteBase }) {
+  const comAulas = !!plano && (plano.tipo === 'mensal' || plano.tipo === 'pacote')
   const agora = useHoje().getTime()
-  const { fixos, futuras, pacote, desm, repos } = useAulasDoAluno(comAulas ? uid : null, plano, base, agora)
+  // Sempre carrega reposições e desmarcações: online, híbrida ou sem plano mostram só as reposições (sem fixos e sem marcar).
+  const { fixos, futuras, pacote, desm, repos } = useAulasDoAluno(uid, plano ?? { tipo: 'online' }, base, agora)
   const saldo = saldoReposicao(desm.dados, repos.dados)
   // Sem fixos o cartão continua se houver reposição futura ou crédito (é a única porta para marcar/cancelar); pacote fechado: ver mostraCartaoAulas.
-  if (!mostraCartaoAulas({ comAulas, nFixos: fixos.dados.length, pacoteFechado: !!pacote?.fechado, nFuturas: futuras.length, nReposFuturas: repos.dados.filter((x) => x.em >= agora).length, saldo })) return null
+  if (!mostraCartaoAulas({ comAulas, nFixos: comAulas ? fixos.dados.length : 0, pacoteFechado: !!pacote?.fechado, nFuturas: futuras.length, nReposFuturas: repos.dados.filter((x) => x.em >= agora).length, saldo })) return null
   const prox = futuras[0]
   return (
     <a href="#/aulas" className="toque block">
       <Quadro className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-base font-bold">Minhas aulas</p>
-          <p className="text-sm text-slate-400">{prox ? `Próxima: ${rotuloAula(prox.inicio)} (${dataCurta(prox.inicio)})` : (saldo > 0 ? textoSaldo(saldo) : 'Nenhuma aula nas próximas duas semanas')}</p>
+          <p className="text-base font-bold">{comAulas ? 'Minhas aulas' : 'Minhas reposições'}</p>
+          <p className="text-sm text-slate-400">{prox ? `Próxima: ${rotuloAula(prox.inicio)} (${dataCurta(prox.inicio)})` : (saldo > 0 ? textoSaldo(saldo) : comAulas ? 'Nenhuma aula nas próximas duas semanas' : 'Suas reposições')}</p>
         </div>
         <IcSeta className="size-5 text-slate-500" />
       </Quadro>
@@ -88,7 +89,9 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
 
-  const { todas, futuras, pacote, fixos, rem, desm, repos, carregando: carregandoAulas } = useAulasDoAluno(uid, plano, base, agora)
+  // Plano online/híbrida/sem plano: só as reposições (sem fixos). O aluno ainda vê e cancela (> 24 h) as reposições válidas; não marca nova (regras).
+  const comAulas = !!plano && (plano.tipo === 'mensal' || plano.tipo === 'pacote')
+  const { todas, futuras, pacote, fixos, rem, desm, repos, carregando: carregandoAulas } = useAulasDoAluno(uid, plano ?? { tipo: 'online' }, base, agora)
   // Só deixa gravar horário com tudo carregado (aulas, remarcações, desmarcações, reposições, avaliações e horários do coach).
   const pronto = !carregandoAulas && !ags.carregando && !horarios.carregando
   // Destinos possíveis de remarcação com os dados de agora (a lista da tela e a revalidação do confirmar usam a mesma conta).
@@ -214,7 +217,14 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
         })
       )}
 
-      {plano && (reposicoesDoPlano(plano) > 0 || saldo > 0) && (
+      {!comAulas && saldo > 0 && (
+        <Quadro className="space-y-2">
+          <h2 className="text-base font-bold">Reposições</h2>
+          <p className="text-sm">{textoSaldo(saldo)}</p>
+          <p className="text-xs text-slate-400">Seu plano atual não tem aulas presenciais. Fale com o coach para marcar.</p>
+        </Quadro>
+      )}
+      {plano && comAulas && (reposicoesDoPlano(plano) > 0 || saldo > 0) && (
         <Quadro className="space-y-2">
           <h2 className="text-base font-bold">Reposições</h2>
           {plano && <p className="text-sm text-slate-400">{textoUsadasMes(usadasNoMes(desm.dados, mesAgora), reposicoesDoPlano(plano), nomeDoMes(mesAgora))}</p>}

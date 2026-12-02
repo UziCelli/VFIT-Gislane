@@ -334,10 +334,16 @@ describe('conflitosDaMudanca (regra única: aulas antes x depois)', () => {
 })
 
 describe('mostraCartaoAulas', () => {
+  it('plano sem aulas (online, híbrida, sem plano) com reposição futura ou crédito: o cartão fica para cancelar/ver', () => {
+    const b = { comAulas: false, nFixos: 3, pacoteFechado: false, nFuturas: 1, nReposFuturas: 0, saldo: 0 }
+    expect(mostraCartaoAulas({ ...b, nReposFuturas: 1 })).toBe(true)
+    expect(mostraCartaoAulas({ ...b, saldo: 2 })).toBe(true)
+    expect(mostraCartaoAulas(b)).toBe(false) // fixos de um plano sem aulas não contam
+  })
   const base = { comAulas: true, nFixos: 2, pacoteFechado: false, nFuturas: 3, nReposFuturas: 0, saldo: 0 }
   it('com fixos aparece; sem plano de aulas nunca', () => {
     expect(mostraCartaoAulas(base)).toBe(true)
-    expect(mostraCartaoAulas({ ...base, comAulas: false, saldo: 2 })).toBe(false)
+    expect(mostraCartaoAulas({ ...base, comAulas: false })).toBe(false) // online/híbrida/sem plano sem reposição: sem cartão
   })
   it('sem fixos some, a menos que haja reposição futura ou crédito', () => {
     expect(mostraCartaoAulas({ ...base, nFixos: 0 })).toBe(false)

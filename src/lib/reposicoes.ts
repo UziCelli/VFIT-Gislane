@@ -174,12 +174,11 @@ export const textoPacoteEstendido = (c: ConflitoPacote, quem: 'aluno' | 'coach')
     : `Marcar "Desmarcou" estenderia o pacote do aluno para ${rotuloAvaliacao(c.aula)}, mas já há ${o} nesse horário. Mude ${c.tipo === 'avaliacao' ? 'a avaliação' : 'a reposição'} antes.`
 }
 
-// Cartão "Minhas aulas" do Início (a única porta para #/aulas): aparece com fixos (exceto pacote fechado sem nada futuro), ou com reposição
-// futura, ou com crédito de reposição, mesmo que o coach tenha tirado todos os fixos.
+// Cartão "Minhas aulas" do Início (a única porta para #/aulas): aparece com reposição futura ou crédito de reposição, qualquer que seja o plano
+// (online, híbrida ou sem plano também: o aluno ainda cancela a reposição válida), ou com fixos de um plano de aulas (exceto pacote fechado sem nada futuro).
 export function mostraCartaoAulas(o: { comAulas: boolean; nFixos: number; pacoteFechado: boolean; nFuturas: number; nReposFuturas: number; saldo: number }): boolean {
-  if (!o.comAulas) return false
   if (o.saldo > 0 || o.nReposFuturas > 0) return true
-  return o.nFixos > 0 && !(o.pacoteFechado && o.nFuturas === 0)
+  return o.comAulas && o.nFixos > 0 && !(o.pacoteFechado && o.nFuturas === 0)
 }
 
 // A reposição de uma desmarcação pode ser cancelada pelo aluno: a mais de 24 h.

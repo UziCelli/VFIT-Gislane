@@ -32,6 +32,7 @@ import AvisoDemo from '../demo/AvisoDemo'
 import ComecarDemo from '../demo/ComecarDemo'
 import MontarDemo from '../demo/MontarDemo'
 import PausaDemo from '../demo/PausaDemo'
+import { lerPacote } from '../../lib/aulas'
 import ErroCarregar from './ErroCarregar'
 
 export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario }) {
@@ -59,7 +60,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
   else if (rota === '/fisio') tela = <FisioAluno uid={uid} pausado={pausado} />
   else if (rota === '/feedback') tela = <EnviarFeedback uid={uid} nome={nome} />
   else if (rota === '/ranking') tela = <RankingAluno uid={uid} perfil={perfil} />
-  else if (rota === '/aulas') tela = <MinhasAulas uid={uid} planoId={perfil.planoId} />
+  else if (rota === '/aulas') tela = <MinhasAulas uid={uid} planoId={perfil.planoId} base={lerPacote(perfil)} />
   else if (rota === '/evolucao') tela = <EvolucaoAluno uid={uid} nome={nome} />
   else if (rota === '/conta') tela = <ContaAluno uid={uid} perfil={perfil} abrirTutorial={() => setTutorial(true)} abrirNovidades={() => setNovidades(true)} />
 

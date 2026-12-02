@@ -21,6 +21,8 @@ import {
 } from 'firebase/auth'
 import { FirebaseError } from 'firebase/app'
 import { registrarErro } from './log'
+import { idAgendamento, mesDe } from './avaliacaoAgenda'
+import { idDaTroca, idDesmarcacao, type Desmarcacao, type TipoDesmarcacao } from './reposicoes'
 import { idRemarcacao, ordenarHorarios, semanaDe, type Horario } from './aulas'
 import { acompanharSeries, chavesDeSeries } from './seriesPendentes'
 import {
@@ -45,7 +47,7 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import type { Meso, SessaoEditada } from '../engine'
-import type { DadosPlano } from './planos'
+import { temAulas, type DadosPlano, type TipoPlano } from './planos'
 import { DIAS_COROA, fimDoDiaSaoPaulo, hojeMaisDias, proximoVencimento, type Usuario } from './acesso'
 import { CHAVE_RASCUNHO, parqGrave, VERSAO_ANAMNESE, type Respostas } from './anamnese'
 import { anamneseDemoId, demoAteDe, mesoDemoId, promoAberta, type PromoDemo } from './demo'
@@ -83,26 +85,42 @@ export const salvarMensalidade = (uid: string, valor: number | null) =>
 
 // ---------- planos (fase 2) ----------
 // planos/{id}: o coach cria e edita; ninguém apaga (desativar = ativo:false). A cobrança segue pelo Pix (mensalidade do perfil).
-const dadosDoPlano = (d: DadosPlano) => ({ nome: d.nome.trim(), valor: d.valor, aulasSemana: d.aulasSemana, remarcacoesSemana: d.remarcacoesSemana })
+// Só os campos do tipo; na edição (`apagarSobras`), os que o tipo não usa saem do documento (a regra fecha os campos por tipo).
+function dadosDoPlano(d: DadosPlano, apagarSobras = false) {
+  const tipo = d.tipo ?? 'mensal'
+  const sobra = apagarSobras ? deleteField() : undefined
+  const r: Record<string, unknown> = { nome: d.nome.trim(), tipo }
+  const aulas = temAulas(tipo)
+  if (aulas) Object.assign(r, { aulasSemana: d.aulasSemana, remarcacoesSemana: d.remarcacoesSemana, reposicoesMes: d.reposicoesMes ?? 0 })
+  else if (sobra) Object.assign(r, { aulasSemana: sobra, remarcacoesSemana: sobra, reposicoesMes: sobra })
+  if (tipo === 'pacote') r.aulasPacote = d.aulasPacote
+  else if (sobra) r.aulasPacote = sobra
+  if (tipo !== 'online') r.avaliacoesMes = d.avaliacoesMes ?? 0
+  else if (sobra) r.avaliacoesMes = sobra
+  return r
+}
 
 export const criarPlano = (d: DadosPlano) => addDoc(collection(db, 'planos'), { ...dadosDoPlano(d), ativo: true, criadoEm: serverTimestamp() })
 
-// `alunosAtualizarMensalidade`: ids dos alunos cuja mensalidade passa a ser o novo valor (caixa marcada). Tudo numa escrita só.
-export function editarPlano(id: string, d: DadosPlano, alunosAtualizarMensalidade: string[] = []) {
-  const lote = writeBatch(db)
-  lote.update(doc(db, 'planos', id), dadosDoPlano(d))
-  for (const uid of alunosAtualizarMensalidade) lote.update(doc(db, 'usuarios', uid), { mensalidade: d.valor })
-  return lote.commit()
-}
+// O preço não fica no plano (decisão do dono, 02/12/2026): cada aluno tem a própria mensalidade no perfil. Plano antigo mantém o `valor` que já tinha.
+export const editarPlano = (id: string, d: DadosPlano) => updateDoc(doc(db, 'planos', id), dadosDoPlano(d, true))
 
 export const ativarPlano = (id: string, ativo: boolean) => updateDoc(doc(db, 'planos', id), { ativo })
 
-// Atribui o plano e a mensalidade dele numa única escrita.
-export const atribuirPlano = (uid: string, plano: { id: string; valor: number }) =>
-  updateDoc(doc(db, 'usuarios', uid), { planoId: plano.id, mensalidade: plano.valor })
+// Atribui o plano (a mensalidade do aluno não muda: o preço é definido por aluno). Pacote começa agora (pacoteDesde = instante atual, 0 aulas feitas);
+// outro tipo apaga os dois campos de um pacote anterior. O instante vem do relógio do app: a mesma hora serve para contar as aulas.
+export const atribuirPlano = (uid: string, plano: { id: string; tipo?: TipoPlano }) =>
+  updateDoc(doc(db, 'usuarios', uid), {
+    planoId: plano.id,
+    pacoteDesde: plano.tipo === 'pacote' ? Timestamp.now() : deleteField(),
+    pacoteFeitas: plano.tipo === 'pacote' ? 0 : deleteField(),
+  })
 
-// Tira o plano e mantém a mensalidade como está.
-export const tirarPlano = (uid: string) => updateDoc(doc(db, 'usuarios', uid), { planoId: deleteField() })
+// Renova o pacote: conta de novo a partir de agora (a aula de hoje que já começou não entra; a de mais tarde entra).
+export const renovarPacote = (uid: string) => updateDoc(doc(db, 'usuarios', uid), { pacoteDesde: Timestamp.now(), pacoteFeitas: 0 })
+
+// Tira o plano (e o pacote) e mantém a mensalidade como está.
+export const tirarPlano = (uid: string) => updateDoc(doc(db, 'usuarios', uid), { planoId: deleteField(), pacoteDesde: deleteField(), pacoteFeitas: deleteField() })
 
 // ---------- agenda das aulas (fase 3) ----------
 // config/horarios: horários em que o coach atende. agenda/{alunoId}: horários fixos do aluno. Só o coach grava (regras).
@@ -110,8 +128,11 @@ export const salvarHorariosLivres = (livres: Horario[], duracaoMin: number) =>
   setDoc(doc(db, 'config', 'horarios'), { livres: ordenarHorarios(livres).map((h) => ({ dia: h.dia, hora: h.hora })), duracaoMin })
 
 // Grava os fixos e apaga, no mesmo lote, as remarcações que deixaram de valer (o coach pode apagar qualquer uma).
-export function salvarFixos(alunoId: string, fixos: Horario[], apagarRemarcacoes: string[] = []) {
+// `pacote` (aluno com pacote em andamento): no mesmo lote o perfil guarda as aulas já feitas (contadas com os fixos antigos,
+// feitasDoPacote) e recomeça a contagem em `desde`, então os fixos novos valem só dali em diante.
+export function salvarFixos(alunoId: string, fixos: Horario[], apagarRemarcacoes: string[] = [], pacote?: { feitas: number; desde: number }) {
   const lote = writeBatch(db)
+  if (pacote) lote.update(doc(db, 'usuarios', alunoId), { pacoteFeitas: pacote.feitas, pacoteDesde: Timestamp.fromMillis(pacote.desde) })
   lote.set(doc(db, 'agenda', alunoId), { fixos: ordenarHorarios(fixos).map((h) => ({ dia: h.dia, hora: h.hora })), atualizadoEm: serverTimestamp() })
   for (const id of apagarRemarcacoes) lote.delete(doc(db, 'remarcacoes', id))
   return lote.commit()
@@ -133,6 +154,48 @@ export async function criarRemarcacao(uid: string, n: number, deEm: number, para
 
 // Aluno (com mais de 24 h) ou coach: apaga a remarcação e a aula volta ao horário fixo.
 export const cancelarRemarcacao = (id: string) => deleteDoc(doc(db, 'remarcacoes', id))
+
+// Avaliação física agendada (fase 5b). O id `{alunoId}_{mes}_{n}` limita a quantidade por mês (regras); `n` vem de primeiroNLivre.
+// Aluno agenda para si e avisa o coach; o coach agenda para um aluno (sem aviso). `em` em ms.
+export async function criarAgendamentoAvaliacao(alunoId: string, n: number, em: number, porCoach: boolean) {
+  const mes = mesDe(em)
+  await setDoc(doc(db, 'agendamentosAvaliacao', idAgendamento(alunoId, mes, n)), { alunoId, em: Timestamp.fromMillis(em), mes, criadaEm: serverTimestamp() })
+  if (!porCoach) avisarCoach('avaliacao')
+}
+export const apagarAgendamentoAvaliacao = (id: string) => deleteDoc(doc(db, 'agendamentosAvaliacao', id))
+
+// Reposições (fase 6). Desmarcação: o id `{alunoId}_{mes}_{n}` limita as do aluno por mês (regras); `n` vem de primeiroNLivre/nDoCoach.
+// `em` = instante da aula fixa original (ms). O aluno só grava `repoe` e avisa o coach; o coach grava qualquer tipo, sem aviso.
+export async function criarDesmarcacao(alunoId: string, n: number, em: number, tipo: TipoDesmarcacao, porCoach: boolean) {
+  await setDoc(doc(db, 'desmarcacoes', idDesmarcacao(alunoId, mesDe(em), n)), { alunoId, em: Timestamp.fromMillis(em), tipo, criadaEm: serverTimestamp() })
+  if (!porCoach) avisarCoach('desmarcou')
+}
+// Aluno (a mais de 24 h, sem reposição ligada) ou coach: desfaz a desmarcação. O coach pode levar a reposição junto (`reposicaoId`).
+export function apagarDesmarcacao(id: string, reposicaoId?: string) {
+  const lote = writeBatch(db)
+  if (reposicaoId) lote.delete(doc(db, 'reposicoes', reposicaoId))
+  lote.delete(doc(db, 'desmarcacoes', id))
+  return lote.commit()
+}
+// Coach: troca o tipo de uma marcação. As faixas de n mudam (repoe 1..49, cancelada/falta 50..99), então apaga a antiga e grava a nova
+// no mesmo lote; se havia reposição ligada, ela sai junto (só `repoe` dá direito).
+export function trocarTipoDesmarcacao(antiga: Desmarcacao, tipo: TipoDesmarcacao, n: number, reposicaoId?: string) {
+  const novoId = idDaTroca(antiga, n)
+  // Mesmo id (cancelada e faltou): a regra só deixa mudar `tipo`, então é um update simples.
+  if (novoId === antiga.id && !reposicaoId) return updateDoc(doc(db, 'desmarcacoes', antiga.id), { tipo })
+  const lote = writeBatch(db)
+  if (reposicaoId) lote.delete(doc(db, 'reposicoes', reposicaoId))
+  lote.delete(doc(db, 'desmarcacoes', antiga.id))
+  lote.set(doc(db, 'desmarcacoes', novoId), { alunoId: antiga.alunoId, em: Timestamp.fromMillis(antiga.em), tipo, criadaEm: serverTimestamp() })
+  return lote.commit()
+}
+// Reposição de UMA desmarcação `repoe`: o id é o da desmarcação. `em` = horário da reposição (ms).
+export async function criarReposicao(alunoId: string, desmarcacaoId: string, em: number, porCoach: boolean) {
+  await setDoc(doc(db, 'reposicoes', desmarcacaoId), { alunoId, em: Timestamp.fromMillis(em), criadaEm: serverTimestamp() })
+  if (!porCoach) avisarCoach('reposicao')
+}
+// Aluno (a mais de 24 h) ou coach: cancela a reposição e o crédito volta.
+export const cancelarReposicao = (id: string) => deleteDoc(doc(db, 'reposicoes', id))
 
 export const informarPagamento = (uid: string) =>
   updateDoc(doc(db, 'usuarios', uid), { pagamentoInformadoEm: serverTimestamp() })
@@ -330,7 +393,7 @@ export async function excluirMeso(mesoId: string) {
 export async function apagarAluno(uid: string) {
   await getDocFromServer(doc(db, 'usuarios', uid)) // offline: erro na hora (senão o pedido ficaria na fila e a tela esperando)
   await setDoc(doc(db, 'exclusoes', uid), { em: serverTimestamp() })
-  for (const col of ['registros', 'relatorios', 'mesos', 'cardios', 'feedbacks', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'remarcacoes']) {
+  for (const col of ['registros', 'relatorios', 'mesos', 'cardios', 'feedbacks', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'remarcacoes', 'agendamentosAvaliacao', 'desmarcacoes', 'reposicoes']) {
     const docs = (await getDocsFromServer(query(collection(db, col), where('alunoId', '==', uid)))).docs
     for (let i = 0; i < docs.length; i += 400) {
       const b = writeBatch(db)

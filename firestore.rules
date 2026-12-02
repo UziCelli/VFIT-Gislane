@@ -94,6 +94,15 @@ service cloud.firestore {
       return v is string && v.size() >= 1 && v.size() <= 64;
     }
 
+    // Pacote de aulas no perfil (fase 5a): pacoteDesde = instante a partir do qual as aulas contam; pacoteFeitas = aulas já
+    // consumidas antes dele (inteiro 0..200). Só o coach grava (o update do aluno é hasOnly).
+    function pacoteDesdeValido(v) {
+      return v is timestamp;
+    }
+    function pacoteFeitasValido(v) {
+      return v is int && v >= 0 && v <= 200;
+    }
+
     match /usuarios/{uid} {
       // Lê o próprio mesmo bloqueado (o app mostra a tela "bloqueado").
       allow read: if isCoach() || (signedIn() && request.auth.uid == uid);
@@ -103,7 +112,9 @@ service cloud.firestore {
       allow create, update: if isCoach()
         && (request.auth.uid == uid || request.resource.data.papel == 'aluno')
         && (!('mensalidade' in request.resource.data) || mensalidadeValida(request.resource.data.mensalidade))
-        && (!('planoId' in request.resource.data) || planoIdValido(request.resource.data.planoId));
+        && (!('planoId' in request.resource.data) || planoIdValido(request.resource.data.planoId))
+        && (!('pacoteDesde' in request.resource.data) || pacoteDesdeValido(request.resource.data.pacoteDesde))
+        && (!('pacoteFeitas' in request.resource.data) || pacoteFeitasValido(request.resource.data.pacoteFeitas));
       allow delete: if isCoach();
 
       // Cadastro próprio: sempre aluno, sem pagoAte, com o e-mail do login. Dois jeitos:
@@ -347,7 +358,7 @@ service cloud.firestore {
     // Promoção da demo grátis: config/demo = { aberta, ate?, whatsapp? }. Só o coach (2º fator) grava; quem está
     // logado lê (o cadastro lê para decidir se nasce 'demo'). whatsapp = número do coach só com dígitos (DDI+DDD+número),
     // para o botão "Falar com o coach" do lead; opcional.
-    // config/horarios (agenda, fase 3) = { livres: [{ dia 0..6 (0 = domingo), hora 'HH:MM' }] (até 60), duracaoMin 30..180 }:
+    // config/horarios (agenda, fase 3) = { livres: [{ dia 0..6 (0 = domingo), hora 'HH:MM' }] (até 504, a grade inteira de 15 em 15), duracaoMin 30..180 }:
     // horários em que o coach atende. Só o coach grava; quem está logado lê. A regra não itera a lista: o formato de
     // cada item é conferido só no app (src/lib/aulas.ts); o coach é o único que grava.
     match /config/{id} {
@@ -361,7 +372,7 @@ service cloud.firestore {
       allow create, update: if isCoach() && id == 'horarios'
         && request.resource.data.keys().hasOnly(['livres', 'duracaoMin'])
         && request.resource.data.keys().hasAll(['livres', 'duracaoMin'])
-        && request.resource.data.livres is list && request.resource.data.livres.size() <= 60
+        && request.resource.data.livres is list && request.resource.data.livres.size() <= 504
         && request.resource.data.duracaoMin is int && request.resource.data.duracaoMin >= 30 && request.resource.data.duracaoMin <= 180;
       allow delete: if isCoach() && (id == 'demo' || id == 'horarios');
     }
@@ -545,13 +556,33 @@ service cloud.firestore {
     }
     // Planos dos alunos presenciais com app (fase 2): planos/{id}. Só o coach cria e altera; ninguém apaga (desativar = ativo:false).
     // O aluno lê (get) só o plano do próprio perfil (usuarios/{uid}.planoId, que só o coach grava); lista é do coach.
+    // Fase 5a: `tipo` opcional (ausente = 'mensal', planos antigos seguem válidos). mensal e pacote têm aulasSemana e remarcacoesSemana;
+    // pacote também aulasPacote (1..200); online só nome e valor (sem avaliacoesMes); híbrida exige avaliacoesMes (0..4) e não tem aulas.
+    // Fase 6: `valor` é opcional (o preço é por aluno, na mensalidade do perfil; planos antigos com valor seguem válidos).
+    // `reposicoesMes` (0..8, opcional, ausente = 0) só em mensal e pacote: reposições que o aluno ganha por mês.
+    // O limite de aulas do pacote fica só no app (a regra não conta aulas).
     function planoValido(d) {
-      return d.keys().hasOnly(['nome', 'valor', 'aulasSemana', 'remarcacoesSemana', 'ativo', 'criadoEm'])
-        && d.keys().hasAll(['nome', 'valor', 'aulasSemana', 'remarcacoesSemana', 'ativo', 'criadoEm'])
+      let tipo = d.get('tipo', 'mensal');
+      return d.keys().hasOnly(['nome', 'valor', 'tipo', 'aulasSemana', 'remarcacoesSemana', 'aulasPacote', 'avaliacoesMes', 'reposicoesMes', 'ativo', 'criadoEm'])
+        && d.keys().hasAll(['nome', 'ativo', 'criadoEm'])
         && d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 40
-        && mensalidadeValida(d.valor)
-        && d.aulasSemana is int && d.aulasSemana >= 1 && d.aulasSemana <= 7
-        && d.remarcacoesSemana is int && d.remarcacoesSemana >= 0 && d.remarcacoesSemana <= 2
+        && (!('valor' in d) || mensalidadeValida(d.valor))
+        && tipo in ['mensal', 'pacote', 'online', 'hibrida']
+        && (tipo in ['mensal', 'pacote']
+            ? (d.keys().hasAll(['aulasSemana', 'remarcacoesSemana'])
+               && d.aulasSemana is int && d.aulasSemana >= 1 && d.aulasSemana <= 7
+               && d.remarcacoesSemana is int && d.remarcacoesSemana >= 0 && d.remarcacoesSemana <= 2)
+            : !('aulasSemana' in d) && !('remarcacoesSemana' in d))
+        && (tipo == 'pacote'
+            ? (d.keys().hasAll(['aulasPacote']) && d.aulasPacote is int && d.aulasPacote >= 1 && d.aulasPacote <= 200)
+            : !('aulasPacote' in d))
+        && (tipo == 'online'
+            ? !('avaliacoesMes' in d)
+            : (!('avaliacoesMes' in d) || (d.avaliacoesMes is int && d.avaliacoesMes >= 0 && d.avaliacoesMes <= 4)))
+        && (tipo != 'hibrida' || 'avaliacoesMes' in d)
+        && (tipo in ['mensal', 'pacote']
+            ? (!('reposicoesMes' in d) || (d.reposicoesMes is int && d.reposicoesMes >= 0 && d.reposicoesMes <= 8))
+            : !('reposicoesMes' in d))
         && d.ativo is bool;
     }
     match /planos/{planoId} {
@@ -596,13 +627,15 @@ service cloud.firestore {
     function remarcacaoValida(d, id) {
       let eu = me();
       let plano = get(/databases/$(database)/documents/planos/$(eu.get('planoId', 'x'))).data;
+      // Só plano com aulas (mensal ou pacote; sem tipo conta como mensal). O limite de aulas do pacote fica só no app.
       let n = int(id[id.size() - 1:id.size()]);
       return d.keys().hasOnly(['alunoId', 'deEm', 'paraEm', 'semana', 'criadaEm'])
         && d.keys().hasAll(['alunoId', 'deEm', 'paraEm', 'semana', 'criadaEm'])
         && d.alunoId == request.auth.uid
         && liberado() && eu.get('planoId', null) is string && plano.ativo == true
+        && plano.get('tipo', 'mensal') in ['mensal', 'pacote']
         && d.semana is string && d.semana.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
-        && n >= 1 && n <= plano.remarcacoesSemana
+        && n >= 1 && n <= plano.get('remarcacoesSemana', 0)
         && id == request.auth.uid + '_' + d.semana + '_' + string(n)
         && d.criadaEm == request.time
         && d.deEm is timestamp && d.paraEm is timestamp && d.deEm != d.paraEm
@@ -617,6 +650,119 @@ service cloud.firestore {
       allow create: if signedIn() && remarcacaoValida(request.resource.data, id);
       allow delete: if isCoach()
         || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.deEm > request.time + duration.value(24, 'h'));
+    }
+
+    // Avaliações físicas agendadas (fase 5b): agendamentosAvaliacao/{alunoId}_{mes}_{n}. (`avaliacoes` já guarda as medidas.)
+    // `mes` = 'YYYY-MM' de SP de `em`. O id com n de 1 até `avaliacoesMes` do plano limita a quantidade por mês sem contar
+    // documentos. O aluno só agenda em horário livre do coach, a 24 h ou mais; o coach agenda sem essas conferências.
+    // Fora da regra (só no app): `em` não cair em aula nem em outro agendamento do aluno; sem controle de vagas.
+    function mesSP(t) {
+      let l = t - duration.value(3, 'h');
+      return string(l.year()) + '-' + (l.month() < 10 ? '0' : '') + string(l.month());
+    }
+    function agendamentoBasico(d, id) {
+      let n = int(id[id.size() - 1:id.size()]);
+      return d.keys().hasOnly(['alunoId', 'em', 'mes', 'criadaEm'])
+        && d.keys().hasAll(['alunoId', 'em', 'mes', 'criadaEm'])
+        && d.alunoId is string && d.alunoId.size() >= 1 && d.alunoId.size() <= 128
+        && d.em is timestamp && d.mes is string && d.mes == mesSP(d.em)
+        && n >= 1 && id == d.alunoId + '_' + d.mes + '_' + string(n)
+        && d.criadaEm == request.time;
+    }
+    function agendamentoDoAluno(d, id) {
+      let eu = me();
+      let plano = get(/databases/$(database)/documents/planos/$(eu.get('planoId', 'x'))).data;
+      let n = int(id[id.size() - 1:id.size()]);
+      return agendamentoBasico(d, id)
+        && d.alunoId == request.auth.uid
+        && liberado() && eu.get('planoId', null) is string && plano.ativo == true
+        && plano.get('tipo', 'mensal') != 'online'
+        && n <= plano.get('avaliacoesMes', 0)
+        && d.em >= request.time + duration.value(24, 'h')
+        && d.em.seconds() == 0 && d.em.nanos() == 0
+        && horarioSP(d.em) in get(/databases/$(database)/documents/config/horarios).data.livres;
+    }
+    match /agendamentosAvaliacao/{id} {
+      allow read: if isCoach() || (signedIn() && resource.data.alunoId == request.auth.uid);
+      allow create: if (isCoach() && agendamentoBasico(request.resource.data, id))
+        || (signedIn() && agendamentoDoAluno(request.resource.data, id));
+      allow delete: if isCoach()
+        || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.em > request.time + duration.value(24, 'h'));
+    }
+
+    // Reposições de aulas (fase 6, docs/plano-demo-planos-agenda.md). Horário de SP como acima.
+    // desmarcacoes/{alunoId}_{AAAA-MM}_{n}: `AAAA-MM` = mês de SP da aula desmarcada `em`. O id com n de 1 até `reposicoesMes`
+    // do plano limita as reposições por mês sem contar documentos (igual a agendamentosAvaliacao; n pode ter 2 dígitos).
+    // tipo: 'repoe' (dá direito a reposição), 'cancelada' (não repõe) e 'falta'. O aluno só cria `repoe`, com 24 h ou mais, de um
+    // horário fixo. O coach não tem limite do plano: n de 1 a 99 (convenção do app: `repoe` do coach usa 1..49 e `cancelada`/`falta`
+    // usam 50..99, para não gastar as vagas do aluno, que só passa com n <= reposicoesMes).
+    // reposicoes/{mesmo id}: a aula de reposição de UMA desmarcação `repoe` (o id amarra: uma reposição por desmarcação).
+    // Fora da regra (só no app): a mesma aula não ser desmarcada duas vezes (o id não leva a data da aula), a reposição não cair em
+    // aula/avaliação do aluno nem na janela de 4 semanas, o saldo, apagar a reposição antes de o coach trocar a desmarcação para
+    // `cancelada`/`falta`, e a aula remarcada/reposição não ser desmarcada; sem controle de vagas.
+    function desmarcacaoBasica(d, id) {
+      let prefixo = d.alunoId + '_' + mesSP(d.em) + '_';
+      let n = int(id[prefixo.size():id.size()]);
+      return d.keys().hasOnly(['alunoId', 'em', 'tipo', 'criadaEm'])
+        && d.keys().hasAll(['alunoId', 'em', 'tipo', 'criadaEm'])
+        && d.alunoId is string && d.alunoId.size() >= 1 && d.alunoId.size() <= 128
+        && d.em is timestamp && d.em.seconds() == 0 && d.em.nanos() == 0
+        && d.tipo in ['repoe', 'cancelada', 'falta']
+        && id.size() > prefixo.size() && id[0:prefixo.size()] == prefixo
+        && n >= 1 && n <= 99 && id == prefixo + string(n)
+        && d.criadaEm == request.time;
+    }
+    function desmarcacaoDoAluno(d, id) {
+      let eu = me();
+      let plano = get(/databases/$(database)/documents/planos/$(eu.get('planoId', 'x'))).data;
+      let prefixo = d.alunoId + '_' + mesSP(d.em) + '_';
+      return desmarcacaoBasica(d, id)
+        && d.alunoId == request.auth.uid && d.tipo == 'repoe'
+        && liberado() && eu.get('planoId', null) is string && plano.ativo == true
+        && plano.get('tipo', 'mensal') in ['mensal', 'pacote']
+        && int(id[prefixo.size():id.size()]) <= plano.get('reposicoesMes', 0)
+        && d.em >= request.time + duration.value(24, 'h')
+        && horarioSP(d.em) in get(/databases/$(database)/documents/agenda/$(request.auth.uid)).data.fixos;
+    }
+    match /desmarcacoes/{id} {
+      allow read: if isCoach() || (signedIn() && resource.data.alunoId == request.auth.uid);
+      allow create: if (isCoach() && desmarcacaoBasica(request.resource.data, id))
+        || (signedIn() && desmarcacaoDoAluno(request.resource.data, id));
+      // O coach só troca o tipo (campos fechados e id intactos); o aluno não altera.
+      allow update: if isCoach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tipo'])
+        && request.resource.data.tipo in ['repoe', 'cancelada', 'falta'];
+      allow delete: if isCoach()
+        || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.tipo == 'repoe'
+            && resource.data.em > request.time + duration.value(24, 'h')
+            && !exists(/databases/$(database)/documents/reposicoes/$(id)));
+    }
+    function reposicaoBasica(d, id) {
+      let desm = get(/databases/$(database)/documents/desmarcacoes/$(id)).data;
+      return d.keys().hasOnly(['alunoId', 'em', 'criadaEm'])
+        && d.keys().hasAll(['alunoId', 'em', 'criadaEm'])
+        && d.alunoId is string
+        && d.em is timestamp && d.em.seconds() == 0 && d.em.nanos() == 0
+        && exists(/databases/$(database)/documents/desmarcacoes/$(id))
+        && desm.tipo == 'repoe' && desm.alunoId == d.alunoId
+        && d.criadaEm == request.time;
+    }
+    function reposicaoDoAluno(d, id) {
+      let eu = me();
+      let plano = get(/databases/$(database)/documents/planos/$(eu.get('planoId', 'x'))).data;
+      return reposicaoBasica(d, id)
+        && d.alunoId == request.auth.uid
+        && liberado() && eu.get('planoId', null) is string && plano.ativo == true
+        && plano.get('tipo', 'mensal') in ['mensal', 'pacote']
+        && d.em >= request.time + duration.value(24, 'h')
+        && horarioSP(d.em) in get(/databases/$(database)/documents/config/horarios).data.livres
+        && !(horarioSP(d.em) in get(/databases/$(database)/documents/agenda/$(request.auth.uid)).data.fixos);
+    }
+    match /reposicoes/{id} {
+      allow read: if isCoach() || (signedIn() && resource.data.alunoId == request.auth.uid);
+      allow create: if (isCoach() && reposicaoBasica(request.resource.data, id))
+        || (signedIn() && reposicaoDoAluno(request.resource.data, id));
+      allow delete: if isCoach()
+        || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.em > request.time + duration.value(24, 'h'));
     }
 
     match /maquinas/{id} {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { aulasDasSemanas } from './aulas'
 import {
-  distanciaMin, horariosParaAvaliacao, idAgendamento, lerAgendamento, mesDe, primeiroNLivre, proximaAvaliacao, recomendados, rotuloAvaliacao,
+  bateComAvaliacao, distanciaMin, horariosParaAvaliacao, idAgendamento, lerAgendamento, mesDe, primeiroNLivre, proximaAvaliacao, recomendados, rotuloAvaliacao,
   textoRestam, textoSugeridos, textoUsou, TEXTO_PRIMEIRA, ultimaAvaliacao, usadasNoMes, type Agendamento,
 } from './avaliacaoAgenda'
 
@@ -131,5 +131,17 @@ describe('textos', () => {
     expect(textoRestam(2, 1, '2026-12')).toBe('0 de 1 disponíveis em dezembro')
     expect(textoUsou(1, 1, '2026-12')).toBe('Já usou 1 de 1 em dezembro')
     expect(TEXTO_PRIMEIRA).toContain('Primeira avaliação')
+  })
+})
+
+describe('bateComAvaliacao', () => {
+  it('aula que sobrepõe uma avaliação marcada bate; encostada não', () => {
+    const a = [ag('2026-12-10 07:00')]
+    expect(bateComAvaliacao(sp('2026-12-10 07:00'), a)).toBe(true)
+    expect(bateComAvaliacao(sp('2026-12-10 07:30'), a)).toBe(true)
+    expect(bateComAvaliacao(sp('2026-12-10 08:00'), a)).toBe(false)
+    expect(bateComAvaliacao(sp('2026-12-10 06:00'), a)).toBe(false)
+    expect(bateComAvaliacao(sp('2026-12-10 06:30'), a, 30)).toBe(false)
+    expect(bateComAvaliacao(sp('2026-12-10 07:00'), [])).toBe(false)
   })
 })

@@ -88,6 +88,11 @@ export function horariosParaAvaliacao(
   return [...r].sort((a, b) => a - b)
 }
 
+// Uma aula em `t` bate com alguma avaliação marcada (sobrepõe `duracaoMin`)? Usado na remarcação e no cancelamento dela,
+// para não juntar aula e avaliação no mesmo horário em qualquer ordem das ações.
+export const bateComAvaliacao = (t: number, ags: Agendamento[], duracaoMin = 60) =>
+  ags.some((a) => t < a.em + duracaoMin * MIN && a.em < t + duracaoMin * MIN)
+
 // Recomendados: os horários cuja hora do dia fica a até 60 min da hora da última avaliação (comparar medidas na mesma hora do dia
 // dá mais reprodutibilidade). Ordem: mais perto primeiro (mesma hora primeiro), depois a data. Sem última avaliação: nenhum.
 export function recomendados(horarios: number[], ultima: number | null): number[] {

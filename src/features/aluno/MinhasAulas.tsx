@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import { criarRemarcacao, cancelarRemarcacao } from '../../lib/acoes'
 import {
-  anoMesSP, aulasNoMes, horarioDe, nomeMes, opcoesDeRemarcacao, podeCancelar, podeRemarcar, primeiroNLivre, remarcacoesNaSemana, rotuloAula,
+  anoMesSP, aulasNoMes, DURACAO_PADRAO, horarioDe, nomeMes, opcoesDeRemarcacao, podeCancelar, podeRemarcar, primeiroNLivre, remarcacoesNaSemana, rotuloAula,
   rotuloDia, segundaSP, semanaDe, textoRemarcou, type Aula, type Horario, type PacoteBase,
 } from '../../lib/aulas'
 import { aulasDoAluno, resumoPlano, textoAvaliacoes, textoPacoteAluno, type PlanoComId } from '../../lib/planos'
 import { TEXTO_SEM_INTERNET, useHoje, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import { usePlanoDoAluno } from '../../lib/usePlanos'
-import { useFixos, useHorariosCoach, useRemarcacoesDoAluno } from '../../lib/useAgenda'
+import { useAgendamentosDoAluno, useFixos, useHorariosCoach, useRemarcacoesDoAluno } from '../../lib/useAgenda'
+import { bateComAvaliacao } from '../../lib/avaliacaoAgenda'
 import { diasDe, horasDe } from '../../lib/painelHorarios'
 import PainelHorarios from '../agenda/PainelHorarios'
 import { IcSeta } from '../../icones'
@@ -75,6 +76,9 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
   const fixos = useFixos(uid)
   const rem = useRemarcacoesDoAluno(uid)
   const horarios = useHorariosCoach()
+  // Avaliações marcadas: uma aula não pode ir (remarcar) nem voltar (cancelar a remarcação) para o horário de uma delas.
+  const ags = useAgendamentosDoAluno(plano && plano.avaliacoesMes > 0 ? uid : null)
+  const duracao = horarios.dados?.duracaoMin ?? DURACAO_PADRAO
   const semInternet = useSemInternet()
   const [aula, setAula] = useState<Aula | null>(null) // aula que está sendo remarcada
   const [novo, setNovo] = useState<number | null>(null) // horário escolhido, esperando confirmar
@@ -132,7 +136,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                   {a.remarcada && a.deEm !== undefined && <p className="text-xs text-slate-400">Era {rotuloAula(a.deEm)}</p>}
                   <div className="flex flex-wrap gap-2">
                     {podeRemarcar(a, rem.dados, uid, limite, agora) && <Botao onClick={() => { setAula(a); setNovo(null); setErro('') }}>Remarcar</Botao>}
-                    {a.remarcacaoId && a.deEm !== undefined && rem.dados.some((r) => r.id === a.remarcacaoId && podeCancelar(r, agora, todas)) && (
+                    {a.remarcacaoId && a.deEm !== undefined && rem.dados.some((r) => r.id === a.remarcacaoId && podeCancelar(r, agora, todas) && !bateComAvaliacao(r.deEm, ags.dados, duracao)) && (
                       cancelando === a.remarcacaoId ? (
                         <>
                           <Botao tipo="alerta" onClick={() => { setErro(''); cancelarRemarcacao(a.remarcacaoId!).catch(falha); setCancelando(null) }}>Voltar para {rotuloAula(a.deEm)}</Botao>
@@ -155,7 +159,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
           <h2 className="text-base font-bold">Remarcar {rotuloAula(aula.inicio)}</h2>
           {novo === null ? (
             (() => {
-              const op = horarios.dados ? opcoesDeRemarcacao(aula, horarios.dados.livres, todas, agora) : []
+              const op = horarios.dados ? opcoesDeRemarcacao(aula, horarios.dados.livres, todas, agora).filter((t) => !bateComAvaliacao(t, ags.dados, duracao)) : []
               const hs = op.map(horarioDe)
               const chave = (h: Horario) => `${h.dia}${h.hora}`
               const porHorario = new Map(op.map((t) => [chave(horarioDe(t)), t]))

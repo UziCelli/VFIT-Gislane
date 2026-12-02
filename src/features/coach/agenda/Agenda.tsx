@@ -2,13 +2,15 @@ import { collection, query, where } from 'firebase/firestore'
 import { useMemo, useState } from 'react'
 import type { Usuario } from '../../../lib/acesso'
 import { cancelarRemarcacao, salvarHorariosLivres } from '../../../lib/acoes'
-import { aulasDasSemanas, ocupanteDoOriginal, DIAS_CURTOS, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, horaValida, horarioValido, LIVRES_MAX, mesmoHorario, ordenarHorarios, rotuloAula, segundaSP, type Horario } from '../../../lib/aulas'
+import { aulasDasSemanas, ocupanteDoOriginal, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, LIVRES_MAX, mesmoHorario, rotuloAula, segundaSP, type Horario } from '../../../lib/aulas'
 import { db } from '../../../lib/firebase'
 import { useHoje, useLista, useSemInternet, TEXTO_SEM_INTERNET } from '../../../lib/hooks'
 import { registrarErro } from '../../../lib/log'
 import { useHorariosCoach, useTodasRemarcacoes, useTodosFixos } from '../../../lib/useAgenda'
 import { BotaoVoltar } from '../../../voltar'
-import { Aviso, Botao, Campo, campoBase, Cartao, Pagina } from '../../../ui'
+import { DIAS_SEMANA, horasDoPeriodo, PERIODOS, soCheias, type PeriodoId } from '../../../lib/painelHorarios'
+import { Aviso, Botao, campoBase, Cartao, Pagina } from '../../../ui'
+import PainelHorarios from '../../agenda/PainelHorarios'
 
 const DIA = 24 * 3600_000
 const GRAVAR = 'Não deu para gravar. Tente de novo.'
@@ -102,53 +104,29 @@ export default function Agenda() {
   )
 }
 
-// Meus horários livres: dia + hora em que o coach atende. Grava ao tocar (sem await: a tela já mostra o valor).
+// Meus horários livres: painel por período, um botão por horário. Grava ao tocar (sem await: a tela já mostra o valor).
 function Livres({ livres, duracaoMin, onErro }: { livres: Horario[]; duracaoMin: number; onErro: (e: unknown) => void }) {
-  const [dia, setDia] = useState(2)
-  const [hora, setHora] = useState('18:00')
-  const novo: Horario = { dia, hora }
-  const repetido = livres.some((h) => mesmoHorario(h, novo))
+  const [quebrados, setQuebrados] = useState(false)
   const cheio = livres.length >= LIVRES_MAX
   const salvar = (l: Horario[], d = duracaoMin) => salvarHorariosLivres(l, d).catch(onErro)
-  const ok = horarioValido(novo) && horaValida(hora)
+  const mostraQuebrados = quebrados || !soCheias(livres) // com horário quebrado já salvo, os de 15 em 15 ficam ligados
+  const linhas = Object.fromEntries(PERIODOS.map((p) => [p.id, horasDoPeriodo(p.id, mostraQuebrados, livres.map((h) => h.hora))])) as Record<PeriodoId, string[]>
+  const ativo = (h: Horario) => livres.some((x) => mesmoHorario(x, h))
   return (
     <Cartao className="space-y-3">
       <h2 className="text-base font-bold">Meus horários livres</h2>
       <p className="text-xs text-slate-400">Os alunos só remarcam para estes horários.</p>
-      {livres.length === 0 ? (
-        <p className="text-sm text-slate-400">Nenhum horário ainda.</p>
-      ) : (
-        <ul className="flex flex-wrap gap-2">
-          {ordenarHorarios(livres).map((h) => (
-            <li key={`${h.dia}${h.hora}`}>
-              <button
-                aria-label={`Remover ${DIAS_LONGOS[h.dia]} ${h.hora}`}
-                className="min-h-11 rounded-full border border-slate-700 bg-slate-800 px-3 text-sm font-semibold"
-                onClick={() => salvar(livres.filter((x) => !mesmoHorario(x, h)))}
-              >
-                {DIAS_CURTOS[h.dia]} {h.hora} ✕
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (ok && !repetido && !cheio) salvar([...livres, novo])
-        }}
-      >
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-slate-400">Dia</span>
-          <select className={`${campoBase} min-h-11 px-2`} value={dia} onChange={(e) => setDia(Number(e.target.value))}>
-            {DIAS_LONGOS.map((n, i) => <option key={n} value={i}>{n}</option>)}
-          </select>
-        </label>
-        <Campo rotulo="Hora" type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
-        <Botao tipo="primario" disabled={!ok || repetido || cheio}>Adicionar</Botao>
-      </form>
-      {repetido && <p className="text-sm text-amber-300">Esse horário já está na lista.</p>}
+      <label className="flex min-h-11 items-center gap-2 text-sm">
+        <input type="checkbox" className="h-5 w-5" checked={mostraQuebrados} disabled={!soCheias(livres)} onChange={(e) => setQuebrados(e.target.checked)} />
+        Horários quebrados (de 15 em 15)
+      </label>
+      <PainelHorarios
+        mostrarVazios
+        dias={DIAS_SEMANA}
+        linhas={linhas}
+        estado={(h) => (ativo(h) ? 'ativo' : cheio ? 'off' : 'livre')}
+        onToque={(h) => salvar(ativo(h) ? livres.filter((x) => !mesmoHorario(x, h)) : [...livres, h])}
+      />
       {cheio && <p className="text-sm text-amber-300">Máximo de {LIVRES_MAX} horários.</p>}
       <label className="flex flex-col gap-1 text-sm">
         <span className="text-slate-400">Duração da aula (minutos)</span>

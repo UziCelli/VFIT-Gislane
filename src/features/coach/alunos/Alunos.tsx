@@ -14,7 +14,7 @@ import { usePlanos } from '../../../lib/usePlanos'
 import { aulasDoAluno, temAulas, textoPacoteCoach, tipoDoPlano, type PlanoComId } from '../../../lib/planos'
 import { DURACAO_PADRAO, anoMesSP, aulasDoPacote, lerPacote, aulasNoMes, nomeMes, rotuloDia, situacaoPacote } from '../../../lib/aulas'
 import { useDesmarcacoes, useHorariosCoach, useReposicoes, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
-import { conflitosDaRenovacao, conflitosDoPlanoNovo, instantesQueNaoContam, saldoReposicao, textoConflitoRenovacao } from '../../../lib/reposicoes'
+import { conflitosDaMudanca, instantesQueNaoContam, saldoReposicao, SEMANAS_SIMULACAO, textoConflitoRenovacao } from '../../../lib/reposicoes'
 import MarcarReposicao from '../../agenda/MarcarReposicao'
 import { Avatar } from '../../../avatar'
 import type { Foto } from '../../../lib/acesso'
@@ -127,9 +127,13 @@ export default function Alunos() {
     const repos = reposTodas.filter((r) => r.alunoId === a.id)
     const ags = avsTodas.dados.filter((v) => v.alunoId === a.id)
     const dur = horariosCoach.dados?.duracaoMin ?? DURACAO_PADRAO
-    const cs = tipoDoPlano(p) === 'pacote'
-      ? p.aulasPacote ? conflitosDaRenovacao(fixos, rem, agoraMs, p.aulasPacote, repos, ags, dur, instantesQueNaoContam(desmDe(a.id))) : []
-      : conflitosDoPlanoNovo(aulasDoAluno(p, fixos, rem, undefined, agoraMs, 4, desmDe(a.id), repos).todas, agoraMs, repos, ags, dur) // mensal recria as aulas dos fixos
+    // Regra única: simula as aulas antes (plano e pacote de hoje) e depois (plano novo; pacote recomeça agora) e confere as que entram.
+    const planoHoje = planos.find((x) => x.id === a.planoId) ?? null
+    const baseDepois = tipoDoPlano(p) === 'pacote' ? { desde: agoraMs, feitas: 0 } : undefined
+    const nc = desmDe(a.id)
+    const antes = aulasDoAluno(planoHoje, fixos, rem, lerPacote(a), agoraMs, SEMANAS_SIMULACAO, nc, repos).doPlano
+    const depois = aulasDoAluno(p, fixos, rem, baseDepois, agoraMs, SEMANAS_SIMULACAO, nc, repos).doPlano
+    const cs = conflitosDaMudanca(antes, depois, repos, ags, agoraMs, dur)
     return cs.length > 0 ? textoConflitoRenovacao(cs[0], cs.length - 1, acao) : null
   }
   const desmDe = (id: string) => desmTodas.filter((d) => d.alunoId === id)

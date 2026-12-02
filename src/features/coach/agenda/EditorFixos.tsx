@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { salvarFixos } from '../../../lib/acoes'
 import { DURACAO_PADRAO, FIXOS_MAX, feitasDoPacote, mesmoHorario, ordenarHorarios, passaDoPlano, remarcacoesEmConflito, rotuloAula, type Horario, type PacoteBase, type Remarcacao } from '../../../lib/aulas'
-import type { PlanoComId } from '../../../lib/planos'
+import { aulasDoAluno, type PlanoComId } from '../../../lib/planos'
 import { registrarErro } from '../../../lib/log'
-import { conflitosDasRestauradas, conflitosDosFixos, instantesQueNaoContam } from '../../../lib/reposicoes'
+import { conflitosDaMudanca, instantesQueNaoContam, SEMANAS_SIMULACAO } from '../../../lib/reposicoes'
 import { rotuloAvaliacao } from '../../../lib/avaliacaoAgenda'
 import { useAgendamentosDoAluno, useDesmarcacoes, useReposicoes, useFixos, useHorariosCoach, useRemarcacoesDoAluno } from '../../../lib/useAgenda'
 import { diasDe, horasDe } from '../../../lib/painelHorarios'
@@ -36,12 +36,16 @@ export default function EditorFixos({ alunoId, nome, plano, pacote, onFechar, on
     setSel((l) => (l ?? []).some((x) => mesmoHorario(x, h)) ? (l ?? []).filter((x) => !mesmoHorario(x, h)) : (l ?? []).length < FIXOS_MAX ? [...(l ?? []), h] : l)
   }
   const n = sel?.length ?? 0
+  // Pacote em andamento: as feitas contadas com os fixos antigos e a contagem recomeçando agora com os fixos novos.
+  const pacoteNovo = (agora: number): PacoteBase | undefined => {
+    const total = plano?.tipo === 'pacote' ? plano.aulasPacote : undefined
+    return pacote && total ? { feitas: feitasDoPacote(atuais.dados, rem.dados, pacote, total, agora, instantesQueNaoContam(desm.dados)), desde: agora } : undefined
+  }
   const gravar = (apagar: string[]) => {
     setErro('')
     // Pacote em andamento: guarda as aulas já feitas (fixos antigos) e recomeça a contagem agora com os fixos novos.
     const agora = Date.now()
-    const total = plano?.tipo === 'pacote' ? plano.aulasPacote : undefined
-    const novoPacote = pacote && total ? { feitas: feitasDoPacote(atuais.dados, rem.dados, pacote, total, agora, instantesQueNaoContam(desm.dados)), desde: agora } : undefined
+    const novoPacote = pacoteNovo(agora)
     salvarFixos(alunoId, sel ?? [], apagar, novoPacote).catch((e) => {
       registrarErro('gravacao', `fixos: ${(e as { code?: string })?.code ?? e}`, e)
       onErro(`Não deu para gravar os horários de ${nome}. Tente de novo.`)
@@ -86,18 +90,19 @@ export default function EditorFixos({ alunoId, nome, plano, pacote, onFechar, on
             tipo="primario"
             disabled={sel === null || rem.carregando || desm.carregando || repos.carregando || ags.carregando || horarios.carregando} // desmarcações entram na conta do pacote; reposições e avaliações, na conferência de conflito
             onClick={() => {
-              // Só os fixos novos contam: um fixo que já existia e coincide com algo antigo não trava outras mudanças.
-              const novos = (sel ?? []).filter((h) => !atuais.dados.some((x) => mesmoHorario(x, h)))
-              const cf = conflitosDosFixos(novos, repos.dados, ags.dados, Date.now(), horarios.dados?.duracaoMin ?? DURACAO_PADRAO)
+              // Regra única: simula as aulas antes e depois de salvar (fixos novos, remarcações que serão apagadas, pacote recomeçando agora) e
+              // confere as que entram contra avaliações e reposições. Cobre fixo adicionado, fixo removido (o pacote avança) e aula restaurada.
+              const agora = Date.now()
+              const c = remarcacoesEmConflito(sel ?? [], rem.dados, agora)
+              const apagadas = new Set(c.map((r) => r.id))
+              const antes = aulasDoAluno(plano ?? null, atuais.dados, rem.dados, pacote, agora, SEMANAS_SIMULACAO, desm.dados, repos.dados).doPlano
+              const depois = aulasDoAluno(plano ?? null, sel ?? [], rem.dados.filter((r) => !apagadas.has(r.id)), pacoteNovo(agora) ?? pacote, agora, SEMANAS_SIMULACAO, desm.dados, repos.dados).doPlano
+              const cf = conflitosDaMudanca(antes, depois, repos.dados, ags.dados, agora, horarios.dados?.duracaoMin ?? DURACAO_PADRAO)
               if (cf.length > 0) {
                 const x = cf[0]
                 return setErro(`${rotuloAvaliacao(x.em)} já tem ${x.tipo === 'reposicao' ? 'uma reposição' : 'uma avaliação'} deste aluno. ${x.tipo === 'reposicao' ? 'Cancele a reposição' : 'Apague a avaliação'} ou escolha outro horário.${cf.length > 1 ? ` (mais ${cf.length - 1} conflito${cf.length > 2 ? 's' : ''})` : ''}`)
               }
               setErro('')
-              const c = remarcacoesEmConflito(sel ?? [], rem.dados, Date.now())
-              // Cancelar remarcações devolve aulas ao horário original: elas também não podem cair em avaliação ou reposição.
-              const rs = conflitosDasRestauradas(sel ?? [], c, repos.dados, ags.dados, Date.now(), horarios.dados?.duracaoMin ?? DURACAO_PADRAO)
-              if (rs.length > 0) return setErro(`Cancelar as remarcações devolveria uma aula em cima d${rs[0].tipo === 'reposicao' ? 'a reposição' : 'a avaliação'} de ${rotuloAvaliacao(rs[0].em)}. ${rs[0].tipo === 'reposicao' ? 'Cancele a reposição' : 'Apague a avaliação'} ou escolha outros horários.`)
               if (c.length > 0) setConflitos(c)
               else gravar([])
             }}

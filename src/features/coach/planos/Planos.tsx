@@ -5,10 +5,10 @@ import { ativarPlano, criarPlano, editarPlano } from '../../../lib/acoes'
 import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet } from '../../../lib/hooks'
 import { registrarErro } from '../../../lib/log'
-import { faltaDefinirReposicoes, problemaPlano, reposicoesPadrao, resumoPlano, rotuloTipo, temAulas, TIPOS, type DadosPlano, type PlanoComId, type TipoPlano } from '../../../lib/planos'
+import { aulasDoAluno, faltaDefinirReposicoes, problemaPlano, reposicoesPadrao, resumoPlano, rotuloTipo, temAulas, TIPOS, type DadosPlano, type PlanoComId, type TipoPlano } from '../../../lib/planos'
 import { usePlanos } from '../../../lib/usePlanos'
 import { DURACAO_PADRAO, lerPacote } from '../../../lib/aulas'
-import { conflitoDoPacoteMaior, textoPacoteMaior } from '../../../lib/reposicoes'
+import { conflitosDaMudanca, SEMANAS_SIMULACAO, textoPacoteMaior } from '../../../lib/reposicoes'
 import { useDesmarcacoes, useHorariosCoach, useReposicoes, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
 import { BotaoVoltar } from '../../../voltar'
 import { Aviso, Botao, Campo, Cartao, Pagina } from '../../../ui'
@@ -43,10 +43,13 @@ export default function Planos() {
     for (const a of usam(p.id)) {
       const base = lerPacote(a)
       if (!base) continue
-      const c = conflitoDoPacoteMaior(
-        fixos.dados.get(a.id) ?? [], remarc.dados.filter((r) => r.alunoId === a.id), base, p.aulasPacote, d.aulasPacote, desm.dados.filter((x) => x.alunoId === a.id),
-        repos.dados.filter((r) => r.alunoId === a.id), avs.dados.filter((v) => v.alunoId === a.id), agoraMs, horarios.dados?.duracaoMin ?? DURACAO_PADRAO,
-      )
+      const fx = fixos.dados.get(a.id) ?? []
+      const rem = remarc.dados.filter((r) => r.alunoId === a.id)
+      const ds = desm.dados.filter((x) => x.alunoId === a.id)
+      const rp = repos.dados.filter((r) => r.alunoId === a.id)
+      const antes = aulasDoAluno(p, fx, rem, base, agoraMs, SEMANAS_SIMULACAO, ds, rp).doPlano
+      const depois = aulasDoAluno({ ...p, aulasPacote: d.aulasPacote }, fx, rem, base, agoraMs, SEMANAS_SIMULACAO, ds, rp).doPlano
+      const c = conflitosDaMudanca(antes, depois, rp, avs.dados.filter((v) => v.alunoId === a.id), agoraMs, horarios.dados?.duracaoMin ?? DURACAO_PADRAO)[0]
       if (c) return textoPacoteMaior(a.nome, c)
     }
     return null

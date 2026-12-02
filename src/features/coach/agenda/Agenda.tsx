@@ -11,7 +11,7 @@ import { usePlanos } from '../../../lib/usePlanos'
 import { apagarAgendamentoAvaliacao } from '../../../lib/acoes'
 import { rotuloAvaliacao } from '../../../lib/avaliacaoAgenda'
 import { useDesmarcacoes, useHorariosCoach, useReposicoes, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
-import { conflitoDaDesmarcacaoNoPacote, textoPacoteEstendido, conflitoNoHorario, nDoCoach, textoConflito, rotuloSelo, saldoReposicao, TIPOS_DESMARCACAO, type Desmarcacao, type TipoDesmarcacao } from '../../../lib/reposicoes'
+import { conflitosDaMudanca, SEMANAS_SIMULACAO, textoPacoteEstendido, conflitoNoHorario, nDoCoach, textoConflito, rotuloSelo, saldoReposicao, TIPOS_DESMARCACAO, type Desmarcacao, type TipoDesmarcacao } from '../../../lib/reposicoes'
 import { mesDe, nomeDoMes } from '../../../lib/avaliacaoAgenda'
 import { usadasNoMes } from '../../../lib/reposicoes'
 import { BotaoVoltar } from '../../../voltar'
@@ -182,13 +182,13 @@ export default function Agenda() {
                             const perfilA = perfis.get(a.alunoId)
                             const planoA = planos.find((p) => p.id === perfilA?.planoId)
                             const baseA = perfilA ? lerPacote(perfilA) : undefined
-                            if (planoA?.tipo === 'pacote' && baseA && planoA.aulasPacote) {
-                              const c = conflitoDaDesmarcacaoNoPacote(
-                                fixos.dados.get(a.alunoId) ?? [], remarcacoes.dados.filter((r) => r.alunoId === a.alunoId), baseA, planoA.aulasPacote, todos, origem,
-                                repos.dados.filter((r) => r.alunoId === a.alunoId), avaliacoes.dados.filter((v) => v.alunoId === a.alunoId), agora, duracaoAula,
-                              )
-                              if (c) return setErro(textoPacoteEstendido(c, 'coach'))
-                            }
+                            const fx = fixos.dados.get(a.alunoId) ?? []
+                            const rm = remarcacoes.dados.filter((r) => r.alunoId === a.alunoId)
+                            const rp = repos.dados.filter((r) => r.alunoId === a.alunoId)
+                            const sim = (d: Desmarcacao[]) => aulasDoAluno(planoA ?? null, fx, rm, baseA, agora, SEMANAS_SIMULACAO, d, rp).doPlano
+                            const nova: Desmarcacao = { id: 'simulada', alunoId: a.alunoId, em: origem, tipo: 'repoe' }
+                            const c = conflitosDaMudanca(sim(todos), sim([...todos.filter((x) => x.id !== antiga?.id), nova]), rp, avaliacoes.dados.filter((v) => v.alunoId === a.alunoId), agora, duracaoAula)[0]
+                            if (c) return setErro(textoPacoteEstendido(c, 'coach'))
                           }
                           if (tipo === null && antiga) return void apagarDesmarcacao(antiga.id, reposDela?.id).catch(falha)
                           if (tipo === null || tipo === antiga?.tipo) return

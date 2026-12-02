@@ -4,13 +4,13 @@ import {
   anoMesSP, aulasNoMes, DURACAO_PADRAO, horarioDe, nomeMes, opcoesDeRemarcacao, podeCancelar, podeRemarcar, primeiroNLivre, remarcacoesNaSemana, rotuloAula,
   rotuloDia, segundaSP, semanaDe, textoRemarcou, type Aula, type Horario, type PacoteBase,
 } from '../../lib/aulas'
-import { reposicoesDoPlano, resumoPlano, textoAvaliacoes, textoPacoteAluno, type PlanoComId } from '../../lib/planos'
+import { aulasDoAluno, reposicoesDoPlano, resumoPlano, textoAvaliacoes, textoPacoteAluno, type PlanoComId } from '../../lib/planos'
 import { TEXTO_SEM_INTERNET, useHoje, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import { usePlanoDoAluno } from '../../lib/usePlanos'
 import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach } from '../../lib/useAgenda'
 import { bateComAvaliacao, mesDe, nomeDoMes, rotuloAvaliacao } from '../../lib/avaliacaoAgenda'
-import { conflitoDaDesmarcacaoNoPacote, textoPacoteEstendido, N_REPOE_COACH_MAX, podeCancelarReposicao, podeDesmarcar, primeiroNLivre as primeiroNDesmarcacao, saldoReposicao, textoDesmarcar, textoSaldo, textoUsadasMes, usadasNoMes } from '../../lib/reposicoes'
+import { conflitosDaMudanca, SEMANAS_SIMULACAO, textoPacoteEstendido, N_REPOE_COACH_MAX, podeCancelarReposicao, podeDesmarcar, primeiroNLivre as primeiroNDesmarcacao, saldoReposicao, textoDesmarcar, textoSaldo, textoUsadasMes, usadasNoMes } from '../../lib/reposicoes'
 import MarcarReposicao from '../agenda/MarcarReposicao'
 import { diasDe, horasDe } from '../../lib/painelHorarios'
 import PainelHorarios from '../agenda/PainelHorarios'
@@ -110,9 +110,11 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
   function desmarcar(a: Aula) {
     const n = primeiroNDesmarcacao(desm.dados, uid, mesDe(a.inicio), Math.min(reposMes, N_REPOE_COACH_MAX))
     if (n === null) return setErro('Você já usou as reposições deste mês. Fale com o coach.')
-    if (plano?.tipo === 'pacote' && base && plano.aulasPacote) {
-      // Desmarcar estende o pacote em uma aula no fim: ela não pode cair em avaliação ou reposição que já existe.
-      const c = conflitoDaDesmarcacaoNoPacote(fixos.dados, rem.dados, base, plano.aulasPacote, desm.dados, a.inicio, repos.dados, ags.dados, agora, duracao)
+    // Regra única: simula a lista sem e com a desmarcação (pacote se estende) e confere a aula que entra contra avaliações e reposições.
+    {
+      const sim = (d: typeof desm.dados) => aulasDoAluno(plano ?? null, fixos.dados, rem.dados, base, agora, SEMANAS_SIMULACAO, d, repos.dados).doPlano
+      const nova = { id: 'simulada', alunoId: uid, em: a.inicio, tipo: 'repoe' as const }
+      const c = conflitosDaMudanca(sim(desm.dados), sim([...desm.dados, nova]), repos.dados, ags.dados, agora, duracao)[0]
       if (c) { setDesmarcando(null); return setErro(textoPacoteEstendido(c, 'aluno')) }
     }
     setErro('')

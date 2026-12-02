@@ -30,7 +30,8 @@ Vale para as duas marcas (mesmo código; cores e nome vêm de `marcas/<id>/`).
   - dentro dela, treino feito pode ser aberto (para ver), treino não feito fica travado;
   - semana passada sem nenhum treino feito fica travada inteira.
   - Tocar em algo travado: a tela treme + aviso "Semana N já passou. Faça o treino desta semana 💪".
-  - `Treino.tsx` não trava. Quem já está dentro do treino na virada da semana termina normalmente.
+  - semana futura (`semanaAbreEm`): o aluno vê os treinos ("Ver treino", "Abre qua, 28"), mas não inicia nem anota até a semana abrir; treino futuro já iniciado/feito (dado antigo) segue como está. Hoje.tsx nunca abre o aluno numa semana futura.
+  - `Treino.tsx` não trava a semana passada. Quem já está dentro do treino na virada da semana termina normalmente.
 - **Semana de volta (−5%):**
   - Condição: semana `w` ≥ 2, `w` ≤ semana atual pela data, e nenhum treino feito na semana `w−1`.
   - Na semana `w`, o volume de cada exercício passa por `ajustarSeries(linha, −5, limite)`. Só nessa semana; as seguintes não mudam.

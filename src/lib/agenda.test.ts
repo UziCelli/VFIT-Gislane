@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { prescreverSessao, type Meso } from '../engine'
-import { cargaVolta, comVolta, diaDoFeito, diasDaSemana, semanaDeVolta, travado, treinoDeHoje } from './agenda'
+import { cargaVolta, comVolta, diaDoFeito, diasDaSemana, semanaAbreEm, semanaDeVolta, travado, treinoDeHoje } from './agenda'
 
 const sp = (iso: string) => new Date(`${iso}-03:00`)
 const L = (...r: number[]) => [...r, ...Array(6 - r.length).fill(null)]
@@ -264,6 +264,25 @@ describe('travado', () => {
 
   it('vale igual com dias', () => {
     expect(travado(comDias, regs, hoje, 1, 2)).toBe(true)
+  })
+})
+
+describe('semanaAbreEm', () => {
+  const hoje = sp('2026-10-22T10:00') // semana 3
+
+  it('semana passada e atual: null', () => {
+    expect(semanaAbreEm(base, hoje, 1)).toBeNull()
+    expect(semanaAbreEm(base, hoje, 3)).toBeNull()
+  })
+
+  it('semana futura: o dia em que abre', () => {
+    expect(semanaAbreEm(base, hoje, 4)).toBe('2026-10-28')
+  })
+
+  it('meso que não começou: a semana 1 abre no início', () => {
+    const antes = sp('2026-10-05T10:00')
+    expect(semanaAbreEm(base, antes, 1)).toBe('2026-10-07')
+    expect(semanaAbreEm(base, antes, 2)).toBe('2026-10-14')
   })
 })
 

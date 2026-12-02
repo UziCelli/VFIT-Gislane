@@ -85,7 +85,14 @@ export function treinoDeHoje(
   return seguinte ? { semana, descanso: true, proximo: { semana: semana + 1, treino: 1, dataTreino: seguinte.data } } : { semana, descanso: true }
 }
 
-// Só para o aluno. Semana atual ou futura nunca trava. Semana passada: com `treino`, trava o não feito;
+// Data (ISO, SP) em que a semana abre, se ainda não abriu (futura, ou o meso nem começou); senão null.
+// O aluno vê o treino de semana futura, mas só começa quando ela abre (Hoje.tsx e Treino.tsx).
+export function semanaAbreEm(meso: Meso, hoje: Date, semana: number): string | null {
+  if (semana <= semanaAtual(meso, hoje).semana && semanaAtual(meso, hoje).estado !== 'antes') return null
+  return dataDe(diaSP(Date.parse(`${meso.inicio.slice(0, 10)}T00:00-03:00`)) + 7 * (semana - 1))
+}
+
+// Só para o aluno. Semana atual nunca trava (a futura é `semanaAbreEm`: só ver). Semana passada: com `treino`, trava o não feito;
 // sem `treino`, trava a semana inteira se nenhum treino foi feito nela.
 // Treino "mexido" (iniciado, ou com hora de fim salva após "Desfazer") não trava: o aluno precisa poder concluir.
 export function travado(meso: Meso, registros: Reg[], hoje: Date, semana: number, treino?: number): boolean {

@@ -15,11 +15,13 @@ function ListaPropostas({ pendentes, verificando }: { pendentes: PropostaPendent
   return (
     <Pagina titulo="Treinos do assistente">
       <Cartao className="max-w-2xl space-y-3">
-        {pendentes.length === 0 && <p>{verificando ? 'Verificando…' : 'Nenhum treino aguardando. Depois de pedir um treino ao assistente, toque em Verificar agora.'}</p>}
+        {pendentes.length === 0 && <p className="text-sm">{verificando ? 'Verificando…' : 'Nenhum treino aguardando. Depois de pedir um treino ao assistente, toque em Verificar agora.'}</p>}
+        {pendentes.length > 0 && <p className="text-xs text-slate-400">Toque em um treino para conferir e salvar.</p>}
         {pendentes.map((p) => (
-          <a key={p.id} href={`#${rotaDaProposta(p.id)}`} className="block rounded-xl border border-slate-600 p-3 hover:border-slate-500">
-            <strong>{p.alunoNome}</strong> · {ACAO[p.acao as keyof typeof ACAO] ?? 'Treino'}
-            <span className="block text-sm text-slate-400">{p.nome}{p.status === 'resultado_pendente' ? ' · confirmar se foi salvo' : ''}</span>
+          <a key={p.id} href={`#${rotaDaProposta(p.id)}`} className="block min-h-11 space-y-1 rounded-xl border border-slate-700 p-3 hover:border-slate-500">
+            <strong className="block text-base">{p.alunoNome}</strong>
+            <span className="block text-sm text-slate-300">{ACAO[p.acao as keyof typeof ACAO] ?? 'Treino'} · {p.nome}</span>
+            {p.status === 'resultado_pendente' && <span className="block text-xs font-semibold text-amber-300">Confirmar se foi salvo</span>}
           </a>
         ))}
         <Botao disabled={verificando} carregando={verificando} onClick={atualizarPropostasMcp}>Verificar agora</Botao>
@@ -67,39 +69,59 @@ function ConferirProposta({ id }: { id: string }) {
     } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível salvar o treino.') }
     finally { setOcupado(false) }
   }
+  const prop = dados?.proposta
+  const temRemocoes = (prop?.remocoes?.length ?? 0) > 0
+  const temDiferencas = !temRemocoes && (prop?.diferencas?.length ?? 0) > 0
+  const temAvisos = (prop?.avisos?.length ?? 0) > 0
+  const temBarra = !!dados && (dados.status === 'resultado_pendente' || dados.status === 'salva' || (dados.status === 'proposta' && !!prop))
+  const erroNaBarra = !!erro && temBarra
   return (
     <Pagina titulo="Conferir treino do assistente">
-      <Cartao className="max-w-2xl space-y-4">
-        {erro && <Aviso>{erro}</Aviso>}
-        {!dados && !erro && <p>Carregando proposta…</p>}
-        {dados?.proposta && <>
-          <h2 className="text-lg font-semibold"><span className="text-sm font-normal">Nome proposto: </span>{dados.proposta.nome}</h2>
-          <p className="text-sm">Aluno: {dados.proposta.alunoNome} · {ACAO[dados.proposta.acao as keyof typeof ACAO] ?? ACAO.criar}</p>
-          {(dados.proposta.remocoes?.length ?? 0) > 0 && <section className="space-y-2 rounded-xl border border-amber-600 p-3 text-sm">
-            <h3 className="font-semibold">Exercícios a retirar da divisão planejada</h3>
-            <ul className="list-disc space-y-1 pl-5">{dados.proposta.remocoes!.map((r, i) => <li key={i}>{r.nome} · Treino {r.treino}</li>)}</ul>
-            {dados.proposta.avisos?.length ? dados.proposta.avisos.map((aviso, i) => <p key={i}>{aviso}</p>) : <>
-              <p>As cargas já registradas não serão apagadas.</p>
-              <p>Sessões presenciais ajustadas continuam como estão.</p>
-            </>}
-            <p>Uma sessão presencial ajustada pode manter o exercício retirado.</p>
-          </section>}
-          {!dados.proposta.remocoes?.length && (dados.proposta.diferencas?.length ?? 0) > 0 && <section className="space-y-2 rounded-xl border border-amber-600 p-3 text-sm">
-            <h3 className="font-semibold">Exercícios que mudam na divisão planejada</h3>
-            <ul className="list-disc space-y-1 pl-5">{dados.proposta.diferencas!.map((d, i) => <li key={i}>{d.tipo === 'retirado' ? 'Retirar' : 'Incluir'}: {d.nome} · Treino {d.treino}</li>)}</ul>
-            <p>As cargas já registradas não serão apagadas.</p>
-          </section>}
-          {!dados.proposta.remocoes?.length && (dados.proposta.avisos?.length ?? 0) > 0 && <div className="space-y-2">{dados.proposta.avisos!.map((aviso, i) => <Aviso key={i}>{aviso}</Aviso>)}</div>}
-          <p className="text-sm">Confira os detalhes de todas as semanas antes de salvar.</p>
-          {!!dados.proposta.sessoesPreservadas?.length && <Aviso>Sessões com registros preservadas (semana-treino): {dados.proposta.sessoesPreservadas.join(', ')}. As alterações valem para as demais sessões planejadas.</Aviso>}
-          {dados.proposta.antes && <details className="rounded-xl border border-slate-600 p-3"><summary className="cursor-pointer font-semibold">Treino atual antes da alteração</summary><p className="my-2">{dados.proposta.antes.nome}</p><PreviaTreinoMcp dados={dados.proposta.antes} /></details>}
-          <h3 className="font-semibold">{dados.proposta.acao === 'editar' ? 'Treino proposto após a alteração' : 'Treino proposto'}</h3>
-          <PreviaTreinoMcp dados={dados.proposta.previaDados ?? dados.proposta.dados} />
-        </>}
-        {dados?.status === 'resultado_pendente' && <><Aviso>Não foi possível confirmar se o treino foi salvo. Confira no app antes de preparar outra proposta.</Aviso><Botao disabled={ocupado} carregando={ocupado} onClick={salvar}>Consultar resultado</Botao></>}
+      <Cartao className="max-w-2xl space-y-5">
+        {prop && <header className="space-y-1">
+          <h2 className="text-lg font-bold">{prop.nome}</h2>
+          <p className="text-sm text-slate-300">Aluno: {prop.alunoNome} · {ACAO[prop.acao as keyof typeof ACAO] ?? ACAO.criar}</p>
+        </header>}
         {dados?.status === 'recusada' && <Aviso>{dados.mensagem ?? 'O treino não foi salvo porque os dados mudaram ou a gravação foi recusada. Peça uma nova proposta ao assistente.'}</Aviso>}
         {dados?.status === 'expirada' && <Aviso>Esta proposta venceu. Peça uma nova ao assistente.</Aviso>}
-        {dados?.status === 'salva' ? <><p>Treino salvo no app.</p><a href="#/" className={classesBotao('secundario', 'md', 'inline-flex items-center justify-center')}>Voltar ao início</a></> : dados?.status === 'proposta' && dados?.proposta && <Botao tipo="primario" tamanho="lg" disabled={ocupado} carregando={ocupado} onClick={salvar}>Salvar treino</Botao>}
+        {erro && !erroNaBarra && <Aviso>{erro}</Aviso>}
+        {!dados && !erro && <p>Carregando proposta…</p>}
+        {prop && <>
+          {(temRemocoes || temDiferencas) && <section className="space-y-2 rounded-xl border border-amber-600 p-3">
+            <h3 className="text-base font-bold">O que muda</h3>
+            {temRemocoes
+              ? <ul className="list-disc space-y-1 pl-5 text-sm">{prop.remocoes!.map((r, i) => <li key={i}>{r.nome} · Treino {r.treino}</li>)}</ul>
+              : <ul className="list-disc space-y-1 pl-5 text-sm">{prop.diferencas!.map((d, i) => <li key={i}>{d.tipo === 'retirado' ? 'Retirar' : 'Incluir'}: {d.nome} · Treino {d.treino}</li>)}</ul>}
+            <div className="space-y-1 text-xs text-slate-300">
+              {temRemocoes
+                ? <>
+                  {temAvisos ? prop.avisos!.map((aviso, i) => <p key={i}>{aviso}</p>) : <>
+                    <p>As cargas já registradas não serão apagadas.</p>
+                    <p>Sessões presenciais ajustadas continuam como estão.</p>
+                  </>}
+                  <p>Uma sessão presencial ajustada pode manter o exercício retirado.</p>
+                </>
+                : <p>As cargas já registradas não serão apagadas.</p>}
+              {!!prop.sessoesPreservadas?.length && <p>Sessões com registros preservadas (semana-treino): {prop.sessoesPreservadas.join(', ')}. As alterações valem para as demais sessões planejadas.</p>}
+            </div>
+          </section>}
+          {!temRemocoes && !temDiferencas && temAvisos && <div className="space-y-2">{prop.avisos!.map((aviso, i) => <Aviso key={i}>{aviso}</Aviso>)}</div>}
+          {!temRemocoes && !temDiferencas && !!prop.sessoesPreservadas?.length && <Aviso>Sessões com registros preservadas (semana-treino): {prop.sessoesPreservadas.join(', ')}. As alterações valem para as demais sessões planejadas.</Aviso>}
+          <section className="space-y-2">
+            <h3 className="text-base font-bold">{prop.acao === 'editar' ? 'Treino proposto após a alteração' : 'Treino proposto'}</h3>
+            <p className="text-xs text-slate-400">Confira todas as semanas antes de salvar.</p>
+            <PreviaTreinoMcp dados={prop.previaDados ?? prop.dados} />
+          </section>
+          {prop.antes && <details className="rounded-xl border border-slate-700 p-3"><summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-slate-300">Treino atual antes da alteração</summary><p className="my-2 text-sm text-slate-300">{prop.antes.nome}</p><PreviaTreinoMcp dados={prop.antes} /></details>}
+        </>}
+        {temBarra && <div className="sticky bottom-[calc(66px+1rem+env(safe-area-inset-bottom))] mt-6 lg:bottom-2">
+          <div className="space-y-2 rounded-2xl bg-slate-950/95 p-2">
+            {erroNaBarra && <Aviso>{erro}</Aviso>}
+            {dados?.status === 'proposta' && <Botao tipo="primario" tamanho="lg" className="w-full" disabled={ocupado} carregando={ocupado} onClick={salvar}>Salvar treino</Botao>}
+            {dados?.status === 'resultado_pendente' && <><Aviso>Não foi possível confirmar se o treino foi salvo. Confira no app antes de preparar outra proposta.</Aviso><Botao className="w-full" disabled={ocupado} carregando={ocupado} onClick={salvar}>Consultar resultado</Botao></>}
+            {dados?.status === 'salva' && <><p className="text-sm font-semibold text-emerald-300">Treino salvo no app.</p><a href="#/" className={classesBotao('secundario', 'md', 'inline-flex w-full items-center justify-center')}>Voltar ao início</a></>}
+          </div>
+        </div>}
       </Cartao>
     </Pagina>
   )

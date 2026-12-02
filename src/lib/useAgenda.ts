@@ -112,7 +112,9 @@ export function useOcupacaoGeral(ativo: boolean, agora: number, nSemanas: number
     })
     return { ocup: ocupacaoGeral(porAluno, ags.dados.filter((v) => nomes.has(v.alunoId))) as Ocupante[], nomes }
   }, [alunos.dados, planos.dados, fixos.dados, rem.dados, desm.dados, repos.dados, ags.dados, agora, nSemanas])
-  return { ocup, nomes, juntos: fixos.juntos, carregando }
+  // Tudo confirmado pelo servidor, sem erro: só então a lista é completa o bastante para regravar config/ocupacao.
+  const confirmado = ativo && !carregando && [fixos, rem, desm, repos, ags, alunos, planos].every((x) => !x.cache && !x.erro)
+  return { ocup, nomes, juntos: fixos.juntos, carregando, confirmado }
 }
 
 // config/ocupacao: inícios ocupados por todos os alunos, sem nomes (o aluno lê). null = ainda não existe ou malformado.
@@ -135,7 +137,7 @@ export function useLivreDeOutros(uid: string | null, ativo: boolean, duracaoMin:
 export function useSincronizarOcupacao(agora: number) {
   const geral = useOcupacaoGeral(true, agora, 6)
   const lido = useDoc<object>(useMemo(() => doc(db, 'config', 'ocupacao'), []))
-  const pronto = !geral.carregando && !lido.carregando && !lido.erro
+  const pronto = geral.confirmado && !lido.carregando && !lido.erro && !lido.cache // cache velho ou offline não regrava a lista inteira
   const novos = useMemo(() => instantesOcupados(geral.ocup, agora, 6), [geral.ocup, agora])
   const atual = lido.dados ? lerOcupacao(lido.dados)?.ocupados : undefined
   const igual = !!atual && atual.length === novos.length && [...atual].sort((a, b) => a - b).every((v, i) => v === novos[i])

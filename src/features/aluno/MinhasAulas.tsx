@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { apagarDesmarcacao, cancelarReposicao, criarDesmarcacao, criarRemarcacao, cancelarRemarcacao } from '../../lib/acoes'
+import { apagarDesmarcacao, cancelarReposicao, criarDesmarcacao, criarRemarcacao, cancelarRemarcacao, liberarOcupacao } from '../../lib/acoes'
 import {
   anoMesSP, aulasNoMes, DURACAO_PADRAO, horarioDe, mesmoHorario, nomeMes, opcoesDeRemarcacao, podeCancelar, podeRemarcar, primeiroNLivre, remarcacoesNaSemana, rotuloAula,
   rotuloDia, segundaSP, semanaDe, textoRemarcou, type Aula, type Horario, type PacoteBase,
@@ -124,6 +124,8 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
     setDesmarcando(null)
     if (aula?.inicio === a.inicio) { setAula(null); setNovo(null) } // fecha a remarcação aberta desta aula
     criarDesmarcacao(uid, n, a.inicio, 'repoe', false).catch(falha)
+    // Libera o horário para os outros alunos, menos o "juntos" (tirar o instante liberaria a vaga dos colegas também).
+    if (!fixos.juntos.some((h) => mesmoHorario(h, horarioDe(a.inicio)))) void liberarOcupacao(a.inicio)
   }
 
   function confirmar() {

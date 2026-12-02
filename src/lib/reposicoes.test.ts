@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { aulasDoPacote, type Horario, type Remarcacao } from './aulas'
 import {
-  aplicarDesmarcacoes, aulasDeReposicao, conflitoNoHorario, textoConflito, horariosParaReposicao, idDaTroca, idDesmarcacao, lerDesmarcacao, lerReposicao, nDoCoach, podeDesmarcar, primeiroNLivre,
+  aplicarDesmarcacoes, aulasDeReposicao, conflitoNoHorario, conflitosDosFixos, textoConflito, horariosParaReposicao, idDaTroca, idDesmarcacao, lerDesmarcacao, lerReposicao, nDoCoach, podeDesmarcar, primeiroNLivre,
   saldoReposicao, semReposicao, temVagaNoMes, usadasNoMes, type Desmarcacao, type Reposicao,
 } from './reposicoes'
 import { aulasDoAluno } from './planos'
@@ -168,6 +168,12 @@ describe('aulasDoAluno com desmarcações e reposições', () => {
     expect(f.pacote?.ultima).toBe(t(9, 7))
     expect(f.doPlano[0]).toMatchObject({ inicio: t(2, 7), falta: true })
   })
+  it('reposição no mesmo instante de um fixo (legado): fica a reposição, com reposicaoId e cancelar', () => {
+    const rep = r('x', t(2, 7)) // qua 07:00 é fixo
+    const { todas, futuras } = aulasDoAluno(mensal, fixos, [], undefined, AGORA, 2, [], [rep])
+    expect(todas.filter((a) => a.inicio === t(2, 7))).toEqual([{ inicio: t(2, 7), remarcada: false, reposicao: true, reposicaoId: 'x' }])
+    expect(futuras.find((a) => a.inicio === t(2, 7))?.reposicaoId).toBe('x')
+  })
   it('plano sem aulas (híbrida/online) com reposição marcada: a reposição aparece e conta nos conflitos', () => {
     const rep = r('x', t(3, 10))
     for (const tipo of ['hibrida', 'online'] as const) {
@@ -215,5 +221,25 @@ describe('conflitoNoHorario', () => {
   it('texto do aviso', () => {
     expect(textoConflito({ tipo: 'avaliacao', em: 0 })).toBe('Esse horário já tem uma avaliação. Apague antes.')
     expect(textoConflito({ tipo: 'reposicao', em: 0 })).toBe('Esse horário já tem uma reposição. Apague antes.')
+  })
+})
+
+describe('conflitosDosFixos', () => {
+  const novos: Horario[] = [{ dia: 4, hora: '10:00' }] // quinta 10:00
+  const repo = (em: number) => r('x', em)
+  const av = (em: number) => ({ id: 'a', alunoId: 'ana', em, mes: '2026-12' })
+  it('reposição ou avaliação futura em cima do fixo novo (pela duração)', () => {
+    expect(conflitosDosFixos(novos, [repo(t(3, 10, 30))], [], AGORA, 60)).toEqual([{ tipo: 'reposicao', em: t(3, 10, 30) }])
+    expect(conflitosDosFixos(novos, [], [av(t(10, 9, 30))], AGORA, 60)).toEqual([{ tipo: 'avaliacao', em: t(10, 9, 30) }]) // semana seguinte
+  })
+  it('encostar, outro horário, passado e sem fixos novos não conflitam', () => {
+    expect(conflitosDosFixos(novos, [repo(t(3, 11))], [av(t(3, 9))], AGORA, 60)).toEqual([])
+    expect(conflitosDosFixos(novos, [repo(t(3, 15))], [], AGORA, 60)).toEqual([])
+    expect(conflitosDosFixos(novos, [repo(t(-4, 10))], [], AGORA, 60)).toEqual([])
+    expect(conflitosDosFixos([], [repo(t(3, 10))], [av(t(3, 10))], AGORA, 60)).toEqual([])
+  })
+  it('sobreposição que cruza a virada da semana (domingo 23:30 x segunda 00:00)', () => {
+    const seg00: Horario[] = [{ dia: 1, hora: '00:00' }]
+    expect(conflitosDosFixos(seg00, [repo(t(6, 23, 30))], [], AGORA, 60)).toHaveLength(1)
   })
 })

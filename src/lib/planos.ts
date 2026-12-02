@@ -149,8 +149,10 @@ export function aulasDoAluno(
   // Sem aulas no plano (online, híbrida): não há aulas fixas, mas reposição já marcada continua existindo (lista e conflitos).
   if (plano && !temAulas(plano.tipo)) return { todas: repos, doPlano: repos, futuras: proximas(repos, agora), pacote: null }
   const comRepos = (aulas: Aula[]) => {
-    const tem = new Set(aulas.map((a) => a.inicio))
-    return [...aulas, ...repos.filter((r) => !tem.has(r.inicio))].sort((a, b) => a.inicio - b.inicio)
+    // Reposição e aula fixa no mesmo instante (dado legado ou fixo trocado depois): fica a reposição, que tem o botão de cancelar
+    // e o documento gastando crédito. Esconder a reposição deixaria o crédito preso sem como cancelar.
+    const rep = new Set(repos.map((r) => r.inicio))
+    return [...aulas.filter((a) => !rep.has(a.inicio)), ...repos].sort((a, b) => a.inicio - b.inicio)
   }
   const dasSemanas = aplicarDesmarcacoes(aulasDasSemanas(fixos, remarcacoes, agora, nSemanas), desmarcacoes)
   const todas = comRepos(dasSemanas)

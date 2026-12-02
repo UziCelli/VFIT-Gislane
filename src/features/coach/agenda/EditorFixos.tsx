@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { salvarFixos } from '../../../lib/acoes'
-import { FIXOS_MAX, feitasDoPacote, mesmoHorario, ordenarHorarios, passaDoPlano, remarcacoesEmConflito, rotuloAula, type Horario, type PacoteBase, type Remarcacao } from '../../../lib/aulas'
+import { DURACAO_PADRAO, FIXOS_MAX, feitasDoPacote, mesmoHorario, ordenarHorarios, passaDoPlano, remarcacoesEmConflito, rotuloAula, type Horario, type PacoteBase, type Remarcacao } from '../../../lib/aulas'
 import type { PlanoComId } from '../../../lib/planos'
 import { registrarErro } from '../../../lib/log'
-import { instantesQueNaoContam } from '../../../lib/reposicoes'
-import { useDesmarcacoes, useFixos, useHorariosCoach, useRemarcacoesDoAluno } from '../../../lib/useAgenda'
+import { conflitosDosFixos, instantesQueNaoContam } from '../../../lib/reposicoes'
+import { rotuloAvaliacao } from '../../../lib/avaliacaoAgenda'
+import { useAgendamentosDoAluno, useDesmarcacoes, useReposicoes, useFixos, useHorariosCoach, useRemarcacoesDoAluno } from '../../../lib/useAgenda'
 import { diasDe, horasDe } from '../../../lib/painelHorarios'
 import { Botao } from '../../../ui'
 import PainelHorarios from '../../agenda/PainelHorarios'
@@ -17,6 +18,8 @@ export default function EditorFixos({ alunoId, nome, plano, pacote, onFechar, on
   const [sel, setSel] = useState<Horario[] | null>(null)
   const rem = useRemarcacoesDoAluno(alunoId)
   const desm = useDesmarcacoes(alunoId)
+  const repos = useReposicoes(alunoId)
+  const ags = useAgendamentosDoAluno(alunoId)
   const [erro, setErro] = useState('')
   const [conflitos, setConflitos] = useState<Remarcacao[]>([])
   // Começa dos fixos já salvos, quando a leitura chegar.
@@ -81,8 +84,16 @@ export default function EditorFixos({ alunoId, nome, plano, pacote, onFechar, on
         <div className="flex flex-wrap gap-2">
           <Botao
             tipo="primario"
-            disabled={sel === null || rem.carregando || desm.carregando} // as desmarcações entram na conta das aulas feitas do pacote
+            disabled={sel === null || rem.carregando || desm.carregando || repos.carregando || ags.carregando || horarios.carregando} // desmarcações entram na conta do pacote; reposições e avaliações, na conferência de conflito
             onClick={() => {
+              // Só os fixos novos contam: um fixo que já existia e coincide com algo antigo não trava outras mudanças.
+              const novos = (sel ?? []).filter((h) => !atuais.dados.some((x) => mesmoHorario(x, h)))
+              const cf = conflitosDosFixos(novos, repos.dados, ags.dados, Date.now(), horarios.dados?.duracaoMin ?? DURACAO_PADRAO)
+              if (cf.length > 0) {
+                const x = cf[0]
+                return setErro(`${rotuloAvaliacao(x.em)} já tem ${x.tipo === 'reposicao' ? 'uma reposição' : 'uma avaliação'} deste aluno. ${x.tipo === 'reposicao' ? 'Cancele a reposição' : 'Apague a avaliação'} ou escolha outro horário.${cf.length > 1 ? ` (mais ${cf.length - 1} conflito${cf.length > 2 ? 's' : ''})` : ''}`)
+              }
+              setErro('')
               const c = remarcacoesEmConflito(sel ?? [], rem.dados, Date.now())
               if (c.length > 0) setConflitos(c)
               else gravar([])

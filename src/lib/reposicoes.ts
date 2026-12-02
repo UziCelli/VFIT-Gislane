@@ -116,6 +116,22 @@ export function conflitoNoHorario(t: number, ocupacao: { aulas: Aula[]; ags: Age
   const av = ocupacao.ags.find((a) => sobrepoe(t, a.em, duracaoMin))
   return av ? { tipo: 'avaliacao', em: av.em } : null
 }
+// Fixos novos que cairiam em cima de reposição ou avaliação futura do aluno (pela duração), para o coach resolver antes de salvar.
+// Confere cada item futuro contra os fixos da semana dele e das vizinhas (a sobreposição pode cruzar a virada da semana).
+export type ConflitoFixo = { tipo: 'reposicao' | 'avaliacao'; em: number }
+export function conflitosDosFixos(fixosNovos: Horario[], repos: Reposicao[], ags: Agendamento[], agora: number, duracaoMin: number): ConflitoFixo[] {
+  const itens: ConflitoFixo[] = [
+    ...repos.filter((x) => x.em >= agora).map((x) => ({ tipo: 'reposicao' as const, em: x.em })),
+    ...ags.filter((x) => x.em >= agora).map((x) => ({ tipo: 'avaliacao' as const, em: x.em })),
+  ]
+  return itens
+    .filter((it) => {
+      const seg = segundaSP(it.em)
+      return [-1, 0, 1].some((w) => fixosNovos.some((f) => sobrepoe(instanteNaSemana(seg + w * 7 * DIA, f), it.em, duracaoMin)))
+    })
+    .sort((a, b) => a.em - b.em)
+}
+
 export const textoConflito = (c: ConflitoHorario) => `Esse horário já tem ${c.tipo === 'avaliacao' ? 'uma avaliação' : c.tipo === 'reposicao' ? 'uma reposição' : 'outra aula'}. Apague antes.`
 
 // Horários em que dá para marcar uma reposição: livres do coach nas `semanas` semanas a partir da segunda da semana de `agora`,

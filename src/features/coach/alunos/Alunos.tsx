@@ -260,7 +260,7 @@ export default function Alunos() {
             ) : avisando === a.id ? (
               <EnviarAviso ids={[a.id]} para={a.nome} onFechar={() => setAvisando(null)} />
             ) : horarios === a.id ? (
-              <EditorFixos alunoId={a.id} nome={a.nome} plano={planos.find((p) => p.id === a.planoId)} onFechar={() => setHorarios(null)} />
+              <EditorFixos alunoId={a.id} nome={a.nome} plano={planos.find((p) => p.id === a.planoId)} onFechar={() => setHorarios(null)} onErro={setErro} />
             ) : editando === a.id ? (
               <div className="w-full space-y-3 pb-2">
                 <FormularioData padrao={dataPadrao(a)} onConfirmar={(v) => liberar(a.id, v)} onCancelar={() => setEditando(null)} />

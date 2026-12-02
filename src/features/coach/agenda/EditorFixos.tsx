@@ -7,7 +7,8 @@ import { useFixos, useHorariosCoach } from '../../../lib/useAgenda'
 import { Botao } from '../../../ui'
 
 // Horários fixos semanais do aluno com plano: escolhe entre os horários livres do coach. Passar de aulasSemana só avisa.
-export default function EditorFixos({ alunoId, nome, plano, onFechar }: { alunoId: string; nome: string; plano?: PlanoComId; onFechar: () => void }) {
+// A gravação não espera (offline): o editor fecha na hora e uma falha do servidor vai para `onErro`, na tela de quem abriu.
+export default function EditorFixos({ alunoId, nome, plano, onFechar, onErro }: { alunoId: string; nome: string; plano?: PlanoComId; onFechar: () => void; onErro: (msg: string) => void }) {
   const horarios = useHorariosCoach()
   const atuais = useFixos(alunoId)
   const [sel, setSel] = useState<Horario[] | null>(null)
@@ -53,7 +54,7 @@ export default function EditorFixos({ alunoId, nome, plano, onFechar }: { alunoI
             setErro('')
             salvarFixos(alunoId, sel ?? []).catch((e) => {
               registrarErro('gravacao', `fixos: ${(e as { code?: string })?.code ?? e}`, e)
-              setErro('Não deu para gravar. Tente de novo.')
+              onErro(`Não deu para gravar os horários de ${nome}. Tente de novo.`)
             })
             onFechar()
           }}

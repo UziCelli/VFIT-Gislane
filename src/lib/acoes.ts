@@ -316,7 +316,7 @@ export async function excluirMeso(mesoId: string) {
 export async function apagarAluno(uid: string) {
   await getDocFromServer(doc(db, 'usuarios', uid)) // offline: erro na hora (senão o pedido ficaria na fila e a tela esperando)
   await setDoc(doc(db, 'exclusoes', uid), { em: serverTimestamp() })
-  for (const col of ['registros', 'relatorios', 'mesos', 'cardios', 'feedbacks', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins']) {
+  for (const col of ['registros', 'relatorios', 'mesos', 'cardios', 'feedbacks', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'remarcacoes']) {
     const docs = (await getDocsFromServer(query(collection(db, col), where('alunoId', '==', uid)))).docs
     for (let i = 0; i < docs.length; i += 400) {
       const b = writeBatch(db)
@@ -327,6 +327,7 @@ export async function apagarAluno(uid: string) {
   await deleteDoc(doc(db, 'notas', uid))
   await deleteDoc(doc(db, 'fotos', uid))
   await deleteDoc(doc(db, 'ranking', uid))
+  await deleteDoc(doc(db, 'agenda', uid))
   await deleteDoc(doc(db, 'usuarios', uid))
 }
 

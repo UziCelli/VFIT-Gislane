@@ -95,6 +95,12 @@ describe('antecedência de 24 h', () => {
     expect(podeCancelar(r, sp('2026-12-09 17:59'))).toBe(true)
     expect(podeCancelar(r, sp('2026-12-09 18:00'))).toBe(false)
   })
+  it('podeCancelar recusa quando o horário original já foi ocupado por outra remarcação', () => {
+    const r = rem('i', '2026-12-10 18:00', '2026-12-11 18:00')
+    const outra = { inicio: r.deEm, remarcada: true, deEm: sp('2026-12-12 18:00'), remarcacaoId: 'j' }
+    expect(podeCancelar(r, sp('2026-12-08 10:00'), [outra])).toBe(false)
+    expect(podeCancelar(r, sp('2026-12-08 10:00'), [{ ...outra, inicio: sp('2026-12-12 19:00') }])).toBe(true)
+  })
 })
 
 describe('podeRemarcar e n livre', () => {

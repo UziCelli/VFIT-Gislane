@@ -73,12 +73,14 @@ for (const pedido of (await db.collection('exclusoes').get()).docs) {
     ...(await refsDe('fisioOrientacoes', 'alunoId', uid)),
     ...(await refsDe('fisioDores', 'alunoId', uid)),
     ...(await refsDe('fisioCheckins', 'alunoId', uid)),
+    ...(await refsDe('remarcacoes', 'alunoId', uid)), // agenda das aulas (fase 3)
     ...midias, // vídeos privados (#253); os arquivos já saíram no /esquecer do Worker
     ...(await refsDe('usuarios', 'migradoPara', uid)),
     ...(await refsDe('logs', 'uid', uid)),
     db.doc(`notas/${uid}`),
     db.doc(`fotos/${uid}`),
     db.doc(`ranking/${uid}`),
+    db.doc(`agenda/${uid}`),
     db.doc(`usuarios/${uid}`),
   ]
   await apagarLotes(refs)

@@ -158,8 +158,10 @@ export function opcoesDeRemarcacao(aula: Aula, livres: Horario[], aulasDoAluno: 
     .sort((a, b) => a - b)
 }
 
-// Pode cancelar a remarcação (voltar ao horário fixo): a aula original ainda está a mais de 24 h.
-export const podeCancelar = (r: Remarcacao, agora: number) => comAntecedencia(r.deEm, agora)
+// Pode cancelar a remarcação (voltar ao horário fixo): a aula original ainda está a mais de 24 h e o horário dela
+// não foi ocupado por outra aula do aluno (ex.: outra remarcação foi para lá); senão ficariam duas aulas no mesmo instante.
+export const podeCancelar = (r: Remarcacao, agora: number, aulasDoAluno: Aula[] = []) =>
+  comAntecedencia(r.deEm, agora) && !aulasDoAluno.some((a) => a.inicio === r.deEm && a.remarcacaoId !== r.id)
 
 // Aviso (não bloqueia) quando os fixos passam das aulas por semana do plano.
 export const passaDoPlano = (nFixos: number, aulasSemana: number) => nFixos > aulasSemana

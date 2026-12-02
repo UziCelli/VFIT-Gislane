@@ -39,7 +39,7 @@ export default function AgendarAvaliacao({ alunoId, plano, base, max, porCoach, 
   const [erro, setErro] = useState('')
 
   const limite = max ?? N_MAX_COACH
-  const aulas = aulasDoAluno(plano ?? null, fixos.dados, rem.dados, base, agora, SEMANAS_AVALIACAO + 1).todas
+  const aulas = aulasDoAluno(plano ?? null, fixos.dados, rem.dados, base, agora, SEMANAS_AVALIACAO + 1).doPlano // só as aulas que o plano cobre (pacote fechado não bloqueia)
   const livres = horarios.dados?.livres ?? []
   // Meses do plano sem avaliação sobrando (o coach não tem limite do plano).
   const meses = new Set<string>()

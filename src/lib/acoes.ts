@@ -181,7 +181,7 @@ export function apagarDesmarcacao(id: string, reposicaoId?: string) {
 // no mesmo lote; se havia reposição ligada, ela sai junto (só `repoe` dá direito).
 export function trocarTipoDesmarcacao(antiga: Desmarcacao, tipo: TipoDesmarcacao, n: number, reposicaoId?: string) {
   const novoId = idDaTroca(antiga, n)
-  // Mesmo id (cancelada ↔ faltou): a regra só deixa mudar `tipo`, então é um update simples.
+  // Mesmo id (cancelada e faltou): a regra só deixa mudar `tipo`, então é um update simples.
   if (novoId === antiga.id && !reposicaoId) return updateDoc(doc(db, 'desmarcacoes', antiga.id), { tipo })
   const lote = writeBatch(db)
   if (reposicaoId) lote.delete(doc(db, 'reposicoes', reposicaoId))

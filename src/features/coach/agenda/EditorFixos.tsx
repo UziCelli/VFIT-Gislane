@@ -23,7 +23,11 @@ export default function EditorFixos({ alunoId, nome, plano, onFechar, onErro }: 
   // Fixos que o coach já tirou dos livres continuam na lista (marcados), para poder desmarcar.
   const opcoes = ordenarHorarios([...livres, ...(sel ?? []).filter((h) => !livres.some((l) => mesmoHorario(l, h)))])
   const marcado = (h: Horario) => !!sel?.some((x) => mesmoHorario(x, h))
-  const alterna = (h: Horario) => setSel((l) => (l ?? []).some((x) => mesmoHorario(x, h)) ? (l ?? []).filter((x) => !mesmoHorario(x, h)) : (l ?? []).length < FIXOS_MAX ? [...(l ?? []), h] : l)
+  // Mudar a seleção invalida a confirmação aberta: os conflitos eram da seleção anterior.
+  const alterna = (h: Horario) => {
+    setConflitos([])
+    setSel((l) => (l ?? []).some((x) => mesmoHorario(x, h)) ? (l ?? []).filter((x) => !mesmoHorario(x, h)) : (l ?? []).length < FIXOS_MAX ? [...(l ?? []), h] : l)
+  }
   const n = sel?.length ?? 0
   const gravar = (apagar: string[]) => {
     setErro('')
@@ -65,7 +69,7 @@ export default function EditorFixos({ alunoId, nome, plano, onFechar, onErro }: 
             ))}
           </ul>
           <div className="flex flex-wrap gap-2">
-            <Botao tipo="primario" onClick={() => gravar(conflitos.map((r) => r.id))}>
+            <Botao tipo="primario" onClick={() => gravar(remarcacoesEmConflito(sel ?? [], rem.dados, Date.now()).map((r) => r.id))}>
               Salvar e cancelar remarcações
             </Botao>
             <Botao onClick={() => setConflitos([])}>Voltar</Botao>

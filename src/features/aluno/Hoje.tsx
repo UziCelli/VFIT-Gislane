@@ -2,7 +2,7 @@ import { collection, doc as docRef, query, where } from 'firebase/firestore'
 import { AnimatePresence, m, useAnimationControls, useReducedMotion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { prescreverSessao, type Meso } from '../../engine'
-import { comVolta, diasDaSemana, semanaDeVolta, travado, treinoDeHoje } from '../../lib/agenda'
+import { comVolta, diaDoFeito, diasDaSemana, semanaDeVolta, travado, treinoDeHoje } from '../../lib/agenda'
 import { repsAbaixo, type RegistroAlerta } from '../../lib/alertas'
 import { db } from '../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useHoje, useLista, useSemInternet } from '../../lib/hooks'
@@ -170,7 +170,9 @@ function SemanaCarregada({ base, coach, abrirHoje, meso, mesoId, nome, registros
             const feito = feitos.has(`${semana}-${treino}`)
             const trava = !feito && travada(semana, treino)
             const destaque = !feito && treino === hojeTreino
-            const naoFeito = !feito && (semana < semanaData || (datas[treino] != null && datas[treino] < hojeISO))
+            // Feito: o dia em que foi feito (pode ter sido adiantado), não o marcado.
+            const dataCartao = feito && meso.dias?.length ? (diaDoFeito(meso, registros.find((r) => r.realizado && r.semana === semana && r.treino === treino)!, hoje) ?? datas[treino]) : datas[treino]
+            const naoFeito = !feito && !destaque && (semana < semanaData || (datas[treino] != null && datas[treino] < hojeISO))
             // Anéis por dentro (ring-inset): o Deslizar corta o que passa da borda do cartão.
             const borda = feito ? 'ring-1 ring-inset ring-emerald-400/60'
               : trava ? 'opacity-60'
@@ -195,7 +197,7 @@ function SemanaCarregada({ base, coach, abrirHoje, meso, mesoId, nome, registros
                         {feito && <span className="flex items-center gap-1 text-[15px] font-bold text-emerald-300"><IcCheck className="size-4" /> Feito</span>}
                         {naoFeito && <span className="text-[15px] font-bold text-amber-300">Não feito</span>}
                       </div>
-                      <p className="text-[15px] text-slate-300">{datas[treino] ? `${diaCurto(datas[treino])}, ${Number(datas[treino].slice(8))} · ` : ''}{sessao.exercicios.length} exercícios</p>
+                      <p className="text-[15px] text-slate-300">{dataCartao ? `${diaCurto(dataCartao)}, ${Number(dataCartao.slice(8))} · ` : ''}{sessao.exercicios.length} exercícios</p>
                       {naoFeito && !trava && semana >= semanaData && <p className="text-[15px] font-semibold text-amber-200">Ainda dá tempo nesta semana</p>}
                     </div>
                     <span className={`flex items-center gap-1 rounded-full px-3 py-1.5 font-display text-base font-extrabold ${acimaDoLimite(sessao.tempoMin, meso.tempoLimiteMin) ? 'bg-red-500/20 text-red-400' : 'bg-white/10 text-white'}`}>

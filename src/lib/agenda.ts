@@ -19,6 +19,15 @@ const dataDe = (dia: number) => new Date(dia * DIA_MS).toISOString().slice(0, 10
 const feitoEm = (registros: Reg[], semana: number, treino: number) =>
   registros.some((r) => r.realizado && r.semana === semana && r.treino === treino)
 
+// Dia (ISO, calendário de SP) em que o registro foi feito: null = não feito; realizadoEm null (gravação pendente offline) = hoje;
+// sem realizadoEm (registro antigo/importado) = a data marcada de (semana, treino).
+export function diaDoFeito(meso: Meso, r: Reg, hoje: Date): string | null {
+  if (!r.realizado) return null
+  if (r.realizadoEm === null) return dataDe(diaSP(hoje.getTime()))
+  if (r.realizadoEm) return dataDe(diaSP(r.realizadoEm.toMillis()))
+  return diasDaSemana(meso, r.semana).find((d) => d.treino === r.treino)?.data ?? null
+}
+
 // 7 dias do bloco da semana (a partir de `inicio`, como semanaAtual). Com `dias`, o k-ésimo dia de treino
 // em ordem de calendário é o Treino k (o bloco pode começar no meio da semana civil).
 export function diasDaSemana(meso: Meso, semana: number): Dia[] {
@@ -31,7 +40,9 @@ export function diasDaSemana(meso: Meso, semana: number): Dia[] {
   })
 }
 
-// Com `dias`: o treino marcado para hoje (feito diz se já foi concluído); em dia de descanso, o próximo treino.
+// Com `dias` (a data marcada só diz se hoje é dia de treino; quem manda é o que foi feito):
+// 1) treino concluído hoje (feito: true); 2) em dia de treino, o primeiro treino não feito da semana (pendente vem antes, depois volta à sequência);
+// 3) descanso: o pendente na próxima data de treino do bloco ou, sem pendente, o Treino 1 da semana seguinte. Semana nova zera as pendências.
 // Sem `dias`: o próximo treino não feito da semana que Hoje abre (semanaParaAbrir), com a data do calendário automático:
 // max(planejada, dia seguinte ao último feito), até o último dia do bloco. "Hoje" é quem chama: dataTreino <= hoje. Fora do meso: null.
 export function treinoDeHoje(
@@ -56,13 +67,22 @@ export function treinoDeHoje(
 
   const { semana } = atual
   const data = dataDe(diaSP(hoje.getTime()))
-  const dias = [semana, ...(semana < meso.semanas ? [semana + 1] : [])].flatMap((s) =>
-    diasDaSemana(meso, s).map((d) => ({ ...d, semana: s })),
-  )
-  const hojeDia = dias.find((d) => d.data === data)
-  if (hojeDia?.treino) return { semana, treino: hojeDia.treino, dataTreino: data, feito: feitoEm(registros, semana, hojeDia.treino) }
-  const prox = dias.find((d) => d.data > data && d.treino)
-  return prox ? { semana, descanso: true, proximo: { semana: prox.semana, treino: prox.treino!, dataTreino: prox.data } } : { semana, descanso: true }
+  const semanaDias = diasDaSemana(meso, semana)
+  const n = semanaDias.filter((d) => d.treino).length
+  // 1) Treino concluído hoje (o mais recente; empate/antigo: o maior treino): não sugere um segundo logo depois.
+  const deHoje = registros
+    .filter((r) => r.realizado && r.semana === semana && diaDoFeito(meso, r, hoje) === data)
+    .sort((a, b) => (a.realizadoEm === null ? Infinity : (a.realizadoEm?.toMillis() ?? -1)) - (b.realizadoEm === null ? Infinity : (b.realizadoEm?.toMillis() ?? -1)) || a.treino - b.treino)
+    .pop()
+  if (deHoje) return { semana, treino: deHoje.treino, dataTreino: data, feito: true }
+  // 2) Dia de treino: o primeiro treino não feito da semana (o pendente/pulado vem antes).
+  const pendente = Array.from({ length: n }, (_, i) => i + 1).find((t) => !feitoEm(registros, semana, t))
+  if (semanaDias.find((d) => d.data === data)?.treino && pendente) return { semana, treino: pendente, dataTreino: data, feito: false }
+  // 3) Descanso (ou semana toda feita): o pendente na próxima data de treino do bloco; senão, o Treino 1 da semana seguinte.
+  const depois = semanaDias.find((d) => d.data > data && d.treino)
+  if (depois && pendente) return { semana, descanso: true, proximo: { semana, treino: pendente, dataTreino: depois.data } }
+  const seguinte = semana < meso.semanas ? diasDaSemana(meso, semana + 1).find((d) => d.treino) : undefined
+  return seguinte ? { semana, descanso: true, proximo: { semana: semana + 1, treino: 1, dataTreino: seguinte.data } } : { semana, descanso: true }
 }
 
 // Só para o aluno. Semana atual ou futura nunca trava. Semana passada: com `treino`, trava o não feito;

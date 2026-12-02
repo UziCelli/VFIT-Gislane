@@ -7,7 +7,8 @@ import { registrarErro } from '../../lib/log'
 import { diasDe, horasDe } from '../../lib/painelHorarios'
 import type { PlanoComId } from '../../lib/planos'
 import { horariosParaReposicao, SEMANAS_REPOSICAO, semReposicao } from '../../lib/reposicoes'
-import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach } from '../../lib/useAgenda'
+import { outrosNoHorario, rotuloOcupantes } from '../../lib/ocupacao'
+import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach, useOcupacaoGeral } from '../../lib/useAgenda'
 import { IcSeta } from '../../icones'
 import { Aviso, Botao } from '../../ui'
 import PainelHorarios from './PainelHorarios'
@@ -33,6 +34,10 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, onFech
   const [escolhido, setEscolhido] = useState<number | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
+  const [confirmaJunto, setConfirmaJunto] = useState(false) // coach: já tem outro aluno no horário escolhido
+  const geral = useOcupacaoGeral(porCoach, agora, SEMANAS_REPOSICAO + 1) // só o coach lê a agenda dos outros
+  const duracao = horarios.dados?.duracaoMin ?? DURACAO_PADRAO
+  const outrosEm = (t: number) => outrosNoHorario(t, geral.ocup, duracao, alunoId)
 
   const { todas, fixos, desm, repos, carregando } = useAulasDoAluno(alunoId, plano ?? null, base, agora, SEMANAS_REPOSICAO + 1)
   const pendentes = semReposicao(desm.dados, repos.dados)
@@ -45,6 +50,7 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, onFech
   const hs = daSemana.map(horarioDe)
 
   function confirmar() {
+    if (porCoach && escolhido !== null && !confirmaJunto && outrosEm(escolhido).length > 0) return setConfirmaJunto(true)
     if (escolhido === null || !alvo) return
     // Revalida com os dados de agora (algo pode ter mudado desde o toque): o horário ainda precisa estar entre os possíveis.
     if (!todos.includes(escolhido)) {
@@ -62,7 +68,7 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, onFech
       })
   }
 
-  if (carregando || ags.carregando || horarios.carregando) return <p className="text-sm text-slate-400">Carregando…</p>
+  if (carregando || geral.carregando || ags.carregando || horarios.carregando) return <p className="text-sm text-slate-400">Carregando…</p>
   if (!alvo) return <div className="space-y-3"><p className="text-sm text-slate-400">Nenhuma reposição para marcar.</p><Botao onClick={onFechar}>Fechar</Botao></div>
   return (
     <div className="space-y-3">
@@ -86,16 +92,17 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, onFech
               dias={diasDe(hs)}
               linhas={horasDe(hs)}
               estado={(h) => (porHorario.has(chave(h)) ? 'livre' : 'oculto')}
-              onToque={(h) => setEscolhido(porHorario.get(chave(h)) ?? null)}
+              onToque={(h) => { setConfirmaJunto(false); setEscolhido(porHorario.get(chave(h)) ?? null) }}
+              rotulo={(h) => { const t = porHorario.get(chave(h)); const o = porCoach && t !== undefined ? outrosEm(t) : []; return o.length ? `${h.hora} · ${rotuloOcupantes(o.map((x) => x.alunoId), geral.nomes)}` : h.hora }}
             />
           )}
         </>
       ) : (
-        <p className="text-sm">Marcar reposição em {rotuloAvaliacao(escolhido)} ({curta(escolhido)})?</p>
+        <p className="text-sm">{confirmaJunto && escolhido !== null ? `Neste horário já tem ${rotuloOcupantes(outrosEm(escolhido).map((x) => x.alunoId), geral.nomes)}. Eles treinam juntos?` : `Marcar reposição em ${rotuloAvaliacao(escolhido)} (${curta(escolhido)})?`}</p>
       )}
       <div className="flex flex-wrap gap-2">
-        {escolhido !== null && <Botao tipo="primario" carregando={enviando} disabled={enviando || semInternet} onClick={confirmar}>Confirmar</Botao>}
-        <Botao disabled={enviando} onClick={() => (escolhido !== null ? setEscolhido(null) : onFechar())}>{escolhido !== null ? 'Escolher outro' : 'Fechar'}</Botao>
+        {escolhido !== null && <Botao tipo="primario" carregando={enviando} disabled={enviando || semInternet} onClick={confirmar}>{confirmaJunto ? 'Sim, marcar junto' : 'Confirmar'}</Botao>}
+        <Botao disabled={enviando} onClick={() => { setConfirmaJunto(false); if (escolhido !== null) setEscolhido(null); else onFechar() }}>{escolhido !== null ? 'Escolher outro' : 'Fechar'}</Botao>
       </div>
       {semInternet && escolhido !== null && <p className="text-xs text-slate-400">{TEXTO_SEM_INTERNET}</p>}
       <p className="text-xs text-slate-500">Horário de São Paulo.</p>

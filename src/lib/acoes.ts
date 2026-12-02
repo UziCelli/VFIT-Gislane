@@ -23,7 +23,7 @@ import { FirebaseError } from 'firebase/app'
 import { registrarErro } from './log'
 import { idAgendamento, mesDe } from './avaliacaoAgenda'
 import { idDaTroca, idDesmarcacao, type Desmarcacao, type TipoDesmarcacao } from './reposicoes'
-import { idRemarcacao, ordenarHorarios, semanaDe, type Horario } from './aulas'
+import { idRemarcacao, mesmoHorario, ordenarHorarios, semanaDe, type Horario } from './aulas'
 import { acompanharSeries, chavesDeSeries } from './seriesPendentes'
 import {
   addDoc,
@@ -130,10 +130,11 @@ export const salvarHorariosLivres = (livres: Horario[], duracaoMin: number) =>
 // Grava os fixos e apaga, no mesmo lote, as remarcações que deixaram de valer (o coach pode apagar qualquer uma).
 // `pacote` (aluno com pacote em andamento): no mesmo lote o perfil guarda as aulas já feitas (contadas com os fixos antigos,
 // feitasDoPacote) e recomeça a contagem em `desde`, então os fixos novos valem só dali em diante.
-export function salvarFixos(alunoId: string, fixos: Horario[], apagarRemarcacoes: string[] = [], pacote?: { feitas: number; desde: number }) {
+export function salvarFixos(alunoId: string, fixos: Horario[], apagarRemarcacoes: string[] = [], pacote?: { feitas: number; desde: number }, juntos: Horario[] = []) {
   const lote = writeBatch(db)
   if (pacote) lote.update(doc(db, 'usuarios', alunoId), { pacoteFeitas: pacote.feitas, pacoteDesde: Timestamp.fromMillis(pacote.desde) })
-  lote.set(doc(db, 'agenda', alunoId), { fixos: ordenarHorarios(fixos).map((h) => ({ dia: h.dia, hora: h.hora })), atualizadoEm: serverTimestamp() })
+  const limpa = (l: Horario[]) => ordenarHorarios(l).map((h) => ({ dia: h.dia, hora: h.hora }))
+  lote.set(doc(db, 'agenda', alunoId), { fixos: limpa(fixos), juntos: limpa(juntos.filter((j) => fixos.some((f) => mesmoHorario(f, j)))), atualizadoEm: serverTimestamp() })
   for (const id of apagarRemarcacoes) lote.delete(doc(db, 'remarcacoes', id))
   return lote.commit()
 }

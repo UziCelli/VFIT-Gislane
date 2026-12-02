@@ -9,7 +9,8 @@ import {
 import { TEXTO_SEM_INTERNET, useHoje, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import { diasDe, horasDe } from '../../lib/painelHorarios'
-import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach } from '../../lib/useAgenda'
+import { outrosNoHorario, rotuloOcupantes } from '../../lib/ocupacao'
+import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach, useOcupacaoGeral } from '../../lib/useAgenda'
 import { IcSeta } from '../../icones'
 import { Aviso, Botao } from '../../ui'
 import PainelHorarios from './PainelHorarios'
@@ -36,6 +37,10 @@ export default function AgendarAvaliacao({ alunoId, plano, base, max, porCoach, 
   const [escolhido, setEscolhido] = useState<number | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
+  const [confirmaJunto, setConfirmaJunto] = useState(false) // coach: já tem outro aluno no horário escolhido
+  const geral = useOcupacaoGeral(porCoach, agora, SEMANAS_AVALIACAO + 1) // só o coach lê a agenda dos outros
+  const duracao = horarios.dados?.duracaoMin ?? DURACAO_PADRAO
+  const outrosEm = (t: number) => outrosNoHorario(t, geral.ocup, duracao, alunoId)
 
   const limite = max ?? N_MAX_COACH
   const aulas = dadosAulas.doPlano // só as aulas que o plano cobre, já com desmarcadas fora e reposições dentro (pacote fechado não bloqueia)
@@ -57,6 +62,7 @@ export default function AgendarAvaliacao({ alunoId, plano, base, max, porCoach, 
   const mesAtual = mesDe(escolhido ?? agora)
 
   function confirmar() {
+    if (porCoach && escolhido !== null && !confirmaJunto && outrosEm(escolhido).length > 0) return setConfirmaJunto(true)
     if (escolhido === null) return
     if (!todos.includes(escolhido)) {
       setEscolhido(null)
@@ -79,7 +85,7 @@ export default function AgendarAvaliacao({ alunoId, plano, base, max, porCoach, 
     ? textoUsou(usadasNoMes(ags.dados, mesAtual), avaliacoesDoPlano(plano), mesAtual)
     : textoRestam(usadasNoMes(ags.dados, mesAtual), max, mesAtual)
   const sugestao = textoSugeridos(rec)
-  if (dadosAulas.carregando || ags.carregando || horarios.carregando) return <p className="text-sm text-slate-400">Carregando…</p> // só oferece horário com as aulas, desmarcações e reposições carregadas
+  if (dadosAulas.carregando || geral.carregando || ags.carregando || horarios.carregando) return <p className="text-sm text-slate-400">Carregando…</p> // só oferece horário com as aulas, desmarcações e reposições carregadas
   return (
     <div className="space-y-3">
       {(max !== undefined || avaliacoesDoPlano(plano) > 0) && <p className="text-sm text-slate-300">{info}</p>}
@@ -104,16 +110,17 @@ export default function AgendarAvaliacao({ alunoId, plano, base, max, porCoach, 
               dias={diasDe(hs)}
               linhas={horasDe(hs)}
               estado={(h) => { const t = porHorario.get(chave(h)); return t === undefined ? 'oculto' : recSet.has(t) ? 'recomendado' : 'livre' }}
-              onToque={(h) => setEscolhido(porHorario.get(chave(h)) ?? null)}
+              onToque={(h) => { setConfirmaJunto(false); setEscolhido(porHorario.get(chave(h)) ?? null) }}
+              rotulo={(h) => { const t = porHorario.get(chave(h)); const o = porCoach && t !== undefined ? outrosEm(t) : []; return o.length ? `${h.hora} · ${rotuloOcupantes(o.map((x) => x.alunoId), geral.nomes)}` : h.hora }}
             />
           )}
         </>
       ) : (
-        <p className="text-sm">Agendar avaliação em {rotuloAvaliacao(escolhido)} ({curta(escolhido)})?</p>
+        <p className="text-sm">{confirmaJunto && escolhido !== null ? `Neste horário já tem ${rotuloOcupantes(outrosEm(escolhido).map((x) => x.alunoId), geral.nomes)}. Eles treinam juntos?` : `Agendar avaliação em ${rotuloAvaliacao(escolhido)} (${curta(escolhido)})?`}</p>
       )}
       <div className="flex flex-wrap gap-2">
-        {escolhido !== null && <Botao tipo="primario" carregando={enviando} disabled={enviando || semInternet} onClick={confirmar}>Confirmar</Botao>}
-        <Botao disabled={enviando} onClick={() => (escolhido !== null ? setEscolhido(null) : onFechar())}>{escolhido !== null ? 'Escolher outro' : 'Fechar'}</Botao>
+        {escolhido !== null && <Botao tipo="primario" carregando={enviando} disabled={enviando || semInternet} onClick={confirmar}>{confirmaJunto ? 'Sim, marcar junto' : 'Confirmar'}</Botao>}
+        <Botao disabled={enviando} onClick={() => { setConfirmaJunto(false); if (escolhido !== null) setEscolhido(null); else onFechar() }}>{escolhido !== null ? 'Escolher outro' : 'Fechar'}</Botao>
       </div>
       {semInternet && escolhido !== null && <p className="text-xs text-slate-400">{TEXTO_SEM_INTERNET}</p>}
       <p className="text-xs text-slate-500">Horário de São Paulo. Mês: {nomeDoMes(mesAtual)}.</p>

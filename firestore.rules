@@ -595,14 +595,15 @@ service cloud.firestore {
 
     // Agenda das aulas presenciais (fase 3, docs/plano-demo-planos-agenda.md). Horário sempre de São Paulo (UTC−03:00 fixo):
     // `- duration.value(3, 'h')` faz os campos UTC do timestamp virarem a hora local.
-    // agenda/{alunoId} = { fixos: [{ dia 0..6, hora 'HH:MM' }] (até 7), atualizadoEm }. Só o coach grava; o aluno lê a própria.
+    // agenda/{alunoId} = { fixos: [{ dia 0..6, hora 'HH:MM' }] (até 7), juntos? (fixos que a coach confirmou como "treinam juntos", até 7), atualizadoEm }. Só o coach grava; o aluno lê a própria.
     match /agenda/{alunoId} {
       allow list: if isCoach();
       allow get: if isCoach() || (signedIn() && alunoId == request.auth.uid);
       allow create, update: if isCoach()
-        && request.resource.data.keys().hasOnly(['fixos', 'atualizadoEm'])
+        && request.resource.data.keys().hasOnly(['fixos', 'atualizadoEm', 'juntos'])
         && request.resource.data.keys().hasAll(['fixos', 'atualizadoEm'])
         && request.resource.data.fixos is list && request.resource.data.fixos.size() <= 7
+        && (!('juntos' in request.resource.data) || (request.resource.data.juntos is list && request.resource.data.juntos.size() <= 7))
         && request.resource.data.atualizadoEm == request.time;
       allow delete: if isCoach();
     }

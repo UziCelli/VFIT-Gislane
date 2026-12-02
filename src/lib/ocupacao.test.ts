@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest'
+import { instanteNaSemana, segundaSP } from './aulas'
+import { choquesDosFixos, ocupacaoGeral, outrosNoHorario, rotuloOcupantes } from './ocupacao'
+
+const agora = Date.UTC(2026, 11, 2, 15) // quarta, 12/2026
+const seg = segundaSP(agora)
+const seg11 = { dia: 1, hora: '11:00' }
+const t11 = instanteNaSemana(seg + 7 * 24 * 3600_000, seg11) // próxima segunda 11h
+const ocup = ocupacaoGeral([{ alunoId: 'a', aulas: [{ inicio: t11, remarcada: false }] }, { alunoId: 'b', aulas: [{ inicio: t11 + 7 * 24 * 3600_000, remarcada: false, reposicao: true }] }], [])
+
+describe('ocupacao', () => {
+  it('reposição vira tipo reposicao e avaliação entra', () => {
+    const o = ocupacaoGeral([{ alunoId: 'b', aulas: [{ inicio: 1, remarcada: false, reposicao: true }] }], [{ id: 'x', alunoId: 'c', em: 2, mes: '2026-12' }])
+    expect(o.map((x) => x.tipo)).toEqual(['reposicao', 'avaliacao'])
+  })
+  it('mesmo horário choca; o próprio aluno não conta', () => {
+    expect(outrosNoHorario(t11, ocup, 60, 'b').map((x) => x.alunoId)).toEqual(['a'])
+    expect(outrosNoHorario(t11, ocup, 60, 'a')).toEqual([])
+  })
+  it('11:30 com 60 min choca; 12:00 só encosta', () => {
+    expect(outrosNoHorario(t11 + 30 * 60_000, ocup, 60, 'b')).toHaveLength(1)
+    expect(outrosNoHorario(t11 + 60 * 60_000, ocup, 60, 'b')).toEqual([])
+  })
+  it('choquesDosFixos acha o fixo que cai em quem já está lá; ignorar libera', () => {
+    const r = choquesDosFixos([seg11, { dia: 2, hora: '09:00' }], ocup, 60, 'b', agora, 4)
+    expect(r).toEqual([{ horario: seg11, alunoIds: ['a'] }])
+    expect(choquesDosFixos([seg11], ocup, 60, 'b', agora, 4, [seg11])).toEqual([])
+  })
+  it('ignora instantes passados', () => {
+    expect(choquesDosFixos([seg11], ocup, 60, 'b', t11 + 1, 1)).toEqual([])
+  })
+  it('rótulo: primeiro nome e +N', () => {
+    const n = new Map([['a', 'João Silva'], ['b', 'Ana']])
+    expect(rotuloOcupantes(['a'], n)).toBe('João')
+    expect(rotuloOcupantes(['a', 'b'], n)).toBe('João +1')
+    expect(rotuloOcupantes([], n)).toBe('')
+  })
+})

@@ -2930,6 +2930,15 @@ describe('agenda', () => {
       await assertFails(setDoc(r, fixos({ atualizadoEm: Timestamp.fromMillis(5) })));
       await assertFails(setDoc(r, { fixos: [] }));
     });
+    it('coach: juntos opcional, lista de até 7', async () => {
+      const r = doc(db('coach'), 'agenda', 'bia');
+      const sete = Array.from({ length: 7 }, (_, i) => ({ dia: i, hora: '08:00' }));
+      await assertSucceeds(setDoc(r, fixos({ juntos: [{ dia: 2, hora: '18:00' }] })));
+      await assertSucceeds(setDoc(r, fixos({ juntos: [] })));
+      await assertFails(setDoc(r, fixos({ juntos: [...sete, { dia: 1, hora: '09:00' }] })));
+      await assertFails(setDoc(r, fixos({ juntos: 'sim' })));
+      await assertFails(setDoc(r, fixos({ outra: [] })));
+    });
   });
 
   describe('remarcação (criar)', () => {

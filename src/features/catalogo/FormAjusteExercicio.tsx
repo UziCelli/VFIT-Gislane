@@ -28,9 +28,10 @@ export default function FormAjusteExercicio({ nome, titulo, aoFechar }: { nome: 
   const [carga, setCarga] = useState<ConvencaoCarga>(atual?.carga ?? 'total')
   const [erro, setErro] = useState('')
   if (!atual) return null
+  // O formulário fecha na hora (funciona offline); a recusa do servidor chega depois, com ele já desmontado: alerta.
   const falhou = (e: unknown) => {
     registrarErro('gravacao', `catalogo: ${(e as { code?: string })?.code ?? e}`, e)
-    setErro('Não deu para salvar. Tente de novo.')
+    window.alert('Não foi possível salvar a correção do exercício. Tente de novo.')
   }
   const salvar = () => {
     setErro('')
@@ -73,7 +74,10 @@ export default function FormAjusteExercicio({ nome, titulo, aoFechar }: { nome: 
           <button key={l.id} type="button" role="radio" aria-checked={lateralidade === l.id} onClick={() => setLateralidade(l.id)} className={classesOpcao(lateralidade === l.id, 'min-h-11 rounded-xl text-sm')}>{l.rotulo}</button>
         ))}
       </div>
-      <p className="text-xs text-slate-400">{proprio ? 'Vale para este exercício em todos os treinos.' : 'Vale para todos os alunos.'}</p>
+      <p className="text-xs text-slate-400">
+        {/* O aluno não lê exerciciosProprios: a carga do próprio só entra no slot ao montar (ladosDoCadastro). */}
+        {proprio ? 'Equipamento e lados valem já. Carga por lado: vale para treinos montados daqui pra frente; nos já montados, ajuste no meso.' : 'Vale para todos os alunos.'}
+      </p>
       {erro && <p role="alert" className="text-sm text-red-300">{erro}</p>}
       <div className="flex flex-wrap gap-2">
         <Botao tipo="primario" onClick={salvar}>Salvar</Botao>

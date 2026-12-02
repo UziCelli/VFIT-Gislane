@@ -89,6 +89,8 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
 
   const { todas, futuras, pacote, fixos, rem, desm, repos } = useAulasDoAluno(uid, plano, base, agora)
   const seg = segundaSP(agora)
+  // Reposições além das 2 semanas da lista: ficam numa seção própria (senão o aluno não as veria nem cancelaria).
+  const reposDepois = repos.dados.filter((x) => x.em >= seg + 14 * DIA).sort((a, b) => a.em - b.em)
   const limite = plano?.ativo && !pacote?.fechado ? plano.remarcacoesSemana : 0
   const falha = (e: unknown) => {
     registrarErro('gravacao', `remarcacao: ${(e as { code?: string })?.code ?? e}`, e)
@@ -211,6 +213,31 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
           )}
           {marcandoRepo && <MarcarReposicao alunoId={uid} plano={plano} base={base} porCoach={false} onFechar={() => setMarcandoRepo(false)} />}
           {saldo > 0 && !marcandoRepo && <p className="text-xs text-slate-400">O crédito não vence.</p>}
+        </Quadro>
+      )}
+
+      {reposDepois.length > 0 && (
+        <Quadro className="space-y-2">
+          <h2 className="text-base font-bold">Próximas reposições</h2>
+          {reposDepois.map((x) => (
+            <div key={x.id} className="flex flex-wrap items-center gap-2">
+              <p className="min-w-0 flex-1 text-sm font-semibold">{rotuloAula(x.em)} · {dataCurta(x.em)}</p>
+              <span className="rounded-full bg-sky-500/20 px-2 py-1 text-xs font-semibold text-sky-300">Reposição</span>
+              {podeCancelarReposicao(x, agora) && (
+                cancelandoRepo === x.id ? (
+                  <div className="w-full space-y-2">
+                    <p className="text-sm">Cancelar a reposição de {rotuloAvaliacao(x.em)}? O crédito volta para você.</p>
+                    <div className="flex gap-2">
+                      <Botao tipo="alerta" onClick={() => { setErro(''); cancelarReposicao(x.id).catch(falha); setCancelandoRepo(null) }}>Cancelar reposição</Botao>
+                      <Botao onClick={() => setCancelandoRepo(null)}>Manter</Botao>
+                    </div>
+                  </div>
+                ) : (
+                  <Botao onClick={() => setCancelandoRepo(x.id)}>Cancelar reposição</Botao>
+                )
+              )}
+            </div>
+          ))}
         </Quadro>
       )}
 

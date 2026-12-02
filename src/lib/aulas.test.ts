@@ -368,3 +368,16 @@ describe('rotuloDia', () => {
     expect(rotuloDia(sp('2026-12-02 00:30'))).toBe('qua 02/12')
   })
 })
+
+describe('revisão: dois fixos no mesmo dia e remarcação no pacote', () => {
+  it('aulasNoMes conta cada fixo, não só o dia da semana', () => {
+    // dez/2026 tem 5 terças: terça 08:00 e 18:00 = 10 aulas.
+    expect(aulasNoMes([{ dia: 2, hora: '08:00' }, { dia: 2, hora: '18:00' }], 2026, 12)).toBe(10)
+  })
+  it('pacote de 1 aula: remarcar a terça para sexta mantém a sexta (não troca pela quinta)', () => {
+    const fixos = [{ dia: 2, hora: '08:00' }, { dia: 4, hora: '08:00' }]
+    const r = rem('r1', '2026-12-08 08:00', '2026-12-11 08:00')
+    expect(aulasDoPacote(fixos, [r], sp('2026-12-07 00:00'), 1)).toEqual([sp('2026-12-11 08:00')])
+    expect(aulasDoPacote(fixos, [r], sp('2026-12-07 00:00'), 2)).toEqual([sp('2026-12-10 08:00'), sp('2026-12-11 08:00')])
+  })
+})

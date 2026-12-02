@@ -204,13 +204,15 @@ export function anoMesSP(t: number): { ano: number; mes: number } {
 export const diasDoMes = (ano: number, mes: number) => new Date(Date.UTC(ano, mes, 0)).getUTCDate()
 export const diaDaSemana = (ano: number, mes: number, dia: number) => new Date(Date.UTC(ano, mes - 1, dia)).getUTCDay()
 
-// Quantas aulas os fixos dão no mês do calendário (mes 1..12): cada fixo conta uma vez por dia da semana igual dentro do mês.
-// Mês com uma semana ou um dia a mais dá mais aulas pela mesma mensalidade. Não desconta remarcações (elas só trocam o horário).
+// Quantas aulas os fixos dão no mês do calendário (mes 1..12): cada horário fixo conta uma vez por dia do mês com o mesmo
+// dia da semana (dois fixos na terça contam duas vezes por terça). Mês com uma semana ou um dia a mais dá mais aulas pela
+// mesma mensalidade. Não desconta remarcações (elas só trocam o horário).
 export function aulasNoMes(fixos: Horario[], ano: number, mes: number): number {
   const n = diasDoMes(ano, mes)
-  const dias = new Set(fixos.map((h) => h.dia))
+  const porDia = new Map<number, number>()
+  for (const h of fixos) porDia.set(h.dia, (porDia.get(h.dia) ?? 0) + 1)
   let total = 0
-  for (let d = 1; d <= n; d++) if (dias.has(diaDaSemana(ano, mes, d))) total++
+  for (let d = 1; d <= n; d++) total += porDia.get(diaDaSemana(ano, mes, d)) ?? 0
   return total
 }
 
@@ -231,19 +233,28 @@ export function lerPacote(perfil: { pacoteDesde?: unknown; pacoteFeitas?: unknow
   return { desde, feitas: typeof f === 'number' && Number.isInteger(f) && f >= 0 && f <= 200 ? f : 0 }
 }
 
-// Os instantes das `restantes` primeiras aulas do pacote, em ordem, a partir do instante `desde` (ms; só conta aula com início >= desde).
-// Reaproveita aulasDasSemanas semana a semana, então as remarcações valem como na agenda. Fixos vazios ou sem aulas
-// suficientes dentro do teto de semanas devolvem menos de `restantes` instantes (nunca trava).
+// Os instantes das `restantes` primeiras aulas do pacote, em ordem, a partir do instante `desde` (ms).
+// O pacote cobre as `restantes` primeiras aulas ORIGINAIS (horários fixos) cujo horário efetivo (o destino, se remarcada)
+// é >= desde; a aula remarcada mantém o destino, mesmo que caia depois de outro fixo da semana (o corte não troca a aula
+// remarcada por outro fixo). Destino igual a outro fixo: fica uma aula só nesse instante, como em aulasDasSemanas.
+// Fixos vazios ou sem aulas suficientes dentro do teto de semanas devolvem menos de `restantes` instantes (nunca trava).
 export function aulasDoPacote(fixos: Horario[], remarcacoes: Remarcacao[], desde: number, restantes: number): number[] {
   if (!Number.isFinite(desde) || fixos.length === 0 || !Number.isInteger(restantes) || restantes < 1) return []
+  const porDe = new Map(remarcacoes.map((r) => [r.deEm, r.paraEm]))
+  const usados = new Set<number>()
   const r: number[] = []
   const primeira = segundaSP(desde)
   for (let s = 0; s < SEMANAS_MAX_PACOTE && r.length < restantes; s++) {
-    for (const a of aulasDasSemanas(fixos, remarcacoes, primeira + s * 7 * DIA, 1)) {
-      if (a.inicio >= desde && r.length < restantes) r.push(a.inicio)
+    const originais = [...new Set(fixos.map((h) => instanteNaSemana(primeira + s * 7 * DIA, h)))].sort((x, y) => x - y)
+    for (const t of originais) {
+      if (r.length >= restantes) break
+      const efetivo = porDe.get(t) ?? t
+      if (efetivo < desde || usados.has(efetivo)) continue
+      usados.add(efetivo)
+      r.push(efetivo)
     }
   }
-  return r
+  return r.sort((x, y) => x - y)
 }
 
 export interface SituacaoPacote {

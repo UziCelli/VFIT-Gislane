@@ -5,9 +5,9 @@ import { rotuloAvaliacao } from '../../lib/avaliacaoAgenda'
 import { TEXTO_SEM_INTERNET, useHoje, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import { diasDe, horasDe } from '../../lib/painelHorarios'
-import { aulasDoAluno, type PlanoComId } from '../../lib/planos'
+import type { PlanoComId } from '../../lib/planos'
 import { horariosParaReposicao, SEMANAS_REPOSICAO, semReposicao } from '../../lib/reposicoes'
-import { useAgendamentosDoAluno, useDesmarcacoes, useFixos, useHorariosCoach, useReposicoes, useRemarcacoesDoAluno } from '../../lib/useAgenda'
+import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach } from '../../lib/useAgenda'
 import { IcSeta } from '../../icones'
 import { Aviso, Botao } from '../../ui'
 import PainelHorarios from './PainelHorarios'
@@ -27,20 +27,16 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, onFech
 }) {
   const agora = useHoje().getTime()
   const horarios = useHorariosCoach()
-  const fixos = useFixos(alunoId)
-  const rem = useRemarcacoesDoAluno(alunoId)
   const ags = useAgendamentosDoAluno(alunoId)
-  const desm = useDesmarcacoes(alunoId)
-  const repos = useReposicoes(alunoId)
   const semInternet = useSemInternet()
   const [semana, setSemana] = useState(0)
   const [escolhido, setEscolhido] = useState<number | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
 
+  const { todas, fixos, desm, repos, carregando } = useAulasDoAluno(alunoId, plano ?? null, base, agora, SEMANAS_REPOSICAO + 1)
   const pendentes = semReposicao(desm.dados, repos.dados)
   const alvo = pendentes[0]
-  const { todas } = aulasDoAluno(plano ?? null, fixos.dados, rem.dados, base, agora, SEMANAS_REPOSICAO + 1, desm.dados, repos.dados)
   const todos = horariosParaReposicao(horarios.dados?.livres ?? [], todas, ags.dados, fixos.dados, agora, SEMANAS_REPOSICAO, horarios.dados?.duracaoMin ?? DURACAO_PADRAO, !porCoach)
   const ini = segundaSP(agora) + semana * 7 * DIA
   const daSemana = todos.filter((t) => t >= ini && t < ini + 7 * DIA)
@@ -61,7 +57,8 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, onFech
       })
   }
 
-  if (!alvo && !desm.carregando) return <div className="space-y-3"><p className="text-sm text-slate-400">Nenhuma reposição para marcar.</p><Botao onClick={onFechar}>Fechar</Botao></div>
+  if (carregando) return <p className="text-sm text-slate-400">Carregando…</p>
+  if (!alvo) return <div className="space-y-3"><p className="text-sm text-slate-400">Nenhuma reposição para marcar.</p><Botao onClick={onFechar}>Fechar</Botao></div>
   return (
     <div className="space-y-3">
       {erro && <Aviso>{erro}</Aviso>}

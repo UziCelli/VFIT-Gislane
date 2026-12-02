@@ -160,6 +160,15 @@ describe('aulasDoAluno com desmarcações e reposições', () => {
     expect(f.pacote?.ultima).toBe(t(9, 7))
     expect(f.doPlano[0]).toMatchObject({ inicio: t(2, 7), falta: true })
   })
+  it('pacote fechado: nenhuma aula do pacote, mas a reposição marcada continua aparecendo', () => {
+    const quando = t(2, 8) // depois da única aula do pacote (qua 07:00)
+    const um = { tipo: 'pacote' as const, aulasPacote: 1 }
+    const fechado = aulasDoAluno(um, fixos, [], { desde: t(0, 0), feitas: 0 }, quando, 2, [], [r('x', t(4, 18))])
+    expect(fechado.pacote?.fechado).toBe(true)
+    expect(fechado.futuras.map((a) => a.inicio)).toEqual([t(4, 18)])
+    expect(fechado.futuras[0].reposicao).toBe(true)
+    expect(aulasDoAluno(um, fixos, [], { desde: t(0, 0), feitas: 0 }, quando, 2).futuras).toEqual([])
+  })
   it('aulasDoPacote: instantes que não contam estendem o pacote', () => {
     const rem: Remarcacao[] = []
     expect(aulasDoPacote(fixos, rem, AGORA, 2, [t(2, 7)])).toEqual([t(4, 7), t(9, 7)])

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { criarAgendamentoAvaliacao } from '../../lib/acoes'
-import { aulasDoAluno, type PlanoComId } from '../../lib/planos'
+import type { PlanoComId } from '../../lib/planos'
 import { DURACAO_PADRAO, horarioDe, segundaSP, type PacoteBase } from '../../lib/aulas'
 import {
   horariosParaAvaliacao, mesDe, N_MAX_COACH, nomeDoMes, primeiroNLivre, recomendados, rotuloAvaliacao, SEMANAS_AVALIACAO, TEXTO_PRIMEIRA,
@@ -9,7 +9,7 @@ import {
 import { TEXTO_SEM_INTERNET, useHoje, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import { diasDe, horasDe } from '../../lib/painelHorarios'
-import { useAgendamentosDoAluno, useFixos, useHorariosCoach, useRemarcacoesDoAluno } from '../../lib/useAgenda'
+import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach } from '../../lib/useAgenda'
 import { IcSeta } from '../../icones'
 import { Aviso, Botao } from '../../ui'
 import PainelHorarios from './PainelHorarios'
@@ -29,17 +29,16 @@ export default function AgendarAvaliacao({ alunoId, plano, base, max, porCoach, 
 }) {
   const agora = useHoje().getTime()
   const horarios = useHorariosCoach()
-  const fixos = useFixos(alunoId)
-  const rem = useRemarcacoesDoAluno(alunoId)
   const ags = useAgendamentosDoAluno(alunoId)
   const semInternet = useSemInternet()
+  const dadosAulas = useAulasDoAluno(alunoId, plano ?? null, base, agora, SEMANAS_AVALIACAO + 1)
   const [semana, setSemana] = useState(0)
   const [escolhido, setEscolhido] = useState<number | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
 
   const limite = max ?? N_MAX_COACH
-  const aulas = aulasDoAluno(plano ?? null, fixos.dados, rem.dados, base, agora, SEMANAS_AVALIACAO + 1).doPlano // só as aulas que o plano cobre (pacote fechado não bloqueia)
+  const aulas = dadosAulas.doPlano // só as aulas que o plano cobre, já com desmarcadas fora e reposições dentro (pacote fechado não bloqueia)
   const livres = horarios.dados?.livres ?? []
   // Meses do plano sem avaliação sobrando (o coach não tem limite do plano).
   const meses = new Set<string>()
@@ -76,6 +75,7 @@ export default function AgendarAvaliacao({ alunoId, plano, base, max, porCoach, 
     ? textoUsou(usadasNoMes(ags.dados, mesAtual), avaliacoesDoPlano(plano), mesAtual)
     : textoRestam(usadasNoMes(ags.dados, mesAtual), max, mesAtual)
   const sugestao = textoSugeridos(rec)
+  if (dadosAulas.carregando) return <p className="text-sm text-slate-400">Carregando…</p> // só oferece horário com as aulas, desmarcações e reposições carregadas
   return (
     <div className="space-y-3">
       {(max !== undefined || avaliacoesDoPlano(plano) > 0) && <p className="text-sm text-slate-300">{info}</p>}

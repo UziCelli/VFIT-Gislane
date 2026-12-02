@@ -4,11 +4,11 @@ import {
   anoMesSP, aulasNoMes, DURACAO_PADRAO, horarioDe, nomeMes, opcoesDeRemarcacao, podeCancelar, podeRemarcar, primeiroNLivre, remarcacoesNaSemana, rotuloAula,
   rotuloDia, segundaSP, semanaDe, textoRemarcou, type Aula, type Horario, type PacoteBase,
 } from '../../lib/aulas'
-import { aulasDoAluno, reposicoesDoPlano, resumoPlano, textoAvaliacoes, textoPacoteAluno, type PlanoComId } from '../../lib/planos'
+import { reposicoesDoPlano, resumoPlano, textoAvaliacoes, textoPacoteAluno, type PlanoComId } from '../../lib/planos'
 import { TEXTO_SEM_INTERNET, useHoje, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import { usePlanoDoAluno } from '../../lib/usePlanos'
-import { useAgendamentosDoAluno, useDesmarcacoes, useFixos, useHorariosCoach, useRemarcacoesDoAluno, useReposicoes } from '../../lib/useAgenda'
+import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach } from '../../lib/useAgenda'
 import { bateComAvaliacao, mesDe, nomeDoMes, rotuloAvaliacao } from '../../lib/avaliacaoAgenda'
 import { N_REPOE_COACH_MAX, podeCancelarReposicao, podeDesmarcar, primeiroNLivre as primeiroNDesmarcacao, saldoReposicao, textoDesmarcar, textoSaldo, textoUsadasMes, usadasNoMes } from '../../lib/reposicoes'
 import MarcarReposicao from '../agenda/MarcarReposicao'
@@ -26,14 +26,14 @@ const dataCurta = (t: number) => new Date(t).toLocaleDateString('pt-BR', { day: 
 // "Seu pacote fechou. Fale com o coach para renovar."; online e híbrida: o nome do plano (e as avaliações da híbrida).
 export function CartaoDoPlano({ uid, plano, base }: { uid: string; plano: PlanoComId; base?: PacoteBase }) {
   const comAulas = plano.tipo === 'mensal' || plano.tipo === 'pacote'
-  const fixos = useFixos(comAulas ? uid : null)
-  const rem = useRemarcacoesDoAluno(comAulas && plano.tipo === 'pacote' ? uid : null)
   const agora = useHoje().getTime()
+  const a = useAulasDoAluno(comAulas ? uid : null, plano, base, agora)
+  const fixos = a.fixos
   let detalhe: string
   if (plano.tipo === 'hibrida') detalhe = `Inclui ${textoAvaliacoes(plano.avaliacoesMes)}`
   else if (plano.tipo === 'online') detalhe = 'Consultoria online'
   else if (plano.tipo === 'pacote') {
-    const { pacote } = aulasDoAluno(plano, fixos.dados, rem.dados, base, agora)
+    const { pacote } = a
     detalhe = pacote ? textoPacoteAluno(pacote.restantes, plano.aulasPacote ?? 0, pacote.ultima !== null ? rotuloDia(pacote.ultima) : null, pacote.fechado) : resumoPlano(plano)
   } else if (fixos.dados.length > 0) {
     const { ano, mes } = anoMesSP(agora)
@@ -51,12 +51,10 @@ export function CartaoDoPlano({ uid, plano, base }: { uid: string; plano: PlanoC
 // Cartão do Início: só para aluno com plano de aulas e com horários fixos. Mostra a próxima aula.
 export function CartaoAulas({ uid, plano, base }: { uid: string; plano: PlanoComId; base?: PacoteBase }) {
   const comAulas = plano.tipo === 'mensal' || plano.tipo === 'pacote'
-  const fixos = useFixos(comAulas ? uid : null)
-  const rem = useRemarcacoesDoAluno(comAulas ? uid : null)
   const agora = useHoje().getTime()
+  const { fixos, futuras, pacote } = useAulasDoAluno(comAulas ? uid : null, plano, base, agora)
   if (!comAulas || fixos.dados.length === 0) return null
-  const { futuras, pacote } = aulasDoAluno(plano, fixos.dados, rem.dados, base, agora)
-  if (pacote?.fechado) return null
+  if (pacote?.fechado && futuras.length === 0) return null // pacote fechado: some, a menos que ainda haja reposição marcada
   const prox = futuras[0]
   return (
     <a href="#/aulas" className="toque block">
@@ -75,12 +73,8 @@ export function CartaoAulas({ uid, plano, base }: { uid: string; plano: PlanoCom
 export default function MinhasAulas({ uid, planoId, base }: { uid: string; planoId?: string; base?: PacoteBase }) {
   const agora = useHoje().getTime()
   const plano = usePlanoDoAluno(planoId)
-  const fixos = useFixos(uid)
-  const rem = useRemarcacoesDoAluno(uid)
   const horarios = useHorariosCoach()
   // Avaliações marcadas: uma aula não pode ir (remarcar) nem voltar (cancelar a remarcação) para o horário de uma delas.
-  const desm = useDesmarcacoes(uid)
-  const repos = useReposicoes(uid)
   const ags = useAgendamentosDoAluno(uid) // inclui as avulsas que o coach marca sem limite do plano
   const duracao = horarios.dados?.duracaoMin ?? DURACAO_PADRAO
   const semInternet = useSemInternet()
@@ -93,7 +87,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
 
-  const { todas, futuras, pacote } = aulasDoAluno(plano, fixos.dados, rem.dados, base, agora, 2, desm.dados, repos.dados)
+  const { todas, futuras, pacote, fixos, rem, desm, repos } = useAulasDoAluno(uid, plano, base, agora)
   const seg = segundaSP(agora)
   const limite = plano?.ativo && !pacote?.fechado ? plano.remarcacoesSemana : 0
   const falha = (e: unknown) => {

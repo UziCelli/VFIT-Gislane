@@ -177,6 +177,11 @@ describe('aulasDoAluno com desmarcações e reposições', () => {
     // terça desmarcada (repoe) não conta; a quinta, remarcada para a terça, é a aula do pacote
     expect(aulasDoPacote(fx, [rem], t(0, 9), 1, [ter])).toEqual([ter])
   })
+  it('Desfazer: aula remarcada no mesmo instante da desmarcada é conflito (nada ignorado por início)', () => {
+    const rem: Remarcacao = { id: 'm1', alunoId: 'ana', deEm: t(4, 7), paraEm: t(2, 7), semana: '2026-12-07' }
+    const { todas } = aulasDoAluno(mensal, fixos, [rem], undefined, AGORA, 1, [d(t(2, 7))])
+    expect(conflitoNoHorario(t(2, 7), { aulas: todas, ags: [] }, 60)).toEqual({ tipo: 'aula', em: t(2, 7) })
+  })
   it('sem os parâmetros novos nada muda', () => {
     expect(aulasDoAluno(mensal, fixos, [], undefined, AGORA).todas.map((a) => a.inicio)).toEqual([t(2, 7), t(4, 7), t(9, 7), t(11, 7)])
   })

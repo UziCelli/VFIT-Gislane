@@ -167,13 +167,14 @@ export default function Agenda() {
                           const mes = mesDe(origem)
                           const todos = desm.dados.filter((x) => x.alunoId === a.alunoId)
                           // Recolocar a aula na lista (Desfazer, ou Mudar para Faltou vindo de repoe/cancelada) não pode cair em cima de
-                          // reposição, avaliação ou outra aula do aluno.
+                          // reposição, avaliação ou outra aula do aluno. A lista já exclui a própria linha desmarcada; nada é ignorado por início,
+                          // então outra aula (ex.: remarcada) no mesmo instante bloqueia.
                           if (antiga && antiga.tipo !== 'falta' && (tipo === null || tipo === 'falta')) {
                             const aulasAluno = [
                               ...[...porDia.values()].flat().filter((l) => l.alunoId === a.alunoId && !(l.desm && l.desm.tipo !== 'falta')).map((l) => ({ inicio: l.inicio, remarcada: false, reposicao: l.reposicao })),
                               ...repos.dados.filter((r) => r.alunoId === a.alunoId && r.id !== antiga.id).map((r) => ({ inicio: r.em, remarcada: false, reposicao: true })),
                             ]
-                            const c = conflitoNoHorario(a.inicio, { aulas: aulasAluno, ags: avaliacoes.dados.filter((v) => v.alunoId === a.alunoId) }, duracaoAula, [a.inicio])
+                            const c = conflitoNoHorario(a.inicio, { aulas: aulasAluno, ags: avaliacoes.dados.filter((v) => v.alunoId === a.alunoId) }, duracaoAula)
                             if (c) return setErro(textoConflito(c))
                           }
                           if (tipo === null && antiga) return void apagarDesmarcacao(antiga.id, reposDela?.id).catch(falha)

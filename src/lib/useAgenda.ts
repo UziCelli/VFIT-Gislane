@@ -135,15 +135,16 @@ export function useLivreDeOutros(uid: string | null, ativo: boolean, duracaoMin:
   return Object.assign((t: number) => !ativo || (!carregando && (!o || livreDeOutros(t, o.ocupados, duracaoMin, meus, fx.juntos, o.ate))), { carregando })
 }
 
-// Coach: mantém config/ocupacao em dia. Só grava quando a contagem (chaves com valor > 0) difere da lida; nunca enquanto carrega.
+// Coach: mantém config/ocupacao em dia. Só grava quando a contagem (chaves com valor ≠ 0) difere da lida; nunca enquanto carrega.
 export function useSincronizarOcupacao(agora: number) {
   const geral = useOcupacaoGeral(true, agora, 6)
   const lido = useDoc<object>(useMemo(() => doc(db, 'config', 'ocupacao'), []))
   const pronto = geral.confirmado && !lido.carregando && !lido.erro && !lido.cache // cache velho ou offline não regrava a contagem inteira
   const novos = useMemo(() => contagemOcupada(geral.ocup, agora, 6), [geral.ocup, agora])
   const atual = lido.dados ? lerOcupacao(lido.dados)?.ocupados : undefined
-  const positivas = (m: Record<string, number>) => Object.entries(m).filter(([, v]) => v > 0)
-  const igual = !!atual && (() => { const a = positivas(atual); return a.length === positivas(novos).length && a.every(([k, v]) => novos[k] === v) })()
+  // Chaves com valor ≠ 0 (negativo também: decremento duplicado de aluno depois de a coach já ter recalculado) precisam bater.
+  const naoZero = (m: Record<string, number>) => Object.entries(m).filter(([, v]) => v !== 0)
+  const igual = !!atual && (() => { const a = naoZero(atual); return a.length === naoZero(novos).length && a.every(([k, v]) => novos[k] === v) })()
   const ate = agora + 6 * 7 * 24 * 3600_000
   const chave = JSON.stringify(novos)
   useEffect(() => {

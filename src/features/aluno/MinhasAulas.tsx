@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { apagarDesmarcacao, cancelarReposicao, criarDesmarcacao, criarRemarcacao, cancelarRemarcacao, liberarOcupacao } from '../../lib/acoes'
+import { apagarDesmarcacao, cancelarReposicao, criarDesmarcacao, criarRemarcacao, cancelarRemarcacao, liberarOcupacao, acrescentarOcupacao } from '../../lib/acoes'
 import {
   anoMesSP, aulasNoMes, DURACAO_PADRAO, horarioDe, mesmoHorario, nomeMes, opcoesDeRemarcacao, podeCancelar, podeRemarcar, primeiroNLivre, remarcacoesNaSemana, rotuloAula,
   rotuloDia, segundaSP, semanaDe, textoRemarcou, type Aula, type Horario, type PacoteBase,
@@ -10,7 +10,7 @@ import { registrarErro } from '../../lib/log'
 import { usePlanoDoAluno } from '../../lib/usePlanos'
 import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach, useLivreDeOutros } from '../../lib/useAgenda'
 import { bateComAvaliacao, mesDe, nomeDoMes, rotuloAvaliacao } from '../../lib/avaliacaoAgenda'
-import { mostraCartaoAulas, conflitosDaMudanca, SEMANAS_SIMULACAO, textoPacoteEstendido, N_REPOE_COACH_MAX, podeCancelarReposicao, podeDesmarcar, primeiroNLivre as primeiroNDesmarcacao, saldoReposicao, textoDesmarcar, textoSaldo, textoUsadasMes, usadasNoMes } from '../../lib/reposicoes'
+import { mostraCartaoAulas, aulasQueEntram, conflitosDaMudanca, SEMANAS_SIMULACAO, textoPacoteEstendido, N_REPOE_COACH_MAX, podeCancelarReposicao, podeDesmarcar, primeiroNLivre as primeiroNDesmarcacao, saldoReposicao, textoDesmarcar, textoSaldo, textoUsadasMes, usadasNoMes } from '../../lib/reposicoes'
 import MarcarReposicao from '../agenda/MarcarReposicao'
 import { diasDe, horasDe } from '../../lib/painelHorarios'
 import PainelHorarios from '../agenda/PainelHorarios'
@@ -113,18 +113,25 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
   function desmarcar(a: Aula) {
     const n = primeiroNDesmarcacao(desm.dados, uid, mesDe(a.inicio), Math.min(reposMes, N_REPOE_COACH_MAX))
     if (n === null) return setErro('Você já usou as reposições deste mês. Fale com o coach.')
+    let entram: number[] = []
     // Regra única: simula a lista sem e com a desmarcação (pacote se estende) e confere a aula que entra contra avaliações e reposições.
     {
       const sim = (d: typeof desm.dados) => aulasDoAluno(plano ?? null, fixos.dados, rem.dados, base, agora, SEMANAS_SIMULACAO, d, repos.dados).fixas
       const nova = { id: 'simulada', alunoId: uid, em: a.inicio, tipo: 'repoe' as const }
-      const c = conflitosDaMudanca(sim(desm.dados), sim([...desm.dados, nova]), repos.dados, ags.dados, agora, duracao)[0]
+      const antes = sim(desm.dados)
+      const depois = sim([...desm.dados, nova])
+      const c = conflitosDaMudanca(antes, depois, repos.dados, ags.dados, agora, duracao)[0]
       if (c) { setDesmarcando(null); return setErro(textoPacoteEstendido(c, 'aluno')) }
+      // Pacote: a aula que entra no fim também não pode cair em horário de outro aluno, e passa a contar na ocupação.
+      entram = aulasQueEntram(antes, depois, agora).map((x) => x.inicio)
+      const ocupada = entram.find((t) => !livreDeOutros(t))
+      if (ocupada !== undefined) { setDesmarcando(null); return setErro(`A aula extra do pacote cairia em ${rotuloAula(ocupada)}, horário de outro aluno. Fale com o coach.`) }
     }
     setErro('')
     setDesmarcando(null)
     if (aula?.inicio === a.inicio) { setAula(null); setNovo(null) } // fecha a remarcação aberta desta aula
     // Depois de o servidor aceitar, tira o aluno da contagem do horário (os colegas, se houver, continuam nela).
-    criarDesmarcacao(uid, n, a.inicio, 'repoe', false).then(() => { void liberarOcupacao(a.inicio) }).catch(falha)
+    criarDesmarcacao(uid, n, a.inicio, 'repoe', false).then(() => { void liberarOcupacao(a.inicio); for (const t of entram) void acrescentarOcupacao(t) }).catch(falha)
   }
 
   function confirmar() {

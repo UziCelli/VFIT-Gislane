@@ -145,8 +145,9 @@ export function aulasDoAluno(
   // todas = fixos + remarcações das semanas (para conferir conflitos); doPlano = só as aulas que o plano cobre (agenda do coach).
   // Fase 6: desmarcadas `repoe`/`cancelada` saem da lista (`falta` fica marcada) e as reposições marcadas entram como aulas
   // `reposicao: true` (não gastam aula do plano; no pacote, a desmarcada `repoe` não conta e a reposição também não).
-  if (plano && !temAulas(plano.tipo)) return { todas: [], doPlano: [], futuras: [], pacote: null }
   const repos = aulasDeReposicao(reposicoes)
+  // Sem aulas no plano (online, híbrida): não há aulas fixas, mas reposição já marcada continua existindo (lista e conflitos).
+  if (plano && !temAulas(plano.tipo)) return { todas: repos, doPlano: repos, futuras: proximas(repos, agora), pacote: null }
   const comRepos = (aulas: Aula[]) => {
     const tem = new Set(aulas.map((a) => a.inicio))
     return [...aulas, ...repos.filter((r) => !tem.has(r.inicio))].sort((a, b) => a.inicio - b.inicio)

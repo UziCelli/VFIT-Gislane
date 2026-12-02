@@ -162,18 +162,17 @@ export default function Agenda() {
                           const antiga = a.desm
                           const mes = mesDe(a.inicio)
                           const todos = desm.dados.filter((x) => x.alunoId === a.alunoId)
-                          if (tipo === null && antiga) {
-                            // Desfazer devolve a aula fixa: não pode cair em cima de reposição, avaliação ou outra aula do aluno.
-                            if (antiga.tipo !== 'falta') {
-                              const aulasAluno = [
-                                ...[...porDia.values()].flat().filter((l) => l.alunoId === a.alunoId && !(l.desm && l.desm.tipo !== 'falta')).map((l) => ({ inicio: l.inicio, remarcada: false, reposicao: l.reposicao })),
-                                ...repos.dados.filter((r) => r.alunoId === a.alunoId && r.id !== antiga.id).map((r) => ({ inicio: r.em, remarcada: false, reposicao: true })),
-                              ]
-                              const c = conflitoNoHorario(a.inicio, { aulas: aulasAluno, ags: avaliacoes.dados.filter((v) => v.alunoId === a.alunoId) }, duracaoAula, [a.inicio])
-                              if (c) return setErro(textoConflito(c))
-                            }
-                            return void apagarDesmarcacao(antiga.id, reposDela?.id).catch(falha)
+                          // Recolocar a aula na lista (Desfazer, ou Mudar para Faltou vindo de repoe/cancelada) não pode cair em cima de
+                          // reposição, avaliação ou outra aula do aluno.
+                          if (antiga && antiga.tipo !== 'falta' && (tipo === null || tipo === 'falta')) {
+                            const aulasAluno = [
+                              ...[...porDia.values()].flat().filter((l) => l.alunoId === a.alunoId && !(l.desm && l.desm.tipo !== 'falta')).map((l) => ({ inicio: l.inicio, remarcada: false, reposicao: l.reposicao })),
+                              ...repos.dados.filter((r) => r.alunoId === a.alunoId && r.id !== antiga.id).map((r) => ({ inicio: r.em, remarcada: false, reposicao: true })),
+                            ]
+                            const c = conflitoNoHorario(a.inicio, { aulas: aulasAluno, ags: avaliacoes.dados.filter((v) => v.alunoId === a.alunoId) }, duracaoAula, [a.inicio])
+                            if (c) return setErro(textoConflito(c))
                           }
+                          if (tipo === null && antiga) return void apagarDesmarcacao(antiga.id, reposDela?.id).catch(falha)
                           if (tipo === null || tipo === antiga?.tipo) return
                           const n = nDoCoach(todos.filter((x) => x.id !== antiga?.id), a.alunoId, mes, tipo)
                           if (n === null) return setErro('Não há mais número livre para marcar nesta aula este mês.')

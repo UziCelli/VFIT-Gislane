@@ -168,6 +168,16 @@ describe('aulasDoAluno com desmarcações e reposições', () => {
     expect(f.pacote?.ultima).toBe(t(9, 7))
     expect(f.doPlano[0]).toMatchObject({ inicio: t(2, 7), falta: true })
   })
+  it('plano sem aulas (híbrida/online) com reposição marcada: a reposição aparece e conta nos conflitos', () => {
+    const rep = r('x', t(3, 10))
+    for (const tipo of ['hibrida', 'online'] as const) {
+      const a = aulasDoAluno({ tipo }, [], [], undefined, AGORA, 2, [], [rep])
+      expect(a.todas.map((x) => x.inicio)).toEqual([t(3, 10)])
+      expect(a.doPlano[0]).toMatchObject({ reposicao: true })
+      expect(a.futuras).toHaveLength(1)
+    }
+    expect(aulasDoAluno({ tipo: 'online' }, [], [], undefined, AGORA).todas).toEqual([])
+  })
   it('pacote fechado: nenhuma aula do pacote, mas a reposição marcada continua aparecendo', () => {
     const quando = t(2, 8) // depois da única aula do pacote (qua 07:00)
     const um = { tipo: 'pacote' as const, aulasPacote: 1 }

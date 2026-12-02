@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   aulasDasSemanas, comAntecedencia, horarioDe, instanteNaSemana, lerFixos, lerHorarios, lerRemarcacao, opcoesDeRemarcacao,
-  podeCancelar, podeRemarcar, primeiroNLivre, proximas, remarcacoesNaSemana, rotuloAula, segundaSP, semanaDe, textoRemarcou, ordenarHorarios, type Remarcacao,
+  podeCancelar, podeRemarcar, remarcacoesEmConflito, primeiroNLivre, proximas, remarcacoesNaSemana, rotuloAula, segundaSP, semanaDe, textoRemarcou, ordenarHorarios, type Remarcacao,
 } from './aulas'
 
 const H = 3600_000
@@ -154,5 +154,33 @@ describe('opcoesDeRemarcacao', () => {
     const comRem = aulasDasSemanas([{ dia: 2, hora: '18:00' }, { dia: 5, hora: '08:00' }], [r], agora)
     const fixa = comRem.find((a) => !a.remarcada)!
     expect(opcoesDeRemarcacao(fixa, livres, comRem, agora).map(rotuloAula)).toEqual(['dom 23:30'])
+  })
+})
+
+describe('remarcacoesEmConflito', () => {
+  const agora = sp('2026-12-07 10:00')
+  const ter = { dia: 2, hora: '18:00' }
+  const qui = { dia: 4, hora: '18:00' }
+  const r = rem('ana_2026-12-07_1', '2026-12-08 18:00', '2026-12-10 18:00')
+  it('fixo trocado de ter para o mesmo qui conflita', () => {
+    expect(remarcacoesEmConflito([qui], [r], agora)).toEqual([r])
+  })
+  it('horário original removido conflita', () => {
+    expect(remarcacoesEmConflito([{ dia: 3, hora: '09:00' }], [r], agora)).toEqual([r])
+  })
+  it('mudança de outro horário não conflita', () => {
+    expect(remarcacoesEmConflito([ter, { dia: 5, hora: '07:00' }], [r], agora)).toEqual([])
+  })
+  it('remarcação passada é ignorada', () => {
+    expect(remarcacoesEmConflito([qui], [r], sp('2026-12-11 10:00'))).toEqual([])
+  })
+})
+
+describe('aulasDasSemanas sem duplicar', () => {
+  it('fixo e remarcada no mesmo instante: fica só a remarcada', () => {
+    const r = rem('ana_2026-12-07_1', '2026-12-08 18:00', '2026-12-10 18:00')
+    const aulas = aulasDasSemanas([{ dia: 4, hora: '18:00' }], [r], sp('2026-12-07 10:00'), 1)
+    expect(aulas).toHaveLength(1)
+    expect(aulas[0]).toMatchObject({ inicio: sp('2026-12-10 18:00'), remarcada: true, remarcacaoId: r.id })
   })
 })

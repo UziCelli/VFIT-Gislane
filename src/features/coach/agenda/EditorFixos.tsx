@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { salvarFixos } from '../../../lib/acoes'
-import { FIXOS_MAX, mesmoHorario, ordenarHorarios, passaDoPlano, rotuloHorario, type Horario } from '../../../lib/aulas'
+import { FIXOS_MAX, mesmoHorario, ordenarHorarios, passaDoPlano, remarcacoesEmConflito, rotuloAula, rotuloHorario, type Horario, type Remarcacao } from '../../../lib/aulas'
 import type { PlanoComId } from '../../../lib/planos'
 import { registrarErro } from '../../../lib/log'
-import { useFixos, useHorariosCoach } from '../../../lib/useAgenda'
+import { useFixos, useHorariosCoach, useRemarcacoesDoAluno } from '../../../lib/useAgenda'
 import { Botao } from '../../../ui'
 
 // Horários fixos semanais do aluno com plano: escolhe entre os horários livres do coach. Passar de aulasSemana só avisa.
@@ -12,7 +12,9 @@ export default function EditorFixos({ alunoId, nome, plano, onFechar, onErro }: 
   const horarios = useHorariosCoach()
   const atuais = useFixos(alunoId)
   const [sel, setSel] = useState<Horario[] | null>(null)
+  const rem = useRemarcacoesDoAluno(alunoId)
   const [erro, setErro] = useState('')
+  const [conflitos, setConflitos] = useState<Remarcacao[]>([])
   // Começa dos fixos já salvos, quando a leitura chegar.
   useEffect(() => {
     if (sel === null && !atuais.carregando) setSel(atuais.dados)
@@ -23,6 +25,14 @@ export default function EditorFixos({ alunoId, nome, plano, onFechar, onErro }: 
   const marcado = (h: Horario) => !!sel?.some((x) => mesmoHorario(x, h))
   const alterna = (h: Horario) => setSel((l) => (l ?? []).some((x) => mesmoHorario(x, h)) ? (l ?? []).filter((x) => !mesmoHorario(x, h)) : (l ?? []).length < FIXOS_MAX ? [...(l ?? []), h] : l)
   const n = sel?.length ?? 0
+  const gravar = (apagar: string[]) => {
+    setErro('')
+    salvarFixos(alunoId, sel ?? [], apagar).catch((e) => {
+      registrarErro('gravacao', `fixos: ${(e as { code?: string })?.code ?? e}`, e)
+      onErro(`Não deu para gravar os horários de ${nome}. Tente de novo.`)
+    })
+    onFechar()
+  }
   return (
     <div className="space-y-3 pb-2">
       <p className="text-sm font-semibold">Horários das aulas de {nome}</p>
@@ -46,23 +56,37 @@ export default function EditorFixos({ alunoId, nome, plano, onFechar, onErro }: 
       )}
       {plano && passaDoPlano(n, plano.aulasSemana) && <p className="text-sm text-amber-300">São {n} horários e o plano tem {plano.aulasSemana} {plano.aulasSemana === 1 ? 'aula' : 'aulas'} por semana.</p>}
       {erro && <p className="text-sm text-red-400">{erro}</p>}
-      <div className="flex flex-wrap gap-2">
-        <Botao
-          tipo="primario"
-          disabled={sel === null}
-          onClick={() => {
-            setErro('')
-            salvarFixos(alunoId, sel ?? []).catch((e) => {
-              registrarErro('gravacao', `fixos: ${(e as { code?: string })?.code ?? e}`, e)
-              onErro(`Não deu para gravar os horários de ${nome}. Tente de novo.`)
-            })
-            onFechar()
-          }}
-        >
-          Salvar horários
-        </Botao>
-        <Botao onClick={onFechar}>Cancelar</Botao>
-      </div>
+      {conflitos.length > 0 ? (
+        <div className="space-y-2 rounded-xl border border-amber-400/40 p-3">
+          <p className="text-sm text-amber-300">Estas remarcações de {nome} deixam de valer com os novos horários:</p>
+          <ul className="space-y-1 text-sm text-slate-200">
+            {conflitos.map((r) => (
+              <li key={r.id}>{rotuloAula(r.deEm)} → {rotuloAula(r.paraEm)}</li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <Botao tipo="primario" onClick={() => gravar(conflitos.map((r) => r.id))}>
+              Salvar e cancelar remarcações
+            </Botao>
+            <Botao onClick={() => setConflitos([])}>Voltar</Botao>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Botao
+            tipo="primario"
+            disabled={sel === null || rem.carregando}
+            onClick={() => {
+              const c = remarcacoesEmConflito(sel ?? [], rem.dados, Date.now())
+              if (c.length > 0) setConflitos(c)
+              else gravar([])
+            }}
+          >
+            Salvar horários
+          </Botao>
+          <Botao onClick={onFechar}>Cancelar</Botao>
+        </div>
+      )}
     </div>
   )
 }

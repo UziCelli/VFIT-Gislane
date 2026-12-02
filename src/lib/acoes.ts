@@ -109,8 +109,13 @@ export const tirarPlano = (uid: string) => updateDoc(doc(db, 'usuarios', uid), {
 export const salvarHorariosLivres = (livres: Horario[], duracaoMin: number) =>
   setDoc(doc(db, 'config', 'horarios'), { livres: ordenarHorarios(livres).map((h) => ({ dia: h.dia, hora: h.hora })), duracaoMin })
 
-export const salvarFixos = (alunoId: string, fixos: Horario[]) =>
-  setDoc(doc(db, 'agenda', alunoId), { fixos: ordenarHorarios(fixos).map((h) => ({ dia: h.dia, hora: h.hora })), atualizadoEm: serverTimestamp() })
+// Grava os fixos e apaga, no mesmo lote, as remarcações que deixaram de valer (o coach pode apagar qualquer uma).
+export function salvarFixos(alunoId: string, fixos: Horario[], apagarRemarcacoes: string[] = []) {
+  const lote = writeBatch(db)
+  lote.set(doc(db, 'agenda', alunoId), { fixos: ordenarHorarios(fixos).map((h) => ({ dia: h.dia, hora: h.hora })), atualizadoEm: serverTimestamp() })
+  for (const id of apagarRemarcacoes) lote.delete(doc(db, 'remarcacoes', id))
+  return lote.commit()
+}
 
 // Remarcação pontual de uma aula, criada pelo próprio aluno. O id `{uid}_{semana}_{n}` limita a quantidade por semana (regras);
 // `n` vem de primeiroNLivre. `deEm` e `paraEm` em ms. Depois de gravar, avisa o coach.

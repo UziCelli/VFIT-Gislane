@@ -114,19 +114,27 @@ export const rotuloAula = (t: number) => rotuloHorario(horarioDe(t))
 
 // Aulas do aluno nas `nSemanas` semanas que começam na segunda-feira da semana de `agora`: os fixos de cada semana,
 // tirando o horário de cada remarcação (`deEm`) e pondo o novo (`paraEm`). Passadas incluídas (o aluno filtra com proximas).
+// Nunca devolve duas aulas no mesmo instante: se um fixo coincide com uma remarcada, fica a remarcada (dá para cancelar).
 export function aulasDasSemanas(fixos: Horario[], remarcacoes: Remarcacao[], agora: number, nSemanas = 2): Aula[] {
   const ini = segundaSP(agora)
   const fim = ini + nSemanas * 7 * DIA
   const porDe = new Map(remarcacoes.map((r) => [r.deEm, r]))
-  const aulas: Aula[] = []
+  const porInicio = new Map<number, Aula>()
   for (let s = 0; s < nSemanas; s++)
     for (const h of fixos) {
       const t = instanteNaSemana(ini + s * 7 * DIA, h)
-      if (!porDe.has(t)) aulas.push({ inicio: t, remarcada: false })
+      if (!porDe.has(t)) porInicio.set(t, { inicio: t, remarcada: false })
     }
-  for (const r of remarcacoes) if (r.paraEm >= ini && r.paraEm < fim) aulas.push({ inicio: r.paraEm, remarcada: true, deEm: r.deEm, remarcacaoId: r.id })
-  return aulas.sort((a, b) => a.inicio - b.inicio)
+  for (const r of remarcacoes) if (r.paraEm >= ini && r.paraEm < fim) porInicio.set(r.paraEm, { inicio: r.paraEm, remarcada: true, deEm: r.deEm, remarcacaoId: r.id })
+  return [...porInicio.values()].sort((a, b) => a.inicio - b.inicio)
 }
+// Remarcações futuras que os novos fixos invalidam: a aula original deixou de existir ou o destino coincide com um fixo.
+export const remarcacoesEmConflito = (fixosNovos: Horario[], remarcacoes: Remarcacao[], agora: number): Remarcacao[] =>
+  remarcacoes.filter(
+    (r) =>
+      (r.paraEm >= agora || r.deEm >= agora) &&
+      (!fixosNovos.some((f) => mesmoHorario(f, horarioDe(r.deEm))) || fixosNovos.some((f) => mesmoHorario(f, horarioDe(r.paraEm)))),
+  )
 export const proximas = (aulas: Aula[], agora: number) => aulas.filter((a) => a.inicio >= agora)
 
 export const remarcacoesNaSemana = (remarcacoes: Remarcacao[], semana: string) => remarcacoes.filter((r) => r.semana === semana).length

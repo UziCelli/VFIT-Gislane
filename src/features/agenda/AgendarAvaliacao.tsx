@@ -10,7 +10,7 @@ import { TEXTO_SEM_INTERNET, useHoje, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import { diasDe, horasDe } from '../../lib/painelHorarios'
 import { outrosNoHorario, rotuloOcupantes } from '../../lib/ocupacao'
-import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach, useOcupacaoGeral } from '../../lib/useAgenda'
+import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach, useLivreDeOutros, useOcupacaoGeral } from '../../lib/useAgenda'
 import { IcSeta } from '../../icones'
 import { Aviso, Botao } from '../../ui'
 import PainelHorarios from './PainelHorarios'
@@ -49,7 +49,8 @@ export default function AgendarAvaliacao({ alunoId, plano, base, max, porCoach, 
   const meses = new Set<string>()
   for (let s = 0; s < SEMANAS_AVALIACAO + 1; s++) meses.add(mesDe(segundaSP(agora) + s * 7 * DIA)).add(mesDe(segundaSP(agora) + (s * 7 + 6) * DIA))
   const cheios = max === undefined ? [] : [...meses].filter((m) => usadasNoMes(ags.dados, m) >= max)
-  const todos = horariosParaAvaliacao(livres, aulas, ags.dados, agora, { duracaoMin: horarios.dados?.duracaoMin ?? DURACAO_PADRAO, mesesCheios: cheios })
+  const livreDeOutros = useLivreDeOutros(alunoId, !porCoach, duracao, [...aulas.map((a) => a.inicio), ...ags.dados.map((v) => v.em)])
+  const todos = horariosParaAvaliacao(livres, aulas, ags.dados, agora, { duracaoMin: duracao, mesesCheios: cheios }).filter(livreDeOutros)
   const ultima = ultimaAvaliacao(ags.dados, agora)
   const rec = recomendados(todos, ultima)
   const recSet = new Set(rec)

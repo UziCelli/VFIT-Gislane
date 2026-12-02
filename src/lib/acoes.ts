@@ -29,6 +29,7 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  arrayUnion,
   deleteField,
   doc,
   FieldPath,
@@ -139,6 +140,13 @@ export function salvarFixos(alunoId: string, fixos: Horario[], apagarRemarcacoes
   return lote.commit()
 }
 
+// config/ocupacao: só inícios ocupados (sem nomes). O coach regrava o doc inteiro; o aluno só acrescenta o próprio horário
+// (a regra aceita 1 item novo). Falha do aluno nunca desfaz a marcação: só registra o erro.
+export const salvarOcupacao = (ocupados: number[], ate: number) =>
+  setDoc(doc(db, 'config', 'ocupacao'), { ocupados: ocupados.map((t) => Timestamp.fromMillis(t)), ate: Timestamp.fromMillis(ate), atualizadoEm: serverTimestamp() })
+const acrescentarOcupacao = (t: number) =>
+  updateDoc(doc(db, 'config', 'ocupacao'), { ocupados: arrayUnion(Timestamp.fromMillis(t)) }).catch((e) => registrarErro('gravacao', `ocupacao: ${e?.code ?? e}`, e))
+
 // Remarcação pontual de uma aula, criada pelo próprio aluno. O id `{uid}_{semana}_{n}` limita a quantidade por semana (regras);
 // `n` vem de primeiroNLivre. `deEm` e `paraEm` em ms. Depois de gravar, avisa o coach.
 export async function criarRemarcacao(uid: string, n: number, deEm: number, paraEm: number) {
@@ -150,6 +158,7 @@ export async function criarRemarcacao(uid: string, n: number, deEm: number, para
     semana,
     criadaEm: serverTimestamp(),
   })
+  void acrescentarOcupacao(paraEm)
   avisarCoach('remarcou')
 }
 
@@ -161,7 +170,10 @@ export const cancelarRemarcacao = (id: string) => deleteDoc(doc(db, 'remarcacoes
 export async function criarAgendamentoAvaliacao(alunoId: string, n: number, em: number, porCoach: boolean) {
   const mes = mesDe(em)
   await setDoc(doc(db, 'agendamentosAvaliacao', idAgendamento(alunoId, mes, n)), { alunoId, em: Timestamp.fromMillis(em), mes, criadaEm: serverTimestamp() })
-  if (!porCoach) avisarCoach('avaliacao')
+  if (!porCoach) {
+    void acrescentarOcupacao(em)
+    avisarCoach('avaliacao')
+  }
 }
 export const apagarAgendamentoAvaliacao = (id: string) => deleteDoc(doc(db, 'agendamentosAvaliacao', id))
 
@@ -193,7 +205,10 @@ export function trocarTipoDesmarcacao(antiga: Desmarcacao, tipo: TipoDesmarcacao
 // Reposição de UMA desmarcação `repoe`: o id é o da desmarcação. `em` = horário da reposição (ms).
 export async function criarReposicao(alunoId: string, desmarcacaoId: string, em: number, porCoach: boolean) {
   await setDoc(doc(db, 'reposicoes', desmarcacaoId), { alunoId, em: Timestamp.fromMillis(em), criadaEm: serverTimestamp() })
-  if (!porCoach) avisarCoach('reposicao')
+  if (!porCoach) {
+    void acrescentarOcupacao(em)
+    avisarCoach('reposicao')
+  }
 }
 // Aluno (a mais de 24 h) ou coach: cancela a reposição e o crédito volta.
 export const cancelarReposicao = (id: string) => deleteDoc(doc(db, 'reposicoes', id))

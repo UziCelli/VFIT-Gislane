@@ -10,7 +10,7 @@ import { aulasDoAluno, reposicoesDoPlano, temAulas, tipoDoPlano } from '../../..
 import { usePlanos } from '../../../lib/usePlanos'
 import { apagarAgendamentoAvaliacao } from '../../../lib/acoes'
 import { rotuloAvaliacao } from '../../../lib/avaliacaoAgenda'
-import { useDesmarcacoes, useHorariosCoach, useReposicoes, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
+import { useDesmarcacoes, useHorariosCoach, useReposicoes, useSincronizarOcupacao, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
 import { conflitosDaMudanca, SEMANAS_SIMULACAO, textoPacoteEstendido, conflitoNoHorario, nDoCoach, textoConflito, rotuloSelo, saldoReposicao, TIPOS_DESMARCACAO, type Desmarcacao, type TipoDesmarcacao } from '../../../lib/reposicoes'
 import { mesDe, nomeDoMes } from '../../../lib/avaliacaoAgenda'
 import { usadasNoMes } from '../../../lib/reposicoes'
@@ -28,6 +28,7 @@ const primeiro = (n: string) => n.trim().split(/\s+/)[0] || n
 // Sem controle de vagas: o aluno não vê a agenda dos outros; o coach vê tudo aqui e pode apagar uma remarcação.
 export default function Agenda() {
   const agora = useHoje().getTime()
+  useSincronizarOcupacao(agora)
   const horarios = useHorariosCoach()
   const fixos = useTodosFixos()
   const remarcacoes = useTodasRemarcacoes()

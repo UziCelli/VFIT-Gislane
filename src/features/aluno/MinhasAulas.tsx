@@ -8,7 +8,7 @@ import { aulasDoAluno, reposicoesDoPlano, resumoPlano, textoAvaliacoes, textoPac
 import { TEXTO_SEM_INTERNET, useHoje, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import { usePlanoDoAluno } from '../../lib/usePlanos'
-import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach } from '../../lib/useAgenda'
+import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach, useLivreDeOutros } from '../../lib/useAgenda'
 import { bateComAvaliacao, mesDe, nomeDoMes, rotuloAvaliacao } from '../../lib/avaliacaoAgenda'
 import { mostraCartaoAulas, conflitosDaMudanca, SEMANAS_SIMULACAO, textoPacoteEstendido, N_REPOE_COACH_MAX, podeCancelarReposicao, podeDesmarcar, primeiroNLivre as primeiroNDesmarcacao, saldoReposicao, textoDesmarcar, textoSaldo, textoUsadasMes, usadasNoMes } from '../../lib/reposicoes'
 import MarcarReposicao from '../agenda/MarcarReposicao'
@@ -95,7 +95,8 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
   // Só deixa gravar horário com tudo carregado (aulas, remarcações, desmarcações, reposições, avaliações e horários do coach).
   const pronto = !carregandoAulas && !ags.carregando && !horarios.carregando
   // Destinos possíveis de remarcação com os dados de agora (a lista da tela e a revalidação do confirmar usam a mesma conta).
-  const destinos = (a: Aula) => (horarios.dados ? opcoesDeRemarcacao(a, horarios.dados.livres, todas, agora, duracao).filter((t) => !bateComAvaliacao(t, ags.dados, duracao)) : [])
+  const livreDeOutros = useLivreDeOutros(uid, true, duracao, [...todas.map((a) => a.inicio), ...ags.dados.map((v) => v.em)])
+  const destinos = (a: Aula) => (horarios.dados ? opcoesDeRemarcacao(a, horarios.dados.livres, todas, agora, duracao).filter((t) => !bateComAvaliacao(t, ags.dados, duracao) && livreDeOutros(t)) : [])
   const seg = segundaSP(agora)
   // Reposições além das 2 semanas da lista: ficam numa seção própria (senão o aluno não as veria nem cancelaria).
   const reposDepois = repos.dados.filter((x) => x.em >= seg + 14 * DIA).sort((a, b) => a.em - b.em)

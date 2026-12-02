@@ -8,7 +8,7 @@ import { diasDe, horasDe } from '../../lib/painelHorarios'
 import type { PlanoComId } from '../../lib/planos'
 import { horariosParaReposicao, SEMANAS_REPOSICAO, semReposicao } from '../../lib/reposicoes'
 import { outrosNoHorario, rotuloOcupantes } from '../../lib/ocupacao'
-import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach, useOcupacaoGeral } from '../../lib/useAgenda'
+import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach, useLivreDeOutros, useOcupacaoGeral } from '../../lib/useAgenda'
 import { IcSeta } from '../../icones'
 import { Aviso, Botao } from '../../ui'
 import PainelHorarios from './PainelHorarios'
@@ -42,7 +42,8 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, onFech
   const { todas, fixos, desm, repos, carregando } = useAulasDoAluno(alunoId, plano ?? null, base, agora, SEMANAS_REPOSICAO + 1)
   const pendentes = semReposicao(desm.dados, repos.dados)
   const alvo = pendentes[0]
-  const todos = horariosParaReposicao(horarios.dados?.livres ?? [], todas, ags.dados, fixos.dados, agora, SEMANAS_REPOSICAO, horarios.dados?.duracaoMin ?? DURACAO_PADRAO, !porCoach)
+  const livreDeOutros = useLivreDeOutros(alunoId, !porCoach, duracao, [...todas.map((a) => a.inicio), ...ags.dados.map((v) => v.em)])
+  const todos = horariosParaReposicao(horarios.dados?.livres ?? [], todas, ags.dados, fixos.dados, agora, SEMANAS_REPOSICAO, duracao, !porCoach).filter(livreDeOutros)
   const ini = segundaSP(agora) + semana * 7 * DIA
   const daSemana = todos.filter((t) => t >= ini && t < ini + 7 * DIA)
   const chave = (h: { dia: number; hora: string }) => `${h.dia}${h.hora}`

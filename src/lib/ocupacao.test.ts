@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { instanteNaSemana, segundaSP } from './aulas'
-import { choquesDosFixos, ocupacaoGeral, outrosNoHorario, rotuloOcupantes } from './ocupacao'
+import { choquesDosFixos, instantesOcupados, lerOcupacao, livreDeOutros, ocupacaoGeral, outrosNoHorario, rotuloOcupantes } from './ocupacao'
 
 const agora = Date.UTC(2026, 11, 2, 15) // quarta, 12/2026
 const seg = segundaSP(agora)
@@ -34,5 +34,30 @@ describe('ocupacao', () => {
     expect(rotuloOcupantes(['a'], n)).toBe('João')
     expect(rotuloOcupantes(['a', 'b'], n)).toBe('João +1')
     expect(rotuloOcupantes([], n)).toBe('')
+  })
+})
+
+describe('ocupacao anonima', () => {
+  const H = 3600_000
+  it('instantesOcupados: futuros, na janela, sem repetir, ordenados', () => {
+    const o = (inicio: number) => ({ alunoId: 'x', inicio, tipo: 'aula' as const })
+    expect(instantesOcupados([o(agora + 2 * H), o(agora - H), o(agora + H), o(agora + 2 * H), o(agora + 99 * 7 * 24 * H)], agora, 6)).toEqual([agora + H, agora + 2 * H])
+  })
+  it('lerOcupacao tolera malformado', () => {
+    const ts = (ms: number) => ({ toMillis: () => ms })
+    expect(lerOcupacao({ ocupados: [ts(1)], ate: ts(5) })).toEqual({ ocupados: [1], ate: 5 })
+    expect(lerOcupacao({ ocupados: [1], ate: ts(5) })).toBeNull()
+    expect(lerOcupacao(null)).toBeNull()
+  })
+  it('livreDeOutros: sobrepõe esconde, encostar não', () => {
+    expect(livreDeOutros(t11 + 30 * 60_000, [t11], 60, [], [], null)).toBe(false)
+    expect(livreDeOutros(t11 + H, [t11], 60, [], [], null)).toBe(true)
+  })
+  it('descontam-se os instantes do próprio aluno', () => {
+    expect(livreDeOutros(t11, [t11], 60, [t11], [], null)).toBe(true)
+  })
+  it('juntos libera o horário; depois de ate é livre', () => {
+    expect(livreDeOutros(t11, [t11], 60, [], [seg11], null)).toBe(true)
+    expect(livreDeOutros(t11, [t11], 60, [], [], t11 - 1)).toBe(true)
   })
 })

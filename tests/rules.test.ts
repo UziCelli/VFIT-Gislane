@@ -2902,6 +2902,42 @@ describe('agenda', () => {
       await assertFails(setDoc(r, horarios({ livres: Array.from({ length: 505 }, (_, i) => ({ dia: i % 7, hora: '08:00' })) })));
       await assertFails(setDoc(r, horarios({ livres: 'x' })));
     });
+    describe('config/ocupacao', () => {
+      const base = Date.now();
+      const ts = (h: number) => Timestamp.fromMillis(base + h * H);
+      const doc600 = (n: number) => ({ ocupados: Array.from({ length: n }, (_, i) => ts(i + 1)), ate: ts(1000), atualizadoEm: serverTimestamp() });
+      const semear = () => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, 'config', 'ocupacao'), { ocupados: [ts(1), ts(2)], ate: ts(1000), atualizadoEm: Timestamp.now() }));
+      it('coach grava o doc inteiro; qualquer logado lê', async () => {
+        await assertSucceeds(setDoc(doc(db('coach'), 'config', 'ocupacao'), doc600(3)));
+        await assertSucceeds(getDoc(doc(db('ana'), 'config', 'ocupacao')));
+        await assertSucceeds(getDoc(doc(db('exp'), 'config', 'ocupacao')));
+        await assertFails(getDoc(doc(db(), 'config', 'ocupacao')));
+      });
+      it('limite de 600 e chaves fixas', async () => {
+        const r = doc(db('coach'), 'config', 'ocupacao');
+        await assertSucceeds(setDoc(r, doc600(600)));
+        await assertFails(setDoc(r, doc600(601)));
+        await assertFails(setDoc(r, { ...doc600(1), extra: 1 }));
+        await assertFails(setDoc(r, { ...doc600(1), atualizadoEm: Timestamp.fromMillis(1000) }));
+      });
+      it('aluno liberado acrescenta 1; não cria, não acrescenta 2, não remove, não mexe em ate', async () => {
+        await assertFails(setDoc(doc(db('ana'), 'config', 'ocupacao'), doc600(1)));
+        await semear();
+        const r = doc(db('ana'), 'config', 'ocupacao');
+        await assertSucceeds(updateDoc(r, { ocupados: [ts(1), ts(2), ts(3)] }));
+        await assertFails(updateDoc(r, { ocupados: [ts(1), ts(2), ts(4), ts(5)] }));
+        await assertFails(updateDoc(r, { ocupados: [ts(1)] }));
+        await assertFails(updateDoc(r, { ocupados: [ts(1), ts(2), ts(3)], ate: ts(2000) }));
+      });
+      it('aluno com pagamento vencido não acrescenta', async () => {
+        await semear();
+        await assertFails(updateDoc(doc(db('exp'), 'config', 'ocupacao'), { ocupados: [ts(1), ts(2), ts(3)] }));
+      });
+      it('aluno não passa de 600', async () => {
+        await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, 'config', 'ocupacao'), { ocupados: doc600(600).ocupados, ate: ts(1000), atualizadoEm: Timestamp.now() }));
+        await assertFails(updateDoc(doc(db('ana'), 'config', 'ocupacao'), { ocupados: [...doc600(600).ocupados, ts(700)] }));
+      });
+    });
     it('config com outro id continua fechada', async () => {
       await assertFails(setDoc(doc(db('coach'), 'config', 'outro'), horarios()));
       await assertFails(getDoc(doc(db('ana'), 'config', 'outro')));

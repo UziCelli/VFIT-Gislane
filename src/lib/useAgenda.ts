@@ -1,9 +1,9 @@
 // Leitura da agenda (onSnapshot via useDoc/useLista). Documento malformado nunca derruba a tela.
 import { collection, doc, query, where } from 'firebase/firestore'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { aulasDoAluno, type PlanoComId } from './planos'
 import { usePlanos } from './usePlanos'
-import { ocupacaoGeral, type Ocupante } from './ocupacao'
+import { instantesOcupados, lerOcupacao, livreDeOutros, ocupacaoGeral, type Ocupante } from './ocupacao'
 import { lerPacote } from './aulas'
 import type { Usuario } from './acesso'
 import type { PacoteBase } from './aulas'
@@ -11,6 +11,8 @@ import { lerFixos, lerHorarios, lerJuntos, lerRemarcacao, type Horario, type Hor
 import { lerDesmarcacao, lerReposicao, type Desmarcacao, type Reposicao } from './reposicoes'
 import { lerAgendamento, type Agendamento } from './avaliacaoAgenda'
 import { db } from './firebase'
+import { salvarOcupacao } from './acoes'
+import { registrarErro } from './log'
 import { useDoc, useLista } from './hooks'
 
 // config/horarios (coach e aluno leem). null = ainda sem horários ou malformado.
@@ -111,4 +113,37 @@ export function useOcupacaoGeral(ativo: boolean, agora: number, nSemanas: number
     return { ocup: ocupacaoGeral(porAluno, ags.dados.filter((v) => nomes.has(v.alunoId))) as Ocupante[], nomes }
   }, [alunos.dados, planos.dados, fixos.dados, rem.dados, desm.dados, repos.dados, ags.dados, agora, nSemanas])
   return { ocup, nomes, juntos: fixos.juntos, carregando }
+}
+
+// config/ocupacao: inícios ocupados por todos os alunos, sem nomes (o aluno lê). null = ainda não existe ou malformado.
+export function useOcupacao(ativo = true) {
+  const r = useDoc<object>(useMemo(() => (ativo ? doc(db, 'config', 'ocupacao') : null), [ativo]))
+  const dados = useMemo(() => (r.dados && !r.erro ? lerOcupacao(r.dados) : null), [r.dados, r.erro])
+  return { ...r, dados }
+}
+
+// Aluno: `livre(t)` esconde horários ocupados por OUTROS alunos. `meus` = inícios das aulas, reposições e avaliações dele.
+// Sem o doc (ainda não criado, offline sem cache), tudo livre. Coach (`ativo` false) não filtra: ele tem a pergunta "treinam juntos".
+export function useLivreDeOutros(uid: string | null, ativo: boolean, duracaoMin: number, meus: number[]) {
+  const ocup = useOcupacao(ativo)
+  const { juntos } = useFixos(ativo ? uid : null)
+  const o = ocup.dados
+  return (t: number) => !ativo || !o || livreDeOutros(t, o.ocupados, duracaoMin, meus, juntos, o.ate)
+}
+
+// Coach: mantém config/ocupacao em dia. Só grava quando a lista (ordenada) difere da lida; nunca enquanto carrega.
+export function useSincronizarOcupacao(agora: number) {
+  const geral = useOcupacaoGeral(true, agora, 6)
+  const lido = useDoc<object>(useMemo(() => doc(db, 'config', 'ocupacao'), []))
+  const pronto = !geral.carregando && !lido.carregando && !lido.erro
+  const novos = useMemo(() => instantesOcupados(geral.ocup, agora, 6), [geral.ocup, agora])
+  const atual = lido.dados ? lerOcupacao(lido.dados)?.ocupados : undefined
+  const igual = !!atual && atual.length === novos.length && [...atual].sort((a, b) => a - b).every((v, i) => v === novos[i])
+  const ate = agora + 6 * 7 * 24 * 3600_000
+  const chave = novos.join(',')
+  useEffect(() => {
+    if (!pronto || igual || lido.pendente) return
+    salvarOcupacao(novos, ate).catch((e) => registrarErro('gravacao', `ocupacao: ${e?.code ?? e}`, e))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pronto, igual, lido.pendente, chave])
 }

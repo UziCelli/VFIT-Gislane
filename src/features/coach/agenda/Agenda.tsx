@@ -2,7 +2,7 @@ import { collection, query, where } from 'firebase/firestore'
 import { useMemo, useState } from 'react'
 import type { Usuario } from '../../../lib/acesso'
 import { cancelarRemarcacao, salvarHorariosLivres } from '../../../lib/acoes'
-import { aulasDasSemanas, DIAS_CURTOS, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, horaValida, horarioValido, LIVRES_MAX, mesmoHorario, ordenarHorarios, rotuloAula, segundaSP, type Horario } from '../../../lib/aulas'
+import { aulasDasSemanas, ocupanteDoOriginal, DIAS_CURTOS, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, horaValida, horarioValido, LIVRES_MAX, mesmoHorario, ordenarHorarios, rotuloAula, segundaSP, type Horario } from '../../../lib/aulas'
 import { db } from '../../../lib/firebase'
 import { useHoje, useLista, useSemInternet, TEXTO_SEM_INTERNET } from '../../../lib/hooks'
 import { registrarErro } from '../../../lib/log'
@@ -34,13 +34,15 @@ export default function Agenda() {
   const nomes = new Map(alunos.dados.filter((a) => a.status !== 'arquivado').map((a) => [a.id, a.nome]))
   // Dia a dia: instante do início do dia -> aulas { aluno, inicio, remarcacao }.
   const seg = segundaSP(agora)
-  const porDia = new Map<number, { alunoId: string; inicio: number; remarcada: boolean; deEm?: number; remarcacaoId?: string }[]>()
+  const porDia = new Map<number, { alunoId: string; inicio: number; remarcada: boolean; deEm?: number; remarcacaoId?: string; bloqueadaPor?: number }[]>()
   for (const [alunoId, f] of fixos.dados) {
     if (!nomes.has(alunoId)) continue
     const dele = remarcacoes.dados.filter((r) => r.alunoId === alunoId)
-    for (const a of aulasDasSemanas(f, dele, agora)) {
+    const aulasDele = aulasDasSemanas(f, dele, agora)
+    for (const a of aulasDele) {
+      const ocupante = a.remarcacaoId && a.deEm !== undefined ? ocupanteDoOriginal({ id: a.remarcacaoId, deEm: a.deEm }, aulasDele) : undefined
       const dia = seg + Math.floor((a.inicio - seg) / DIA) * DIA
-      porDia.set(dia, [...(porDia.get(dia) ?? []), { alunoId, ...a }])
+      porDia.set(dia, [...(porDia.get(dia) ?? []), { alunoId, ...a, bloqueadaPor: ocupante?.inicio }])
     }
   }
   const carregando = (fixos.carregando || alunos.carregando) && fixos.dados.size === 0
@@ -75,7 +77,9 @@ export default function Agenda() {
                           <span className="w-12 font-semibold tabular-nums">{rotuloAula(a.inicio).slice(4)}</span>
                           <span className="min-w-0 flex-1 truncate">{primeiro(nomes.get(a.alunoId) ?? '')}</span>
                           {a.remarcada && a.deEm !== undefined && <span className="rounded-full bg-amber-500/20 px-2 py-1 text-xs font-semibold text-amber-300">Remarcada de {rotuloAula(a.deEm)}</span>}
-                          {a.remarcacaoId && (apagando === a.remarcacaoId ? (
+                          {a.remarcacaoId && (a.bloqueadaPor !== undefined ? (
+                            <span className="text-xs text-slate-400">Para apagar, apague antes a remarcação que está em {rotuloAula(a.bloqueadaPor)}</span>
+                          ) : apagando === a.remarcacaoId ? (
                             <>
                               <Botao tipo="alerta" onClick={() => { setErro(''); cancelarRemarcacao(a.remarcacaoId!).catch(falha); setApagando(null) }}>Apagar</Botao>
                               <Botao onClick={() => setApagando(null)}>Voltar</Botao>

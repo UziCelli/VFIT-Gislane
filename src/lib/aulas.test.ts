@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   aulasDasSemanas, comAntecedencia, horarioDe, instanteNaSemana, lerFixos, lerHorarios, lerRemarcacao, opcoesDeRemarcacao,
-  podeCancelar, podeRemarcar, remarcacoesEmConflito, primeiroNLivre, proximas, remarcacoesNaSemana, rotuloAula, segundaSP, semanaDe, textoRemarcou, ordenarHorarios, type Remarcacao,
+  ocupanteDoOriginal, podeCancelar, podeRemarcar, remarcacoesEmConflito, primeiroNLivre, proximas, remarcacoesNaSemana, rotuloAula, segundaSP, semanaDe, textoRemarcou, ordenarHorarios, type Remarcacao,
 } from './aulas'
 
 const H = 3600_000
@@ -192,5 +192,19 @@ describe('aulasDasSemanas sem duplicar', () => {
     const aulas = aulasDasSemanas([{ dia: 4, hora: '18:00' }], [r], sp('2026-12-07 10:00'), 1)
     expect(aulas).toHaveLength(1)
     expect(aulas[0]).toMatchObject({ inicio: sp('2026-12-10 18:00'), remarcada: true, remarcacaoId: r.id })
+  })
+})
+
+describe('ocupanteDoOriginal', () => {
+  const agora = sp('2026-12-07 10:00')
+  const r1 = rem('ana_2026-12-07_1', '2026-12-08 18:00', '2026-12-10 18:00') // ter → qui
+  const r2 = rem('ana_2026-12-07_2', '2026-12-11 18:00', '2026-12-08 18:00') // sex → ter liberada
+  const aulas = aulasDasSemanas([{ dia: 2, hora: '18:00' }, { dia: 5, hora: '18:00' }], [r1, r2], agora)
+  it('a primeira remarcação fica presa enquanto a segunda ocupa o horário original', () => {
+    expect(ocupanteDoOriginal(r1, aulas)?.remarcacaoId).toBe(r2.id)
+    expect(podeCancelar(r1, agora, aulas)).toBe(false)
+  })
+  it('a segunda pode ser apagada (sexta está livre)', () => {
+    expect(ocupanteDoOriginal(r2, aulas)).toBeUndefined()
   })
 })

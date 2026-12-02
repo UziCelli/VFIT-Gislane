@@ -10,7 +10,7 @@ import { registrarErro } from '../../lib/log'
 import { usePlanoDoAluno } from '../../lib/usePlanos'
 import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach } from '../../lib/useAgenda'
 import { bateComAvaliacao, mesDe, nomeDoMes, rotuloAvaliacao } from '../../lib/avaliacaoAgenda'
-import { conflitosDaMudanca, SEMANAS_SIMULACAO, textoPacoteEstendido, N_REPOE_COACH_MAX, podeCancelarReposicao, podeDesmarcar, primeiroNLivre as primeiroNDesmarcacao, saldoReposicao, textoDesmarcar, textoSaldo, textoUsadasMes, usadasNoMes } from '../../lib/reposicoes'
+import { mostraCartaoAulas, conflitosDaMudanca, SEMANAS_SIMULACAO, textoPacoteEstendido, N_REPOE_COACH_MAX, podeCancelarReposicao, podeDesmarcar, primeiroNLivre as primeiroNDesmarcacao, saldoReposicao, textoDesmarcar, textoSaldo, textoUsadasMes, usadasNoMes } from '../../lib/reposicoes'
 import MarcarReposicao from '../agenda/MarcarReposicao'
 import { diasDe, horasDe } from '../../lib/painelHorarios'
 import PainelHorarios from '../agenda/PainelHorarios'
@@ -54,9 +54,8 @@ export function CartaoAulas({ uid, plano, base }: { uid: string; plano: PlanoCom
   const agora = useHoje().getTime()
   const { fixos, futuras, pacote, desm, repos } = useAulasDoAluno(comAulas ? uid : null, plano, base, agora)
   const saldo = saldoReposicao(desm.dados, repos.dados)
-  if (!comAulas || fixos.dados.length === 0) return null
-  // Pacote fechado: o cartão some, a menos que ainda haja reposição marcada ou crédito de reposição (o crédito não vence e é marcado em #/aulas).
-  if (pacote?.fechado && futuras.length === 0 && saldo === 0) return null
+  // Sem fixos o cartão continua se houver reposição futura ou crédito (é a única porta para marcar/cancelar); pacote fechado: ver mostraCartaoAulas.
+  if (!mostraCartaoAulas({ comAulas, nFixos: fixos.dados.length, pacoteFechado: !!pacote?.fechado, nFuturas: futuras.length, nReposFuturas: repos.dados.filter((x) => x.em >= agora).length, saldo })) return null
   const prox = futuras[0]
   return (
     <a href="#/aulas" className="toque block">

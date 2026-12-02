@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { aulasDoPacote, type Horario, type Remarcacao } from './aulas'
 import {
-  aplicarDesmarcacoes, aulasDeReposicao, conflitosDaMudanca, aulasQueEntram, textoPacoteMaior, textoPacoteEstendido, textoConflitoRenovacao, conflitoNoHorario, textoConflito, horariosParaReposicao, idDaTroca, idDesmarcacao, lerDesmarcacao, lerReposicao, nDoCoach, podeDesmarcar, primeiroNLivre,
+  aplicarDesmarcacoes, aulasDeReposicao, conflitosDaMudanca, mostraCartaoAulas, aulasQueEntram, textoPacoteMaior, textoPacoteEstendido, textoConflitoRenovacao, conflitoNoHorario, textoConflito, horariosParaReposicao, idDaTroca, idDesmarcacao, lerDesmarcacao, lerReposicao, nDoCoach, podeDesmarcar, primeiroNLivre,
   saldoReposicao, semReposicao, temVagaNoMes, usadasNoMes, type Desmarcacao, type Reposicao,
 } from './reposicoes'
 import { aulasDoAluno } from './planos'
@@ -330,5 +330,23 @@ describe('conflitosDaMudanca (regra única: aulas antes x depois)', () => {
   })
   it('texto de renovação', () => {
     expect(textoConflitoRenovacao({ tipo: 'avaliacao', em: qui }, 1)).toContain('já tem uma avaliação deste aluno. Apague a avaliação ou mude os horários antes de renovar.')
+  })
+})
+
+describe('mostraCartaoAulas', () => {
+  const base = { comAulas: true, nFixos: 2, pacoteFechado: false, nFuturas: 3, nReposFuturas: 0, saldo: 0 }
+  it('com fixos aparece; sem plano de aulas nunca', () => {
+    expect(mostraCartaoAulas(base)).toBe(true)
+    expect(mostraCartaoAulas({ ...base, comAulas: false, saldo: 2 })).toBe(false)
+  })
+  it('sem fixos some, a menos que haja reposição futura ou crédito', () => {
+    expect(mostraCartaoAulas({ ...base, nFixos: 0 })).toBe(false)
+    expect(mostraCartaoAulas({ ...base, nFixos: 0, nFuturas: 1, nReposFuturas: 1 })).toBe(true)
+    expect(mostraCartaoAulas({ ...base, nFixos: 0, nFuturas: 0, saldo: 1 })).toBe(true)
+  })
+  it('pacote fechado: some, a menos que haja reposição ou crédito', () => {
+    expect(mostraCartaoAulas({ ...base, pacoteFechado: true, nFuturas: 0 })).toBe(false)
+    expect(mostraCartaoAulas({ ...base, pacoteFechado: true, nFuturas: 0, saldo: 1 })).toBe(true)
+    expect(mostraCartaoAulas({ ...base, pacoteFechado: true, nFuturas: 1, nReposFuturas: 1 })).toBe(true)
   })
 })

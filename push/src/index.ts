@@ -35,6 +35,7 @@ const DO_ALUNO: Record<TipoCoach, (nome: string, uid: string) => Mensagem> = {
   concluiu: (n, u) => ({ title: 'Treino concluído', body: `${n} concluiu o treino.`, tag: `concluiu:${u}`, url: '/' }),
   comentou: (n, u) => ({ title: 'Nova anotação', body: `${n} escreveu uma anotação no treino.`, tag: `comentou:${u}`, url: '/' }),
   pagou: (n, u) => ({ title: 'Pagamento informado', body: `${n} tocou em "Já paguei". Toque para confirmar.`, tag: `pagou:${u}`, url: '/#/alunos' }),
+  remarcou: (n, u) => ({ title: 'Aula remarcada', body: `${n} remarcou uma aula. Toque para ver a agenda.`, tag: `remarcou:${u}`, url: '/#/agenda' }),
 }
 // Vídeos (#253): sem nome, link ou miniatura no texto. O coach abre a fila; o aluno abre o treino.
 const VIDEO_COACH: Mensagem = { title: 'Execução para analisar', body: 'Um aluno enviou um vídeo. Toque para ver.', tag: 'video', url: '/#/execucoes' }

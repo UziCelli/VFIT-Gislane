@@ -126,6 +126,7 @@ export const AVISOS_COACH = [
   ['cardio', 'Aluno registrou cardio'],
   ['checkin', 'Aluno respondeu o check-in'],
   ['pagou', 'Aluno tocou em "Já paguei"'],
+  ['remarcou', 'Aluno remarcou uma aula'],
 ] as const
 // Vídeos privados (#253): só aparecem em Conta quando a função estiver ligada (VIDEOS_PRIVADOS em lib/midias.ts).
 export const AVISOS_VIDEO_ALUNO = [['orientacao', 'Orientação em vídeo do coach']] as const

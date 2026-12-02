@@ -12,7 +12,7 @@ Pagamento automático: espera o dono avaliar um repositório grátis; até lá, 
 | 1b (feita, em PR) | Promo sazonal (coach liga/desliga), cadastro demo de 30 dias sem aprovação, anamnese + PAR-Q antes do treino, lista de Leads no coach, "Virar aluno" | 1a; PRs 288 e 292 juntadas (mexem em `firestore.rules` e `acesso.ts`) |
 | 2 (feita) | Planos: coach cria (nome, valor, aulas por semana, remarcações por semana) e atribui ao aluno; cobrança pelo Pix atual | 1b |
 | 3 (feita) | Agenda presencial: horários fixos do aluno, horários livres do coach, remarcação com 24 h de antecedência dentro do limite do plano, aviso push ao coach e ao aluno | 2 |
-| 4 | Novidades do app (nova leva em `Novidades.tsx`) explicando demo, planos e agenda | 3 |
+| 4 | Novidades do app (leva de dezembro em `Novidades.tsx`): check-in, lembrete no horário, ranking e, para quem tem plano, plano e agenda. A demo fica de fora: quem vê as novidades já é aluno | 3 |
 | Depois | Pagamento dentro do app (gateway) | escolha do dono |
 
 ## Fase 1a: gerador do treino demo

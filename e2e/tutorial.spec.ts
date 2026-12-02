@@ -84,7 +84,9 @@ test('novidades do aluno: termina pedindo a avaliação do app', async ({ page }
   const dialogo = page.getByRole('dialog')
   await page.getByRole('button', { name: 'Novidades do app' }).click()
   await expect(dialogo.getByRole('heading', { name: 'O app ficou maior' })).toBeVisible()
-  for (let n = 1; n < 8; n++) await dialogo.getByRole('button', { name: 'Próximo' }).click()
+  // A quantidade de passos muda com a leva (e com o plano do aluno): avança até o fim.
+  const fim = dialogo.getByRole('heading', { name: 'Contamos com a sua ajuda' })
+  for (let n = 0; n < 10 && !(await fim.isVisible()); n++) await dialogo.getByRole('button', { name: 'Próximo' }).click()
   await expect(dialogo.getByRole('heading', { name: 'Contamos com a sua ajuda' })).toBeVisible()
   if (marca.avaliarGoogle) await expect(dialogo.getByRole('link', { name: 'Avaliar o atendimento no Google' })).toHaveAttribute('target', '_blank')
   await dialogo.getByRole('link', { name: /Avaliar o app/ }).click()

@@ -100,7 +100,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
       {atraso != null && <AvisoAtraso uid={uid} perfil={perfil} dias={atraso} />}
       <AnimatePresence>
         {tutorial && <Tutorial nome={nome} fechar={() => { marcarVisto(CHAVE_NOVIDADES); setTutorial(false) }} />}
-        {novidades && !tutorial && <Novidades nome={nome} fechar={() => setNovidades(false)} />}
+        {novidades && !tutorial && <Novidades nome={nome} temPlano={!!perfil.planoId} fechar={() => setNovidades(false)} />}
       </AnimatePresence>
       <div className="pt-topo">
         {diasDemo != null && <AvisoDemo dias={diasDemo} />}

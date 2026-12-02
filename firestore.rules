@@ -370,8 +370,9 @@ service cloud.firestore {
         && (!('ate' in request.resource.data) || request.resource.data.ate is timestamp)
         && (!('whatsapp' in request.resource.data) || (request.resource.data.whatsapp is string && request.resource.data.whatsapp.matches('[0-9]{10,15}')));
       // config/ocupacao = { ocupados: Timestamp[] (até 600), ate, atualizadoEm }: só os inícios ocupados (sem nomes nem uids),
-      // para o aluno esconder horários de outros alunos. O coach grava o doc inteiro; o aluno liberado só ACRESCENTA 1 item
-      // (arrayUnion) e nunca cria o doc. O item novo não é conferido (tipo/futuro): o pior caso é esconder um horário.
+      // para o aluno esconder horários de outros alunos. O coach grava o doc inteiro; o aluno liberado só ACRESCENTA até 1 item
+      // e REMOVE até 1 por escrita (arrayUnion/arrayRemove) e nunca cria o doc. Os itens não são conferidos (tipo/futuro): o pior
+      // caso é esconder um horário ou liberar o de outro até a coach recalcular (a Agenda dela mostra "Mesmo horário que X").
       allow create, update: if isCoach() && id == 'ocupacao'
         && request.resource.data.keys().hasOnly(['ocupados', 'ate', 'atualizadoEm'])
         && request.resource.data.keys().hasAll(['ocupados', 'ate', 'atualizadoEm'])
@@ -381,8 +382,8 @@ service cloud.firestore {
       allow update: if id == 'ocupacao' && liberado()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ocupados'])
         && request.resource.data.ocupados is list && request.resource.data.ocupados.size() <= 600
-        && request.resource.data.ocupados.hasAll(resource.data.ocupados)
-        && request.resource.data.ocupados.removeAll(resource.data.ocupados).size() <= 1;
+        && request.resource.data.ocupados.removeAll(resource.data.ocupados).size() <= 1
+        && resource.data.ocupados.removeAll(request.resource.data.ocupados).size() <= 1;
       allow create, update: if isCoach() && id == 'horarios'
         && request.resource.data.keys().hasOnly(['livres', 'duracaoMin'])
         && request.resource.data.keys().hasAll(['livres', 'duracaoMin'])

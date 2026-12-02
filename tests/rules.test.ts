@@ -2920,14 +2920,16 @@ describe('agenda', () => {
         await assertFails(setDoc(r, { ...doc600(1), extra: 1 }));
         await assertFails(setDoc(r, { ...doc600(1), atualizadoEm: Timestamp.fromMillis(1000) }));
       });
-      it('aluno liberado acrescenta 1; não cria, não acrescenta 2, não remove, não mexe em ate', async () => {
+      it('aluno liberado acrescenta 1 e remove 1; não cria, não acrescenta 2, não remove 2, não mexe em ate', async () => {
         await assertFails(setDoc(doc(db('ana'), 'config', 'ocupacao'), doc600(1)));
         await semear();
         const r = doc(db('ana'), 'config', 'ocupacao');
         await assertSucceeds(updateDoc(r, { ocupados: [ts(1), ts(2), ts(3)] }));
-        await assertFails(updateDoc(r, { ocupados: [ts(1), ts(2), ts(4), ts(5)] }));
-        await assertFails(updateDoc(r, { ocupados: [ts(1)] }));
+        await assertFails(updateDoc(r, { ocupados: [ts(1), ts(2), ts(3), ts(4), ts(5)] }));
         await assertFails(updateDoc(r, { ocupados: [ts(1), ts(2), ts(3)], ate: ts(2000) }));
+        await assertSucceeds(updateDoc(r, { ocupados: [ts(1), ts(2)] })); // remove 1
+        await assertFails(updateDoc(r, { ocupados: [] })); // remove 2
+        await assertSucceeds(updateDoc(r, { ocupados: [ts(1), ts(5)] })); // acrescenta 1 e remove 1
       });
       it('aluno com pagamento vencido não acrescenta', async () => {
         await semear();

@@ -192,7 +192,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                         <div className="w-full space-y-2">
                           <p className="text-sm">Cancelar a reposição de {rotuloAvaliacao(a.inicio)}? O crédito volta para você.</p>
                           <div className="flex gap-2">
-                            <Botao tipo="alerta" onClick={() => { setErro(''); cancelarReposicao(a.reposicaoId!).catch(falha); setCancelandoRepo(null) }}>Cancelar reposição</Botao>
+                            <Botao tipo="alerta" onClick={() => { setErro(''); cancelarReposicao(a.reposicaoId!, a.inicio).catch(falha); setCancelandoRepo(null) }}>Cancelar reposição</Botao>
                             <Botao onClick={() => setCancelandoRepo(null)}>Manter</Botao>
                           </div>
                         </div>
@@ -203,7 +203,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                     {pronto && a.remarcacaoId && a.deEm !== undefined && rem.dados.some((r) => r.id === a.remarcacaoId && podeCancelar(r, agora, todas, duracao) && !bateComAvaliacao(r.deEm, ags.dados, duracao)) && (
                       cancelando === a.remarcacaoId ? (
                         <>
-                          <Botao tipo="alerta" onClick={() => { setErro(''); cancelarRemarcacao(a.remarcacaoId!).catch(falha); setCancelando(null) }}>Voltar para {rotuloAula(a.deEm)}</Botao>
+                          <Botao tipo="alerta" onClick={() => { setErro(''); cancelarRemarcacao(a.remarcacaoId!, { paraEm: a.inicio, deEm: a.deEm! }).catch(falha); setCancelando(null) }}>Voltar para {rotuloAula(a.deEm)}</Botao>
                           <Botao onClick={() => setCancelando(null)}>Manter</Botao>
                         </>
                       ) : (
@@ -254,7 +254,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                   <div className="w-full space-y-2">
                     <p className="text-sm">Cancelar a reposição de {rotuloAvaliacao(x.em)}? O crédito volta para você.</p>
                     <div className="flex gap-2">
-                      <Botao tipo="alerta" onClick={() => { setErro(''); cancelarReposicao(x.id).catch(falha); setCancelandoRepo(null) }}>Cancelar reposição</Botao>
+                      <Botao tipo="alerta" onClick={() => { setErro(''); cancelarReposicao(x.id, x.em).catch(falha); setCancelandoRepo(null) }}>Cancelar reposição</Botao>
                       <Botao onClick={() => setCancelandoRepo(null)}>Manter</Botao>
                     </div>
                   </div>

@@ -29,6 +29,7 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  arrayRemove,
   arrayUnion,
   deleteField,
   doc,
@@ -144,8 +145,11 @@ export function salvarFixos(alunoId: string, fixos: Horario[], apagarRemarcacoes
 // (a regra aceita 1 item novo). Falha do aluno nunca desfaz a marcação: só registra o erro.
 export const salvarOcupacao = (ocupados: number[], ate: number) =>
   setDoc(doc(db, 'config', 'ocupacao'), { ocupados: ocupados.map((t) => Timestamp.fromMillis(t)), ate: Timestamp.fromMillis(ate), atualizadoEm: serverTimestamp() })
-const acrescentarOcupacao = (t: number) =>
+export const acrescentarOcupacao = (t: number) =>
   updateDoc(doc(db, 'config', 'ocupacao'), { ocupados: arrayUnion(Timestamp.fromMillis(t)) }).catch((e) => registrarErro('gravacao', `ocupacao: ${e?.code ?? e}`, e))
+// O aluno que cancela libera o próprio instante (a regra aceita remover 1); a coach recalcula tudo depois.
+export const liberarOcupacao = (t: number) =>
+  updateDoc(doc(db, 'config', 'ocupacao'), { ocupados: arrayRemove(Timestamp.fromMillis(t)) }).catch((e) => registrarErro('gravacao', `ocupacao: ${e?.code ?? e}`, e))
 
 // Remarcação pontual de uma aula, criada pelo próprio aluno. O id `{uid}_{semana}_{n}` limita a quantidade por semana (regras);
 // `n` vem de primeiroNLivre. `deEm` e `paraEm` em ms. Depois de gravar, avisa o coach.
@@ -163,7 +167,11 @@ export async function criarRemarcacao(uid: string, n: number, deEm: number, para
 }
 
 // Aluno (com mais de 24 h) ou coach: apaga a remarcação e a aula volta ao horário fixo.
-export const cancelarRemarcacao = (id: string) => deleteDoc(doc(db, 'remarcacoes', id))
+// Do aluno: passe `aluno` ({ paraEm, deEm }) para liberar o horário novo e reocupar o original em config/ocupacao.
+export async function cancelarRemarcacao(id: string, aluno?: { paraEm: number; deEm: number }) {
+  await deleteDoc(doc(db, 'remarcacoes', id))
+  if (aluno) { void liberarOcupacao(aluno.paraEm); void acrescentarOcupacao(aluno.deEm) }
+}
 
 // Avaliação física agendada (fase 5b). O id `{alunoId}_{mes}_{n}` limita a quantidade por mês (regras); `n` vem de primeiroNLivre.
 // Aluno agenda para si e avisa o coach; o coach agenda para um aluno (sem aviso). `em` em ms.
@@ -175,7 +183,10 @@ export async function criarAgendamentoAvaliacao(alunoId: string, n: number, em: 
     avisarCoach('avaliacao')
   }
 }
-export const apagarAgendamentoAvaliacao = (id: string) => deleteDoc(doc(db, 'agendamentosAvaliacao', id))
+export async function apagarAgendamentoAvaliacao(id: string, liberarEm?: number) {
+  await deleteDoc(doc(db, 'agendamentosAvaliacao', id))
+  if (liberarEm !== undefined) void liberarOcupacao(liberarEm)
+}
 
 // Reposições (fase 6). Desmarcação: o id `{alunoId}_{mes}_{n}` limita as do aluno por mês (regras); `n` vem de primeiroNLivre/nDoCoach.
 // `em` = instante da aula fixa original (ms). O aluno só grava `repoe` e avisa o coach; o coach grava qualquer tipo, sem aviso.
@@ -211,7 +222,11 @@ export async function criarReposicao(alunoId: string, desmarcacaoId: string, em:
   }
 }
 // Aluno (a mais de 24 h) ou coach: cancela a reposição e o crédito volta.
-export const cancelarReposicao = (id: string) => deleteDoc(doc(db, 'reposicoes', id))
+// `liberarEm`: só o aluno passa (instante da reposição) para liberar o horário em config/ocupacao.
+export async function cancelarReposicao(id: string, liberarEm?: number) {
+  await deleteDoc(doc(db, 'reposicoes', id))
+  if (liberarEm !== undefined) void liberarOcupacao(liberarEm)
+}
 
 export const informarPagamento = (uid: string) =>
   updateDoc(doc(db, 'usuarios', uid), { pagamentoInformadoEm: serverTimestamp() })

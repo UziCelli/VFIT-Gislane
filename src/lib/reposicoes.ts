@@ -95,7 +95,8 @@ export function aplicarDesmarcacoes(aulas: Aula[], desm: Desmarcacao[]): Aula[] 
   const por = new Map(desm.map((d) => [d.em, d.tipo]))
   const r: Aula[] = []
   for (const a of aulas) {
-    const t = por.get(a.inicio)
+    // A desmarcação é da aula fixa de origem (instante fixo original). Aula remarcada que ocupa esse instante é outra aula e fica.
+    const t = a.remarcada ? undefined : por.get(a.inicio)
     if (t === undefined) r.push(a)
     else if (t === 'falta') r.push({ ...a, falta: true })
   }

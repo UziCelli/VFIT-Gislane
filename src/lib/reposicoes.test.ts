@@ -5,7 +5,7 @@ import {
   saldoReposicao, semReposicao, temVagaNoMes, usadasNoMes, type Desmarcacao, type Reposicao,
 } from './reposicoes'
 import { aulasDoAluno } from './planos'
-import { podeRemarcar } from './aulas'
+import { podeCancelar, podeRemarcar } from './aulas'
 
 const H = 3600_000
 const DIA = 24 * H
@@ -84,6 +84,12 @@ describe('aplicarDesmarcacoes e aulasDeReposicao', () => {
     expect(r2).toHaveLength(3)
     expect(r2[1]).toMatchObject({ inicio: t(4, 7), falta: true })
   })
+  it('remarcada que ocupa o horário de uma aula desmarcada continua existindo', () => {
+    // fixos ter e qui; desmarca ter; qui remarcada para o horário de ter
+    const base = [{ inicio: t(2, 7), remarcada: true, deEm: t(4, 7), remarcacaoId: 'x' }]
+    const r = aplicarDesmarcacoes(base, [d(t(2, 7), 'repoe')])
+    expect(r).toEqual(base)
+  })
   it('reposições viram aulas marcadas como reposição', () => {
     expect(aulasDeReposicao([r('a', t(3, 18)), r('b', t(1, 18))])).toEqual([
       { inicio: t(1, 18), remarcada: false, reposicao: true, reposicaoId: 'b' },
@@ -140,6 +146,14 @@ describe('aulasDoAluno com desmarcações e reposições', () => {
     expect(todas.map((a) => a.inicio)).toEqual([t(1, 18), t(4, 7), t(9, 7), t(11, 7)])
     expect(doPlano).toEqual(todas)
     expect(futuras[0]).toMatchObject({ inicio: t(1, 18), reposicao: true })
+  })
+  it('sexta remarcada para o horário da quarta desmarcada: a remarcada aparece e pode ser cancelada', () => {
+    const rem: Remarcacao = { id: 'm1', alunoId: 'ana', deEm: t(4, 7), paraEm: t(2, 7), semana: '2026-12-07' }
+    const { todas, futuras } = aulasDoAluno(mensal, fixos, [rem], undefined, AGORA, 1, [d(t(2, 7))], [])
+    expect(todas).toEqual([{ inicio: t(2, 7), remarcada: true, deEm: t(4, 7), remarcacaoId: 'm1' }])
+    expect(futuras).toHaveLength(1)
+    // a remarcação segue cancelável e as opções de remarcação continuam coerentes com a lista exibida
+    expect(podeCancelar(rem, AGORA, todas, 60)).toBe(true)
   })
   it('sem os parâmetros novos nada muda', () => {
     expect(aulasDoAluno(mensal, fixos, [], undefined, AGORA).todas.map((a) => a.inicio)).toEqual([t(2, 7), t(4, 7), t(9, 7), t(11, 7)])

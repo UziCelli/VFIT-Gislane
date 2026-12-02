@@ -21,6 +21,7 @@ import {
 } from 'firebase/auth'
 import { FirebaseError } from 'firebase/app'
 import { registrarErro } from './log'
+import { idRemarcacao, ordenarHorarios, semanaDe, type Horario } from './aulas'
 import { acompanharSeries, chavesDeSeries } from './seriesPendentes'
 import {
   addDoc,
@@ -63,7 +64,7 @@ import { inicioDoProximo } from './fimMeso'
 import { proximoMesoId } from './proximoMesoId'
 import { VERSAO_PRIVACIDADE } from './privacidade'
 import { problemaSenha } from './senha'
-import { desinscreverAvisos } from './push'
+import { avisarCoach, desinscreverAvisos } from './push'
 import { totalLados } from './lados'
 import marca from '@marca/marca.json'
 
@@ -102,6 +103,31 @@ export const atribuirPlano = (uid: string, plano: { id: string; valor: number })
 
 // Tira o plano e mantém a mensalidade como está.
 export const tirarPlano = (uid: string) => updateDoc(doc(db, 'usuarios', uid), { planoId: deleteField() })
+
+// ---------- agenda das aulas (fase 3) ----------
+// config/horarios: horários em que o coach atende. agenda/{alunoId}: horários fixos do aluno. Só o coach grava (regras).
+export const salvarHorariosLivres = (livres: Horario[], duracaoMin: number) =>
+  setDoc(doc(db, 'config', 'horarios'), { livres: ordenarHorarios(livres).map((h) => ({ dia: h.dia, hora: h.hora })), duracaoMin })
+
+export const salvarFixos = (alunoId: string, fixos: Horario[]) =>
+  setDoc(doc(db, 'agenda', alunoId), { fixos: ordenarHorarios(fixos).map((h) => ({ dia: h.dia, hora: h.hora })), atualizadoEm: serverTimestamp() })
+
+// Remarcação pontual de uma aula, criada pelo próprio aluno. O id `{uid}_{semana}_{n}` limita a quantidade por semana (regras);
+// `n` vem de primeiroNLivre. `deEm` e `paraEm` em ms. Depois de gravar, avisa o coach.
+export async function criarRemarcacao(uid: string, n: number, deEm: number, paraEm: number) {
+  const semana = semanaDe(deEm)
+  await setDoc(doc(db, 'remarcacoes', idRemarcacao(uid, semana, n)), {
+    alunoId: uid,
+    deEm: Timestamp.fromMillis(deEm),
+    paraEm: Timestamp.fromMillis(paraEm),
+    semana,
+    criadaEm: serverTimestamp(),
+  })
+  avisarCoach('remarcou')
+}
+
+// Aluno (com mais de 24 h) ou coach: apaga a remarcação e a aula volta ao horário fixo.
+export const cancelarRemarcacao = (id: string) => deleteDoc(doc(db, 'remarcacoes', id))
 
 export const informarPagamento = (uid: string) =>
   updateDoc(doc(db, 'usuarios', uid), { pagamentoInformadoEm: serverTimestamp() })

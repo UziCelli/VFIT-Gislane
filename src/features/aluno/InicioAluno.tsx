@@ -11,6 +11,7 @@ import { TEXTO_SEM_INTERNET, useDoc, useHoje, useLista, useSemInternet } from '.
 import { dataBR } from '../../lib/avaliacao'
 import { fmtMin } from '../../lib/tempo'
 import { usePlanoDoAluno } from '../../lib/usePlanos'
+import CartaoAvaliacao from './CartaoAvaliacao'
 import { CartaoAulas, CartaoDoPlano } from './MinhasAulas'
 import { IcTrofeu, IcCartao, IcCheck, IcFogo, IcGrafico, IcLivro, IcPrancheta, IcQueda, IcRelogio, IcSeta } from '../../icones'
 import { escopoPolimento, semanaDePolimento } from '../../lib/polimentoAluno'
@@ -89,6 +90,7 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
       {fisio.dados.length > 0 && <a href="#/fisio" className="flex min-h-11 items-center rounded-2xl border border-marca-500/50 bg-marca-950/60 p-4 font-semibold">Físio · {fisio.dados.length} {fisio.dados.length === 1 ? 'orientação do seu coach' : 'orientações do seu coach'}</a>}
       <Quadros pagoAte={perfil?.pagoAte?.toMillis()} ultima={avaliacoes.dados[0]} aoPagar={perfil?.status === 'ativo' && perfil.pagoAte ? () => setPix(true) : undefined} />
       {plano && <CartaoDoPlano uid={uid} plano={plano} pacoteInicio={perfil?.pacoteInicio} />}
+      {plano && <CartaoAvaliacao uid={uid} plano={plano} pacoteInicio={perfil?.pacoteInicio} />}
       {plano && <CartaoAulas uid={uid} plano={plano} pacoteInicio={perfil?.pacoteInicio} />}
       <a href="#/ranking" className="toque block">
         <Quadro className="flex items-center gap-3">

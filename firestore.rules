@@ -620,6 +620,44 @@ service cloud.firestore {
         || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.deEm > request.time + duration.value(24, 'h'));
     }
 
+    // Avaliações físicas agendadas (fase 5b): agendamentosAvaliacao/{alunoId}_{mes}_{n}. (`avaliacoes` já guarda as medidas.)
+    // `mes` = 'YYYY-MM' de SP de `em`. O id com n de 1 até `avaliacoesMes` do plano limita a quantidade por mês sem contar
+    // documentos. O aluno só agenda em horário livre do coach, a 24 h ou mais; o coach agenda sem essas conferências.
+    // Fora da regra (só no app): `em` não cair em aula nem em outro agendamento do aluno; sem controle de vagas.
+    function mesSP(t) {
+      let l = t - duration.value(3, 'h');
+      return string(l.year()) + '-' + (l.month() < 10 ? '0' : '') + string(l.month());
+    }
+    function agendamentoBasico(d, id) {
+      let n = int(id[id.size() - 1:id.size()]);
+      return d.keys().hasOnly(['alunoId', 'em', 'mes', 'criadaEm'])
+        && d.keys().hasAll(['alunoId', 'em', 'mes', 'criadaEm'])
+        && d.alunoId is string && d.alunoId.size() >= 1 && d.alunoId.size() <= 128
+        && d.em is timestamp && d.mes is string && d.mes == mesSP(d.em)
+        && n >= 1 && id == d.alunoId + '_' + d.mes + '_' + string(n)
+        && d.criadaEm == request.time;
+    }
+    function agendamentoDoAluno(d, id) {
+      let eu = me();
+      let plano = get(/databases/$(database)/documents/planos/$(eu.get('planoId', 'x'))).data;
+      let n = int(id[id.size() - 1:id.size()]);
+      return agendamentoBasico(d, id)
+        && d.alunoId == request.auth.uid
+        && liberado() && eu.get('planoId', null) is string && plano.ativo == true
+        && plano.get('tipo', 'mensal') != 'online'
+        && n <= plano.get('avaliacoesMes', 0)
+        && d.em >= request.time + duration.value(24, 'h')
+        && d.em.seconds() == 0 && d.em.nanos() == 0
+        && horarioSP(d.em) in get(/databases/$(database)/documents/config/horarios).data.livres;
+    }
+    match /agendamentosAvaliacao/{id} {
+      allow read: if isCoach() || (signedIn() && resource.data.alunoId == request.auth.uid);
+      allow create: if (isCoach() && agendamentoBasico(request.resource.data, id))
+        || (signedIn() && agendamentoDoAluno(request.resource.data, id));
+      allow delete: if isCoach()
+        || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.em > request.time + duration.value(24, 'h'));
+    }
+
     match /maquinas/{id} {
       allow read, delete: if isCoach();
       allow create: if isCoach() && id.matches('m-[a-z0-9-]{1,78}') && maquinaValida(request.resource.data);

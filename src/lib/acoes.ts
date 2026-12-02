@@ -21,6 +21,7 @@ import {
 } from 'firebase/auth'
 import { FirebaseError } from 'firebase/app'
 import { registrarErro } from './log'
+import { idAgendamento, mesDe } from './avaliacaoAgenda'
 import { dataSP, idRemarcacao, ordenarHorarios, semanaDe, type Horario } from './aulas'
 import { acompanharSeries, chavesDeSeries } from './seriesPendentes'
 import {
@@ -153,6 +154,15 @@ export async function criarRemarcacao(uid: string, n: number, deEm: number, para
 
 // Aluno (com mais de 24 h) ou coach: apaga a remarcação e a aula volta ao horário fixo.
 export const cancelarRemarcacao = (id: string) => deleteDoc(doc(db, 'remarcacoes', id))
+
+// Avaliação física agendada (fase 5b). O id `{alunoId}_{mes}_{n}` limita a quantidade por mês (regras); `n` vem de primeiroNLivre.
+// Aluno agenda para si e avisa o coach; o coach agenda para um aluno (sem aviso). `em` em ms.
+export async function criarAgendamentoAvaliacao(alunoId: string, n: number, em: number, porCoach: boolean) {
+  const mes = mesDe(em)
+  await setDoc(doc(db, 'agendamentosAvaliacao', idAgendamento(alunoId, mes, n)), { alunoId, em: Timestamp.fromMillis(em), mes, criadaEm: serverTimestamp() })
+  if (!porCoach) avisarCoach('avaliacao')
+}
+export const apagarAgendamentoAvaliacao = (id: string) => deleteDoc(doc(db, 'agendamentosAvaliacao', id))
 
 export const informarPagamento = (uid: string) =>
   updateDoc(doc(db, 'usuarios', uid), { pagamentoInformadoEm: serverTimestamp() })
@@ -341,7 +351,7 @@ export async function excluirMeso(mesoId: string) {
 export async function apagarAluno(uid: string) {
   await getDocFromServer(doc(db, 'usuarios', uid)) // offline: erro na hora (senão o pedido ficaria na fila e a tela esperando)
   await setDoc(doc(db, 'exclusoes', uid), { em: serverTimestamp() })
-  for (const col of ['registros', 'relatorios', 'mesos', 'cardios', 'feedbacks', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'remarcacoes']) {
+  for (const col of ['registros', 'relatorios', 'mesos', 'cardios', 'feedbacks', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'remarcacoes', 'agendamentosAvaliacao']) {
     const docs = (await getDocsFromServer(query(collection(db, col), where('alunoId', '==', uid)))).docs
     for (let i = 0; i < docs.length; i += 400) {
       const b = writeBatch(db)

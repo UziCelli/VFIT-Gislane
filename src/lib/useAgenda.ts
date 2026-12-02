@@ -2,6 +2,7 @@
 import { collection, doc, query, where } from 'firebase/firestore'
 import { useMemo } from 'react'
 import { lerFixos, lerHorarios, lerRemarcacao, type Horario, type HorariosCoach, type Remarcacao } from './aulas'
+import { lerAgendamento, type Agendamento } from './avaliacaoAgenda'
 import { db } from './firebase'
 import { useDoc, useLista } from './hooks'
 
@@ -37,5 +38,19 @@ export function useRemarcacoesDoAluno(uid: string | null) {
 export function useTodasRemarcacoes() {
   const r = useLista<object>(useMemo(() => query(collection(db, 'remarcacoes')), []))
   const dados = useMemo(() => r.dados.map((d) => lerRemarcacao(d.id, d)).filter((x): x is Remarcacao => !!x), [r.dados])
+  return { ...r, dados }
+}
+
+// Avaliações agendadas de um aluno (o aluno só lê as próprias; o coach lê todas).
+export function useAgendamentosDoAluno(uid: string | null) {
+  const r = useLista<object>(useMemo(() => (uid ? query(collection(db, 'agendamentosAvaliacao'), where('alunoId', '==', uid)) : null), [uid]))
+  const dados = useMemo(() => r.dados.map((d) => lerAgendamento(d.id, d)).filter((x): x is Agendamento => !!x), [r.dados])
+  return { ...r, dados }
+}
+
+// Coach: todas as avaliações agendadas.
+export function useTodosAgendamentos() {
+  const r = useLista<object>(useMemo(() => query(collection(db, 'agendamentosAvaliacao')), []))
+  const dados = useMemo(() => r.dados.map((d) => lerAgendamento(d.id, d)).filter((x): x is Agendamento => !!x), [r.dados])
   return { ...r, dados }
 }

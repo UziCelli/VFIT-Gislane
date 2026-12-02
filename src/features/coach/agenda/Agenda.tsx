@@ -8,7 +8,9 @@ import { useHoje, useLista, useSemInternet, TEXTO_SEM_INTERNET } from '../../../
 import { registrarErro } from '../../../lib/log'
 import { aulasDoAluno } from '../../../lib/planos'
 import { usePlanos } from '../../../lib/usePlanos'
-import { useHorariosCoach, useTodasRemarcacoes, useTodosFixos } from '../../../lib/useAgenda'
+import { apagarAgendamentoAvaliacao } from '../../../lib/acoes'
+import { rotuloAvaliacao } from '../../../lib/avaliacaoAgenda'
+import { useHorariosCoach, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
 import { BotaoVoltar } from '../../../voltar'
 import { DIAS_SEMANA, horasDoPeriodo, PERIODOS, soCheias, type PeriodoId } from '../../../lib/painelHorarios'
 import { Aviso, Botao, campoBase, Cartao, Pagina } from '../../../ui'
@@ -26,6 +28,7 @@ export default function Agenda() {
   const horarios = useHorariosCoach()
   const fixos = useTodosFixos()
   const remarcacoes = useTodasRemarcacoes()
+  const avaliacoes = useTodosAgendamentos()
   const alunos = useLista<Usuario>(useMemo(() => query(collection(db, 'usuarios'), where('papel', '==', 'aluno')), []))
   const planos = usePlanos().dados
   const semInternet = useSemInternet()
@@ -55,6 +58,13 @@ export default function Agenda() {
       porDia.set(dia, [...(porDia.get(dia) ?? []), { alunoId, ...a, bloqueadaPor: ocupante?.inicio }])
     }
   }
+  // Avaliações físicas agendadas entram no mesmo dia a dia.
+  const avPorDia = new Map<number, { id: string; alunoId: string; em: number }[]>()
+  for (const v of avaliacoes.dados) {
+    if (!nomes.has(v.alunoId)) continue
+    const dia = seg + Math.floor((v.em - seg) / DIA) * DIA
+    avPorDia.set(dia, [...(avPorDia.get(dia) ?? []), v])
+  }
   const carregando = (fixos.carregando || alunos.carregando) && fixos.dados.size === 0
   const semanas = [0, 1].map((s) => Array.from({ length: 7 }, (_, i) => seg + (s * 7 + i) * DIA))
 
@@ -64,7 +74,7 @@ export default function Agenda() {
       <p className="mb-4 text-xs text-slate-400">Horário de São Paulo. Não há limite de vagas: se dois alunos caírem no mesmo horário, apague uma remarcação.</p>
       {carregando ? (
         <p className="text-slate-400">Carregando…</p>
-      ) : fixos.dados.size === 0 ? (
+      ) : fixos.dados.size === 0 && avaliacoes.dados.length === 0 ? (
         <Cartao className="mb-4 text-slate-400">{semInternet ? TEXTO_SEM_INTERNET : 'Nenhum aluno com horário fixo ainda. Em Alunos, abra a engrenagem de um aluno com plano e toque em Horários das aulas.'}</Cartao>
       ) : (
         semanas.map((dias, s) => (
@@ -72,16 +82,32 @@ export default function Agenda() {
             <h2 className="text-base font-bold">{s === 0 ? 'Esta semana' : 'Próxima semana'}</h2>
             {dias.map((d) => {
               const aulas = (porDia.get(d) ?? []).sort((a, b) => a.inicio - b.inicio)
+              const avs = (avPorDia.get(d) ?? []).sort((a, b) => a.em - b.em)
               const hoje = agora >= d && agora < d + DIA
               return (
                 <Cartao key={d} className="space-y-1 !p-3">
                   <p className={`text-sm font-semibold ${hoje ? 'text-marca-300' : 'text-slate-300'}`}>
                     {DIAS_LONGOS[new Date(d - 3 * 3600_000).getUTCDay()]} {dataCurta(d)}{hoje ? ' · hoje' : ''}
                   </p>
-                  {aulas.length === 0 ? (
+                  {aulas.length === 0 && avs.length === 0 ? (
                     <p className="text-xs text-slate-400">Sem aulas</p>
                   ) : (
                     <ul className="divide-y divide-white/5">
+                      {avs.map((v) => (
+                        <li key={v.id} className="flex min-h-11 items-center gap-2 py-1 text-sm">
+                          <span className="w-12 font-semibold tabular-nums">{rotuloAvaliacao(v.em).slice(-5)}</span>
+                          <span className="min-w-0 flex-1 truncate">{primeiro(nomes.get(v.alunoId) ?? '')}</span>
+                          <span className="rounded-full bg-emerald-500/20 px-2 py-1 text-xs font-semibold text-emerald-300">Avaliação</span>
+                          {apagando === v.id ? (
+                            <>
+                              <Botao tipo="alerta" onClick={() => { setErro(''); apagarAgendamentoAvaliacao(v.id).catch(falha); setApagando(null) }}>Apagar</Botao>
+                              <Botao onClick={() => setApagando(null)}>Voltar</Botao>
+                            </>
+                          ) : (
+                            <Botao onClick={() => setApagando(v.id)}>Apagar avaliação</Botao>
+                          )}
+                        </li>
+                      ))}
                       {aulas.map((a) => (
                         <li key={`${a.alunoId}${a.inicio}`} className="flex min-h-11 items-center gap-2 py-1 text-sm">
                           <span className="w-12 font-semibold tabular-nums">{rotuloAula(a.inicio).slice(4)}</span>

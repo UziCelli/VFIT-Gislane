@@ -19,6 +19,7 @@ import type { Foto } from '../../../lib/acesso'
 import { contaDoDia, PIX, reais } from '../../aluno/PagarPix'
 import EnviarAviso from './EnviarAviso'
 import EditorFixos from '../agenda/EditorFixos'
+import AgendarAvaliacao from '../../agenda/AgendarAvaliacao'
 import { IcEngrenagem, IcPlay } from '../../../icones'
 import { Aviso, Botao, Campo, campoBase, Cartao, classesOpcao, Msg, Pagina, sobe, mexe } from '../../../ui'
 
@@ -144,6 +145,7 @@ export default function Alunos() {
     return () => clearTimeout(id)
   }, [desfazer])
   const [avisando, setAvisando] = useState<string | null>(null) // id do aluno, ou 'todos'
+  const [avaliando, setAvaliando] = useState<string | null>(null) // id do aluno com o painel de agendar avaliação aberto
   const [horarios, setHorarios] = useState<string | null>(null) // id do aluno com o editor de horários fixos aberto
   const nArquivados = alunos.filter((a) => a.status === 'arquivado').length
   const termo = useValorAtrasado(busca, ESPERA_BUSCA_MS).trim().toLowerCase()
@@ -228,6 +230,7 @@ export default function Alunos() {
     setConfirmando(null)
     setAvisando((v) => (v === 'todos' ? v : null))
     setHorarios(null)
+    setAvaliando(null)
   }
 
   const ativosApp = alunos.filter((a) => a.status === 'ativo' && !a.presencial).map((a) => a.id)
@@ -246,6 +249,7 @@ export default function Alunos() {
         {!a.presencial && a.status === 'ativo' && <button className={linhaAcao} onClick={() => setEditando(a.id)}>Mudar data ou mensalidade</button>}
         {!a.presencial && <button className={linhaAcao} onClick={() => setAvisando(a.id)}>Enviar aviso</button>}
         {!a.presencial && a.planoId && temAulas(tipoDoPlano(planos.find((p) => p.id === a.planoId))) && <button className={linhaAcao} onClick={() => setHorarios(a.id)}>Horários das aulas</button>}
+        {!a.presencial && a.status === 'ativo' && <button className={linhaAcao} onClick={() => setAvaliando(a.id)}>Agendar avaliação</button>}
         {a.ajustePrioritario && <button className={linhaAcao} onClick={() => { abrir(null); concluirAjustePrioritario(a.id).catch((e) => registrarErro('gravacao', `ajuste: ${e?.code ?? e}`, e)) }}>Ajuste feito</button>}
         {!a.presencial && a.status !== 'bloqueado' && (
           <button className={`${linhaAcao} text-red-400`} onClick={() => setConfirmando({ id: a.id, tipo: 'bloquear' })}>Bloquear</button>
@@ -283,6 +287,11 @@ export default function Alunos() {
               <ConfirmarAluno id={a.id} nome={a.nome} tipo={confirmando.tipo} onFechar={() => abrir(null)} onBloquear={() => bloquear(a)} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />
             ) : avisando === a.id ? (
               <EnviarAviso ids={[a.id]} para={a.nome} onFechar={() => setAvisando(null)} />
+            ) : avaliando === a.id ? (
+              <div className="space-y-2 pb-2">
+                <p className="text-sm font-semibold">Avaliação física de {a.nome}</p>
+                <AgendarAvaliacao alunoId={a.id} plano={planos.find((p) => p.id === a.planoId)} pacoteInicio={a.pacoteInicio} porCoach onFechar={() => setAvaliando(null)} />
+              </div>
             ) : horarios === a.id ? (
               <EditorFixos alunoId={a.id} nome={a.nome} plano={planos.find((p) => p.id === a.planoId)} onFechar={() => setHorarios(null)} onErro={setErro} />
             ) : editando === a.id ? (

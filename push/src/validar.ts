@@ -94,10 +94,10 @@ export function passoAgenda(chaves: string[], agora: number): { disparar?: strin
 export const inicioDoDiaBrasilia = (agora: number): number => Math.floor((agora - 3 * 3600_000) / 86400_000) * 86400_000 + 3 * 3600_000
 
 // Tipos de aviso que a pessoa liga/desliga em Conta (o descanso tem chave própria no aparelho).
-// Aluno recebe: treino, mensalidade, lembrete, recado, orientacao. Coach recebe: iniciou, concluiu, comentou, cardio, checkin, pagou, remarcou, video.
-export const TIPOS = ['treino', 'mensalidade', 'lembrete', 'recado', 'concluiu', 'comentou', 'pagou', 'video', 'orientacao', 'iniciou', 'cardio', 'checkin', 'remarcou'] as const
+// Aluno recebe: treino, mensalidade, lembrete, recado, orientacao. Coach recebe: iniciou, concluiu, comentou, cardio, checkin, pagou, remarcou, avaliacao, video.
+export const TIPOS = ['treino', 'mensalidade', 'lembrete', 'recado', 'concluiu', 'comentou', 'pagou', 'video', 'orientacao', 'iniciou', 'cardio', 'checkin', 'remarcou', 'avaliacao'] as const
 export type Tipo = (typeof TIPOS)[number]
-export const TIPOS_COACH = ['iniciou', 'concluiu', 'comentou', 'cardio', 'checkin', 'pagou', 'remarcou'] as const
+export const TIPOS_COACH = ['iniciou', 'concluiu', 'comentou', 'cardio', 'checkin', 'pagou', 'remarcou', 'avaliacao'] as const
 export type TipoCoach = (typeof TIPOS_COACH)[number]
 
 // `desligados` de /inscrever: ausente = nada desligado; inválido = null.

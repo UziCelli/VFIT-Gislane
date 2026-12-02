@@ -1,0 +1,67 @@
+import { useEffect, useState } from 'react'
+import { salvarFixos } from '../../../lib/acoes'
+import { FIXOS_MAX, mesmoHorario, ordenarHorarios, passaDoPlano, rotuloHorario, type Horario } from '../../../lib/aulas'
+import type { PlanoComId } from '../../../lib/planos'
+import { registrarErro } from '../../../lib/log'
+import { useFixos, useHorariosCoach } from '../../../lib/useAgenda'
+import { Botao } from '../../../ui'
+
+// Horários fixos semanais do aluno com plano: escolhe entre os horários livres do coach. Passar de aulasSemana só avisa.
+export default function EditorFixos({ alunoId, nome, plano, onFechar }: { alunoId: string; nome: string; plano?: PlanoComId; onFechar: () => void }) {
+  const horarios = useHorariosCoach()
+  const atuais = useFixos(alunoId)
+  const [sel, setSel] = useState<Horario[] | null>(null)
+  const [erro, setErro] = useState('')
+  // Começa dos fixos já salvos, quando a leitura chegar.
+  useEffect(() => {
+    if (sel === null && !atuais.carregando) setSel(atuais.dados)
+  }, [sel, atuais.carregando, atuais.dados])
+  const livres = horarios.dados?.livres ?? []
+  // Fixos que o coach já tirou dos livres continuam na lista (marcados), para poder desmarcar.
+  const opcoes = ordenarHorarios([...livres, ...(sel ?? []).filter((h) => !livres.some((l) => mesmoHorario(l, h)))])
+  const marcado = (h: Horario) => !!sel?.some((x) => mesmoHorario(x, h))
+  const alterna = (h: Horario) => setSel((l) => (l ?? []).some((x) => mesmoHorario(x, h)) ? (l ?? []).filter((x) => !mesmoHorario(x, h)) : (l ?? []).length < FIXOS_MAX ? [...(l ?? []), h] : l)
+  const n = sel?.length ?? 0
+  return (
+    <div className="space-y-3 pb-2">
+      <p className="text-sm font-semibold">Horários das aulas de {nome}</p>
+      {sel === null ? (
+        <p className="text-sm text-slate-400">Carregando…</p>
+      ) : opcoes.length === 0 ? (
+        <p className="text-sm text-slate-400">Cadastre seus horários livres em Agenda primeiro.</p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {opcoes.map((h) => (
+            <button
+              key={`${h.dia}${h.hora}`}
+              aria-pressed={marcado(h)}
+              className={`min-h-11 rounded-full border px-3 text-sm font-semibold ${marcado(h) ? 'border-marca-400 bg-marca-500 text-white' : 'vidro-tenue text-slate-200'}`}
+              onClick={() => alterna(h)}
+            >
+              {marcado(h) ? '✓ ' : ''}{rotuloHorario(h)}
+            </button>
+          ))}
+        </div>
+      )}
+      {plano && passaDoPlano(n, plano.aulasSemana) && <p className="text-sm text-amber-300">São {n} horários e o plano tem {plano.aulasSemana} {plano.aulasSemana === 1 ? 'aula' : 'aulas'} por semana.</p>}
+      {erro && <p className="text-sm text-red-400">{erro}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Botao
+          tipo="primario"
+          disabled={sel === null}
+          onClick={() => {
+            setErro('')
+            salvarFixos(alunoId, sel ?? []).catch((e) => {
+              registrarErro('gravacao', `fixos: ${(e as { code?: string })?.code ?? e}`, e)
+              setErro('Não deu para gravar. Tente de novo.')
+            })
+            onFechar()
+          }}
+        >
+          Salvar horários
+        </Botao>
+        <Botao onClick={onFechar}>Cancelar</Botao>
+      </div>
+    </div>
+  )
+}

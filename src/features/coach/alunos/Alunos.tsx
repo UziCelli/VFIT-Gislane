@@ -16,6 +16,7 @@ import { Avatar } from '../../../avatar'
 import type { Foto } from '../../../lib/acesso'
 import { contaDoDia, PIX, reais } from '../../aluno/PagarPix'
 import EnviarAviso from './EnviarAviso'
+import EditorFixos from '../agenda/EditorFixos'
 import { IcEngrenagem, IcPlay } from '../../../icones'
 import { Aviso, Botao, Campo, campoBase, Cartao, classesOpcao, Msg, Pagina, sobe, mexe } from '../../../ui'
 
@@ -119,6 +120,7 @@ export default function Alunos() {
     return () => clearTimeout(id)
   }, [desfazer])
   const [avisando, setAvisando] = useState<string | null>(null) // id do aluno, ou 'todos'
+  const [horarios, setHorarios] = useState<string | null>(null) // id do aluno com o editor de horários fixos aberto
   const nArquivados = alunos.filter((a) => a.status === 'arquivado').length
   const termo = useValorAtrasado(busca, ESPERA_BUSCA_MS).trim().toLowerCase()
 
@@ -201,6 +203,7 @@ export default function Alunos() {
     setEditando(null)
     setConfirmando(null)
     setAvisando((v) => (v === 'todos' ? v : null))
+    setHorarios(null)
   }
 
   const ativosApp = alunos.filter((a) => a.status === 'ativo' && !a.presencial).map((a) => a.id)
@@ -218,6 +221,7 @@ export default function Alunos() {
         {!a.presencial && a.status === 'ativo' && <button className={linhaAcao} onClick={() => { abrir(null); confirmarPix(a.id, a.pagoAte) }}>Renovar</button>}
         {!a.presencial && a.status === 'ativo' && <button className={linhaAcao} onClick={() => setEditando(a.id)}>Mudar data ou mensalidade</button>}
         {!a.presencial && <button className={linhaAcao} onClick={() => setAvisando(a.id)}>Enviar aviso</button>}
+        {!a.presencial && a.planoId && <button className={linhaAcao} onClick={() => setHorarios(a.id)}>Horários das aulas</button>}
         {a.ajustePrioritario && <button className={linhaAcao} onClick={() => { abrir(null); concluirAjustePrioritario(a.id).catch((e) => registrarErro('gravacao', `ajuste: ${e?.code ?? e}`, e)) }}>Ajuste feito</button>}
         {!a.presencial && a.status !== 'bloqueado' && (
           <button className={`${linhaAcao} text-red-400`} onClick={() => setConfirmando({ id: a.id, tipo: 'bloquear' })}>Bloquear</button>
@@ -255,6 +259,8 @@ export default function Alunos() {
               <ConfirmarAluno id={a.id} nome={a.nome} tipo={confirmando.tipo} onFechar={() => abrir(null)} onBloquear={() => bloquear(a)} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />
             ) : avisando === a.id ? (
               <EnviarAviso ids={[a.id]} para={a.nome} onFechar={() => setAvisando(null)} />
+            ) : horarios === a.id ? (
+              <EditorFixos alunoId={a.id} nome={a.nome} plano={planos.find((p) => p.id === a.planoId)} onFechar={() => setHorarios(null)} />
             ) : editando === a.id ? (
               <div className="w-full space-y-3 pb-2">
                 <FormularioData padrao={dataPadrao(a)} onConfirmar={(v) => liberar(a.id, v)} onCancelar={() => setEditando(null)} />
@@ -271,7 +277,7 @@ export default function Alunos() {
   }
 
   return (
-    <Pagina titulo="Alunos" acoes={<><Botao onClick={() => ir('/planos')}>Planos</Botao><Botao onClick={() => ir('/leads')}>{nLeads > 0 ? `Leads (${nLeads})` : 'Leads e demo grátis'}</Botao><Botao tipo="primario" onClick={() => ir('/alunos/novo')}>Novo aluno</Botao></>}>
+    <Pagina titulo="Alunos" acoes={<><Botao onClick={() => ir('/planos')}>Planos</Botao><Botao onClick={() => ir('/agenda')}>Agenda</Botao><Botao onClick={() => ir('/leads')}>{nLeads > 0 ? `Leads (${nLeads})` : 'Leads e demo grátis'}</Botao><Botao tipo="primario" onClick={() => ir('/alunos/novo')}>Novo aluno</Botao></>}>
       <div className="mb-4">
         <Campo rotulo="Buscar" placeholder="Nome ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)} />
       </div>

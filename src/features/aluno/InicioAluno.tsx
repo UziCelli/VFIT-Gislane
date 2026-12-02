@@ -12,6 +12,7 @@ import { dataBR } from '../../lib/avaliacao'
 import { fmtMin } from '../../lib/tempo'
 import { textoAulas, textoRemarcacoes } from '../../lib/planos'
 import { usePlanoDoAluno } from '../../lib/usePlanos'
+import { CartaoAulas } from './MinhasAulas'
 import { IcTrofeu, IcCartao, IcCheck, IcFogo, IcGrafico, IcLivro, IcPrancheta, IcQueda, IcRelogio, IcSeta } from '../../icones'
 import { escopoPolimento, semanaDePolimento } from '../../lib/polimentoAluno'
 import { ir } from '../../rota'
@@ -94,6 +95,7 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
           <p className="text-sm text-slate-400">{textoAulas(plano)} · {textoRemarcacoes(plano)}</p>
         </Quadro>
       )}
+      {plano && <CartaoAulas uid={uid} planoId={perfil?.planoId} />}
       <a href="#/ranking" className="toque block">
         <Quadro className="flex items-center gap-3">
           <IconeQuadrado><IcTrofeu className="size-5" /></IconeQuadrado>

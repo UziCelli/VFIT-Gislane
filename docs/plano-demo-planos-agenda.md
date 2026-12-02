@@ -11,7 +11,7 @@ Pagamento automático: espera o dono avaliar um repositório grátis; até lá, 
 | 1a | Gerador do treino demo (puro, `src/engine/demo.ts`) + modelos de base + testes | nada |
 | 1b (feita, em PR) | Promo sazonal (coach liga/desliga), cadastro demo de 30 dias sem aprovação, anamnese + PAR-Q antes do treino, lista de Leads no coach, "Virar aluno" | 1a; PRs 288 e 292 juntadas (mexem em `firestore.rules` e `acesso.ts`) |
 | 2 (feita) | Planos: coach cria (nome, valor, aulas por semana, remarcações por semana) e atribui ao aluno; cobrança pelo Pix atual | 1b |
-| 3 | Agenda presencial: horários fixos do aluno, horários livres do coach, remarcação com 24 h de antecedência dentro do limite do plano, aviso push ao coach e ao aluno | 2 |
+| 3 (feita) | Agenda presencial: horários fixos do aluno, horários livres do coach, remarcação com 24 h de antecedência dentro do limite do plano, aviso push ao coach e ao aluno | 2 |
 | 4 | Novidades do app (nova leva em `Novidades.tsx`) explicando demo, planos e agenda | 3 |
 | Depois | Pagamento dentro do app (gateway) | escolha do dono |
 
@@ -60,3 +60,10 @@ Pagamento automático: espera o dono avaliar um repositório grátis; até lá, 
 - Editar o valor de um plano com alunos mostra a caixa "Atualizar a mensalidade dos N alunos" (desmarcada); marcada, plano e mensalidades vão num `writeBatch` (limite de 500 escritas por lote; sobra folga para a carteira de um personal). N não conta aluno arquivado.
 - Plano desativado some da escolha para novos alunos; quem já o usa continua com ele (aparece como "desativado" no seletor). A tela do coach é a rota `#/planos` (botão em Alunos, ao lado de Leads); o cartão do aluno fica no Início e some sem plano ou sem leitura.
 
+## Fase 3: agenda das aulas presenciais (feita)
+
+- Dados: `config/horarios` `{ livres [{dia 0..6, hora 'HH:MM'}] até 60, duracaoMin 30..180 }` (coach grava, logado lê), `agenda/{alunoId}` `{ fixos até 7, atualizadoEm }` (coach grava; aluno lê a própria) e `remarcacoes/{uid}_{semana}_{n}` `{ alunoId, deEm, paraEm, semana, criadaEm }`. Tudo em horário de SP (UTC−03:00 fixo; as regras usam `t - 3h` e `dayOfWeek()/hours()`).
+- A regra de criar confere: aluno liberado, com plano ativo, `n` de 1 a `remarcacoesSemana` (o id limita a quantidade por semana sem contar documentos), `deEm` e `paraEm` a 24 h ou mais, mesma semana (segunda 00:00 a segunda 00:00 de SP, `semana` é mesmo uma segunda), `paraEm` em `livres` e `deEm` em `fixos`. Sem update; o aluno cancela só com `deEm` a mais de 24 h; o coach apaga qualquer uma.
+- Só no app (as regras não iteram lista nem consultam outros documentos): formato de cada item de `livres`/`fixos` (só o coach grava, `lerHorarios`/`lerFixos` descartam o malformado); `paraEm` não pode cair em outra aula do aluno; a mesma aula não é remarcada duas vezes (o app esconde "Remarcar" na aula já remarcada); fixos acima de `aulasSemana` do plano só avisam.
+- Limitação: sem controle de vagas. O aluno não lê a agenda dos outros (privacidade), então dois alunos podem escolher o mesmo horário. O coach vê tudo em Agenda, recebe o push "Aula remarcada" (`remarcou`, 1 a cada 10 min como os outros tipos) e apaga a remarcação.
+- Telas: coach `#/agenda` (2 semanas dia a dia, horários livres, apagar remarcação) e editor "Horários das aulas" na engrenagem do aluno com plano; aluno `#/aulas` + cartão "Minhas aulas" no Início. Confirmação ao aluno por push não foi feita: ele vê a mudança na hora na tela.

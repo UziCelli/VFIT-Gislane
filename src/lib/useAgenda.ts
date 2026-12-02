@@ -1,0 +1,41 @@
+// Leitura da agenda (onSnapshot via useDoc/useLista). Documento malformado nunca derruba a tela.
+import { collection, doc, query, where } from 'firebase/firestore'
+import { useMemo } from 'react'
+import { lerFixos, lerHorarios, lerRemarcacao, type Horario, type HorariosCoach, type Remarcacao } from './aulas'
+import { db } from './firebase'
+import { useDoc, useLista } from './hooks'
+
+// config/horarios (coach e aluno leem). null = ainda sem horários ou malformado.
+export function useHorariosCoach() {
+  const r = useDoc<object>(useMemo(() => doc(db, 'config', 'horarios'), []))
+  const dados = useMemo<HorariosCoach | null>(() => (r.dados && !r.erro ? lerHorarios(r.dados) : null), [r.dados, r.erro])
+  return { ...r, dados }
+}
+
+// agenda/{uid}: fixos de um aluno (o aluno só lê a própria).
+export function useFixos(uid: string | null) {
+  const r = useDoc<object>(useMemo(() => (uid ? doc(db, 'agenda', uid) : null), [uid]))
+  const dados = useMemo<Horario[]>(() => (r.dados && !r.erro ? lerFixos(r.dados) : []), [r.dados, r.erro])
+  return { ...r, dados }
+}
+
+// Coach: fixos de todos os alunos (id do aluno -> horários).
+export function useTodosFixos() {
+  const r = useLista<object>(useMemo(() => query(collection(db, 'agenda')), []))
+  const dados = useMemo(() => new Map(r.dados.map((d) => [d.id, lerFixos(d)])), [r.dados])
+  return { ...r, dados }
+}
+
+// Aluno: só as próprias remarcações (a regra exige o where por alunoId).
+export function useRemarcacoesDoAluno(uid: string | null) {
+  const r = useLista<object>(useMemo(() => (uid ? query(collection(db, 'remarcacoes'), where('alunoId', '==', uid)) : null), [uid]))
+  const dados = useMemo(() => r.dados.map((d) => lerRemarcacao(d.id, d)).filter((x): x is Remarcacao => !!x), [r.dados])
+  return { ...r, dados }
+}
+
+// Coach: todas as remarcações.
+export function useTodasRemarcacoes() {
+  const r = useLista<object>(useMemo(() => query(collection(db, 'remarcacoes')), []))
+  const dados = useMemo(() => r.dados.map((d) => lerRemarcacao(d.id, d)).filter((x): x is Remarcacao => !!x), [r.dados])
+  return { ...r, dados }
+}

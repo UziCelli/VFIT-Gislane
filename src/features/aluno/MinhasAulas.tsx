@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { apagarDesmarcacao, cancelarReposicao, criarDesmarcacao, criarRemarcacao, cancelarRemarcacao } from '../../lib/acoes'
 import {
-  anoMesSP, aulasNoMes, DURACAO_PADRAO, horarioDe, nomeMes, opcoesDeRemarcacao, podeCancelar, podeRemarcar, primeiroNLivre, remarcacoesNaSemana, rotuloAula,
+  anoMesSP, aulasNoMes, DURACAO_PADRAO, horarioDe, mesmoHorario, nomeMes, opcoesDeRemarcacao, podeCancelar, podeRemarcar, primeiroNLivre, remarcacoesNaSemana, rotuloAula,
   rotuloDia, segundaSP, semanaDe, textoRemarcou, type Aula, type Horario, type PacoteBase,
 } from '../../lib/aulas'
 import { aulasDoAluno, reposicoesDoPlano, resumoPlano, textoAvaliacoes, textoPacoteAluno, type PlanoComId } from '../../lib/planos'
@@ -134,7 +134,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
     if (n === null) return setErro('Você já usou as remarcações desta semana.')
     setErro('')
     setEnviando(true)
-    criarRemarcacao(uid, n, aula.inicio, novo)
+    criarRemarcacao(uid, n, aula.inicio, novo, !fixos.juntos.some((h) => mesmoHorario(h, horarioDe(aula.inicio))))
       .then(() => { setAula(null); setNovo(null); setEnviando(false) })
       .catch(falha)
   }
@@ -200,7 +200,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                         <Botao onClick={() => setCancelandoRepo(a.reposicaoId!)}>Cancelar reposição</Botao>
                       )
                     )}
-                    {pronto && a.remarcacaoId && a.deEm !== undefined && rem.dados.some((r) => r.id === a.remarcacaoId && podeCancelar(r, agora, todas, duracao) && !bateComAvaliacao(r.deEm, ags.dados, duracao)) && (
+                    {pronto && a.remarcacaoId && a.deEm !== undefined && rem.dados.some((r) => r.id === a.remarcacaoId && podeCancelar(r, agora, todas, duracao) && !bateComAvaliacao(r.deEm, ags.dados, duracao) && livreDeOutros(r.deEm)) /* outro aluno pode ter ocupado o horário original */ && (
                       cancelando === a.remarcacaoId ? (
                         <>
                           <Botao tipo="alerta" onClick={() => { setErro(''); cancelarRemarcacao(a.remarcacaoId!, { paraEm: a.inicio, deEm: a.deEm! }).catch(falha); setCancelando(null) }}>Voltar para {rotuloAula(a.deEm)}</Botao>

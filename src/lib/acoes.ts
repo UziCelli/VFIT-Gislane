@@ -153,7 +153,9 @@ export const liberarOcupacao = (t: number) =>
 
 // Remarcação pontual de uma aula, criada pelo próprio aluno. O id `{uid}_{semana}_{n}` limita a quantidade por semana (regras);
 // `n` vem de primeiroNLivre. `deEm` e `paraEm` em ms. Depois de gravar, avisa o coach.
-export async function criarRemarcacao(uid: string, n: number, deEm: number, paraEm: number) {
+// `liberarDe`: tira o horário original de config/ocupacao (falso quando o aluno treina junto com outros nele: tirar o instante
+// liberaria a vaga dos colegas também, porque a lista não repete instantes; a sincronização da coach reconcilia depois).
+export async function criarRemarcacao(uid: string, n: number, deEm: number, paraEm: number, liberarDe = true) {
   const semana = semanaDe(deEm)
   await setDoc(doc(db, 'remarcacoes', idRemarcacao(uid, semana, n)), {
     alunoId: uid,
@@ -163,6 +165,7 @@ export async function criarRemarcacao(uid: string, n: number, deEm: number, para
     criadaEm: serverTimestamp(),
   })
   void acrescentarOcupacao(paraEm)
+  if (liberarDe) void liberarOcupacao(deEm)
   avisarCoach('remarcou')
 }
 

@@ -74,6 +74,10 @@ export function primeiroNLivre(desm: Desmarcacao[], uid: string, mes: string, at
 export const nDoCoach = (desm: Desmarcacao[], uid: string, mes: string, tipo: TipoDesmarcacao) =>
   tipo === 'repoe' ? primeiroNLivre(desm, uid, mes, N_REPOE_COACH_MAX) : primeiroNLivre(desm, uid, mes, N_COACH_MAX, N_OUTRAS_COACH_MIN)
 
+// Id que a marcação ganha ao trocar de tipo com o número `n`. Igual ao id atual (ex.: cancelada ↔ faltou, mesma faixa 50..99)
+// = só troca o campo `tipo` (a regra de update não deixa recriar o documento com `criadaEm` novo).
+export const idDaTroca = (antiga: Pick<Desmarcacao, 'alunoId' | 'em'>, n: number) => idDesmarcacao(antiga.alunoId, mesDe(antiga.em), n)
+
 // O aluno ainda pode desmarcar uma aula de `mes` pelo app: há n livre dentro das reposições por mês do plano.
 export const temVagaNoMes = (desm: Desmarcacao[], uid: string, mes: string, reposicoesMes: number) =>
   primeiroNLivre(desm, uid, mes, Math.min(reposicoesMes, N_REPOE_COACH_MAX)) !== null

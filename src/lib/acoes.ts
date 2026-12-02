@@ -22,7 +22,7 @@ import {
 import { FirebaseError } from 'firebase/app'
 import { registrarErro } from './log'
 import { idAgendamento, mesDe } from './avaliacaoAgenda'
-import { idDesmarcacao, type Desmarcacao, type TipoDesmarcacao } from './reposicoes'
+import { idDaTroca, idDesmarcacao, type Desmarcacao, type TipoDesmarcacao } from './reposicoes'
 import { idRemarcacao, ordenarHorarios, semanaDe, type Horario } from './aulas'
 import { acompanharSeries, chavesDeSeries } from './seriesPendentes'
 import {
@@ -180,10 +180,13 @@ export function apagarDesmarcacao(id: string, reposicaoId?: string) {
 // Coach: troca o tipo de uma marcação. As faixas de n mudam (repoe 1..49, cancelada/falta 50..99), então apaga a antiga e grava a nova
 // no mesmo lote; se havia reposição ligada, ela sai junto (só `repoe` dá direito).
 export function trocarTipoDesmarcacao(antiga: Desmarcacao, tipo: TipoDesmarcacao, n: number, reposicaoId?: string) {
+  const novoId = idDaTroca(antiga, n)
+  // Mesmo id (cancelada ↔ faltou): a regra só deixa mudar `tipo`, então é um update simples.
+  if (novoId === antiga.id && !reposicaoId) return updateDoc(doc(db, 'desmarcacoes', antiga.id), { tipo })
   const lote = writeBatch(db)
   if (reposicaoId) lote.delete(doc(db, 'reposicoes', reposicaoId))
   lote.delete(doc(db, 'desmarcacoes', antiga.id))
-  lote.set(doc(db, 'desmarcacoes', idDesmarcacao(antiga.alunoId, mesDe(antiga.em), n)), { alunoId: antiga.alunoId, em: Timestamp.fromMillis(antiga.em), tipo, criadaEm: serverTimestamp() })
+  lote.set(doc(db, 'desmarcacoes', novoId), { alunoId: antiga.alunoId, em: Timestamp.fromMillis(antiga.em), tipo, criadaEm: serverTimestamp() })
   return lote.commit()
 }
 // Reposição de UMA desmarcação `repoe`: o id é o da desmarcação. `em` = horário da reposição (ms).

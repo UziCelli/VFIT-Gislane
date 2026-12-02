@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { aulasDoPacote, type Horario, type Remarcacao } from './aulas'
 import {
-  aplicarDesmarcacoes, aulasDeReposicao, horariosParaReposicao, idDesmarcacao, lerDesmarcacao, lerReposicao, nDoCoach, podeDesmarcar, primeiroNLivre,
+  aplicarDesmarcacoes, aulasDeReposicao, horariosParaReposicao, idDaTroca, idDesmarcacao, lerDesmarcacao, lerReposicao, nDoCoach, podeDesmarcar, primeiroNLivre,
   saldoReposicao, semReposicao, temVagaNoMes, usadasNoMes, type Desmarcacao, type Reposicao,
 } from './reposicoes'
 import { aulasDoAluno } from './planos'
@@ -64,6 +64,14 @@ describe('limite por mês e ids', () => {
   it('mês de SP, não de UTC: 22:00 de 31/12 SP é dezembro', () => {
     const fim = Date.UTC(2027, 0, 1, 1) // 22:00 SP de 31/12
     expect(usadasNoMes([d(fim)], '2026-12')).toBe(1)
+  })
+})
+
+describe('idDaTroca', () => {
+  it('cancelada ↔ faltou na mesma faixa mantém o id (só update de tipo); repoe → outra faixa muda', () => {
+    const x = d(t(2, 7), 'cancelada', 50)
+    expect(idDaTroca(x, 50)).toBe(x.id)
+    expect(idDaTroca(x, 1)).not.toBe(x.id)
   })
 })
 

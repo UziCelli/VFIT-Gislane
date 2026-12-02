@@ -106,11 +106,13 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
     if (n === null) return setErro('Você já usou as reposições deste mês. Fale com o coach.')
     setErro('')
     setDesmarcando(null)
+    if (aula?.inicio === a.inicio) { setAula(null); setNovo(null) } // fecha a remarcação aberta desta aula
     criarDesmarcacao(uid, n, a.inicio, 'repoe', false).catch(falha)
   }
 
   function confirmar() {
     if (!aula || novo === null) return
+    if (desm.dados.some((x) => x.em === aula.inicio)) { setAula(null); setNovo(null); return setErro('Esta aula foi desmarcada. Escolha outra para remarcar.') } // origem desmarcada
     const n = primeiroNLivre(rem.dados, uid, semanaDe(aula.inicio), limite)
     if (n === null) return setErro('Você já usou as remarcações desta semana.')
     setErro('')
@@ -152,7 +154,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                   {a.remarcada && a.deEm !== undefined && <p className="text-xs text-slate-400">Era {rotuloAula(a.deEm)}</p>}
                   <div className="flex flex-wrap gap-2">
                     {podeRemarcar(a, rem.dados, uid, limite, agora) && <Botao onClick={() => { setAula(a); setNovo(null); setErro('') }}>Remarcar</Botao>}
-                    {podeDesmarcar(a, desm.dados, uid, reposMes, agora) && (
+                    {aula?.inicio !== a.inicio && podeDesmarcar(a, desm.dados, uid, reposMes, agora) && (
                       desmarcando === a.inicio ? (
                         <div className="w-full space-y-2">
                           <p className="text-sm">{textoDesmarcar(rotuloAvaliacao(a.inicio))}</p>
@@ -165,7 +167,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                         <Botao onClick={() => { setDesmarcando(a.inicio); setErro('') }}>Desmarcar</Botao>
                       )
                     )}
-                    {!a.remarcada && !a.reposicao && !a.falta && a.inicio - agora > 24 * 3600_000 && !podeDesmarcar(a, desm.dados, uid, reposMes, agora) && plano?.ativo && (
+                    {aula?.inicio !== a.inicio && !a.remarcada && !a.reposicao && !a.falta && a.inicio - agora > 24 * 3600_000 && !podeDesmarcar(a, desm.dados, uid, reposMes, agora) && plano?.ativo && (
                       <p className="w-full text-xs text-slate-400">{reposMes === 0 ? 'Seu plano não tem reposição pelo app.' : 'Neste mês você já usou as reposições do plano.'} Desmarcar não gera reposição: fale com o coach.</p>
                     )}
                     {a.reposicao && a.reposicaoId && podeCancelarReposicao({ id: a.reposicaoId, alunoId: uid, em: a.inicio }, agora) && (

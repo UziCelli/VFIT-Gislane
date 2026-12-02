@@ -225,6 +225,15 @@ export async function darAcessoAoApp(idPresencial: string, a: { email: string; p
     await setDoc(doc(db, 'notas', uid), { ...notas.data(), alunoId: uid, atualizadoEm: serverTimestamp() }, { merge: true })
     await deleteDoc(notas.ref)
   }
+  // Pausa PAR-Q (pausasParq/{id}): leva para o uid novo, senão o aluno presencial com "sim" grave perderia a pausa ao ganhar o app.
+  // Cria a nova antes de apagar a antiga, no mesmo lote; repetir depois de uma queda é inofensivo.
+  const pausa = await getDocFromServer(doc(db, 'pausasParq', idPresencial))
+  if (pausa.exists()) {
+    const b = writeBatch(db)
+    b.set(doc(db, 'pausasParq', uid), { alunoId: uid })
+    b.delete(pausa.ref)
+    await b.commit()
+  }
   await deleteDoc(antigo)
   await sendPasswordResetEmail(auth, a.email)
   return uid

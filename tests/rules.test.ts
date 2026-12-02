@@ -2182,6 +2182,20 @@ describe('pausa por saúde (PAR-Q)', () => {
     await assertFails(getDoc(doc(db('ana'), 'mesos', 'm_ana')));
   });
 
+  it('coach transfere a pausa do presencial para o uid novo (darAcessoAoApp): cria a nova e apaga a antiga', async () => {
+    await comPausa('ana');
+    const f = db('coach');
+    const b = writeBatch(f);
+    b.set(doc(f, 'pausasParq', 'bia'), { alunoId: 'bia' });
+    b.delete(doc(f, 'pausasParq', 'ana'));
+    await assertSucceeds(b.commit());
+    await assertFails(getDoc(doc(db('bia'), 'mesos', 'm_bia')));
+    await assertSucceeds(getDoc(doc(db('ana'), 'mesos', 'm_ana')));
+    // Aluno não faz o mesmo: não apaga a pausa e não cria a de outro.
+    await assertFails(deleteDoc(pausa('bia', 'bia')));
+    await assertFails(setDoc(pausa('ana', 'bia'), { alunoId: 'bia' }));
+  });
+
   it('id a_* só no próprio uid (a_{uid}); outro a_ é negado', async () => {
     await assertFails(setDoc(aniv('ana', 'a_bia'), anamnese('ana')));
     await assertFails(setDoc(aniv('ana', 'a_'), anamnese('ana')));

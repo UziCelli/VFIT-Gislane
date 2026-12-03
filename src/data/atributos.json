@@ -1846,8 +1846,8 @@
  "remada-baixa-barra-neutra": {
   "base": "Remada Baixa Barra Neutra",
   "sufixo": false,
-  "equipamento": "barra",
-  "mecanismo": "livre",
+  "equipamento": "maquina_seletora",
+  "mecanismo": "pinos",
   "lateralidade": "bilateral",
   "modo": [
    "dinamico"

@@ -1,5 +1,5 @@
 // Degrau real de carga de cada tipo de aparelho: a sugestão estimada cai num peso que existe na academia, não em 0,5 kg.
-// Usa classificarEquipamento (engine/sugestao.ts). SUPOSIÇÕES (academia comum no Brasil), a confirmar:
+// Usa equipamentoDoMotor (engine/sugestao.ts): o do catálogo (com o ajuste do coach), ou o palpite pelo nome. SUPOSIÇÕES (academia comum no Brasil), a confirmar:
 // - halter: de 1 em 1 kg até 10 kg; acima, de 2 em 2 kg.
 // - barra e aparelho de anilha (leg press, smith, hack, articulada, pêndulo): anilhas de 1,25, 2,5, 5, 10... A menor
 //   (1,25) dos dois lados = 2,5 kg. Confirmado pelo Celli.
@@ -10,7 +10,7 @@
 // - peso do corpo / não reconhecido: 0,5 kg (como antes, nada muda).
 // Aparelho sem etiqueta de peso (só níveis 1, 2, 3...) fica para o catálogo de aparelhos.
 import { PASSO_KG, type Passo } from './rm'
-import { classificarEquipamento, norm, type Equipamento } from './sugestao'
+import { DE_ANILHA_CATALOGO, equipamentoDoCatalogo, equipamentoDoMotor, norm, type Equipamento } from './sugestao'
 
 const halter = (kg: number) => (kg <= 10 ? 1 : 2)
 
@@ -27,10 +27,13 @@ export const PASSO_ANILHA = 2.5
 const DE_ANILHA = ['leg press', 'smith', 'hack', 'articulad', 'pendulo']
 
 // Máquina carregada com anilha (leg press, smith, articulada...), não com pilha seletora.
-const deAnilha = (nome: string) => classificarEquipamento(nome) === 'maquina' && DE_ANILHA.some((p) => norm(nome).includes(p))
+const deAnilha = (nome: string) => {
+  const cat = equipamentoDoCatalogo(nome)
+  return cat ? DE_ANILHA_CATALOGO.includes(cat) : equipamentoDoMotor(nome) === 'maquina' && DE_ANILHA.some((p) => norm(nome).includes(p))
+}
 
 export function passoDoAparelho(nome: string): Passo {
-  return deAnilha(nome) ? PASSO_ANILHA : PASSOS[classificarEquipamento(nome)]
+  return deAnilha(nome) ? PASSO_ANILHA : PASSOS[equipamentoDoMotor(nome)]
 }
 
 // Degrau de UM lado em exercício de 2 lados (2 halteres, articulada). Halter já é por halter; anilha por lado sobe

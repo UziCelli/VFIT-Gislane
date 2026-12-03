@@ -79,6 +79,9 @@ export default function Grupo({ rota }: { rota: string }) {
     trocarRota(destino)
   }
   const adicionar = (b: string) => {
+    // Guarda a rolagem de quem estava à vista, como no `trocar`: sem isso, voltar a ele caía no topo
+    // (e o scrollTo do efeito podia desfazer uma rolagem feita logo depois da troca).
+    rolagem.current[ativo] = window.scrollY
     setGrupo([...membros, b])
     setFolha(false)
     ir(padrao(b))

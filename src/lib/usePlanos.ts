@@ -6,8 +6,8 @@ import { useDoc, useLista } from './hooks'
 import { lerPlano, type PlanoComId } from './planos'
 
 // Coach: todos os planos (nome em ordem).
-export function usePlanos() {
-  const r = useLista<object>(useMemo(() => query(collection(db, 'planos')), []))
+export function usePlanos(ativo = true) {
+  const r = useLista<object>(useMemo(() => (ativo ? query(collection(db, 'planos')) : null), [ativo]))
   const dados = useMemo(
     () => r.dados.map((d) => lerPlano(d.id, d)).filter((p): p is PlanoComId => !!p).sort((a, b) => a.nome.localeCompare(b.nome)),
     [r.dados],

@@ -3,16 +3,17 @@ import { AnimatePresence } from 'motion/react'
 import { collection, doc, query, where } from 'firebase/firestore'
 import { prescreverSessao, type Meso } from '../../engine'
 import { coroaAtiva, vencePerto, type Foto, type Usuario } from '../../lib/acesso'
-import { comVolta, diasDaSemana, treinoDeHoje } from '../../lib/agenda'
+import { comVolta, diaDoFeito, diasDaSemana, treinoDeHoje } from '../../lib/agenda'
 import type { RegistroAlerta } from '../../lib/alertas'
 import type { MesoSalvo } from '../../lib/conversores'
 import { db } from '../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useHoje, useLista, useSemInternet } from '../../lib/hooks'
+import { lerPacote } from '../../lib/aulas'
 import { dataBR } from '../../lib/avaliacao'
 import { fmtMin } from '../../lib/tempo'
-import { textoAulas, textoRemarcacoes } from '../../lib/planos'
 import { usePlanoDoAluno } from '../../lib/usePlanos'
-import { CartaoAulas } from './MinhasAulas'
+import CartaoAvaliacao from './CartaoAvaliacao'
+import { CartaoAulas, CartaoDoPlano } from './MinhasAulas'
 import { IcTrofeu, IcCartao, IcCheck, IcFogo, IcGrafico, IcLivro, IcPrancheta, IcQueda, IcRelogio, IcSeta } from '../../icones'
 import { escopoPolimento, semanaDePolimento } from '../../lib/polimentoAluno'
 import { ir } from '../../rota'
@@ -89,13 +90,9 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
       <AvaliacaoPronta a={avaliacoes.dados[0]} />
       {fisio.dados.length > 0 && <a href="#/fisio" className="flex min-h-11 items-center rounded-2xl border border-marca-500/50 bg-marca-950/60 p-4 font-semibold">Físio · {fisio.dados.length} {fisio.dados.length === 1 ? 'orientação do seu coach' : 'orientações do seu coach'}</a>}
       <Quadros pagoAte={perfil?.pagoAte?.toMillis()} ultima={avaliacoes.dados[0]} aoPagar={perfil?.status === 'ativo' && perfil.pagoAte ? () => setPix(true) : undefined} />
-      {plano && (
-        <Quadro>
-          <p className="text-base font-bold">Seu plano: {plano.nome}</p>
-          <p className="text-sm text-slate-400">{textoAulas(plano)} · {textoRemarcacoes(plano)}</p>
-        </Quadro>
-      )}
-      {plano && <CartaoAulas uid={uid} planoId={perfil?.planoId} />}
+      {plano && <CartaoDoPlano uid={uid} plano={plano} base={lerPacote(perfil)} />}
+      <CartaoAvaliacao uid={uid} plano={plano} base={lerPacote(perfil)} />
+      <CartaoAulas uid={uid} plano={plano ?? null} base={lerPacote(perfil)} />
       <a href="#/ranking" className="toque block">
         <Quadro className="flex items-center gap-3">
           <IconeQuadrado><IcTrofeu className="size-5" /></IconeQuadrado>
@@ -127,13 +124,24 @@ function Treinos({ mesoId, meso, registros, hoje }: { mesoId: string; meso: Meso
   const itens = meso.dias?.length
     ? diasDaSemana(meso, h.semana).map((d) => ({ rot: diaCurto(d.data), n: Number(d.data.slice(8)), treino: d.treino, data: d.data as string | null }))
     : Array.from({ length: meso.frequencia }, (_, i) => ({ rot: `T${i + 1}`, n: i + 1, treino: i + 1, data: null as string | null }))
+  const feitosDia = new Set(meso.dias?.length ? registros.filter((r) => r.semana === h.semana).map((r) => diaDoFeito(meso, r, hoje)) : [])
   const dias = itens.map((d) => {
+    if (d.data) {
+      // Com `dias`: o check vai no dia em que foi feito (pode ser um dia sem treino marcado).
+      const estado = feitosDia.has(d.data) ? 'feito'
+        : d.data === hojeISO && treinoProx != null && !('feito' in h && h.feito) ? 'hoje'
+        : d.treino != null && d.data < hojeISO ? 'perdido'
+        : d.treino != null ? 'futuro' : 'folga'
+      return { ...d, estado }
+    }
     const feito = d.treino != null && feitos.has(`${h.semana}-${d.treino}`)
-    const ehHoje = d.treino != null && (d.data ? d.data === hojeISO : d.treino === treinoHoje)
-    const estado = feito ? 'feito' : !d.treino ? 'folga' : ehHoje ? 'hoje' : d.data && d.data < hojeISO ? 'perdido' : 'futuro'
+    const estado = feito ? 'feito' : !d.treino ? 'folga' : d.treino === treinoHoje ? 'hoje' : 'futuro'
     return { ...d, estado }
   })
-  const total = dias.filter((d) => d.treino).length
+  const total = meso.dias?.length ? dias.filter((d) => d.treino).length : dias.length
+  const nFeitos = meso.dias?.length
+    ? Math.min(new Set(registros.filter((r) => r.realizado && r.semana === h.semana).map((r) => r.treino)).size, total)
+    : dias.filter((d) => d.estado === 'feito').length
 
   return (
     <>
@@ -181,7 +189,7 @@ function Treinos({ mesoId, meso, registros, hoje }: { mesoId: string; meso: Meso
             {semanaPol && <p className="flex items-center gap-1 text-xs font-semibold text-teal-300"><IcQueda className="size-3.5" /> Semana de polimento: mais leve de propósito</p>}
           </div>
           <span className="flex items-center gap-1 text-sm font-semibold text-emerald-400">
-            <IcFogo className="size-4" /> {dias.filter((d) => d.estado === 'feito').length} de {total} feitos
+            <IcFogo className="size-4" /> {nFeitos} de {total} feitos
           </span>
         </div>
         <div className="grid gap-1.5 text-center" style={{ gridTemplateColumns: `repeat(${dias.length}, minmax(0, 1fr))` }}>

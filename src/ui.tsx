@@ -373,14 +373,15 @@ export const Deslizar = ({ chave, children }: { chave: number; children: ReactNo
 // Número (antes contava de 0 até `n` com um render por quadro: pesava na entrada da Evolução; 11/11/2026).
 export const Contar = ({ n }: { n: number }) => <>{n}</>
 
+// No <body> (Fixo) e acima da barra de navegação (z-40): sem isso a barra cobre o fim da folha e o `fixed` fica preso à Camada.
 export function Folha({ titulo, onFechar, children }: { titulo: string; onFechar: () => void; children: ReactNode }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-end bg-black/60" onClick={onFechar}>
+    <Fixo><div className="fixed inset-0 z-50 flex items-end bg-black/60" onClick={onFechar}>
       <div role="dialog" aria-label={titulo} className="mx-auto max-h-[80dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl bg-slate-900 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-base font-bold">{titulo}</h2>
         {children}
       </div>
-    </div>
+    </div></Fixo>
   )
 }
 

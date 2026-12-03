@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { norm } from '../lib/busca'
 import atributos from './atributos.json'
 import idsDoisLados from './doisLados.json'
 import catalogo from './exercicios.json'
 import idsIsometricos from './isometricos.json'
 import { isometrico } from '../engine/isometria'
-import { chaveExercicio, EQUIPAMENTOS, EXERCICIOS, exercicioPorId, nomeAtualizado, nomeGerado, nomesConhecidos, resolverExercicio } from './catalogo'
+import { ajusteDe, chaveExercicio, definirAjustes, EQUIPAMENTOS, EXERCICIOS, exercicioPorId, mecanismoDe, nomeAtualizado, nomeGerado, nomesConhecidos, resolverExercicio, versaoAjustes } from './catalogo'
 
 const idsCatalogo = catalogo.flatMap((g) => g.exercicios.map((e) => e.id))
 
@@ -119,5 +119,47 @@ describe('identidade para o histórico', () => {
     for (const e of EXERCICIOS) {
       for (const n of nomesConhecidos(e)) expect(isometrico({ nome: n }), n).toBe(e.modo.includes('isometrico'))
     }
+  })
+})
+
+describe('ajustes do coach sobre o catálogo', () => {
+  const ID = 'remada-baixa-barra-neutra'
+  afterEach(() => definirAjustes({}))
+
+  it('mescla só os campos do ajuste, sem mudar o nome nem o id', () => {
+    const antes = exercicioPorId(ID)!
+    definirAjustes({ [ID]: { equipamento: 'maquina_articulada', mecanismo: 'anilhas', carga: 'por_lado' } })
+    const depois = exercicioPorId(ID)!
+    expect(depois).toMatchObject({ id: ID, nome: antes.nome, equipamento: 'maquina_articulada', mecanismo: 'anilhas', carga: 'por_lado', lateralidade: antes.lateralidade })
+    expect(resolverExercicio(antes.nome)).toEqual(depois)
+    expect(ajusteDe(ID)).toMatchObject({ carga: 'por_lado' })
+  })
+
+  it('sem ajuste (ou ajuste apagado) volta ao catálogo base', () => {
+    const base = exercicioPorId(ID)
+    definirAjustes({ [ID]: { lateralidade: 'unilateral' } })
+    expect(exercicioPorId(ID)?.lateralidade).toBe('unilateral')
+    definirAjustes({})
+    expect(exercicioPorId(ID)).toEqual(base)
+  })
+
+  it('exercício com sufixo não troca de equipamento (o nome mudaria), mas aceita carga', () => {
+    const e = EXERCICIOS.find((x) => x.sufixo && x.equipamento)!
+    definirAjustes({ [e.id]: { equipamento: 'elastico', mecanismo: 'elastico', carga: 'por_lado' } })
+    expect(exercicioPorId(e.id)).toMatchObject({ nome: e.nome, equipamento: e.equipamento, carga: 'por_lado' })
+  })
+
+  it('cada definirAjustes muda a versão (cartões memorizados re-renderizam)', () => {
+    const v = versaoAjustes()
+    definirAjustes({ [ID]: { carga: 'por_lado' } })
+    expect(versaoAjustes()).toBe(v + 1)
+  })
+
+  it('ignora id desconhecido e deriva o mecanismo do equipamento', () => {
+    definirAjustes({ 'nao-existe': { carga: 'por_lado' } })
+    expect(ajusteDe('nao-existe')).toBeUndefined()
+    expect(mecanismoDe('maquina_seletora')).toBe('pinos')
+    expect(mecanismoDe('smith')).toBe('anilhas')
+    expect(mecanismoDe('halter')).toBe('livre')
   })
 })

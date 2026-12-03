@@ -1,5 +1,5 @@
 import { expect, test, devices } from '@playwright/test'
-import { criarAluno, criarCoach, criarMeso, criarRegistro, hojeSaoPaulo, limparEmuladores } from './seed'
+import { criarAluno, criarCoach, criarMeso, criarRegistro, limparEmuladores } from './seed'
 
 const COACH = { nome: 'Victor', email: 'victor.rec-e2e@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Bia Aluna', email: 'bia.rec-e2e@teste.com', senha: 'senha123' }
@@ -16,7 +16,7 @@ test('recorde: carga maior que a anterior festeja; menor não', async ({ page })
     nome: 'Meso Recorde',
     frequencia: 1,
     semanas: 2,
-    inicio: hojeSaoPaulo(),
+    inicio: new Date(Date.now() - 3 * 3600_000 - 7 * 86_400_000).toISOString().slice(0, 10), // semana 2 é a atual: semana futura não abre para o aluno
     pausaS: 60,
     divisao: { t1: [{ slotId: 'a', nome: 'Desenvolvimento Militar Barra' }, { slotId: 'b', nome: 'Rosca Direta Barra' }] },
     progressao: { principais: w, auxiliares: w },

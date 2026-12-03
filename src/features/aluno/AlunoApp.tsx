@@ -22,6 +22,7 @@ import RelatorioAluno from '../relatorio/RelatorioAluno'
 import AnamneseAluno from '../anamnese/AnamneseAluno'
 import PausaSaude from '../anamnese/PausaSaude'
 import { useAnamnese } from '../anamnese/useAnamnese'
+import { useAjustesCatalogo } from '../catalogo/useAjustes'
 import AvaliacaoAluno from '../avaliacao/AvaliacaoAluno'
 import EnviarFeedback from '../feedback/EnviarFeedback'
 import Tutorial, { tutorialNaoVisto } from './Tutorial'
@@ -32,6 +33,7 @@ import AvisoDemo from '../demo/AvisoDemo'
 import ComecarDemo from '../demo/ComecarDemo'
 import MontarDemo from '../demo/MontarDemo'
 import PausaDemo from '../demo/PausaDemo'
+import { lerPacote } from '../../lib/aulas'
 import ErroCarregar from './ErroCarregar'
 
 export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario }) {
@@ -41,6 +43,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
   const [tutorial, setTutorial] = useState(tutorialNaoVisto)
   // Novidades: só para quem já conhece o app. Aluno novo vê o tutorial e as novidades ficam como vistas.
   const [novidades, setNovidades] = useState(() => !tutorial && novidadesNaoVistas())
+  useAjustesCatalogo() // correções do coach no catálogo: a carga por lado do treino lê o catálogo ajustado
   const anamnese = useAnamnese(uid)
   const { pausado } = anamnese
   const diasDemo = diasDeDemo(perfil, useHoje())
@@ -59,7 +62,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
   else if (rota === '/fisio') tela = <FisioAluno uid={uid} pausado={pausado} />
   else if (rota === '/feedback') tela = <EnviarFeedback uid={uid} nome={nome} />
   else if (rota === '/ranking') tela = <RankingAluno uid={uid} perfil={perfil} />
-  else if (rota === '/aulas') tela = <MinhasAulas uid={uid} planoId={perfil.planoId} />
+  else if (rota === '/aulas') tela = <MinhasAulas uid={uid} planoId={perfil.planoId} base={lerPacote(perfil)} />
   else if (rota === '/evolucao') tela = <EvolucaoAluno uid={uid} nome={nome} />
   else if (rota === '/conta') tela = <ContaAluno uid={uid} perfil={perfil} abrirTutorial={() => setTutorial(true)} abrirNovidades={() => setNovidades(true)} />
 

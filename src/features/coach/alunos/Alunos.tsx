@@ -3,20 +3,25 @@ import { agil, saida, suave } from '../../../movimento'
 import { useEffect, useMemo, useState } from 'react'
 import { collection, doc, getDocFromServer, query, where } from 'firebase/firestore'
 import { coroaAtiva, diasParaVencer, hojeMaisDias, type Usuario } from '../../../lib/acesso'
-import { apagarAluno, atribuirPlano, concluirAjustePrioritario, confirmarPagamento, definirAcesso, salvarMensalidade, tirarPlano } from '../../../lib/acoes'
+import { apagarAluno, atribuirPlano, concluirAjustePrioritario, confirmarPagamento, definirAcesso, renovarPacote, salvarMensalidade, tirarPlano } from '../../../lib/acoes'
 import { registrarErro } from '../../../lib/log'
 import { docParaMesoSeguro, type MesoSalvo } from '../../../lib/conversores'
 import { filtrosMeso, fimDoMeso, textoFimMeso, type FimMeso, type FiltroMeso } from '../../../lib/fimMeso'
 import { db } from '../../../lib/firebase'
-import { TEXTO_SEM_INTERNET, useLista, useSemInternet, useValorAtrasado } from '../../../lib/hooks'
+import { TEXTO_SEM_INTERNET, useHoje, useLista, useSemInternet, useValorAtrasado } from '../../../lib/hooks'
 import { ir } from '../../../rota'
 import { usePlanos } from '../../../lib/usePlanos'
-import type { PlanoComId } from '../../../lib/planos'
+import { aulasDoAluno, temAulas, textoPacoteCoach, tipoDoPlano, type PlanoComId } from '../../../lib/planos'
+import { DURACAO_PADRAO, anoMesSP, aulasDoPacote, lerPacote, aulasNoMes, nomeMes, rotuloDia, situacaoPacote } from '../../../lib/aulas'
+import { useDesmarcacoes, useHorariosCoach, useReposicoes, useSincronizarOcupacao, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
+import { conflitosDaMudanca, instantesQueNaoContam, saldoReposicao, SEMANAS_SIMULACAO, textoConflitoRenovacao } from '../../../lib/reposicoes'
+import MarcarReposicao from '../../agenda/MarcarReposicao'
 import { Avatar } from '../../../avatar'
 import type { Foto } from '../../../lib/acesso'
 import { contaDoDia, PIX, reais } from '../../aluno/PagarPix'
 import EnviarAviso from './EnviarAviso'
 import EditorFixos from '../agenda/EditorFixos'
+import AgendarAvaliacao from '../../agenda/AgendarAvaliacao'
 import { IcEngrenagem, IcPlay } from '../../../icones'
 import { Aviso, Botao, Campo, campoBase, Cartao, classesOpcao, Msg, Pagina, sobe, mexe } from '../../../ui'
 
@@ -94,12 +99,75 @@ export default function Alunos() {
   const nLeads = dados.length - alunos.length
   const mesos = useLista<MesoSalvo>(useMemo(() => query(collection(db, 'mesos')), []))
   const ciclos = useMemo(() => mesos.dados.flatMap((d) => { const meso = docParaMesoSeguro(d); return meso ? [{ id: d.id, alunoId: d.alunoId, meso }] : [] }), [mesos.dados])
-  const agora = new Date()
+  const agora = useHoje()
+  useSincronizarOcupacao(agora.getTime())
   const fimDe = new Map<string, FimMeso>(alunos.map((a) => [a.id, fimDoMeso(a.id, ciclos, agora)]))
   const [filtro, setFiltro] = useState<FiltroMeso | null>(null)
   const semInternet = useSemInternet()
   const planos = usePlanos().dados
   const nomePlano = new Map(planos.map((p) => [p.id, p.nome]))
+  const fixosRes = useTodosFixos()
+  const fixosTodos = fixosRes.dados
+  const remarcRes = useTodasRemarcacoes()
+  const remarcTodas = remarcRes.dados
+  const desmRes = useDesmarcacoes(null)
+  const desmTodas = desmRes.dados
+  const reposRes = useReposicoes(null)
+  const reposTodas = reposRes.dados
+  const reposTodasCarregando = reposRes.carregando
+  const avsTodas = useTodosAgendamentos()
+  const horariosCoach = useHorariosCoach()
+  // Renovar o pacote (ou atribuir um plano de pacote) recria as aulas dos fixos: não pode cair em avaliação ou reposição futura do aluno.
+  // Devolve o texto do bloqueio (ou null). Espera tudo carregar antes de deixar gravar.
+  const bloqueioPlano = (a: Aluno, p: PlanoComId | null, acao: string): string | null => {
+    if (p && !temAulas(p.tipo)) return null // p === null: "Sem plano" também volta a mostrar todos os fixos (sem pacoteDesde)
+    if (avsTodas.carregando || fixosRes.carregando || remarcRes.carregando || desmRes.carregando || reposTodasCarregando || horariosCoach.carregando) return 'Aguarde carregar as avaliações e reposições e tente de novo.'
+    const agoraMs = Date.now()
+    const fixos = fixosTodos.get(a.id) ?? []
+    const rem = remarcTodas.filter((r) => r.alunoId === a.id)
+    const repos = reposTodas.filter((r) => r.alunoId === a.id)
+    const ags = avsTodas.dados.filter((v) => v.alunoId === a.id)
+    const dur = horariosCoach.dados?.duracaoMin ?? DURACAO_PADRAO
+    // Regra única: simula as aulas antes (plano e pacote de hoje) e depois (plano novo; pacote recomeça agora) e confere as que entram.
+    const planoHoje = planos.find((x) => x.id === a.planoId) ?? null
+    const baseDepois = p && tipoDoPlano(p) === 'pacote' ? { desde: agoraMs, feitas: 0 } : undefined
+    const nc = desmDe(a.id)
+    const antes = aulasDoAluno(planoHoje, fixos, rem, lerPacote(a), agoraMs, SEMANAS_SIMULACAO, nc, repos).fixas
+    const depois = aulasDoAluno(p, fixos, rem, baseDepois, agoraMs, SEMANAS_SIMULACAO, nc, repos).fixas
+    const cs = conflitosDaMudanca(antes, depois, repos, ags, agoraMs, dur)
+    return cs.length > 0 ? textoConflitoRenovacao(cs[0], cs.length - 1, acao) : null
+  }
+  const desmDe = (id: string) => desmTodas.filter((d) => d.alunoId === id)
+  const saldoDe = (id: string) => saldoReposicao(desmDe(id), reposTodas.filter((r) => r.alunoId === id))
+  // "Reposições: N para marcar" (só quando o aluno tem saldo).
+  const linhaRepos = (a: Aluno) => (a.presencial || saldoDe(a.id) === 0 ? null : <p className="text-sm text-sky-300">Reposições: {saldoDe(a.id)} para marcar</p>)
+  // Linha do plano: mensal "Dezembro: 9 aulas"; pacote "6 de 10 aulas · termina qua 17/12" ou "Pacote fechado" + Renovar pacote.
+  const linhaPlano = (a: Aluno) => {
+    const p = a.planoId ? planos.find((x) => x.id === a.planoId) : undefined
+    if (!p || !temAulas(p.tipo) || a.presencial) return null
+    const fixos = fixosTodos.get(a.id) ?? []
+    if (tipoDoPlano(p) === 'pacote') {
+      const base = lerPacote(a)
+      if (!base || !p.aulasPacote) return null
+      const antes = Math.min(p.aulasPacote, base.feitas)
+      const sit = situacaoPacote(aulasDoPacote(fixos, remarcTodas.filter((r) => r.alunoId === a.id), base.desde, p.aulasPacote - antes, instantesQueNaoContam(desmDe(a.id))), p.aulasPacote, agora.getTime(), antes)
+      return (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-slate-300">{textoPacoteCoach(sit.feitas, p.aulasPacote, sit.ultima !== null ? rotuloDia(sit.ultima) : null, sit.fechado)}</span>
+          {sit.fechado && <Botao onClick={() => {
+            const b = bloqueioPlano(a, p, 'renovar')
+            if (b) return setErro(b)
+            setErro('')
+            renovarPacote(a.id).catch(() => setErro('Não deu para gravar. Tente de novo.'))
+          }}>Renovar pacote</Botao>}
+        </div>
+      )
+    }
+    if (fixos.length === 0) return null
+    const { ano, mes } = anoMesSP(agora.getTime())
+    const n = aulasNoMes(fixos, ano, mes)
+    return <p className="text-sm text-slate-300">{nomeMes(mes)}: {n} {n === 1 ? 'aula' : 'aulas'}</p>
+  }
   const { dados: fotos } = useLista<Foto>(collection(db, 'fotos'))
   const imgs = new Map(fotos.map((f) => [f.id, f.img]))
   const avatar = (a: Aluno) => <Avatar img={imgs.get(a.id)} nome={a.nome} selo={a.selo} coroa={coroaAtiva(a)} tamanho={36} />
@@ -120,6 +188,8 @@ export default function Alunos() {
     return () => clearTimeout(id)
   }, [desfazer])
   const [avisando, setAvisando] = useState<string | null>(null) // id do aluno, ou 'todos'
+  const [avaliando, setAvaliando] = useState<string | null>(null) // id do aluno com o painel de agendar avaliação aberto
+  const [repondo, setRepondo] = useState<string | null>(null) // id do aluno com o painel de marcar reposição aberto
   const [horarios, setHorarios] = useState<string | null>(null) // id do aluno com o editor de horários fixos aberto
   const nArquivados = alunos.filter((a) => a.status === 'arquivado').length
   const termo = useValorAtrasado(busca, ESPERA_BUSCA_MS).trim().toLowerCase()
@@ -204,6 +274,8 @@ export default function Alunos() {
     setConfirmando(null)
     setAvisando((v) => (v === 'todos' ? v : null))
     setHorarios(null)
+    setAvaliando(null)
+    setRepondo(null)
   }
 
   const ativosApp = alunos.filter((a) => a.status === 'ativo' && !a.presencial).map((a) => a.id)
@@ -221,7 +293,9 @@ export default function Alunos() {
         {!a.presencial && a.status === 'ativo' && <button className={linhaAcao} onClick={() => { abrir(null); confirmarPix(a.id, a.pagoAte) }}>Renovar</button>}
         {!a.presencial && a.status === 'ativo' && <button className={linhaAcao} onClick={() => setEditando(a.id)}>Mudar data ou mensalidade</button>}
         {!a.presencial && <button className={linhaAcao} onClick={() => setAvisando(a.id)}>Enviar aviso</button>}
-        {!a.presencial && a.planoId && <button className={linhaAcao} onClick={() => setHorarios(a.id)}>Horários das aulas</button>}
+        {!a.presencial && a.planoId && temAulas(tipoDoPlano(planos.find((p) => p.id === a.planoId))) && <button className={linhaAcao} onClick={() => setHorarios(a.id)}>Horários das aulas</button>}
+        {!a.presencial && a.status === 'ativo' && <button className={linhaAcao} onClick={() => setAvaliando(a.id)}>Agendar avaliação</button>}
+        {!a.presencial && saldoDe(a.id) > 0 && <button className={linhaAcao} onClick={() => setRepondo(a.id)}>Marcar reposição</button>}
         {a.ajustePrioritario && <button className={linhaAcao} onClick={() => { abrir(null); concluirAjustePrioritario(a.id).catch((e) => registrarErro('gravacao', `ajuste: ${e?.code ?? e}`, e)) }}>Ajuste feito</button>}
         {!a.presencial && a.status !== 'bloqueado' && (
           <button className={`${linhaAcao} text-red-400`} onClick={() => setConfirmando({ id: a.id, tipo: 'bloquear' })}>Bloquear</button>
@@ -259,12 +333,22 @@ export default function Alunos() {
               <ConfirmarAluno id={a.id} nome={a.nome} tipo={confirmando.tipo} onFechar={() => abrir(null)} onBloquear={() => bloquear(a)} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />
             ) : avisando === a.id ? (
               <EnviarAviso ids={[a.id]} para={a.nome} onFechar={() => setAvisando(null)} />
+            ) : avaliando === a.id ? (
+              <div className="space-y-2 pb-2">
+                <p className="text-sm font-semibold">Avaliação física de {a.nome}</p>
+                <AgendarAvaliacao alunoId={a.id} plano={planos.find((p) => p.id === a.planoId)} base={lerPacote(a)} porCoach onFechar={() => setAvaliando(null)} />
+              </div>
+            ) : repondo === a.id ? (
+              <div className="space-y-2 pb-2">
+                <p className="text-sm font-semibold">Reposição de {a.nome}</p>
+                <MarcarReposicao alunoId={a.id} plano={planos.find((p) => p.id === a.planoId)} base={lerPacote(a)} porCoach onFechar={() => setRepondo(null)} />
+              </div>
             ) : horarios === a.id ? (
-              <EditorFixos alunoId={a.id} nome={a.nome} plano={planos.find((p) => p.id === a.planoId)} onFechar={() => setHorarios(null)} onErro={setErro} />
+              <EditorFixos alunoId={a.id} nome={a.nome} plano={planos.find((p) => p.id === a.planoId)} pacote={lerPacote(a)} onFechar={() => setHorarios(null)} onErro={setErro} />
             ) : editando === a.id ? (
               <div className="w-full space-y-3 pb-2">
                 <FormularioData padrao={dataPadrao(a)} onConfirmar={(v) => liberar(a.id, v)} onCancelar={() => setEditando(null)} />
-                {a.status === 'ativo' && !a.presencial && <EscolherPlano a={a} planos={planos} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />}
+                {a.status === 'ativo' && !a.presencial && <EscolherPlano a={a} planos={planos} onErro={() => setErro('Não deu para gravar. Tente de novo.')} bloqueio={(p) => bloqueioPlano(a, p, 'trocar o plano')} onBloqueio={setErro} />}
                 {PIX && <Mensalidade key={a.mensalidade ?? 'sem'} a={a} onSalvo={() => setEditando(null)} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />}
               </div>
             ) : (
@@ -365,6 +449,8 @@ export default function Alunos() {
                   <ChipMeso a={a} f={fimDe.get(a.id)!} />
                   {!a.presencial && <span className="text-sm text-slate-300">{textoVencimento(a)}</span>}
                 </div>
+                {linhaPlano(a)}
+                {linhaRepos(a)}
                 {acoes(a)}
               </Cartao>
               </m.div>
@@ -403,6 +489,8 @@ export default function Alunos() {
                         <Chip a={a} s={s} plano={a.planoId ? nomePlano.get(a.planoId) : undefined} />
                         <ChipMeso a={a} f={fimDe.get(a.id)!} />
                       </div>
+                      {linhaPlano(a) && <div className="mt-2">{linhaPlano(a)}</div>}
+                      {linhaRepos(a)}
                     </td>
                     <td className="p-3 text-slate-300">{a.presencial ? '' : textoVencimento(a)}</td>
                     <td className="p-3">
@@ -551,7 +639,7 @@ function Mensalidade({ a, onSalvo, onErro }: { a: Aluno; onSalvo: () => void; on
 
 // Plano do aluno com app: só planos ativos (mais o atual, se já foi desativado). Atribuir grava a mensalidade do plano;
 // "Sem plano" tira o plano e mantém a mensalidade. Grava ao escolher (sem await: o valor aparece na linha).
-function EscolherPlano({ a, planos, onErro }: { a: Aluno; planos: PlanoComId[]; onErro: () => void }) {
+function EscolherPlano({ a, planos, onErro, bloqueio, onBloqueio }: { a: Aluno; planos: PlanoComId[]; onErro: () => void; bloqueio: (p: PlanoComId | null) => string | null; onBloqueio: (msg: string) => void }) {
   const opcoes = planos.filter((p) => p.ativo || p.id === a.planoId)
   return (
     <label className="flex min-w-0 flex-col gap-1 text-sm">
@@ -561,12 +649,14 @@ function EscolherPlano({ a, planos, onErro }: { a: Aluno; planos: PlanoComId[]; 
         value={opcoes.some((p) => p.id === a.planoId) ? a.planoId : ''}
         onChange={(e) => {
           const p = opcoes.find((x) => x.id === e.target.value)
+          const b = bloqueio(p ?? null)
+          if (b) return onBloqueio(b) // plano novo (ou sem plano) recria as aulas dos fixos: não pode cair em avaliação ou reposição futura
           ;(p ? atribuirPlano(a.id, p) : tirarPlano(a.id)).catch(onErro)
         }}
       >
         <option value="">Sem plano</option>
         {opcoes.map((p) => (
-          <option key={p.id} value={p.id}>{p.nome} · {reais(p.valor)}{p.ativo ? '' : ' (desativado)'}</option>
+          <option key={p.id} value={p.id}>{p.nome}{p.ativo ? '' : ' (desativado)'}</option>
         ))}
       </select>
       {planos.length === 0 && <span className="text-xs text-slate-400">Crie planos em Planos, no topo desta tela.</span>}

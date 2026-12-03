@@ -13,6 +13,8 @@ import {
   collection,
   deleteDoc,
   deleteField,
+  FieldPath,
+  increment,
   doc,
   getDoc,
   getDocs,
@@ -2219,6 +2221,20 @@ describe('exerciciosProprios', () => {
     await assertSucceeds(deleteDoc(ex('coach')));
   });
 
+  it('coach corrige só equipamento, lateralidade e carga; com sufixo o equipamento não troca', async () => {
+    await assertSucceeds(setDoc(ex('coach'), ok({ sufixo: false })));
+    await assertSucceeds(updateDoc(ex('coach'), { equipamento: 'maquina_seletora', lateralidade: 'unilateral', carga: 'total', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach'), { base: 'Outro Nome', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach'), { grupo: 'Dorsais', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach'), { sufixo: true, em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach'), { equipamento: 'maquina', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach'), { carga: 'kg', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('ana'), { carga: 'total', em: serverTimestamp() }));
+    await assertSucceeds(setDoc(ex('coach', 'p-com-sufixo'), ok()));
+    await assertSucceeds(updateDoc(ex('coach', 'p-com-sufixo'), { carga: 'total', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach', 'p-com-sufixo'), { equipamento: 'barra', em: serverTimestamp() }));
+  });
+
   it('coach: nega id, equipamento, lados, modo, carga e campos inválidos', async () => {
     await assertFails(setDoc(ex('coach', 'supino'), ok()));
     await assertFails(setDoc(ex('coach'), ok({ equipamento: 'maquina' })));
@@ -2244,6 +2260,45 @@ describe('exerciciosProprios', () => {
       await assertFails(setDoc(ex(uid, 'p-outro'), ok()));
       await assertFails(deleteDoc(ex(uid)));
     }
+  });
+});
+
+// Correções do coach sobre o catálogo base: ajustesCatalogo/{exercicioId}. Qualquer logado lê; só o coach grava.
+describe('ajustesCatalogo', () => {
+  const aj = (uid: string | undefined, id = 'remada-baixa-barra-neutra') => doc(db(uid), 'ajustesCatalogo', id);
+  const ok = (extra: object = {}) => ({ equipamento: 'maquina_seletora', mecanismo: 'pinos', carga: 'total', por: 'Gislane', em: serverTimestamp(), ...extra });
+
+  it('coach grava, atualiza e apaga; aluno e coach leem', async () => {
+    await assertSucceeds(setDoc(aj('coach'), ok()));
+    await assertSucceeds(setDoc(aj('coach'), { lateralidade: 'unilateral', por: 'Gislane', em: serverTimestamp() }));
+    await assertSucceeds(getDoc(aj('coach')));
+    await assertSucceeds(getDoc(aj('ana')));
+    await assertSucceeds(getDocs(collection(db('ana'), 'ajustesCatalogo')));
+    await assertSucceeds(deleteDoc(aj('coach')));
+  });
+
+  it('aluno não grava nem apaga; anônimo e sem login não leem', async () => {
+    await assertSucceeds(setDoc(aj('coach'), ok()));
+    await assertFails(setDoc(aj('ana', 'outro-id'), ok()));
+    await assertFails(setDoc(aj('ana'), ok({ carga: 'por_lado' })));
+    await assertFails(deleteDoc(aj('ana')));
+    await assertFails(getDoc(aj(undefined)));
+  });
+
+  it('coach sem 2º fator não grava', async () => {
+    const semFator = doc(contexto('coach', SEM_FATOR).firestore() as unknown as Firestore, 'ajustesCatalogo', 'remada-baixa-barra-neutra');
+    await assertFails(setDoc(semFator, ok()));
+  });
+
+  it('coach: campo extra, enum inválido, sem por/em ou em antigo são recusados', async () => {
+    await assertFails(setDoc(aj('coach'), ok({ nome: 'Outro' })));
+    await assertFails(setDoc(aj('coach'), ok({ equipamento: 'maquina' })));
+    await assertFails(setDoc(aj('coach'), ok({ mecanismo: 'magico' })));
+    await assertFails(setDoc(aj('coach'), ok({ lateralidade: 'dois' })));
+    await assertFails(setDoc(aj('coach'), ok({ carga: 'kg' })));
+    await assertFails(setDoc(aj('coach'), { carga: 'total', em: serverTimestamp() }));
+    await assertFails(setDoc(aj('coach'), ok({ em: passado })));
+    await assertFails(setDoc(aj('coach', 'Id Inválido'), ok()));
   });
 });
 
@@ -2685,6 +2740,24 @@ describe('planos', () => {
     await assertFails(deleteDoc(ref('coach')));
   });
 
+  it('valor é opcional: plano novo sem valor passa, antigo com valor continua e valor inválido recusa', async () => {
+    const { valor: _v, ...semValor } = plano();
+    await assertSucceeds(setDoc(ref('coach', 'pv1'), semValor));
+    await assertSucceeds(setDoc(ref('coach', 'pv2'), plano()));
+    await assertFails(setDoc(ref('coach', 'pv3'), plano({ valor: 0 })));
+    await assertSucceeds(updateDoc(ref('coach'), { aulasSemana: 3 })); // p1 antigo com valor
+  });
+
+  it('reposicoesMes: 0 a 8 em mensal e pacote; fora disso, online e híbrida recusam', async () => {
+    for (const reposicoesMes of [0, 3, 8]) await assertSucceeds(setDoc(ref('coach', `pr${reposicoesMes}`), plano({ reposicoesMes })));
+    for (const reposicoesMes of [-1, 9, 1.5, '2']) await assertFails(setDoc(ref('coach', 'p8'), plano({ reposicoesMes })));
+    await assertSucceeds(setDoc(ref('coach', 'p7'), plano({ tipo: 'pacote', aulasPacote: 10, reposicoesMes: 2 })));
+    const { aulasSemana: _a, remarcacoesSemana: _r, ...semAulas } = plano();
+    await assertFails(setDoc(ref('coach', 'p6'), { ...semAulas, tipo: 'online', reposicoesMes: 1 }));
+    await assertFails(setDoc(ref('coach', 'p6'), { ...semAulas, tipo: 'hibrida', avaliacoesMes: 1, reposicoesMes: 1 }));
+    await assertSucceeds(updateDoc(ref('coach'), { reposicoesMes: 2 }));
+  });
+
   it('coach: nega campo extra, tipos errados e valores fora do limite', async () => {
     await assertFails(setDoc(ref('coach', 'p9'), plano({ extra: 1 })));
     await assertFails(setDoc(ref('coach', 'p9'), plano({ nome: '' })));
@@ -2741,6 +2814,69 @@ describe('planos', () => {
     await assertFails(updateDoc(bia, { planoId: 'a'.repeat(65) }));
     await assertFails(updateDoc(bia, { planoId: 5 }));
     await assertSucceeds(updateDoc(bia, { planoId: deleteField() })); // tirar o plano
+  });
+
+  it('tipos de plano (fase 5a): campos por tipo e plano antigo sem tipo', async () => {
+    const { aulasSemana: _a, remarcacoesSemana: _r, ...base } = plano();
+    // mensal explícito, pacote, online e híbrida válidos
+    await assertSucceeds(setDoc(ref('coach', 't1'), plano({ tipo: 'mensal', avaliacoesMes: 1 })));
+    await assertSucceeds(setDoc(ref('coach', 't2'), plano({ tipo: 'pacote', aulasPacote: 10, avaliacoesMes: 0 })));
+    await assertSucceeds(setDoc(ref('coach', 't3'), { ...base, tipo: 'online' }));
+    await assertSucceeds(setDoc(ref('coach', 't4'), { ...base, tipo: 'hibrida', avaliacoesMes: 1 }));
+    // plano antigo (sem tipo) continua válido e editável
+    await assertSucceeds(updateDoc(ref('coach', 'p1'), { valor: 410 }));
+    // pacote: aulasPacote 1..200 inteiro e obrigatório
+    for (const aulasPacote of [0, 201, 1.5, '10']) await assertFails(setDoc(ref('coach', 't5'), plano({ tipo: 'pacote', aulasPacote })));
+    await assertSucceeds(setDoc(ref('coach', 't5'), plano({ tipo: 'pacote', aulasPacote: 200 })));
+    await assertFails(setDoc(ref('coach', 't6'), plano({ tipo: 'pacote' }))); // sem aulasPacote
+    await assertFails(setDoc(ref('coach', 't6'), plano({ tipo: 'mensal', aulasPacote: 10 }))); // aulasPacote só no pacote
+    // pacote e mensal exigem aulas e remarcações
+    await assertFails(setDoc(ref('coach', 't6'), { ...base, tipo: 'pacote', aulasPacote: 10 }));
+    await assertFails(setDoc(ref('coach', 't6'), { ...base, tipo: 'mensal' }));
+    // consultoria sem aulas nem remarcações
+    await assertFails(setDoc(ref('coach', 't6'), plano({ tipo: 'online' })));
+    await assertFails(setDoc(ref('coach', 't6'), plano({ tipo: 'hibrida', avaliacoesMes: 1 })));
+    await assertFails(setDoc(ref('coach', 't6'), { ...base, tipo: 'online', aulasPacote: 5 }));
+    // avaliacoesMes: 0..4 inteiro; proibido no online; obrigatório na híbrida
+    for (const avaliacoesMes of [-1, 5, 1.5, '1']) await assertFails(setDoc(ref('coach', 't6'), plano({ avaliacoesMes })));
+    await assertSucceeds(setDoc(ref('coach', 't6'), plano({ avaliacoesMes: 4 })));
+    await assertFails(setDoc(ref('coach', 't7'), { ...base, tipo: 'online', avaliacoesMes: 0 }));
+    await assertFails(setDoc(ref('coach', 't7'), { ...base, tipo: 'hibrida' }));
+    // tipo desconhecido
+    for (const tipo of ['semanal', 5, '']) await assertFails(setDoc(ref('coach', 't7'), plano({ tipo })));
+  });
+
+  it('trocar o tipo na edição exige o documento final válido', async () => {
+    await assertSucceeds(updateDoc(ref('coach'), { tipo: 'pacote', aulasPacote: 12 }));
+    await assertFails(updateDoc(ref('coach', 'p2'), { tipo: 'online' })); // sobraram aulasSemana e remarcacoesSemana
+    await assertSucceeds(updateDoc(ref('coach', 'p2'), { tipo: 'online', aulasSemana: deleteField(), remarcacoesSemana: deleteField() }));
+  });
+
+  it('pacoteDesde e pacoteFeitas: só o coach grava, com tipo e faixa', async () => {
+    const bia = doc(db('coach'), 'usuarios', 'bia');
+    await assertSucceeds(updateDoc(bia, { planoId: 'p2', mensalidade: 400, pacoteDesde: Timestamp.now(), pacoteFeitas: 0 }));
+    await assertSucceeds(updateDoc(bia, { pacoteDesde: serverTimestamp(), pacoteFeitas: 200 }));
+    for (const v of ['2026-12-02', 20261202, null]) await assertFails(updateDoc(bia, { pacoteDesde: v }));
+    for (const v of [-1, 201, 1.5, '3', null]) await assertFails(updateDoc(bia, { pacoteFeitas: v }));
+    await assertSucceeds(updateDoc(bia, { planoId: deleteField(), pacoteDesde: deleteField(), pacoteFeitas: deleteField() }));
+    // aluno não grava nenhum dos dois
+    const eu = doc(db('bia'), 'usuarios', 'bia');
+    await assertFails(updateDoc(eu, { pacoteDesde: Timestamp.now() }));
+    await assertFails(updateDoc(eu, { pacoteFeitas: 0 }));
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore() as unknown as Firestore, 'usuarios', 'ana'), { ...usuarios.ana, planoId: 'p1', pacoteDesde: Timestamp.now(), pacoteFeitas: 3 });
+    });
+    await assertFails(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { pacoteDesde: deleteField() }));
+    await assertFails(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { pacoteFeitas: 0 }));
+    await assertSucceeds(getDoc(doc(db('ana'), 'usuarios', 'ana'))); // o aluno lê o próprio
+  });
+
+  it('trocar os fixos de um pacote: agenda e perfil no mesmo lote do coach', async () => {
+    const c = db('coach');
+    const lote = writeBatch(c);
+    lote.set(doc(c, 'agenda', 'ana'), { fixos: [{ dia: 1, hora: '18:00' }], atualizadoEm: serverTimestamp() });
+    lote.update(doc(c, 'usuarios', 'ana'), { pacoteFeitas: 2, pacoteDesde: Timestamp.now() });
+    await assertSucceeds(lote.commit());
   });
 
   it('coach atualiza plano e mensalidades dos alunos num lote só', async () => {
@@ -2817,9 +2953,49 @@ describe('agenda', () => {
       await assertFails(setDoc(r, horarios({ duracaoMin: 181 })));
       await assertFails(setDoc(r, horarios({ duracaoMin: 45.5 })));
       await assertSucceeds(setDoc(r, horarios({ duracaoMin: 180 })));
-      await assertSucceeds(setDoc(r, horarios({ livres: Array.from({ length: 60 }, (_, i) => ({ dia: i % 7, hora: '08:00' })) })));
-      await assertFails(setDoc(r, horarios({ livres: Array.from({ length: 61 }, (_, i) => ({ dia: i % 7, hora: '08:00' })) })));
+      await assertSucceeds(setDoc(r, horarios({ livres: Array.from({ length: 504 }, (_, i) => ({ dia: i % 7, hora: '08:00' })) })));
+      await assertFails(setDoc(r, horarios({ livres: Array.from({ length: 505 }, (_, i) => ({ dia: i % 7, hora: '08:00' })) })));
       await assertFails(setDoc(r, horarios({ livres: 'x' })));
+    });
+    describe('config/ocupacao', () => {
+      const base = Date.now();
+      const ts = (h: number) => Timestamp.fromMillis(base + h * H);
+      const mapa = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [String(base + (i + 1) * H), 1]));
+      const doc600 = (n: number) => ({ ocupados: mapa(n), ate: ts(1000), atualizadoEm: serverTimestamp() });
+      const k = (h: number) => new FieldPath('ocupados', String(base + h * H));
+      const semear = (ocupados: object = mapa(3)) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, 'config', 'ocupacao'), { ocupados, ate: ts(1000), atualizadoEm: Timestamp.now() }));
+      it('coach grava o doc inteiro; qualquer logado lê', async () => {
+        await assertSucceeds(setDoc(doc(db('coach'), 'config', 'ocupacao'), doc600(3)));
+        await assertSucceeds(getDoc(doc(db('ana'), 'config', 'ocupacao')));
+        await assertSucceeds(getDoc(doc(db('exp'), 'config', 'ocupacao')));
+        await assertFails(getDoc(doc(db(), 'config', 'ocupacao')));
+      });
+      it('limite de 600 chaves e chaves fixas', async () => {
+        const r = doc(db('coach'), 'config', 'ocupacao');
+        await assertSucceeds(setDoc(r, doc600(600)));
+        await assertFails(setDoc(r, doc600(601)));
+        await assertFails(setDoc(r, { ...doc600(1), ocupados: [ts(1)] }));
+        await assertFails(setDoc(r, { ...doc600(1), extra: 1 }));
+        await assertFails(setDoc(r, { ...doc600(1), atualizadoEm: Timestamp.fromMillis(1000) }));
+      });
+      it('aluno liberado mexe em até 2 chaves; não cria, não mexe em 3, não mexe em ate', async () => {
+        await assertFails(setDoc(doc(db('ana'), 'config', 'ocupacao'), doc600(1)));
+        await semear();
+        const r = doc(db('ana'), 'config', 'ocupacao');
+        await assertSucceeds(updateDoc(r, k(1), increment(1))); // 1 chave
+        await assertSucceeds(updateDoc(r, k(9), increment(1))); // chave nova
+        await assertSucceeds(updateDoc(r, k(2), increment(-1), k(3), increment(1))); // 2 chaves
+        await assertFails(updateDoc(r, k(1), increment(1), k(2), increment(1), k(3), increment(1))); // 3 chaves
+        await assertFails(updateDoc(r, k(1), increment(1), 'ate', ts(2000)));
+      });
+      it('aluno com pagamento vencido não mexe', async () => {
+        await semear();
+        await assertFails(updateDoc(doc(db('exp'), 'config', 'ocupacao'), k(1), increment(1)));
+      });
+      it('aluno não passa de 600', async () => {
+        await semear(mapa(600));
+        await assertFails(updateDoc(doc(db('ana'), 'config', 'ocupacao'), k(700), increment(1)));
+      });
     });
     it('config com outro id continua fechada', async () => {
       await assertFails(setDoc(doc(db('coach'), 'config', 'outro'), horarios()));
@@ -2848,6 +3024,15 @@ describe('agenda', () => {
       await assertFails(setDoc(r, fixos({ extra: 1 })));
       await assertFails(setDoc(r, fixos({ atualizadoEm: Timestamp.fromMillis(5) })));
       await assertFails(setDoc(r, { fixos: [] }));
+    });
+    it('coach: juntos opcional, lista de até 7', async () => {
+      const r = doc(db('coach'), 'agenda', 'bia');
+      const sete = Array.from({ length: 7 }, (_, i) => ({ dia: i, hora: '08:00' }));
+      await assertSucceeds(setDoc(r, fixos({ juntos: [{ dia: 2, hora: '18:00' }] })));
+      await assertSucceeds(setDoc(r, fixos({ juntos: [] })));
+      await assertFails(setDoc(r, fixos({ juntos: [...sete, { dia: 1, hora: '09:00' }] })));
+      await assertFails(setDoc(r, fixos({ juntos: 'sim' })));
+      await assertFails(setDoc(r, fixos({ outra: [] })));
     });
   });
 
@@ -2911,6 +3096,23 @@ describe('agenda', () => {
       await assertSucceeds(setDoc(ref('ana', idRem('ana', DE, 2)), rem()));
       await assertFails(setDoc(ref('ana', idRem('ana', DE, 3)), rem()));
     });
+    it('consultoria não remarca; plano sem tipo e pacote remarcam', async () => {
+      const gravar = (id: string, p: object) => env.withSecurityRulesDisabled(async (ctx) => {
+        const admin = ctx.firestore() as unknown as Firestore;
+        await setDoc(doc(admin, 'planos', id), p);
+        await setDoc(doc(admin, 'usuarios', 'ana'), { ...usuarios.ana, planoId: id });
+      });
+      const { aulasSemana: _a, remarcacoesSemana: _r, ...semAulas } = plano();
+      await gravar('on', { ...semAulas, tipo: 'online' });
+      await assertFails(setDoc(ref('ana', idRem('ana', DE, 1)), rem()));
+      await gravar('hi', { ...semAulas, tipo: 'hibrida', avaliacoesMes: 1 });
+      await assertFails(setDoc(ref('ana', idRem('ana', DE, 1)), rem()));
+      await gravar('pa', plano({ tipo: 'pacote', aulasPacote: 10 }));
+      await assertSucceeds(setDoc(ref('ana', idRem('ana', DE, 1)), rem()));
+      await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore() as unknown as Firestore, 'remarcacoes', idRem('ana', DE, 1))); });
+      await gravar('me', plano({ tipo: 'mensal' }));
+      await assertSucceeds(setDoc(ref('ana', idRem('ana', DE, 1)), rem()));
+    });
     it('id tem que ser o do próprio aluno e da semana', async () => {
       await assertFails(setDoc(ref('ana', 'qualquer'), rem()));
       await assertFails(setDoc(ref('ana', idRem('bia')), rem()));
@@ -2939,6 +3141,51 @@ describe('agenda', () => {
       await assertSucceeds(setDoc(ref('ana', idRem()), rem()));
       await assertFails(updateDoc(ref('ana', idRem()), { paraEm: Timestamp.fromMillis(PARA + DIA) }));
       await assertFails(updateDoc(ref('coach', idRem()), { paraEm: Timestamp.fromMillis(PARA + DIA) }));
+    });
+  });
+
+  // Fase 7: o coach remarca qualquer aluno na faixa n 5..9, que não gasta a cota do aluno (1..remarcacoesSemana).
+  describe('remarcação do coach', () => {
+    it('coach cria para qualquer aluno, sem 24 h, sem livres e sem fixos', async () => {
+      const agora = minuto(Date.now());
+      const de = agora + 2 * H; // a menos de 24 h e fora dos fixos
+      const para = segundaSP(de).texto === segundaSP(de + H + 15 * 60000).texto ? de + H + 15 * 60000 : de - 2 * H; // fora de livres
+      await assertSucceeds(setDoc(ref('coach', idRem('ana', de, 5)), rem({}, de, para)));
+      await assertSucceeds(setDoc(ref('coach', idRem('bia', DE, 9)), rem({ alunoId: 'bia' })));
+    });
+    it('n só de 5 a 9 e id do aluno e da semana', async () => {
+      for (const n of [0, 1, 2, 4]) await assertFails(setDoc(ref('coach', idRem('ana', DE, n)), rem()));
+      await assertFails(setDoc(ref('coach', `ana_${base.texto}_10`), rem()));
+      await assertFails(setDoc(ref('coach', `ana_${base.texto}_x`), rem()));
+      await assertFails(setDoc(ref('coach', idRem('bia', DE, 5)), rem())); // id de bia, doc de ana
+      await assertFails(setDoc(ref('coach', 'qualquer'), rem()));
+    });
+    it('formato fechado: mesma semana, minuto cheio e criadaEm do servidor', async () => {
+      await assertFails(setDoc(ref('coach', idRem('ana', DE, 5)), rem({ extra: 1 })));
+      await assertFails(setDoc(ref('coach', idRem('ana', DE, 5)), rem({ criadaEm: Timestamp.fromMillis(5) })));
+      await assertFails(setDoc(ref('coach', idRem('ana', DE, 5)), rem({ paraEm: Timestamp.fromMillis(PARA + 7 * DIA) })));
+      await assertFails(setDoc(ref('coach', idRem('ana', DE, 5)), rem({ paraEm: Timestamp.fromMillis(PARA + 30000) })));
+      await assertFails(setDoc(ref('coach', idRem('ana', DE, 5)), rem({ paraEm: Timestamp.fromMillis(DE) })));
+      const { semana: _s, ...semSemana } = rem();
+      await assertFails(setDoc(ref('coach', idRem('ana', DE, 5)), semSemana));
+    });
+    it('aluno não cria na faixa do coach; a do coach não gasta a cota dele', async () => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        await setDoc(doc(ctx.firestore() as unknown as Firestore, 'usuarios', 'ana'), { ...usuarios.ana, planoId: 'p2' });
+      });
+      for (const n of [5, 9]) await assertFails(setDoc(ref('ana', idRem('ana', DE, n)), rem()));
+      await assertFails(setDoc(ref('bia', idRem('ana', DE, 5)), rem()));
+      await assertSucceeds(setDoc(ref('coach', idRem('ana', DE, 5)), rem()));
+      await assertSucceeds(setDoc(ref('ana', idRem('ana', DE, 1)), rem()));
+    });
+    it('coach não altera; lote apaga a anterior e cria a nova', async () => {
+      await assertSucceeds(setDoc(ref('ana', idRem()), rem()));
+      const f = db('coach');
+      const lote = writeBatch(f);
+      lote.delete(doc(f, 'remarcacoes', idRem()));
+      lote.set(doc(f, 'remarcacoes', idRem('ana', DE, 5)), rem({}, DE, PARA + H));
+      await assertSucceeds(lote.commit());
+      await assertFails(updateDoc(ref('coach', idRem('ana', DE, 5)), { paraEm: Timestamp.fromMillis(PARA) }));
     });
   });
 
@@ -2972,6 +3219,403 @@ describe('agenda', () => {
       await semear(perto, idRem('ana', perto));
       await assertSucceeds(deleteDoc(ref('coach', idRem('ana', perto))));
       await assertSucceeds(deleteDoc(ref('coach', idRem())));
+    });
+    it('aluno não apaga a remarcação feita pelo coach (n 5..9)', async () => {
+      await semear(DE, idRem('ana', DE, 5));
+      await assertFails(deleteDoc(ref('ana', idRem('ana', DE, 5))));
+      await assertSucceeds(deleteDoc(ref('coach', idRem('ana', DE, 5))));
+    });
+  });
+  // Avaliações físicas agendadas (fase 5b): agendamentosAvaliacao/{alunoId}_{mes}_{n}.
+  describe('agendamentosAvaliacao', () => {
+    const mesDe = (ms: number) => new Date(ms - 3 * H).toISOString().slice(0, 7);
+    // Quarta da semana de DE (ver acima): 07:00, livre no preparar abaixo.
+    const EM = base.inicio + 2 * DIA + 7 * H;
+    const mes = mesDe(EM);
+    const ag = (extra: object = {}, em = EM) => ({ alunoId: 'ana', em: Timestamp.fromMillis(em), mes: mesDe(em), criadaEm: serverTimestamp(), ...extra });
+    const idAg = (uid = 'ana', m = mes, n = 1) => `${uid}_${m}_${n}`;
+    const refA = (uid: string | undefined, id: string) => doc(db(uid), 'agendamentosAvaliacao', id);
+    const livre = async (em: number) => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        await setDoc(doc(ctx.firestore() as unknown as Firestore, 'config', 'horarios'), { livres: [horario(em), horario(PARA)], duracaoMin: 60 });
+      });
+    };
+    const plano2 = async (id: string, p: object, uid = 'ana') => {
+      await env.withSecurityRulesDisabled(async (ctx) => {
+        const admin = ctx.firestore() as unknown as Firestore;
+        await setDoc(doc(admin, 'planos', id), p);
+        await setDoc(doc(admin, 'usuarios', uid), { ...usuarios[uid as 'ana'], planoId: id });
+      });
+    };
+    const { aulasSemana: _a, remarcacoesSemana: _r, ...semAulas } = plano();
+    const hibrida = (n = 1, extra: object = {}) => ({ ...semAulas, tipo: 'hibrida', avaliacoesMes: n, ...extra });
+    beforeEach(async () => { await livre(EM); await plano2('hi', hibrida()); });
+
+    it('aluno com plano que inclui avaliação agenda em horário livre', async () => {
+      await assertSucceeds(setDoc(refA('ana', idAg()), ag()));
+    });
+    it('personal com avaliacoesMes também agenda; sem avaliacoesMes (0) ou online não', async () => {
+      await plano2('me', plano({ avaliacoesMes: 1 }));
+      await assertSucceeds(setDoc(refA('ana', idAg()), ag()));
+      await env.withSecurityRulesDisabled(async (ctx) => { await deleteDoc(doc(ctx.firestore() as unknown as Firestore, 'agendamentosAvaliacao', idAg())); });
+      await plano2('me0', plano());
+      await assertFails(setDoc(refA('ana', idAg()), ag()));
+      await plano2('on', { ...semAulas, tipo: 'online' });
+      await assertFails(setDoc(refA('ana', idAg()), ag()));
+    });
+    it('o id limita por mês: n até avaliacoesMes', async () => {
+      await assertFails(setDoc(refA('ana', idAg('ana', mes, 2)), ag()));
+      await assertFails(setDoc(refA('ana', idAg('ana', mes, 0)), ag()));
+      await plano2('hi2', hibrida(2));
+      await assertSucceeds(setDoc(refA('ana', idAg('ana', mes, 2)), ag()));
+      await assertFails(setDoc(refA('ana', idAg('ana', mes, 3)), ag()));
+    });
+    it('id e mes têm que bater com o aluno e o mês de SP de em', async () => {
+      await assertFails(setDoc(refA('ana', 'qualquer'), ag()));
+      await assertFails(setDoc(refA('ana', idAg('bia')), ag()));
+      await assertFails(setDoc(refA('ana', idAg()), ag({ mes: '2020-01' })));
+      await assertFails(setDoc(refA('ana', idAg()), ag({ alunoId: 'bia' })));
+    });
+    it('mês de SP, não de UTC: 22:00 do último dia do mês é o mesmo mês', async () => {
+      // Último dia de um mês futuro, 22:00 SP (01:00 UTC do mês seguinte).
+      const l = new Date(EM + 40 * DIA - 3 * H);
+      const ultimo = Date.UTC(l.getUTCFullYear(), l.getUTCMonth() + 1, 1) - DIA + 22 * H + 3 * H;
+      await livre(ultimo);
+      const m = mesDe(ultimo);
+      await assertSucceeds(setDoc(refA('ana', idAg('ana', m)), ag({}, ultimo)));
+      await assertFails(setDoc(refA('ana', idAg('ana', new Date(ultimo).toISOString().slice(0, 7), 1)), ag({ mes: new Date(ultimo).toISOString().slice(0, 7) }, ultimo)));
+    });
+    it('exige horário livre, 24 h, minuto cheio e criadaEm do servidor', async () => {
+      await assertFails(setDoc(refA('ana', idAg()), ag({}, EM + H))); // 08:00 não é livre
+      const perto = minuto(Date.now()) + 2 * H;
+      await livre(perto);
+      await assertFails(setDoc(refA('ana', idAg('ana', mesDe(perto))), ag({}, perto))); // livre, mas a menos de 24 h
+      await assertFails(setDoc(refA('ana', idAg()), ag({ em: Timestamp.fromMillis(EM + 30_000) })));
+      await assertFails(setDoc(refA('ana', idAg()), ag({ criadaEm: Timestamp.fromMillis(5) })));
+      await assertFails(setDoc(refA('ana', idAg()), ag({ extra: 1 })));
+    });
+    it('plano desativado, sem plano e aluno não liberado são recusados', async () => {
+      await plano2('off', hibrida(1, { ativo: false }));
+      await assertFails(setDoc(refA('ana', idAg()), ag()));
+      await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore() as unknown as Firestore, 'usuarios', 'ana'), { ...usuarios.ana }); });
+      await assertFails(setDoc(refA('ana', idAg()), ag()));
+      await plano2('hi', hibrida(), 'exp');
+      await assertFails(setDoc(refA('exp', idAg('exp')), ag({ alunoId: 'exp' })));
+    });
+    it('sem update fora da troca de horário do aluno', async () => {
+      await assertSucceeds(setDoc(refA('ana', idAg()), ag()));
+      await assertFails(updateDoc(refA('ana', idAg()), { em: Timestamp.fromMillis(EM + DIA) })); // não é livre
+      await assertFails(updateDoc(refA('ana', idAg()), { alunoId: 'bia' }));
+      await assertFails(updateDoc(refA('coach', idAg()), { em: Timestamp.fromMillis(EM + DIA) }));
+    });
+    // Fase 7: trocar o horário. Mesmo mês = update de `em`/`criadaEm`; outro mês = lote apagar + criar.
+    describe('trocar horário', () => {
+      const NOVO = EM + H; // quarta 08:00: mesmo dia, mesmo mês
+      const livres = async (...l: number[]) => {
+        await env.withSecurityRulesDisabled(async (ctx) => {
+          await setDoc(doc(ctx.firestore() as unknown as Firestore, 'config', 'horarios'), { livres: l.map(horario), duracaoMin: 60 });
+        });
+      };
+      const semear = async (em: number) => {
+        await env.withSecurityRulesDisabled(async (ctx) => {
+          await setDoc(doc(ctx.firestore() as unknown as Firestore, 'agendamentosAvaliacao', idAg('ana', mesDe(em))), { alunoId: 'ana', em: Timestamp.fromMillis(em), mes: mesDe(em), criadaEm: Timestamp.fromMillis(1000) });
+        });
+      };
+      const troca = (em: number) => ({ em: Timestamp.fromMillis(em), criadaEm: serverTimestamp() });
+      it('aluno troca no mesmo mês para um horário livre', async () => {
+        await livres(EM, NOVO);
+        await semear(EM);
+        await assertSucceeds(updateDoc(refA('ana', idAg()), troca(NOVO)));
+      });
+      it('não troca a menos de 24 h do horário antigo', async () => {
+        const perto = minuto(Date.now()) + 23 * H;
+        const novo = perto + 2 * H;
+        await livres(perto, novo);
+        await semear(perto);
+        await assertFails(updateDoc(refA('ana', idAg('ana', mesDe(perto))), troca(novo)));
+      });
+      it('o novo passa nas conferências da criação: livres, 24 h, minuto cheio e criadaEm do servidor', async () => {
+        await livres(EM, NOVO);
+        await semear(EM);
+        await assertFails(updateDoc(refA('ana', idAg()), troca(EM + 2 * H))); // 09:00 não é livre
+        await assertFails(updateDoc(refA('ana', idAg()), troca(NOVO + 30_000)));
+        await assertFails(updateDoc(refA('ana', idAg()), { em: Timestamp.fromMillis(NOVO) })); // criadaEm antigo
+        await assertFails(updateDoc(refA('ana', idAg()), { em: Timestamp.fromMillis(NOVO), criadaEm: Timestamp.fromMillis(5) }));
+        const perto = minuto(Date.now()) + 2 * H;
+        await livres(EM, perto);
+        await assertFails(updateDoc(refA('ana', idAg()), troca(perto)));
+      });
+      it('não troca o mês pelo update', async () => {
+        const outroMes = EM + 35 * DIA; // mesmo dia da semana e hora: livre
+        await livres(EM);
+        await semear(EM);
+        await assertFails(updateDoc(refA('ana', idAg()), troca(outroMes)));
+        await assertFails(updateDoc(refA('ana', idAg()), { ...troca(outroMes), mes: mesDe(outroMes) }));
+      });
+      it('outro mês: lote apagar + criar passa', async () => {
+        const outroMes = EM + 35 * DIA;
+        await livres(EM);
+        await semear(EM);
+        const f = db('ana');
+        const lote = writeBatch(f);
+        lote.delete(doc(f, 'agendamentosAvaliacao', idAg()));
+        lote.set(doc(f, 'agendamentosAvaliacao', idAg('ana', mesDe(outroMes))), ag({}, outroMes));
+        await assertSucceeds(lote.commit());
+      });
+      it('outro aluno e anônimo não trocam', async () => {
+        await livres(EM, NOVO);
+        await semear(EM);
+        await plano2('hi', hibrida(), 'bia');
+        await assertFails(updateDoc(refA('bia', idAg()), troca(NOVO)));
+        await assertFails(updateDoc(refA(undefined, idAg()), troca(NOVO)));
+      });
+    });
+    it('coach agenda para qualquer aluno, sem livres, 24 h nem limite do plano', async () => {
+      const perto = minuto(Date.now()) + 2 * H + 15 * 60000; // não é livre e está a menos de 24 h
+      await assertSucceeds(setDoc(refA('coach', idAg('bia', mesDe(perto))), ag({ alunoId: 'bia' }, perto)));
+      await assertSucceeds(setDoc(refA('coach', idAg('ana', mes, 3)), ag()));
+      await assertFails(setDoc(refA('coach', idAg('ana', mes, 3)), ag({ mes: '2020-01' }))); // formato continua fechado
+      await assertFails(setDoc(refA('coach', idAg('ana', mes, 4)), ag({ extra: 1 })));
+      await assertFails(setDoc(refA('coach', 'qualquer'), ag()));
+    });
+    describe('ler e apagar', () => {
+      const semear = async (em: number, id: string, alunoId = 'ana') => {
+        await env.withSecurityRulesDisabled(async (ctx) => {
+          await setDoc(doc(ctx.firestore() as unknown as Firestore, 'agendamentosAvaliacao', id), { alunoId, em: Timestamp.fromMillis(em), mes: mesDe(em), criadaEm: Timestamp.fromMillis(1000) });
+        });
+      };
+      it('aluno lê só as dele; coach lê todas', async () => {
+        await semear(EM, idAg());
+        await assertSucceeds(getDocs(query(collection(db('ana'), 'agendamentosAvaliacao'), where('alunoId', '==', 'ana'))));
+        await assertFails(getDocs(query(collection(db('bia'), 'agendamentosAvaliacao'), where('alunoId', '==', 'ana'))));
+        await assertFails(getDoc(refA('bia', idAg())));
+        await assertFails(getDocs(collection(db('ana'), 'agendamentosAvaliacao')));
+        await assertSucceeds(getDocs(collection(db('coach'), 'agendamentosAvaliacao')));
+        await assertFails(getDoc(refA(undefined, idAg())));
+      });
+      it('aluno apaga a própria com mais de 24 h e não com menos', async () => {
+        await semear(EM, idAg());
+        await assertSucceeds(deleteDoc(refA('ana', idAg())));
+        const perto = minuto(Date.now()) + 23 * H;
+        await semear(perto, idAg('ana', mesDe(perto)));
+        await assertFails(deleteDoc(refA('ana', idAg('ana', mesDe(perto)))));
+      });
+      it('outro aluno não apaga; coach apaga qualquer uma', async () => {
+        await semear(EM, idAg());
+        await assertFails(deleteDoc(refA('bia', idAg())));
+        const perto = minuto(Date.now()) + 2 * H;
+        await semear(perto, idAg('ana', mesDe(perto)));
+        await assertSucceeds(deleteDoc(refA('coach', idAg('ana', mesDe(perto)))));
+        await assertSucceeds(deleteDoc(refA('coach', idAg())));
+      });
+    });
+  });
+  // Reposições (fase 6): desmarcacoes/{alunoId}_{AAAA-MM-DD}_{HHMM} e reposicoes/{mesmo id}.
+  describe('reposições', () => {
+    // desmarcacoes/{alunoId}_{AAAA-MM}_{n}: mês de SP da aula e n de 1 até reposicoesMes do plano (o coach vai a 99).
+    const idAula = (uid: string, t: number, n = 1) => `${uid}_${new Date(t - 3 * H).toISOString().slice(0, 7)}_${n}`;
+    beforeEach(() => env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore() as unknown as Firestore, 'planos', 'p1'), plano({ reposicoesMes: 2 })); }));
+    const desm = (extra: object = {}, em = DE) => ({ alunoId: 'ana', em: Timestamp.fromMillis(em), tipo: 'repoe', criadaEm: serverTimestamp(), ...extra });
+    const repo = (extra: object = {}, em = PARA) => ({ alunoId: 'ana', em: Timestamp.fromMillis(em), criadaEm: serverTimestamp(), ...extra });
+    const refD = (uid: string | undefined, id: string) => doc(db(uid), 'desmarcacoes', id);
+    const refR = (uid: string | undefined, id: string) => doc(db(uid), 'reposicoes', id);
+    const admin = (fn: (a: Firestore) => Promise<unknown>) => env.withSecurityRulesDisabled(async (ctx) => { await fn(ctx.firestore() as unknown as Firestore); });
+    const semearD = (id: string, extra: object = {}, em = DE) =>
+      admin((a) => setDoc(doc(a, 'desmarcacoes', id), { alunoId: 'ana', em: Timestamp.fromMillis(em), tipo: 'repoe', criadaEm: Timestamp.fromMillis(1000), ...extra }));
+    const semearR = (id: string, em = PARA) => admin((a) => setDoc(doc(a, 'reposicoes', id), { alunoId: 'ana', em: Timestamp.fromMillis(em), criadaEm: Timestamp.fromMillis(1000) }));
+
+    describe('desmarcação (criar)', () => {
+      it('aluno desmarca um horário fixo a 24 h ou mais', async () => {
+        await assertSucceeds(setDoc(refD('ana', idAula('ana', DE)), desm()));
+      });
+      it('o id é o aluno, o mês de SP da aula e n; n respeita reposicoesMes do plano', async () => {
+        await assertFails(setDoc(refD('ana', 'qualquer'), desm()));
+        await assertFails(setDoc(refD('ana', idAula('ana', DE + 40 * DIA)), desm())); // mês errado para a aula (a menos que caia no mesmo mês)
+        await assertFails(setDoc(refD('ana', idAula('bia', DE)), desm()));
+        await assertFails(setDoc(refD('ana', idAula('ana', DE, 0)), desm()));
+        await assertFails(setDoc(refD('ana', idAula('ana', DE, 3)), desm())); // p1 dá 2 por mês
+        await assertFails(setDoc(refD('ana', `ana_${idAula('ana', DE).split('_')[1]}_01`), desm())); // n canônico
+        await assertSucceeds(setDoc(refD('ana', idAula('ana', DE, 2)), desm()));
+      });
+      it('plano sem reposicoesMes (0) não deixa o aluno desmarcar', async () => {
+        await admin((a) => setDoc(doc(a, 'planos', 'p1'), plano()));
+        await assertFails(setDoc(refD('ana', idAula('ana', DE)), desm()));
+      });
+      it('só tipo repoe para o aluno; cancelada e falta são do coach', async () => {
+        await assertFails(setDoc(refD('ana', idAula('ana', DE)), desm({ tipo: 'cancelada' })));
+        await assertFails(setDoc(refD('ana', idAula('ana', DE)), desm({ tipo: 'falta' })));
+        await assertFails(setDoc(refD('ana', idAula('ana', DE)), desm({ tipo: 'x' })));
+      });
+      it('recusa horário fora dos fixos, segundos e menos de 24 h', async () => {
+        await assertFails(setDoc(refD('ana', idAula('ana', DE + H)), desm({}, DE + H))); // 19:00 não é fixo
+        await assertFails(setDoc(refD('ana', idAula('ana', DE)), desm({ em: Timestamp.fromMillis(DE + 30_000) })));
+        const perto = minuto(Date.now()) + 23 * H;
+        await preparar(perto, PARA);
+        await assertFails(setDoc(refD('ana', idAula('ana', perto)), desm({}, perto)));
+        const dia25 = minuto(Date.now()) + 25 * H;
+        await preparar(dia25, PARA);
+        await admin((a) => setDoc(doc(a, 'planos', 'p1'), plano({ reposicoesMes: 2 })));
+        await assertSucceeds(setDoc(refD('ana', idAula('ana', dia25)), desm({}, dia25)));
+      });
+      it('campos fechados e criadaEm do servidor', async () => {
+        await assertFails(setDoc(refD('ana', idAula('ana', DE)), desm({ extra: 1 })));
+        await assertFails(setDoc(refD('ana', idAula('ana', DE)), desm({ criadaEm: Timestamp.fromMillis(5) })));
+        await assertFails(setDoc(refD('ana', idAula('ana', DE)), desm({ alunoId: 'bia' })));
+      });
+      it('consultoria, sem plano, plano desativado e aluno não liberado são recusados', async () => {
+        const { aulasSemana: _a, remarcacoesSemana: _r, ...semAulas } = plano();
+        await admin(async (a) => {
+          await setDoc(doc(a, 'planos', 'on'), { ...semAulas, tipo: 'online' });
+          await setDoc(doc(a, 'usuarios', 'ana'), { ...usuarios.ana, planoId: 'on' });
+        });
+        await assertFails(setDoc(refD('ana', idAula('ana', DE)), desm()));
+        await assertFails(setDoc(refD('bia', idAula('bia', DE)), desm({ alunoId: 'bia' }))); // plano desativado
+        await assertFails(setDoc(refD('exp', idAula('exp', DE)), desm({ alunoId: 'exp' }))); // vencido
+        await admin((a) => setDoc(doc(a, 'usuarios', 'ana'), { ...usuarios.ana }));
+        await assertFails(setDoc(refD('ana', idAula('ana', DE)), desm())); // sem planoId
+      });
+      it('plano pacote e sem tipo desmarcam', async () => {
+        await admin(async (a) => {
+          await setDoc(doc(a, 'planos', 'pa'), plano({ tipo: 'pacote', aulasPacote: 10, reposicoesMes: 1 }));
+          await setDoc(doc(a, 'usuarios', 'ana'), { ...usuarios.ana, planoId: 'pa' });
+        });
+        await assertSucceeds(setDoc(refD('ana', idAula('ana', DE)), desm()));
+      });
+      it('coach cria qualquer tipo para qualquer aluno, sem fixos nem 24 h, mas com campos fechados', async () => {
+        const perto = minuto(Date.now()) + 2 * H + 15 * 60000;
+        for (const tipo of ['repoe', 'cancelada', 'falta']) {
+          await assertSucceeds(setDoc(refD('coach', idAula('bia', perto)), desm({ alunoId: 'bia', tipo }, perto)));
+          await admin((a) => deleteDoc(doc(a, 'desmarcacoes', idAula('bia', perto))));
+        }
+        await assertFails(setDoc(refD('coach', idAula('bia', perto)), desm({ alunoId: 'bia', extra: 1 }, perto)));
+        await assertSucceeds(setDoc(refD('coach', idAula('bia', perto, 99)), desm({ alunoId: 'bia', tipo: 'falta' }, perto))); // sem limite do plano
+        await assertFails(setDoc(refD('coach', idAula('bia', perto, 100)), desm({ alunoId: 'bia' }, perto)));
+        await assertFails(setDoc(refD('coach', idAula('bia', perto, 0)), desm({ alunoId: 'bia' }, perto)));
+        await assertFails(setDoc(refD('coach', 'qualquer'), desm({ alunoId: 'bia' }, perto)));
+        await assertFails(setDoc(refD('coach', idAula('bia', perto)), desm({ alunoId: 'bia', criadaEm: Timestamp.fromMillis(5) }, perto)));
+      });
+      it('anônimo não cria', async () => {
+        await assertFails(setDoc(refD(undefined, idAula('ana', DE)), desm()));
+      });
+    });
+
+    describe('desmarcação (ler, alterar e apagar)', () => {
+      it('aluno lê só as dele; coach lê todas', async () => {
+        await semearD(idAula('ana', DE));
+        await assertSucceeds(getDocs(query(collection(db('ana'), 'desmarcacoes'), where('alunoId', '==', 'ana'))));
+        await assertFails(getDocs(query(collection(db('bia'), 'desmarcacoes'), where('alunoId', '==', 'ana'))));
+        await assertFails(getDocs(collection(db('ana'), 'desmarcacoes')));
+        await assertFails(getDoc(refD('bia', idAula('ana', DE))));
+        await assertSucceeds(getDocs(collection(db('coach'), 'desmarcacoes')));
+      });
+      it('aluno não altera; coach só troca o tipo', async () => {
+        const id = idAula('ana', DE);
+        await semearD(id);
+        await assertFails(updateDoc(refD('ana', id), { tipo: 'cancelada' }));
+        await assertSucceeds(updateDoc(refD('coach', id), { tipo: 'cancelada' }));
+        await assertSucceeds(updateDoc(refD('coach', id), { tipo: 'falta' }));
+        await assertFails(updateDoc(refD('coach', id), { tipo: 'x' }));
+        await assertFails(updateDoc(refD('coach', id), { em: Timestamp.fromMillis(DE + DIA) }));
+        await assertFails(updateDoc(refD('coach', id), { alunoId: 'bia' }));
+        await assertFails(updateDoc(refD('coach', id), { tipo: 'repoe', extra: 1 }));
+      });
+      it('aluno apaga a própria repoe a mais de 24 h e sem reposição ligada', async () => {
+        const id = idAula('ana', DE);
+        await semearD(id);
+        await semearR(id);
+        await assertFails(deleteDoc(refD('ana', id))); // tem reposição
+        await admin((a) => deleteDoc(doc(a, 'reposicoes', id)));
+        await assertSucceeds(deleteDoc(refD('ana', id)));
+      });
+      it('aluno não apaga com menos de 24 h, de outro aluno nem cancelada/falta; coach apaga qualquer uma', async () => {
+        const perto = minuto(Date.now()) + 23 * H;
+        await semearD(idAula('ana', perto, 2), {}, perto);
+        await assertFails(deleteDoc(refD('ana', idAula('ana', perto, 2))));
+        const id = idAula('ana', DE);
+        await semearD(id);
+        await assertFails(deleteDoc(refD('bia', id)));
+        await updateDoc(refD('coach', id), { tipo: 'falta' });
+        await assertFails(deleteDoc(refD('ana', id)));
+        await assertSucceeds(deleteDoc(refD('coach', id)));
+        await assertSucceeds(deleteDoc(refD('coach', idAula('ana', perto, 2))));
+      });
+    });
+
+    describe('reposição (criar)', () => {
+      const id = idAula('ana', DE);
+      beforeEach(() => semearD(id));
+      it('aluno marca em horário livre, a 24 h ou mais, fora dos fixos', async () => {
+        await assertSucceeds(setDoc(refR('ana', id), repo()));
+      });
+      it('exige desmarcação repoe do mesmo aluno com o mesmo id', async () => {
+        await assertFails(setDoc(refR('ana', idAula('ana', DE, 2)), repo())); // sem desmarcação
+        await updateDoc(refD('coach', id), { tipo: 'cancelada' });
+        await assertFails(setDoc(refR('ana', id), repo()));
+        await updateDoc(refD('coach', id), { tipo: 'falta' });
+        await assertFails(setDoc(refR('ana', id), repo()));
+        await updateDoc(refD('coach', id), { tipo: 'repoe' });
+        await assertSucceeds(setDoc(refR('ana', id), repo()));
+      });
+      it('uma reposição por desmarcação: o id amarra e não há update', async () => {
+        await assertSucceeds(setDoc(refR('ana', id), repo()));
+        await assertFails(updateDoc(refR('ana', id), { em: Timestamp.fromMillis(PARA + DIA) }));
+        await assertFails(updateDoc(refR('coach', id), { em: Timestamp.fromMillis(PARA + DIA) }));
+      });
+      it('a desmarcação de outro aluno não vale', async () => {
+        await semearD(idAula('bia', DE), { alunoId: 'bia' });
+        await assertFails(setDoc(refR('ana', idAula('bia', DE)), repo()));
+        await assertFails(setDoc(refR('ana', id), repo({ alunoId: 'bia' })));
+      });
+      it('recusa horário que não é livre, o fixo do aluno, segundos e menos de 24 h', async () => {
+        await assertFails(setDoc(refR('ana', id), repo({}, PARA + H))); // 20:00 não é livre
+        await assertFails(setDoc(refR('ana', id), repo({ em: Timestamp.fromMillis(PARA + 30_000) })));
+        // livre, mas é o horário fixo do aluno
+        await admin((a) => setDoc(doc(a, 'config', 'horarios'), { livres: [horario(PARA), horario(DE)], duracaoMin: 60 }));
+        await assertFails(setDoc(refR('ana', id), repo({}, DE)));
+        // livre, mas a menos de 24 h
+        const perto = minuto(Date.now()) + 2 * H;
+        await admin((a) => setDoc(doc(a, 'config', 'horarios'), { livres: [horario(perto)], duracaoMin: 60 }));
+        await assertFails(setDoc(refR('ana', id), repo({}, perto)));
+      });
+      it('campos fechados, criadaEm do servidor e alunoId do dono', async () => {
+        await assertFails(setDoc(refR('ana', id), repo({ extra: 1 })));
+        await assertFails(setDoc(refR('ana', id), repo({ criadaEm: Timestamp.fromMillis(5) })));
+        await assertFails(setDoc(refR('bia', id), repo()));
+        await assertFails(setDoc(refR(undefined, id), repo()));
+      });
+      it('plano desativado e aluno não liberado são recusados', async () => {
+        await semearD(idAula('bia', DE), { alunoId: 'bia' });
+        await assertFails(setDoc(refR('bia', idAula('bia', DE)), repo({ alunoId: 'bia' })));
+        await semearD(idAula('exp', DE), { alunoId: 'exp' });
+        await assertFails(setDoc(refR('exp', idAula('exp', DE)), repo({ alunoId: 'exp' })));
+      });
+      it('coach cria sem livres nem 24 h, exige a desmarcação repoe e campos fechados', async () => {
+        const perto = minuto(Date.now()) + 2 * H + 15 * 60000;
+        await assertSucceeds(setDoc(refR('coach', id), repo({}, perto)));
+        await assertFails(setDoc(refR('coach', idAula('ana', DE, 2)), repo())); // sem desmarcação
+        await admin((a) => deleteDoc(doc(a, 'reposicoes', id)));
+        await assertFails(setDoc(refR('coach', id), repo({ extra: 1 })));
+        await assertFails(setDoc(refR('coach', id), repo({ criadaEm: Timestamp.fromMillis(5) })));
+      });
+    });
+
+    describe('reposição (ler e apagar)', () => {
+      const id = idAula('ana', DE);
+      beforeEach(async () => { await semearD(id); await semearR(id); });
+      it('aluno lê só as dele; coach lê todas', async () => {
+        await assertSucceeds(getDocs(query(collection(db('ana'), 'reposicoes'), where('alunoId', '==', 'ana'))));
+        await assertFails(getDocs(query(collection(db('bia'), 'reposicoes'), where('alunoId', '==', 'ana'))));
+        await assertFails(getDocs(collection(db('ana'), 'reposicoes')));
+        await assertSucceeds(getDocs(collection(db('coach'), 'reposicoes')));
+      });
+      it('aluno cancela a de mais de 24 h; com menos de 24 h só o coach', async () => {
+        await assertSucceeds(deleteDoc(refR('ana', id)));
+        const perto = minuto(Date.now()) + 23 * H;
+        await semearR(id, perto);
+        await assertFails(deleteDoc(refR('ana', id)));
+        await assertFails(deleteDoc(refR('bia', id)));
+        await assertSucceeds(deleteDoc(refR('coach', id)));
+      });
     });
   });
 });

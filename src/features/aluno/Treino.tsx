@@ -34,7 +34,7 @@ import { historicoExercicios, recordeAnterior, resumoTreino, type RegistroEvoluc
 import { ehRecorde } from '../../lib/recorde'
 import { cargaAnterior, semanaAtual, type Fonte } from '../../lib/treino'
 import { modelosPorExercicio } from '../../lib/rmPessoal'
-import { cargaVolta, comVolta, semanaDeVolta, travado as travadoAgenda } from '../../lib/agenda'
+import { cargaVolta, comVolta, semanaAbreEm, semanaDeVolta, travado as travadoAgenda } from '../../lib/agenda'
 import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../lib/notas'
 import { IcCadeado, IcCheck, IcInfo, IcLapis, IcLixeira, IcMais, IcPausa, IcPlay, IcReiniciar, IcSino, IcSinoMudo, IcVoltar } from '../../icones'
 import { ir, voltar } from '../../rota'
@@ -43,6 +43,7 @@ import { Botao, classesBotao, cascata, Centro, item, Modal, Painel, sobe, useDep
 import { BrilhoBorda } from '../../vidro'
 import { BotaoVoltar } from '../../voltar'
 import { acimaDoLimite, fmtMin } from '../../lib/tempo'
+import { diaCurto } from './mesoAtual'
 import { fmt, fmtData } from '../coach/semana/format'
 import LoadInput from '../coach/semana/LoadInput'
 import CampoLados, { BotaoLadosDiferentes } from '../coach/semana/CampoLados'
@@ -324,7 +325,7 @@ function NumeroDescanso({ contagem }: { contagem: ContagemDescanso }) {
 
 // Tempo corrido do treino: conta de inicioEm até "Concluir treino"; concluído mostra a duração final parada.
 // Rolou a linha do relógio para fora da tela: uma pílula pequena e esmaecida fica no canto com o mesmo tempo.
-function RelogioTreino({ inicio, fim, realizado, quieto, previsto, coach, onIniciar, onCancelar, anamnese }: { anamnese: boolean; inicio: number | null; fim: number | null; realizado: boolean; quieto: boolean | null; previsto: string; coach?: boolean; onIniciar: () => void; onCancelar: () => void }) {
+function RelogioTreino({ inicio, fim, realizado, quieto, previsto, coach, onIniciar, onCancelar, anamnese, abreEm }: { abreEm?: string | null; anamnese: boolean; inicio: number | null; fim: number | null; realizado: boolean; quieto: boolean | null; previsto: string; coach?: boolean; onIniciar: () => void; onCancelar: () => void }) {
   const [agora, setAgora] = useState(Date.now)
   const linha = useRef<HTMLDivElement>(null)
   const [topo, setTopo] = useState<number | null>(null) // px de onde a pílula começa (barra/teclado); null = relógio à vista
@@ -374,6 +375,7 @@ function RelogioTreino({ inicio, fim, realizado, quieto, previsto, coach, onInic
     const d = duracaoTreino(inicio, fim) // acima de 3 h é treino esquecido aberto: sem duração falsa
     return d != null ? <p className="mb-3 text-sm text-slate-400">Duração do treino · <span className="font-semibold tabular-nums text-slate-100">{hms(d)}</span> · previsto {previsto}</p> : null
   }
+  if (inicio == null && abreEm) return <p role="status" className="mb-3 flex items-center gap-2 rounded-2xl bg-white/5 px-3.5 py-3 text-[15px] text-slate-300"><IcCadeado className="size-5 shrink-0 text-slate-400" /> Esta semana abre {diaCurto(abreEm)}, {Number(abreEm.slice(8))}.</p>
   if (inicio == null && anamnese) return <a href="#/anamnese" className={classesBotao('primario', 'lg', 'borda-brilho mb-3 flex w-full items-center justify-center gap-2')}><BrilhoBorda />Responda a anamnese (3 min)</a>
   if (inicio == null) return <Botao tipo="primario" aria-label="Iniciar treino" tamanho="lg" className="borda-brilho mb-3 flex w-full items-center justify-center gap-2 shadow-lg shadow-marca-500/40" onClick={onIniciar}><BrilhoBorda /><IcPlay className="size-5" /> Iniciar treino</Botao>
   const tempo = agora - inicio > TETO_TREINO_MS ? 'mais de 3 h' : hms(agora - inicio)
@@ -990,8 +992,9 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     const r = cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, repsFeitas, { anterior: fonteAnterior })
     return !!r && (r.estimada || !!r.origem.anterior)
   })
+  const abreEm = coach ? null : semanaAbreEm(meso, hoje, semana) // semana futura: o aluno só vê o treino
   const iniciou = () => {
-    if (inicioMs != null || jaIniciou.current) return // início pendente offline lê null: não conta, senão o botão fica morto depois de recarregar
+    if (abreEm || inicioMs != null || jaIniciou.current) return // início pendente offline lê null: não conta, senão o botão fica morto depois de recarregar
     jaIniciou.current = true
     const t = Date.now()
     setInicioLocal(t)
@@ -1145,11 +1148,12 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
         <span className={`shrink-0 rounded-full px-3 py-1 font-display text-lg font-bold ${vermelho ? 'bg-red-500/20 text-red-400' : 'bg-slate-800 text-slate-100'}`}>{fmtMin(sessao.tempoMin)}</span>
       </div>
 
-      {!verResumo && <RelogioTreino inicio={inicioMs} fim={fimMs} realizado={realizado} quieto={quieto} previsto={fmtMin(sessao.tempoMin)} coach={coach} onIniciar={iniciou} onCancelar={() => setConfirmarCancelar(true)} anamnese={pedirAnamnese} />}
+      {!verResumo && <RelogioTreino inicio={inicioMs} fim={fimMs} realizado={realizado} quieto={quieto} previsto={fmtMin(sessao.tempoMin)} coach={coach} onIniciar={iniciou} onCancelar={() => setConfirmarCancelar(true)} anamnese={pedirAnamnese} abreEm={!comecou && !realizado ? abreEm : null} />}
       {!verResumo && comecou && !realizado && !quaseFim && <div className="mb-4"><CheckinFim momento="inicio" {...dadosCheckin} /></div>}
       <AnimatePresence>{confirmarCancelar && <ConfirmarCancelar series={seriesAnotadas(docAtual)} cancelar={cancelar} fechar={() => setConfirmarCancelar(false)} />}</AnimatePresence>
       {!comecou && !realizado && (coach
         ? <p className="mb-3 text-sm text-slate-400">Sem iniciar: as cargas ficam salvas, mas o treino não conta como feito.</p>
+        : abreEm ? null
         : <p className="mb-3 text-sm text-amber-300">{pedirAnamnese ? 'Responda a anamnese para liberar o treino.' : 'Toque em Iniciar treino para anotar as cargas.'}</p>)}
       {coach && an.travar && <p role="status" className="mb-3 text-sm text-amber-300">{t.anamnesePendente} <a href={`#/aluno/${uid}/anamnese`} className="font-semibold underline">Ver anamnese</a></p>}
       <AnimatePresence custom={festa?.n}>{festa && <FestaRecorde key={festa.n} festa={festa} quieto={quieto} fechar={fecharFesta} />}</AnimatePresence>

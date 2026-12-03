@@ -10,6 +10,7 @@ import type { PacoteBase } from './aulas'
 import { lerFixos, lerHorarios, lerJuntos, lerRemarcacao, type Horario, type HorariosCoach, type Remarcacao } from './aulas'
 import { lerDesmarcacao, lerReposicao, type Desmarcacao, type Reposicao } from './reposicoes'
 import { lerAgendamento, type Agendamento } from './avaliacaoAgenda'
+import { lerAtualizadoEm } from './agendaCoach'
 import { db } from './firebase'
 import { salvarOcupacao } from './acoes'
 import { registrarErro } from './log'
@@ -30,13 +31,14 @@ export function useFixos(uid: string | null) {
   return { ...r, dados, juntos }
 }
 
-// Coach: fixos de todos os alunos (id do aluno -> horários).
+// Coach: fixos de todos os alunos (id do aluno -> horários). `atualizados` = agenda.atualizadoEm (ms), o corte da agenda do passado.
 // `ativo` false = não consulta nada (só o coach pode listar).
 export function useTodosFixos(ativo = true) {
   const r = useLista<object>(useMemo(() => (ativo ? query(collection(db, 'agenda')) : null), [ativo]))
   const dados = useMemo(() => new Map(r.dados.map((d) => [d.id, lerFixos(d)])), [r.dados])
   const juntos = useMemo(() => new Map(r.dados.map((d) => [d.id, lerJuntos(d)])), [r.dados])
-  return { ...r, dados, juntos }
+  const atualizados = useMemo(() => new Map(r.dados.flatMap((d) => { const t = lerAtualizadoEm(d); return t === undefined ? [] : [[d.id, t] as const] })), [r.dados])
+  return { ...r, dados, juntos, atualizados }
 }
 
 // Aluno: só as próprias remarcações (a regra exige o where por alunoId).

@@ -12,7 +12,7 @@ export interface Agendamento {
 
 const MIN = 60_000
 const DIA = 24 * 3600_000
-export const SEMANAS_AVALIACAO = 4 // semanas que o painel mostra (a da data de hoje e as 3 seguintes)
+const SP = 3 * 3600_000
 export const DISTANCIA_MAX_MIN = 60 // "perto" da última avaliação: até 60 min de diferença na hora do dia
 export const N_MAX_COACH = 9 // o id usa um dígito; o coach não tem o limite do plano
 
@@ -67,7 +67,20 @@ const minutoDoDia = (t: number) => {
 // Diferença, em minutos, entre as horas do dia de dois instantes.
 export const distanciaMin = (a: number, b: number) => Math.abs(minutoDoDia(a) - minutoDoDia(b))
 
-// Horários que o aluno pode escolher: os livres do coach nas `semanas` semanas a partir da segunda da semana de `agora`,
+// Janela de agendamento: da segunda desta semana até o fim do MÊS SEGUINTE (quem já usou o mês atual agenda o próximo).
+// fimJanelaAvaliacao = 00:00 de SP do 1º dia do mês depois do seguinte (exclusivo).
+export function fimJanelaAvaliacao(agora: number): number {
+  const { ano, mes } = anoMesSP(agora)
+  return Date.UTC(ano, mes + 1, 1) + SP
+}
+// Semanas da janela (seg→dom), para o seletor e para ler as aulas do aluno (nSemanas).
+export const semanasAvaliacao = (agora: number) => Math.ceil((fimJanelaAvaliacao(agora) - segundaSP(agora)) / (7 * DIA))
+// Os dois meses da janela ('YYYY-MM'): o de agora e o seguinte (dias antes de `agora` já passaram).
+export const mesesDaJanela = (agora: number) => [mesDe(agora), mesDe(fimJanelaAvaliacao(agora) - 1)]
+// Meses da janela sem vaga no plano (`max` = avaliacoesMes): passe em horariosParaAvaliacao({ mesesCheios }).
+export const mesesCheios = (ags: Agendamento[], max: number, agora: number) => mesesDaJanela(agora).filter((m) => usadasNoMes(ags, m) >= max)
+
+// Horários que o aluno pode escolher: os livres do coach na janela (ou nas `semanas` semanas a partir da segunda da semana de `agora`),
 // com mais de 24 h de antecedência, sem bater (sobrepor `duracaoMin`) com uma aula dele nem com um agendamento dele.
 // `mesesCheios` = meses sem avaliação sobrando no plano (o coach não tem limite: lista vazia). Ordenado por data.
 export function horariosParaAvaliacao(
@@ -77,11 +90,12 @@ export function horariosParaAvaliacao(
   const cheios = new Set(opcoes.mesesCheios ?? [])
   const ocupados = [...aulas.map((a) => a.inicio), ...ags.map((a) => a.em)]
   const ini = segundaSP(agora)
+  const fim = opcoes.semanas === undefined ? fimJanelaAvaliacao(agora) : ini + opcoes.semanas * 7 * DIA
   const r = new Set<number>()
-  for (let s = 0; s < (opcoes.semanas ?? SEMANAS_AVALIACAO); s++)
+  for (let s = ini; s < fim; s += 7 * DIA)
     for (const h of livres) {
-      const t = instanteNaSemana(ini + s * 7 * DIA, h)
-      if (!comAntecedencia(t, agora) || cheios.has(mesDe(t))) continue
+      const t = instanteNaSemana(s, h)
+      if (t >= fim || !comAntecedencia(t, agora) || cheios.has(mesDe(t))) continue
       if (ocupados.some((o) => t < o + dur && o < t + dur)) continue
       r.add(t)
     }
@@ -102,6 +116,29 @@ export function recomendados(horarios: number[], ultima: number | null): number[
     .filter((x) => x.d <= DISTANCIA_MAX_MIN)
     .sort((a, b) => a.d - b.d || a.t - b.t)
     .map((x) => x.t)
+}
+
+// Estado do cartão de avaliação do aluno. `max` = avaliacoesMes do plano; `horarios` = os que a tela oferece (horariosParaAvaliacao
+// com mesesCheios, já sem os ocupados por outros). `semanaInicial` (0 = a semana de `agora`) é onde o seletor abre: a do primeiro
+// horário em `mesComVaga` (null = nenhum horário nesse mês). `primeira` (mostra TEXTO_PRIMEIRA): nenhuma avaliação, nem passada nem futura.
+export interface EstadoAvaliacao {
+  marcada: Agendamento | null // a próxima marcada (futura)
+  mesAtualUsado: boolean // o mês de agora já não tem vaga ("Dezembro já usada")
+  mesComVaga: string | null // primeiro mês da janela com vaga ('YYYY-MM'): o botão "Agendar a de janeiro"
+  semanaInicial: number | null
+  primeira: boolean
+}
+export function estadoAvaliacao(ags: Agendamento[], max: number, agora: number, horarios: number[]): EstadoAvaliacao {
+  const cheios = mesesCheios(ags, max, agora)
+  const mesComVaga = mesesDaJanela(agora).find((m) => !cheios.includes(m)) ?? null
+  const t = mesComVaga === null ? undefined : horarios.find((x) => mesDe(x) === mesComVaga)
+  return {
+    marcada: proximaAvaliacao(ags, agora),
+    mesAtualUsado: cheios.includes(mesDe(agora)),
+    mesComVaga,
+    semanaInicial: t === undefined ? null : Math.round((segundaSP(t) - segundaSP(agora)) / (7 * DIA)),
+    primeira: ags.length === 0,
+  }
 }
 
 export const rotuloAvaliacao = (t: number) => `${rotuloDia(t)} ${horarioDe(t).hora}`

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { aulasDasSemanas } from './aulas'
 import {
-  bateComAvaliacao, distanciaMin, horariosParaAvaliacao, idAgendamento, lerAgendamento, mesDe, primeiroNLivre, proximaAvaliacao, recomendados, rotuloAvaliacao,
+  bateComAvaliacao, distanciaMin, estadoAvaliacao, fimJanelaAvaliacao, horariosParaAvaliacao, mesesCheios, mesesDaJanela, semanasAvaliacao, idAgendamento, lerAgendamento, mesDe, primeiroNLivre, proximaAvaliacao, recomendados, rotuloAvaliacao,
   textoRestam, textoSugeridos, textoUsou, TEXTO_PRIMEIRA, ultimaAvaliacao, usadasNoMes, type Agendamento,
 } from './avaliacaoAgenda'
 
@@ -64,14 +64,23 @@ describe('última e próxima avaliação', () => {
 
 describe('horariosParaAvaliacao', () => {
   const livres = [{ dia: 1, hora: '07:00' }, { dia: 3, hora: '07:00' }, { dia: 3, hora: '18:00' }, { dia: 5, hora: '07:30' }]
-  it('só próximas 4 semanas, com mais de 24 h, em ordem', () => {
+  it('até o fim do mês seguinte, com mais de 24 h, em ordem', () => {
     const r = horariosParaAvaliacao(livres, [], [], AGORA)
     expect(r[0]).toBe(sp('2026-12-09 07:00')) // seg 07/12 07:00 já passou; qua 09/12 07:00 está a mais de 24 h
     expect(r).toEqual([...r].sort((a, b) => a - b))
     expect(r.every((t) => t - AGORA > DIA)).toBe(true)
-    expect(r[r.length - 1]).toBeLessThan(sp('2027-01-04 00:00')) // 4 semanas: segunda 07/12 até 03/01
-    expect(r).toContain(sp('2026-12-25 07:30')) // sexta da 3ª semana
-    expect(r).toContain(sp('2027-01-01 07:30')) // sexta da 4ª semana
+    expect(r).toContain(sp('2027-01-29 07:30')) // última sexta de janeiro
+    expect(r[r.length - 1]).toBeLessThan(sp('2027-02-01 00:00'))
+  })
+  it('janela: da segunda desta semana até o fim do mês seguinte', () => {
+    expect(fimJanelaAvaliacao(AGORA)).toBe(sp('2027-02-01 00:00'))
+    expect(fimJanelaAvaliacao(sp('2026-12-31 22:00'))).toBe(sp('2027-02-01 00:00')) // já é janeiro em UTC
+    expect(fimJanelaAvaliacao(sp('2027-01-01 00:00'))).toBe(sp('2027-03-01 00:00'))
+    expect(semanasAvaliacao(AGORA)).toBe(8) // 07/12 a 31/01
+    expect(semanasAvaliacao(sp('2026-12-31 22:00'))).toBe(5) // segunda 28/12 a 31/01
+    expect(mesesDaJanela(AGORA)).toEqual(['2026-12', '2027-01'])
+    const fimDez = horariosParaAvaliacao([{ dia: 0, hora: '07:00' }], [], [], sp('2026-12-31 22:00'))
+    expect(fimDez[fimDez.length - 1]).toBe(sp('2027-01-31 07:00'))
   })
   it('exatamente 24 h não conta', () => {
     expect(horariosParaAvaliacao([{ dia: 2, hora: '10:00' }], [], [], AGORA, { semanas: 1 })).toEqual([]) // ter 08/12 10:00 = 24 h
@@ -94,6 +103,31 @@ describe('horariosParaAvaliacao', () => {
     const r = horariosParaAvaliacao([{ dia: 5, hora: '07:00' }], [], [], AGORA, { mesesCheios: ['2026-12'] })
     expect(r.every((t) => mesDe(t) === '2027-01')).toBe(true)
     expect(r.length).toBeGreaterThan(0)
+  })
+})
+
+describe('estado do cartão de avaliação', () => {
+  const livres = [{ dia: 3, hora: '07:00' }]
+  const horarios = (ags: Agendamento[], max: number) => horariosParaAvaliacao(livres, [], ags, AGORA, { mesesCheios: mesesCheios(ags, max, AGORA) })
+  it('sem nenhuma avaliação: primeira, mês atual com vaga e a primeira semana com horário', () => {
+    expect(estadoAvaliacao([], 1, AGORA, horarios([], 1))).toEqual({ marcada: null, mesAtualUsado: false, mesComVaga: '2026-12', semanaInicial: 0, primeira: true })
+  })
+  it('mês atual usado: aponta o mês seguinte e a semana do primeiro horário nele', () => {
+    const ags = [ag('2026-12-02 07:00')] // passada, mas gastou dezembro
+    expect(mesesCheios(ags, 1, AGORA)).toEqual(['2026-12'])
+    expect(estadoAvaliacao(ags, 1, AGORA, horarios(ags, 1))).toEqual({ marcada: null, mesAtualUsado: true, mesComVaga: '2027-01', semanaInicial: 4, primeira: false }) // qua 06/01 = 5ª semana
+  })
+  it('marcada no futuro: devolve a marcada e não é a primeira', () => {
+    const ags = [ag('2026-12-16 07:00')]
+    const e = estadoAvaliacao(ags, 1, AGORA, horarios(ags, 1))
+    expect(e.marcada?.em).toBe(sp('2026-12-16 07:00'))
+    expect(e.primeira).toBe(false)
+    expect(e.mesComVaga).toBe('2027-01')
+  })
+  it('os dois meses usados ou sem horário no mês com vaga', () => {
+    const ags = [ag('2026-12-02 07:00'), ag('2027-01-13 07:00')]
+    expect(estadoAvaliacao(ags, 1, AGORA, horarios(ags, 1))).toMatchObject({ mesAtualUsado: true, mesComVaga: null, semanaInicial: null })
+    expect(estadoAvaliacao([], 1, AGORA, [])).toMatchObject({ mesComVaga: '2026-12', semanaInicial: null })
   })
 })
 

@@ -665,8 +665,9 @@ service cloud.firestore {
       let ini = timestamp.date(int(semana[0:4]), int(semana[5:7]), int(semana[8:10]));
       return ini.dayOfWeek() == 1 && t >= ini + duration.value(3, 'h') && t < ini + duration.value(7, 'd') + duration.value(3, 'h');
     }
-    // remarcacoes/{alunoId}_{semana}_{n}: remarcação pontual de UMA aula, criada pelo aluno. O id com n de 1 até
-    // `remarcacoesSemana` do plano limita a quantidade por semana sem contar documentos. Sem update.
+    // remarcacoes/{alunoId}_{semana}_{n}: remarcação pontual de UMA aula, criada pelo aluno ou pelo coach. Do aluno: o id com n de 1 até
+    // `remarcacoesSemana` do plano (0..2) limita a quantidade por semana sem contar documentos. Do coach: n de 5 a 9, faixa própria que
+    // não gasta a cota do aluno (decisão do dono, 03/12/2026). Sem update.
     // Fora da regra (só no app): a aula `deEm` ser a que já saiu e `paraEm` não bater com outra aula do aluno,
     // e remarcar duas vezes a mesma aula; sem controle de vagas (o aluno não lê a agenda dos outros).
     function remarcacaoValida(d, id) {
@@ -680,7 +681,7 @@ service cloud.firestore {
         && liberado() && eu.get('planoId', null) is string && plano.ativo == true
         && plano.get('tipo', 'mensal') in ['mensal', 'pacote']
         && d.semana is string && d.semana.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
-        && n >= 1 && n <= plano.get('remarcacoesSemana', 0)
+        && n >= 1 && n <= plano.get('remarcacoesSemana', 0) && n < 5
         && id == request.auth.uid + '_' + d.semana + '_' + string(n)
         && d.criadaEm == request.time
         && d.deEm is timestamp && d.paraEm is timestamp && d.deEm != d.paraEm
@@ -690,11 +691,29 @@ service cloud.firestore {
         && horarioSP(d.paraEm) in get(/databases/$(database)/documents/config/horarios).data.livres
         && horarioSP(d.deEm) in get(/databases/$(database)/documents/agenda/$(request.auth.uid)).data.fixos;
     }
+    // Do coach: qualquer aluno, mesmo formato e mesma semana, sem 24 h, sem `livres` e sem `fixos` (o app confere conflitos e
+    // apaga, no mesmo lote, a remarcação anterior da mesma aula).
+    function remarcacaoDoCoach(d, id) {
+      let n = int(id[id.size() - 1:id.size()]);
+      return d.keys().hasOnly(['alunoId', 'deEm', 'paraEm', 'semana', 'criadaEm'])
+        && d.keys().hasAll(['alunoId', 'deEm', 'paraEm', 'semana', 'criadaEm'])
+        && d.alunoId is string && d.alunoId.size() >= 1 && d.alunoId.size() <= 128
+        && d.semana is string && d.semana.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && n >= 5 && n <= 9
+        && id == d.alunoId + '_' + d.semana + '_' + string(n)
+        && d.criadaEm == request.time
+        && d.deEm is timestamp && d.paraEm is timestamp && d.deEm != d.paraEm
+        && naSemana(d.semana, d.deEm) && naSemana(d.semana, d.paraEm)
+        && d.paraEm.seconds() == 0 && d.paraEm.nanos() == 0;
+    }
     match /remarcacoes/{id} {
       allow read: if isCoach() || (signedIn() && resource.data.alunoId == request.auth.uid);
-      allow create: if signedIn() && remarcacaoValida(request.resource.data, id);
+      allow create: if (isCoach() && remarcacaoDoCoach(request.resource.data, id))
+        || (signedIn() && remarcacaoValida(request.resource.data, id));
+      // O aluno cancela só as próprias (n < 5): a remarcação feita pelo coach (n 5..9) só o coach desfaz.
       allow delete: if isCoach()
-        || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.deEm > request.time + duration.value(24, 'h'));
+        || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.deEm > request.time + duration.value(24, 'h')
+          && int(id[id.size() - 1:id.size()]) < 5);
     }
 
     // Avaliações físicas agendadas (fase 5b): agendamentosAvaliacao/{alunoId}_{mes}_{n}. (`avaliacoes` já guarda as medidas.)
@@ -731,6 +750,12 @@ service cloud.firestore {
       allow read: if isCoach() || (signedIn() && resource.data.alunoId == request.auth.uid);
       allow create: if (isCoach() && agendamentoBasico(request.resource.data, id))
         || (signedIn() && agendamentoDoAluno(request.resource.data, id));
+      // Trocar o horário no mesmo mês: o aluno muda só `em` (e `criadaEm`) do próprio agendamento, com o antigo a mais de 24 h e o novo
+      // passando nas conferências da criação (o id leva o mês, então o mês não muda). Outro mês = apagar e criar no mesmo lote.
+      allow update: if signedIn() && resource.data.alunoId == request.auth.uid
+        && resource.data.em > request.time + duration.value(24, 'h')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['em', 'criadaEm'])
+        && agendamentoDoAluno(request.resource.data, id);
       allow delete: if isCoach()
         || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.em > request.time + duration.value(24, 'h'));
     }

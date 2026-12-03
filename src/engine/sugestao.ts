@@ -28,22 +28,28 @@ export function classificarEquipamento(nome: string): Equipamento {
   return 'pesoCorporal'
 }
 
-// Equipamento corrigido pelo coach no catálogo (ajustesCatalogo), traduzido para o do motor. Sem correção: null.
+// Equipamento do catálogo (base, ou corrigido pelo coach em ajustesCatalogo), traduzido para o do motor. Fora do
+// catálogo ou sem equipamento definido: null, e vale o palpite pelo nome. O catálogo vence o nome porque o nome engana:
+// "Remada Baixa Barra Neutra" é na seletora (a "barra" é o puxador), Snatch/Clean não dizem "barra" (03/12/2026).
 const DO_MOTOR: Partial<Record<EquipCatalogo, Equipamento>> = {
   maquina_seletora: 'maquina', maquina_articulada: 'maquina', smith: 'maquina', smith_dual: 'maquina',
   polia: 'polia', duas_polias: 'duasPolias', halter: 'halter', halteres: 'halter', kettlebell: 'halter', kettlebells: 'halter',
   barra: 'barra', barra_w: 'barra', barra_hexagonal: 'barra',
 }
-export const DE_ANILHA_AJUSTADO: readonly EquipCatalogo[] = ['maquina_articulada', 'smith', 'smith_dual']
-export const equipamentoAjustado = (nome: string): EquipCatalogo | null => {
-  const e = resolverExercicio(nome)
-  return (e && ajusteDe(e.id)?.equipamento) || null
+export const DE_ANILHA_CATALOGO: readonly EquipCatalogo[] = ['maquina_articulada', 'smith', 'smith_dual']
+export const equipamentoDoCatalogo = (nome: string): EquipCatalogo | null => resolverExercicio(nome)?.equipamento ?? null
+
+// Equipamento para o motor: o do catálogo (com o ajuste do coach) vence o palpite pelo nome.
+export function equipamentoDoMotor(nome: string): Equipamento {
+  const cat = equipamentoDoCatalogo(nome)
+  return cat ? (DO_MOTOR[cat] ?? 'pesoCorporal') : classificarEquipamento(nome)
 }
 
-// Equipamento para o motor: o ajuste do coach vence o palpite pelo nome; sem ajuste nada muda.
-export function equipamentoDoMotor(nome: string): Equipamento {
-  const aj = equipamentoAjustado(nome)
-  return aj ? (DO_MOTOR[aj] ?? 'pesoCorporal') : classificarEquipamento(nome)
+// Pares de método: a "polia" do nome (puxada, pulley) é o que importa para o rodízio, mesmo na seletora. Só a correção
+// explícita do coach troca o critério; o catálogo base não (03/12/2026).
+function equipamentoDosPares(nome: string): Equipamento {
+  const e = resolverExercicio(nome)
+  return e && ajusteDe(e.id)?.equipamento ? equipamentoDoMotor(nome) : classificarEquipamento(nome)
 }
 
 const ANTAGONISTAS = [
@@ -106,7 +112,7 @@ export function sugerirMetodos(
   const emMetodo = new Set(meso.metodos.filter((m) => m.ativo && m.semana === semana && m.treino === treino).map((m) => m.exercicio))
   const candidatos = sessao.exercicios.flatMap((e): Candidato[] => {
     const grupo = resolverExercicio(e.slot.nome)?.grupo
-    const equip = equipamentoDoMotor(e.slot.nome)
+    const equip = equipamentoDosPares(e.slot.nome)
     const entra = grupo && equip !== 'duasPolias' && e.n > 0 && !emMetodo.has(e.pos) && (incluirPrincipais || e.pos > 2)
     return entra ? [{ pos: e.pos, grupo, equip }] : []
   })

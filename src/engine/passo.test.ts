@@ -26,9 +26,16 @@ describe('equipamento ajustado pelo coach', () => {
   const NOME = 'Remada Baixa Barra Neutra'
   afterEach(() => definirAjustes({}))
 
-  it('sem ajuste o nome decide (barra, 2,5 kg)', () => {
-    expect(equipamentoDoMotor(NOME)).toBe('barra')
+  it('sem ajuste vale o catálogo base: Remada Baixa Barra Neutra é seletora (a "barra" é o puxador)', () => {
+    expect(equipamentoDoMotor(NOME)).toBe('maquina')
     expect(passoDoAparelho(NOME)).toBe(2.5)
+  })
+  it('catálogo vence o palpite pelo nome; fora do catálogo vale o nome', () => {
+    expect(equipamentoDoMotor('Snatch')).toBe('barra')
+    expect(equipamentoDoMotor('Remada Baixa com Triângulo')).toBe('maquina')
+    expect(equipamentoDoMotor('Remada Baixa Barra Aberta')).toBe('maquina')
+    expect(equipamentoDoMotor('Suspensão na Barra Isométrica (Dead Hang)')).toBe('pesoCorporal')
+    expect(equipamentoDoMotor('Remada Inventada na Barra')).toBe('barra')
   })
   it('seletora: máquina; articulada: anilha, 1,25 kg por lado; halter: degrau do halter', () => {
     definirAjustes({ 'remada-baixa-barra-neutra': { equipamento: 'maquina_seletora' } })
@@ -45,8 +52,8 @@ describe('equipamento ajustado pelo coach', () => {
     definirAjustes({ 'remada-baixa-barra-neutra': { equipamento: 'elastico' } })
     expect(equipamentoDoMotor(NOME)).toBe('pesoCorporal')
   })
-  it('ajuste só de carga não muda o equipamento (segue o nome)', () => {
+  it('ajuste só de carga não muda o equipamento (segue o catálogo)', () => {
     definirAjustes({ 'remada-baixa-barra-neutra': { carga: 'por_lado' } })
-    expect(equipamentoDoMotor(NOME)).toBe('barra')
+    expect(equipamentoDoMotor(NOME)).toBe('maquina')
   })
 })

@@ -30,7 +30,7 @@ const diaHora = (t: number) => `${DIAS_LONGOS[horarioDe(t).dia].slice(0, 3)} ${d
 const chaveDe = (c: Compromisso) => `${c.tipo}:${c.alunoId}:${c.inicio}`
 const SELO = 'rounded-full px-2 py-1 text-xs font-semibold'
 
-type Passo = { id: 'acoes' } | { id: 'remarcar' } | { id: 'apagar'; texto: string; fazer: () => Promise<unknown>; tipo: 'apagarRem' | 'apagar' } | { id: 'troca'; tipo: TipoDesmarcacao | null }
+type Passo = { id: 'acoes' } | { id: 'remarcar' } | { id: 'apagar'; texto: string; fazer: () => Promise<unknown>} | { id: 'troca'; tipo: TipoDesmarcacao | null }
 
 // Agenda do coach: mês inteiro + lista do dia (A3). Tocar num compromisso abre a folha de ações (B1 aula, B2 remarcar, B3 apagar).
 export default function Agenda() {
@@ -170,16 +170,16 @@ export default function Agenda() {
         <p className="mb-4 text-slate-400">Carregando…</p>
       ) : (
         <>
-          <Cartao className="mb-4 space-y-3 !p-3">
-            <div className="flex items-center gap-2">
+          <Cartao className="mb-4 space-y-3 !px-0.5 !py-3">
+            <div className="flex items-center gap-2 px-2">
               <button type="button" aria-label="Mês anterior" onClick={() => irMes(-1)} className="grid size-11 place-items-center rounded-full bg-slate-800"><IcSeta className="size-5 rotate-180" /></button>
               <h2 className="flex-1 text-center text-base font-bold">{nomeMes(mes.mes)} {mes.ano}</h2>
               <button type="button" aria-label="Próximo mês" onClick={() => irMes(1)} className="grid size-11 place-items-center rounded-full bg-slate-800"><IcSeta className="size-5" /></button>
             </div>
-            <div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-400" aria-hidden>
+            <div className="grid grid-cols-7 gap-0.5 text-center text-xs text-slate-400" aria-hidden>
               {['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map((d) => <span key={d}>{d}</span>)}
             </div>
-            <div className="grid grid-cols-7 gap-1">
+            <div className="grid grid-cols-7 gap-0.5">
               {grade.semanas.flat().map((d) => {
                 const n = dias.get(d.inicio)?.length ?? 0
                 const hoje = agora >= d.inicio && agora < d.inicio + DIA
@@ -192,7 +192,7 @@ export default function Agenda() {
                     onClick={() => escolherDia(d)}
                     className={classesOpcao(d.inicio === diaSel, `flex min-h-12 flex-col items-center justify-center rounded-xl text-sm tabular-nums ${d.doMes ? '' : 'opacity-40'} ${hoje && d.inicio !== diaSel ? 'border-marca-300' : ''}`)}
                   >
-                    {d.dia}
+                    <span className={hoje ? 'font-bold underline underline-offset-4' : ''}>{d.dia}</span>
                     <span className="text-xs font-normal">{n > 0 ? `● ${n}` : ' '}</span>
                   </button>
                 )
@@ -235,13 +235,13 @@ export default function Agenda() {
     const ehAula = x.tipo === 'aula' && !x.reposicao
     const reposDela = x.desm ? repos.dados.find((r) => r.id === x.desm!.id) : undefined
     const feita = x.desm !== undefined
-    const apagar = (texto: string, fazer: () => Promise<unknown>, tipo: 'apagar' | 'apagarRem' = 'apagar') => setPasso({ id: 'apagar', texto, fazer, tipo })
-    const msg = erro && <Aviso>{erro}</Aviso>
+    const apagar = (texto: string, fazer: () => Promise<unknown>) => setPasso({ id: 'apagar', texto, fazer })
+    const aviso = erro && <Aviso>{erro}</Aviso>
 
     if (passo.id === 'apagar') {
       return (
         <Folha titulo={titulo} onFechar={fechar}>
-          {msg}
+          {aviso}
           <p className="text-sm">{passo.texto}</p>
           <div className="flex gap-2">
             <Botao tipo="alerta" className="min-h-11 flex-1" onClick={() => { setErro(''); passo.fazer().catch(falha); fechar() }}>Apagar</Botao>
@@ -267,7 +267,7 @@ export default function Agenda() {
       const quem = x.tipo === 'avaliacao' ? 'avaliação' : 'reposição'
       return (
         <Folha titulo={titulo} onFechar={fechar}>
-          {msg}
+          {aviso}
           <Botao tipo="alerta" className="min-h-11 w-full" onClick={() => apagar(`Apagar ${quem} de ${nome}, ${diaHora(x.inicio)}?`, () => (x.tipo === 'avaliacao' ? apagarAgendamentoAvaliacao(x.avaliacaoId!) : cancelarReposicao(x.reposicaoId!)))}>Apagar {quem}</Botao>
           <Botao className="min-h-11 w-full" onClick={fechar}>Fechar</Botao>
         </Folha>
@@ -280,12 +280,12 @@ export default function Agenda() {
       ) : x.bloqueadaPor !== undefined ? (
         <p className="text-xs text-slate-400">Para apagar a remarcação, apague antes a remarcação que está em {rotuloAula(x.bloqueadaPor)}.</p>
       ) : (
-        <Botao className="min-h-11 w-full" onClick={() => apagar(`Apagar a remarcação de ${nome}? A aula volta para ${rotuloAula(x.deEm!)}.`, () => cancelarRemarcacao(x.remarcacaoId!), 'apagarRem')}>Apagar remarcação</Botao>
+        <Botao className="min-h-11 w-full" onClick={() => apagar(`Apagar a remarcação de ${nome}? A aula volta para ${rotuloAula(x.deEm!)}.`, () => cancelarRemarcacao(x.remarcacaoId!))}>Apagar remarcação</Botao>
       )
     ) : null
     return (
       <Folha titulo={titulo} onFechar={fechar}>
-        {msg}
+        {aviso}
         <div className="space-y-2">
           {!feita && <Botao tipo="primario" className="min-h-11 w-full" disabled={!pronto} onClick={() => { setErro(''); setPasso({ id: 'remarcar' }) }}>Remarcar</Botao>}
           {TIPOS_DESMARCACAO.map((t) => (
@@ -309,7 +309,7 @@ export default function Agenda() {
     const daSemana = compromissosNoPeriodo(dados, seg, seg + 7 * DIA).filter((o) => !o.riscada)
     const opcoes = (horarios.dados?.livres ?? [])
       .map((h) => instanteNaSemana(seg, h))
-      .filter((t) => t > agora && t !== x.inicio && !daSemana.some((o) => o.alunoId === x.alunoId && chaveDe(o) !== chaveDe(x) && sobrepoe(t, o.inicio, duracaoAula)))
+      .filter((t) => t > agora && t !== x.inicio && t !== deEm && !daSemana.some((o) => o.alunoId === x.alunoId && chaveDe(o) !== chaveDe(x) && sobrepoe(t, o.inicio, duracaoAula)))
       .sort((a, b) => a - b)
     const rotuloExtra = (t: number) => {
       const outros = [...new Set(daSemana.filter((o) => o.alunoId !== x.alunoId && sobrepoe(t, o.inicio, duracaoAula)).map((o) => nomeDe(o.alunoId)))]

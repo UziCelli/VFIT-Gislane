@@ -10,12 +10,13 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 // Escolha de dia e horário: faixa de 7 dias (SEG..DOM) e, abaixo, os horários do dia. Só apresentação (quem usa decide o que fazer ao tocar).
 // `opcoes`: instantes (ms) já filtrados. Sem `semana` mostra só a semana das opções; com `semana` (segunda 00:00 SP) mostra setas.
-export default function SeletorDiaHora({ opcoes, sugeridos = [], rotuloExtra, escolhido, onEscolher, semana }: {
+export default function SeletorDiaHora({ opcoes, sugeridos = [], rotuloExtra, escolhido, onEscolher, semana, desligado }: {
   opcoes: number[]
   sugeridos?: number[]
   rotuloExtra?: (t: number) => string | null
   escolhido: number | null
   onEscolher: (t: number) => void
+  desligado?: boolean // desliga os horários (gravando)
   semana?: { segunda: number; anterior?: () => void; proxima?: () => void }
 }) {
   const segunda = semana?.segunda ?? segundaSP(opcoes.length ? Math.min(...opcoes) : Date.now())
@@ -80,8 +81,9 @@ export default function SeletorDiaHora({ opcoes, sugeridos = [], rotuloExtra, es
                   type="button"
                   aria-pressed={t === escolhido}
                   aria-label={`${DIAS_LONGOS[horarioDe(t).dia]} ${curta(t)} às ${hora}${sug ? ', sugerido' : ''}${extra ? `, ${extra}` : ''}`}
+                  disabled={desligado}
                   onClick={() => onEscolher(t)}
-                  className={classesOpcao(t === escolhido, `flex min-h-12 flex-col items-center justify-center rounded-xl text-base tabular-nums ${sug && t !== escolhido ? 'border-2 border-marca-300 bg-marca-500/20' : ''}`)}
+                  className={classesOpcao(t === escolhido, `flex min-h-12 flex-col items-center justify-center rounded-xl text-base tabular-nums disabled:opacity-50 ${sug && t !== escolhido ? 'border-2 border-marca-300 bg-marca-500/20' : ''}`)}
                 >
                   {hora}
                   {sug && <span className="text-xs font-normal">sugerido</span>}

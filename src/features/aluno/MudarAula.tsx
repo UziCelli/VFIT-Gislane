@@ -45,7 +45,7 @@ export default function MudarAula({ titulo, opcoes, destinos, erro, ocupado, onO
         </div>
       ) : vista === 'outro' ? (
         <div className="space-y-3">
-          {destinos.length === 0 ? <p className="text-sm text-slate-400">Sem horário livre nesta semana. Fale com o coach.</p> : <SeletorDiaHora opcoes={destinos} escolhido={null} onEscolher={onOutro} />}
+          {destinos.length === 0 ? <p className="text-sm text-slate-400">Sem horário livre nesta semana. Fale com o coach.</p> : <SeletorDiaHora opcoes={destinos} escolhido={null} desligado={ocupado} onEscolher={onOutro} />}
           <Botao className="w-full" disabled={ocupado} onClick={() => setVista('menu')}>Voltar</Botao>
         </div>
       ) : opcoes.acoes[vista] ? (

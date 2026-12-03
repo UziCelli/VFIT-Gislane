@@ -43,7 +43,7 @@ export type DadosAvaliacao = ReturnType<typeof useDadosAvaliacao>
 
 // Escolha de dia e horário da avaliação: seletor com setas de semana, só horários livres do coach; os perto da última avaliação
 // ficam "sugeridos". `trocar` = avaliação marcada que será trocada (aluno).
-export function SeletorAvaliacao({ d, props, trocar, mes, onFechar }: { d: DadosAvaliacao; props: Props; trocar?: Agendamento; mes?: string | null; onFechar: () => void }) {
+export function SeletorAvaliacao({ d, props, trocar, onFechar }: { d: DadosAvaliacao; props: Props; trocar?: Agendamento; onFechar: () => void }) {
   const { alunoId, max, porCoach, plano } = props
   const { agora, ags, geral, duracao } = d
   const semInternet = useSemInternet()
@@ -61,7 +61,6 @@ export function SeletorAvaliacao({ d, props, trocar, mes, onFechar }: { d: Dados
   const [confirmaJunto, setConfirmaJunto] = useState(false) // coach: já tem outro aluno no horário escolhido
   const outrosEm = (t: number) => outrosNoHorario(t, geral.ocup, duracao, alunoId)
   const limite = max ?? N_MAX_COACH
-  const opcoes = mes ? todos.filter((t) => mesDe(t) === mes) : todos
   const segunda = segundaSP(agora) + semana * 7 * DIA
 
   function confirmar() {
@@ -93,7 +92,7 @@ export function SeletorAvaliacao({ d, props, trocar, mes, onFechar }: { d: Dados
       {(estado ? estado.primeira : ultima === null) ? <p className="text-sm text-slate-400">{TEXTO_PRIMEIRA}</p> : sugestao ? <p className="text-sm text-slate-400">{sugestao}</p> : <p className="text-sm text-slate-400">Nenhum horário perto da última avaliação. Escolha o que preferir.</p>}
       {erro && <Aviso>{erro}</Aviso>}
       <SeletorDiaHora
-        opcoes={opcoes}
+        opcoes={todos}
         sugeridos={rec}
         rotuloExtra={(t) => { const o = porCoach ? outrosEm(t) : []; return o.length ? rotuloOcupantes(o.map((x) => x.alunoId), geral.nomes) : null }}
         escolhido={escolhido}

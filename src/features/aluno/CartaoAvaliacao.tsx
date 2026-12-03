@@ -34,6 +34,7 @@ export default function CartaoAvaliacao({ uid, plano, base }: { uid: string; pla
     })
   }
   const mudavel = marcada ? comAntecedencia(marcada.em, agora) : false
+  const avulsa = marcada ? Number(marcada.id.slice(-1)) > (plano?.avaliacoesMes ?? 0) : false // marcada pelo coach além do plano: a regra recusa trocar
   const proximo = estado?.mesComVaga && estado.mesComVaga !== mes ? estado.mesComVaga : null // "Agendar a de janeiro"
   const nomeProximo = proximo ? nomeDoMes(proximo) : ''
   return (
@@ -46,7 +47,7 @@ export default function CartaoAvaliacao({ uid, plano, base }: { uid: string; pla
           {marcada && (
             <div className="space-y-2">
               <p className="text-sm">Marcada: {rotulo(marcada.em)}</p>
-              {podeAgendar && <p className="text-xs text-slate-400">{nomeDoMes(marcada.mes)[0].toUpperCase() + nomeDoMes(marcada.mes).slice(1)}: {usadasNoMes(d.ags, marcada.mes)} de {max} {usadasNoMes(d.ags, marcada.mes) === 1 ? 'usada' : 'usadas'}</p>}
+              {podeAgendar && !estado?.mesAtualUsado && <p className="text-xs text-slate-400">{nomeDoMes(marcada.mes)[0].toUpperCase() + nomeDoMes(marcada.mes).slice(1)}: {usadasNoMes(d.ags, marcada.mes)} de {max} {usadasNoMes(d.ags, marcada.mes) === 1 ? 'usada' : 'usadas'}</p>}
               {!mudavel ? (
                 <p className="text-xs text-slate-400">Menos de 24 h: não dá mais para mudar</p>
               ) : cancelando ? (
@@ -56,7 +57,7 @@ export default function CartaoAvaliacao({ uid, plano, base }: { uid: string; pla
                 </div>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  <Botao onClick={() => setFolha('trocar')}>Trocar horário</Botao>
+                  {!avulsa && <Botao onClick={() => setFolha('trocar')}>Trocar horário</Botao>}
                   <Botao onClick={() => setCancelando(true)}>Cancelar</Botao>
                 </div>
               )}

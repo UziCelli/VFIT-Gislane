@@ -145,6 +145,8 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
 
   // Tocar no horário já salva (mesmas conferências do antigo "Confirmar").
   function remarcar(a: Aula, t: number) {
+    if (enviando) return
+    if (semInternet) return setErro(TEXTO_SEM_INTERNET)
     if (desm.dados.some((x) => x.em === a.inicio)) { setMudando(null); return setErro('Esta aula foi desmarcada. Escolha outra para remarcar.') } // origem desmarcada
     if (!pronto || !destinos(a).includes(t)) return setErro('Este horário não está mais disponível. Escolha outro.') // destino revalidado (reposição, avaliação ou aula nova)
     const semana = semanaDe(a.inicio)

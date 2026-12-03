@@ -50,6 +50,7 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, salvar
   function confirmar(t: number | null = escolhido) {
     if (porCoach && t !== null && !confirmaJunto && outrosEm(t).length > 0) return setConfirmaJunto(true)
     if (t === null || !alvo) return
+    if (semInternet) return setErro(TEXTO_SEM_INTERNET)
     // Revalida com os dados de agora (algo pode ter mudado desde o toque): o horário ainda precisa estar entre os possíveis.
     if (!todos.includes(t)) {
       setEscolhido(null)
@@ -78,6 +79,7 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, salvar
         <SeletorDiaHora
           opcoes={todos}
           escolhido={escolhido}
+          desligado={enviando}
           semana={{ segunda: ini, anterior: semana > 0 ? () => setSemana(semana - 1) : undefined, proxima: semana < SEMANAS_REPOSICAO - 1 ? () => setSemana(semana + 1) : undefined }}
           rotuloExtra={porCoach ? (t) => { const o = outrosEm(t); return o.length ? `com ${rotuloOcupantes(o.map((x) => x.alunoId), geral.nomes)}` : null } : undefined}
           onEscolher={(t) => { setConfirmaJunto(false); setEscolhido(t); if (salvarNoToque && !enviando) confirmar(t) }}

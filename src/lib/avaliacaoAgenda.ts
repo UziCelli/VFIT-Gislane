@@ -13,7 +13,6 @@ export interface Agendamento {
 const MIN = 60_000
 const DIA = 24 * 3600_000
 const SP = 3 * 3600_000
-export const SEMANAS_AVALIACAO = 4 // tela antiga (AgendarAvaliacao): sai quando ela passar a usar semanasAvaliacao(agora)
 export const DISTANCIA_MAX_MIN = 60 // "perto" da última avaliação: até 60 min de diferença na hora do dia
 export const N_MAX_COACH = 9 // o id usa um dígito; o coach não tem o limite do plano
 

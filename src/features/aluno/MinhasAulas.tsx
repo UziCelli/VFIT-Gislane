@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { cancelarReposicao, criarDesmarcacao, criarRemarcacao, cancelarRemarcacao, liberarOcupacao, acrescentarOcupacao } from '../../lib/acoes'
 import {
-  anoMesSP, aulasNoMes, comAntecedencia, DIAS_CURTOS, DURACAO_PADRAO, horarioDe, idRemarcacao, nomeMes, opcoesDeRemarcacao, podeCancelar, podeRemarcar, primeiroNLivre, remarcacoesNaSemana, rotuloAula,
+  anoMesSP, aulasNoMes, comAntecedencia, DIAS_CURTOS, eDoCoach, DURACAO_PADRAO, horarioDe, idRemarcacao, nomeMes, opcoesDeRemarcacao, podeCancelar, podeRemarcar, primeiroNLivre, remarcacoesNaSemana, rotuloAula,
   rotuloDia, segundaSP, semanaDe, type Aula, type PacoteBase,
 } from '../../lib/aulas'
 import { aulasDoAluno, reposicoesDoPlano, resumoPlano, textoAvaliacoes, textoPacoteAluno, type PlanoComId } from '../../lib/planos'
@@ -219,7 +219,9 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                   </div>
                   {a?.remarcada && a.deEm !== undefined && <p className="text-xs text-slate-400">Era {rotuloAula(a.deEm)}</p>}
                   {!a && <p className="text-xs text-slate-400">Você ganhou 1 reposição</p>}
-                  {a && !a.falta && (comAntecedencia(a.inicio, agora) ? (
+                  {a?.remarcada && a.remarcacaoId && eDoCoach({ id: a.remarcacaoId }) ? (
+                    <p className="text-xs text-slate-400">Remarcada pelo coach</p>
+                  ) : a && !a.falta && (comAntecedencia(a.inicio, agora) ? (
                     <Botao disabled={!pronto} onClick={() => { setMudando(a); setErro('') }}>Mudar</Botao>
                   ) : (
                     <p className="text-xs text-slate-400">menos de 24 h</p>

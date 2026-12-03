@@ -25,10 +25,10 @@ export default function CartaoAvaliacao({ uid, plano, base }: { uid: string; pla
   const futuras = ags.dados.filter((a) => a.em >= agora).sort((a, b) => a.em - b.em)
   if (!podeAgendar && futuras.length === 0) return null
   const usadas = usadasNoMes(ags.dados, mesDe(agora))
-  const cancelar = (id: string) => {
+  const cancelar = (id: string, em: number) => {
     setErro('')
     setCancelando(null)
-    apagarAgendamentoAvaliacao(id).catch((e) => {
+    apagarAgendamentoAvaliacao(id, em).catch((e) => {
       registrarErro('gravacao', `avaliacao-cancelar: ${(e as { code?: string })?.code ?? e}`, e)
       setErro('Não deu para cancelar. Tente de novo.')
     })
@@ -45,7 +45,7 @@ export default function CartaoAvaliacao({ uid, plano, base }: { uid: string; pla
               <p className="min-w-0 flex-1 text-sm text-slate-300">Marcada: {rotuloAvaliacao(a.em)} ({dataCurta(a.em)})</p>
               {comAntecedencia(a.em, agora) && (cancelando === a.id ? (
                 <>
-                  <Botao tipo="alerta" onClick={() => cancelar(a.id)}>Cancelar avaliação</Botao>
+                  <Botao tipo="alerta" onClick={() => cancelar(a.id, a.em)}>Cancelar avaliação</Botao>
                   <Botao onClick={() => setCancelando(null)}>Manter</Botao>
                 </>
               ) : (

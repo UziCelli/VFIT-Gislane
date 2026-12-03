@@ -13,6 +13,8 @@ import {
   collection,
   deleteDoc,
   deleteField,
+  FieldPath,
+  increment,
   doc,
   getDoc,
   getDocs,
@@ -2955,6 +2957,46 @@ describe('agenda', () => {
       await assertFails(setDoc(r, horarios({ livres: Array.from({ length: 505 }, (_, i) => ({ dia: i % 7, hora: '08:00' })) })));
       await assertFails(setDoc(r, horarios({ livres: 'x' })));
     });
+    describe('config/ocupacao', () => {
+      const base = Date.now();
+      const ts = (h: number) => Timestamp.fromMillis(base + h * H);
+      const mapa = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [String(base + (i + 1) * H), 1]));
+      const doc600 = (n: number) => ({ ocupados: mapa(n), ate: ts(1000), atualizadoEm: serverTimestamp() });
+      const k = (h: number) => new FieldPath('ocupados', String(base + h * H));
+      const semear = (ocupados: object = mapa(3)) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, 'config', 'ocupacao'), { ocupados, ate: ts(1000), atualizadoEm: Timestamp.now() }));
+      it('coach grava o doc inteiro; qualquer logado lê', async () => {
+        await assertSucceeds(setDoc(doc(db('coach'), 'config', 'ocupacao'), doc600(3)));
+        await assertSucceeds(getDoc(doc(db('ana'), 'config', 'ocupacao')));
+        await assertSucceeds(getDoc(doc(db('exp'), 'config', 'ocupacao')));
+        await assertFails(getDoc(doc(db(), 'config', 'ocupacao')));
+      });
+      it('limite de 600 chaves e chaves fixas', async () => {
+        const r = doc(db('coach'), 'config', 'ocupacao');
+        await assertSucceeds(setDoc(r, doc600(600)));
+        await assertFails(setDoc(r, doc600(601)));
+        await assertFails(setDoc(r, { ...doc600(1), ocupados: [ts(1)] }));
+        await assertFails(setDoc(r, { ...doc600(1), extra: 1 }));
+        await assertFails(setDoc(r, { ...doc600(1), atualizadoEm: Timestamp.fromMillis(1000) }));
+      });
+      it('aluno liberado mexe em até 2 chaves; não cria, não mexe em 3, não mexe em ate', async () => {
+        await assertFails(setDoc(doc(db('ana'), 'config', 'ocupacao'), doc600(1)));
+        await semear();
+        const r = doc(db('ana'), 'config', 'ocupacao');
+        await assertSucceeds(updateDoc(r, k(1), increment(1))); // 1 chave
+        await assertSucceeds(updateDoc(r, k(9), increment(1))); // chave nova
+        await assertSucceeds(updateDoc(r, k(2), increment(-1), k(3), increment(1))); // 2 chaves
+        await assertFails(updateDoc(r, k(1), increment(1), k(2), increment(1), k(3), increment(1))); // 3 chaves
+        await assertFails(updateDoc(r, k(1), increment(1), 'ate', ts(2000)));
+      });
+      it('aluno com pagamento vencido não mexe', async () => {
+        await semear();
+        await assertFails(updateDoc(doc(db('exp'), 'config', 'ocupacao'), k(1), increment(1)));
+      });
+      it('aluno não passa de 600', async () => {
+        await semear(mapa(600));
+        await assertFails(updateDoc(doc(db('ana'), 'config', 'ocupacao'), k(700), increment(1)));
+      });
+    });
     it('config com outro id continua fechada', async () => {
       await assertFails(setDoc(doc(db('coach'), 'config', 'outro'), horarios()));
       await assertFails(getDoc(doc(db('ana'), 'config', 'outro')));
@@ -2982,6 +3024,15 @@ describe('agenda', () => {
       await assertFails(setDoc(r, fixos({ extra: 1 })));
       await assertFails(setDoc(r, fixos({ atualizadoEm: Timestamp.fromMillis(5) })));
       await assertFails(setDoc(r, { fixos: [] }));
+    });
+    it('coach: juntos opcional, lista de até 7', async () => {
+      const r = doc(db('coach'), 'agenda', 'bia');
+      const sete = Array.from({ length: 7 }, (_, i) => ({ dia: i, hora: '08:00' }));
+      await assertSucceeds(setDoc(r, fixos({ juntos: [{ dia: 2, hora: '18:00' }] })));
+      await assertSucceeds(setDoc(r, fixos({ juntos: [] })));
+      await assertFails(setDoc(r, fixos({ juntos: [...sete, { dia: 1, hora: '09:00' }] })));
+      await assertFails(setDoc(r, fixos({ juntos: 'sim' })));
+      await assertFails(setDoc(r, fixos({ outra: [] })));
     });
   });
 

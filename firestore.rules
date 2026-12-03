@@ -362,13 +362,27 @@ service cloud.firestore {
     // horários em que o coach atende. Só o coach grava; quem está logado lê. A regra não itera a lista: o formato de
     // cada item é conferido só no app (src/lib/aulas.ts); o coach é o único que grava.
     match /config/{id} {
-      allow read: if signedIn() && (id == 'demo' || id == 'horarios');
+      allow read: if signedIn() && (id == 'demo' || id == 'horarios' || id == 'ocupacao');
       allow create, update: if isCoach() && id == 'demo'
         && request.resource.data.keys().hasOnly(['aberta', 'ate', 'whatsapp'])
         && request.resource.data.keys().hasAll(['aberta'])
         && request.resource.data.aberta is bool
         && (!('ate' in request.resource.data) || request.resource.data.ate is timestamp)
         && (!('whatsapp' in request.resource.data) || (request.resource.data.whatsapp is string && request.resource.data.whatsapp.matches('[0-9]{10,15}')));
+      // config/ocupacao = { ocupados: { "<ms>": nº de alunos } (até 600 chaves), ate, atualizadoEm }: só a contagem por instante (sem
+      // nomes nem uids), para o aluno esconder horários de outros alunos. O coach grava o doc inteiro; o aluno liberado só altera
+      // até 2 chaves por escrita (increment) e nunca cria o doc. A regra não confere o valor (±1): o pior caso continua sendo
+      // esconder ou liberar um horário até a coach recalcular (a Agenda dela mostra "Mesmo horário que X").
+      allow create, update: if isCoach() && id == 'ocupacao'
+        && request.resource.data.keys().hasOnly(['ocupados', 'ate', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['ocupados', 'ate', 'atualizadoEm'])
+        && request.resource.data.ocupados is map && request.resource.data.ocupados.size() <= 600
+        && request.resource.data.ate is timestamp
+        && request.resource.data.atualizadoEm == request.time;
+      allow update: if id == 'ocupacao' && liberado()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ocupados'])
+        && request.resource.data.ocupados is map && request.resource.data.ocupados.size() <= 600
+        && request.resource.data.ocupados.diff(resource.data.ocupados).affectedKeys().size() <= 2;
       allow create, update: if isCoach() && id == 'horarios'
         && request.resource.data.keys().hasOnly(['livres', 'duracaoMin'])
         && request.resource.data.keys().hasAll(['livres', 'duracaoMin'])
@@ -625,14 +639,15 @@ service cloud.firestore {
 
     // Agenda das aulas presenciais (fase 3, docs/plano-demo-planos-agenda.md). Horário sempre de São Paulo (UTC−03:00 fixo):
     // `- duration.value(3, 'h')` faz os campos UTC do timestamp virarem a hora local.
-    // agenda/{alunoId} = { fixos: [{ dia 0..6, hora 'HH:MM' }] (até 7), atualizadoEm }. Só o coach grava; o aluno lê a própria.
+    // agenda/{alunoId} = { fixos: [{ dia 0..6, hora 'HH:MM' }] (até 7), juntos? (fixos que a coach confirmou como "treinam juntos", até 7), atualizadoEm }. Só o coach grava; o aluno lê a própria.
     match /agenda/{alunoId} {
       allow list: if isCoach();
       allow get: if isCoach() || (signedIn() && alunoId == request.auth.uid);
       allow create, update: if isCoach()
-        && request.resource.data.keys().hasOnly(['fixos', 'atualizadoEm'])
+        && request.resource.data.keys().hasOnly(['fixos', 'atualizadoEm', 'juntos'])
         && request.resource.data.keys().hasAll(['fixos', 'atualizadoEm'])
         && request.resource.data.fixos is list && request.resource.data.fixos.size() <= 7
+        && (!('juntos' in request.resource.data) || (request.resource.data.juntos is list && request.resource.data.juntos.size() <= 7))
         && request.resource.data.atualizadoEm == request.time;
       allow delete: if isCoach();
     }

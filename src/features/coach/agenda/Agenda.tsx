@@ -2,15 +2,15 @@ import { collection, query, where } from 'firebase/firestore'
 import { useMemo, useState } from 'react'
 import type { Usuario } from '../../../lib/acesso'
 import { apagarDesmarcacao, cancelarReposicao, cancelarRemarcacao, criarDesmarcacao, salvarHorariosLivres, trocarTipoDesmarcacao } from '../../../lib/acoes'
-import { ocupanteDoOriginal, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, LIVRES_MAX, lerPacote, mesmoHorario, rotuloAula, segundaSP, type Horario } from '../../../lib/aulas'
+import { ocupanteDoOriginal, horarioDe, sobrepoe, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, LIVRES_MAX, lerPacote, mesmoHorario, rotuloAula, segundaSP, type Horario } from '../../../lib/aulas'
 import { db } from '../../../lib/firebase'
 import { useHoje, useLista, useSemInternet, TEXTO_SEM_INTERNET } from '../../../lib/hooks'
 import { registrarErro } from '../../../lib/log'
-import { aulasDoAluno, reposicoesDoPlano } from '../../../lib/planos'
+import { aulasDoAluno, reposicoesDoPlano, temAulas, tipoDoPlano } from '../../../lib/planos'
 import { usePlanos } from '../../../lib/usePlanos'
 import { apagarAgendamentoAvaliacao } from '../../../lib/acoes'
 import { rotuloAvaliacao } from '../../../lib/avaliacaoAgenda'
-import { useDesmarcacoes, useHorariosCoach, useReposicoes, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
+import { useDesmarcacoes, useHorariosCoach, useReposicoes, useSincronizarOcupacao, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
 import { conflitosDaMudanca, SEMANAS_SIMULACAO, textoPacoteEstendido, conflitoNoHorario, nDoCoach, textoConflito, rotuloSelo, saldoReposicao, TIPOS_DESMARCACAO, type Desmarcacao, type TipoDesmarcacao } from '../../../lib/reposicoes'
 import { mesDe, nomeDoMes } from '../../../lib/avaliacaoAgenda'
 import { usadasNoMes } from '../../../lib/reposicoes'
@@ -28,6 +28,7 @@ const primeiro = (n: string) => n.trim().split(/\s+/)[0] || n
 // Sem controle de vagas: o aluno não vê a agenda dos outros; o coach vê tudo aqui e pode apagar uma remarcação.
 export default function Agenda() {
   const agora = useHoje().getTime()
+  useSincronizarOcupacao(agora)
   const horarios = useHorariosCoach()
   const fixos = useTodosFixos()
   const remarcacoes = useTodasRemarcacoes()
@@ -51,8 +52,10 @@ export default function Agenda() {
   const perfis = new Map(ativos.map((a) => [a.id, a]))
   // Dia a dia: instante do início do dia -> aulas { aluno, inicio, remarcacao }.
   const seg = segundaSP(agora)
+  const duracaoAula = horarios.dados?.duracaoMin ?? DURACAO_PADRAO
   type Linha = { alunoId: string; inicio: number; remarcada: boolean; deEm?: number; remarcacaoId?: string; bloqueadaPor?: number; reposicao?: boolean; reposicaoId?: string; falta?: boolean; desm?: Desmarcacao }
   const porDia = new Map<number, Linha[]>()
+  const semAulas: string[] = []
   const fimJanela2 = seg + 14 * DIA
   for (const [alunoId, f] of fixos.dados) {
     if (!nomes.has(alunoId)) continue
@@ -61,7 +64,11 @@ export default function Agenda() {
     const plano = planos.find((p) => p.id === perfil?.planoId) ?? null
     // Consultoria não tem aulas; pacote mostra só as aulas do pacote (fechado = nenhuma depois da última).
     const desmDele = desm.dados.filter((x) => x.alunoId === alunoId)
-    const aulasDele = aulasDoAluno(plano, f, dele, lerPacote(perfil), agora, 2, desmDele, repos.dados.filter((x) => x.alunoId === alunoId)).doPlano
+    const sit = aulasDoAluno(plano, f, dele, lerPacote(perfil), agora, 2, desmDele, repos.dados.filter((x) => x.alunoId === alunoId))
+    const aulasDele = sit.doPlano
+    // Horários salvos que não aparecem na agenda: plano sem aulas ou pacote fechado.
+    if (f.length > 0 && !temAulas(tipoDoPlano(plano))) semAulas.push(`${primeiro(nomes.get(alunoId) ?? '')} tem horários salvos, mas o plano dele não tem aulas presenciais. Por isso não aparece aqui.`)
+    else if (f.length > 0 && sit.pacote?.fechado) semAulas.push(`${primeiro(nomes.get(alunoId) ?? '')} tem horários salvos, mas o pacote dele fechou. Por isso não aparece aqui.`)
     // Aulas desmarcadas (repoe/cancelada) saem da lista do aluno, mas o coach as vê riscadas com o selo do tipo.
     for (const x of desmDele) {
       // Aula remarcada desmarcada pelo coach: a marca fica na origem (`deEm`) e a linha riscada aparece no destino.
@@ -84,6 +91,24 @@ export default function Agenda() {
     const dia = seg + Math.floor((v.em - seg) / DIA) * DIA
     avPorDia.set(dia, [...(avPorDia.get(dia) ?? []), v])
   }
+  // Outros alunos no mesmo horário (pela duração) entre as linhas do dia, sem as desmarcadas repoe/cancelada.
+  // "Junto" quando a coach confirmou (fixo de um dos dois no `juntos`); senão "Mesmo horário".
+  type NoDia = { alunoId: string; inicio: number; junta: boolean }
+  const vivas = (d: number): NoDia[] => [
+    ...(porDia.get(d) ?? []).filter((l) => !(l.desm && l.desm.tipo !== 'falta')).map((l) => ({ alunoId: l.alunoId, inicio: l.inicio, junta: !l.remarcada && !l.reposicao && !!fixos.juntos.get(l.alunoId)?.some((h) => mesmoHorario(h, horarioDe(l.inicio))) })),
+    ...(avPorDia.get(d) ?? []).map((v) => ({ alunoId: v.alunoId, inicio: v.em, junta: false })),
+  ]
+  const selosDe = (d: number, alunoId: string, inicio: number, minhaJunta: boolean) => {
+    const outros = vivas(d).filter((o) => o.alunoId !== alunoId && sobrepoe(inicio, o.inicio, duracaoAula))
+    const nome = (l: NoDia[]) => [...new Set(l.map((o) => primeiro(nomes.get(o.alunoId) ?? '')))].join(', ')
+    return { juntos: nome(outros.filter((o) => minhaJunta || o.junta)), mesmo: nome(outros.filter((o) => !minhaJunta && !o.junta)) }
+  }
+  const SelosHorario = ({ s }: { s: { juntos: string; mesmo: string } }) => (
+    <>
+      {s.juntos && <span className="rounded-full bg-sky-500/20 px-2 py-1 text-xs font-semibold text-sky-300">Junto com {s.juntos}</span>}
+      {s.mesmo && <span className="rounded-full bg-amber-500/20 px-2 py-1 text-xs font-semibold text-amber-300">Mesmo horário que {s.mesmo}</span>}
+    </>
+  )
   // Reposições por aluno: saldo para marcar e o uso do mês ("já usou X de N em dezembro"; o coach não é bloqueado pelo limite).
   const mesAgora = mesDe(agora)
   const saldos = ativos
@@ -96,7 +121,6 @@ export default function Agenda() {
     .filter((x) => x.n > 0)
   // Só deixa gravar ou restaurar horário com tudo carregado.
   const pronto = !fixos.carregando && !remarcacoes.carregando && !avaliacoes.carregando && !desm.carregando && !repos.carregando && !horarios.carregando
-  const duracaoAula = horarios.dados?.duracaoMin ?? DURACAO_PADRAO
   const carregando = (fixos.carregando || alunos.carregando) && fixos.dados.size === 0
   const semanas = [0, 1].map((s) => Array.from({ length: 7 }, (_, i) => seg + (s * 7 + i) * DIA))
   // Avaliações depois destas duas semanas (dá para agendar até 4 semanas à frente): lista própria, com o mesmo Apagar.
@@ -116,7 +140,8 @@ export default function Agenda() {
           {saldos.map((x) => <p key={x.id} className="text-sm text-slate-300">{primeiro(x.nome)}: {x.n} {x.n === 1 ? 'reposição' : 'reposições'} para marcar{x.usadas}</p>)}
         </Cartao>
       )}
-      <p className="mb-4 text-xs text-slate-400">Horário de São Paulo. Não há limite de vagas: se dois alunos caírem no mesmo horário, apague uma remarcação.</p>
+      <p className="mb-4 text-xs text-slate-400">Horário de São Paulo. Dois alunos no mesmo horário só com a sua confirmação de que treinam juntos.</p>
+      {semAulas.map((t) => <Cartao key={t} className="mb-2 !p-3 text-sm text-amber-300">{t}</Cartao>)}
       {carregando ? (
         <p className="text-slate-400">Carregando…</p>
       ) : fixos.dados.size === 0 && avaliacoes.dados.length === 0 ? (
@@ -143,6 +168,7 @@ export default function Agenda() {
                           <span className="w-12 font-semibold tabular-nums">{rotuloAvaliacao(v.em).slice(-5)}</span>
                           <span className="min-w-0 flex-1 truncate">{primeiro(nomes.get(v.alunoId) ?? '')}</span>
                           <span className="rounded-full bg-emerald-500/20 px-2 py-1 text-xs font-semibold text-emerald-300">Avaliação</span>
+                          <SelosHorario s={selosDe(d, v.alunoId, v.em, false)} />
                           {apagando === v.id ? (
                             <>
                               <Botao tipo="alerta" onClick={() => { setErro(''); apagarAgendamentoAvaliacao(v.id).catch(falha); setApagando(null) }}>Apagar</Botao>
@@ -203,6 +229,7 @@ export default function Agenda() {
                               <span className={`w-12 font-semibold tabular-nums ${a.desm && a.desm.tipo !== 'falta' ? 'line-through opacity-60' : ''}`}>{rotuloAula(a.inicio).slice(4)}</span>
                               <span className={`min-w-0 flex-1 truncate ${a.desm && a.desm.tipo !== 'falta' ? 'line-through opacity-60' : ''}`}>{primeiro(nomes.get(a.alunoId) ?? '')}</span>
                               {a.desm && <span className="rounded-full bg-red-500/20 px-2 py-1 text-xs font-semibold text-red-300">{rotuloSelo(a.desm.tipo)}</span>}
+                              {!(a.desm && a.desm.tipo !== 'falta') && <SelosHorario s={selosDe(d, a.alunoId, a.inicio, !a.remarcada && !a.reposicao && !!fixos.juntos.get(a.alunoId)?.some((h) => mesmoHorario(h, horarioDe(a.inicio))))} />}
                               {a.reposicao && <span className="rounded-full bg-sky-500/20 px-2 py-1 text-xs font-semibold text-sky-300">Reposição</span>}
                               {a.remarcada && a.deEm !== undefined && <span className="rounded-full bg-amber-500/20 px-2 py-1 text-xs font-semibold text-amber-300">Remarcada de {rotuloAula(a.deEm)}</span>}
                               {a.reposicao && a.reposicaoId && (apagando === a.reposicaoId ? (

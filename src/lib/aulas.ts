@@ -159,14 +159,25 @@ export function remarcacoesEmConflito(fixosNovos: Horario[], remarcacoes: Remarc
 }
 export const proximas = (aulas: Aula[], agora: number) => aulas.filter((a) => a.inicio >= agora)
 
-export const remarcacoesNaSemana = (remarcacoes: Remarcacao[], semana: string) => remarcacoes.filter((r) => r.semana === semana).length
+// Faixas do n no id (firestore.rules): o aluno usa 1..remarcacoesSemana (0..2); o coach usa 5..9, que não gasta a cota do aluno.
+export const N_REMARCACAO_COACH_MIN = 5
+export const N_REMARCACAO_COACH_MAX = 9
+export const eDoCoach = (r: Pick<Remarcacao, 'id'>) => Number(r.id.slice(r.id.lastIndexOf('_') + 1)) >= N_REMARCACAO_COACH_MIN
 
-// Primeiro n (1..max) livre para o id `{uid}_{semana}_{n}`; null se o limite da semana já foi usado.
-export function primeiroNLivre(remarcacoes: Remarcacao[], uid: string, semana: string, max: number): number | null {
+// Remarcações do aluno na semana ("Remarcações: X de N"): as do coach não contam.
+export const remarcacoesNaSemana = (remarcacoes: Remarcacao[], semana: string) => remarcacoes.filter((r) => r.semana === semana && !eDoCoach(r)).length
+
+const nLivre = (remarcacoes: Remarcacao[], uid: string, semana: string, de: number, ate: number): number | null => {
   const usados = new Set(remarcacoes.map((r) => r.id))
-  for (let n = 1; n <= max; n++) if (!usados.has(`${uid}_${semana}_${n}`)) return n
+  for (let n = de; n <= ate; n++) if (!usados.has(idRemarcacao(uid, semana, n))) return n
   return null
 }
+// Primeiro n (1..max, nunca na faixa do coach) livre para o id `{uid}_{semana}_{n}`; null se o limite da semana já foi usado.
+export const primeiroNLivre = (remarcacoes: Remarcacao[], uid: string, semana: string, max: number) =>
+  nLivre(remarcacoes, uid, semana, 1, Math.min(max, N_REMARCACAO_COACH_MIN - 1))
+// n para a remarcação do coach (5..9); null se a faixa da semana está cheia.
+export const nLivreCoach = (remarcacoes: Remarcacao[], uid: string, semana: string) =>
+  nLivre(remarcacoes, uid, semana, N_REMARCACAO_COACH_MIN, N_REMARCACAO_COACH_MAX)
 export const idRemarcacao = (uid: string, semana: string, n: number) => `${uid}_${semana}_${n}`
 
 // Mais de 24 h à frente (24 h exatas não conta no app: a regra confere com a hora do servidor, um pouco depois).

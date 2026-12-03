@@ -21,7 +21,7 @@ import {
 } from 'firebase/auth'
 import { FirebaseError } from 'firebase/app'
 import { registrarErro } from './log'
-import { idAgendamento, mesDe } from './avaliacaoAgenda'
+import { idAgendamento, mesDe, type Agendamento } from './avaliacaoAgenda'
 import { idDaTroca, idDesmarcacao, type Desmarcacao, type TipoDesmarcacao } from './reposicoes'
 import { idRemarcacao, mesmoHorario, ordenarHorarios, semanaDe, type Horario } from './aulas'
 import { acompanharSeries, chavesDeSeries } from './seriesPendentes'
@@ -165,6 +165,23 @@ export async function criarRemarcacao(uid: string, n: number, deEm: number, para
   avisarCoach('remarcou')
 }
 
+// Coach remarca a aula de um aluno (fase 7): `n` da faixa do coach (nLivreCoach, 5..9: não gasta a cota do aluno), sem 24 h nem livres.
+// Apaga no mesmo lote a remarcação anterior da mesma aula (`anteriorId`, do aluno ou do coach); `deEm` = o horário fixo original. Sem push.
+// config/ocupacao: a regra não deixa o coach somar ±1 (ele regrava o doc inteiro), e a Agenda do coach já recalcula (useSincronizarOcupacao).
+export function criarRemarcacaoCoach(alunoId: string, n: number, deEm: number, paraEm: number, anteriorId?: string) {
+  const semana = semanaDe(deEm)
+  const lote = writeBatch(db)
+  if (anteriorId) lote.delete(doc(db, 'remarcacoes', anteriorId))
+  lote.set(doc(db, 'remarcacoes', idRemarcacao(alunoId, semana, n)), {
+    alunoId,
+    deEm: Timestamp.fromMillis(deEm),
+    paraEm: Timestamp.fromMillis(paraEm),
+    semana,
+    criadaEm: serverTimestamp(),
+  })
+  return lote.commit()
+}
+
 // Aluno (com mais de 24 h) ou coach: apaga a remarcação e a aula volta ao horário fixo.
 // Do aluno: passe `aluno` ({ paraEm, deEm }) para liberar o horário novo e reocupar o original em config/ocupacao.
 export async function cancelarRemarcacao(id: string, aluno?: { paraEm: number; deEm: number }) {
@@ -181,6 +198,22 @@ export async function criarAgendamentoAvaliacao(alunoId: string, n: number, em: 
     void acrescentarOcupacao(em)
     avisarCoach('avaliacao')
   }
+}
+// Aluno troca o horário da própria avaliação (fase 7), com o antigo a mais de 24 h. Mesmo mês: update de `em` (o id leva o mês).
+// Outro mês: apaga e cria no mesmo lote, com `n` = primeiroNLivre do mês novo (ignorado no mesmo mês). Ocupação e aviso como ao agendar.
+export async function trocarAgendamentoAvaliacao(antigo: Agendamento, em: number, n: number) {
+  const mes = mesDe(em)
+  const novo = { em: Timestamp.fromMillis(em), criadaEm: serverTimestamp() }
+  if (mes === antigo.mes) await updateDoc(doc(db, 'agendamentosAvaliacao', antigo.id), novo)
+  else {
+    const lote = writeBatch(db)
+    lote.delete(doc(db, 'agendamentosAvaliacao', antigo.id))
+    lote.set(doc(db, 'agendamentosAvaliacao', idAgendamento(antigo.alunoId, mes, n)), { alunoId: antigo.alunoId, mes, ...novo })
+    await lote.commit()
+  }
+  void liberarOcupacao(antigo.em)
+  void acrescentarOcupacao(em)
+  avisarCoach('avaliacao')
 }
 export async function apagarAgendamentoAvaliacao(id: string, liberarEm?: number) {
   await deleteDoc(doc(db, 'agendamentosAvaliacao', id))

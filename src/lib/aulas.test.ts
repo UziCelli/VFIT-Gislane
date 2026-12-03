@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   anoMesSP, aulasDoPacote, aulasNoMes, feitasDoPacote, lerPacote, nomeMes, rotuloDia, situacaoPacote,
   aulasDasSemanas, comAntecedencia, horarioDe, instanteNaSemana, lerFixos, lerHorarios, lerRemarcacao, opcoesDeRemarcacao,
-  ocupanteDoOriginal, podeCancelar, podeRemarcar, remarcacoesEmConflito, primeiroNLivre, proximas, remarcacoesNaSemana, rotuloAula, segundaSP, semanaDe, textoRemarcou, ordenarHorarios, type Remarcacao,
+  eDoCoach, nLivreCoach, ocupanteDoOriginal, podeCancelar, podeRemarcar, remarcacoesEmConflito, primeiroNLivre, proximas, remarcacoesNaSemana, rotuloAula, segundaSP, semanaDe, textoRemarcou, ordenarHorarios, type Remarcacao,
 } from './aulas'
 
 const H = 3600_000
@@ -132,6 +132,28 @@ describe('podeRemarcar e n livre', () => {
     expect(primeiroNLivre([r1, r2], 'ana', '2026-12-07', 2)).toBeNull()
     expect(primeiroNLivre([r1], 'ana', '2026-12-14', 1)).toBe(1) // outra semana
     expect(remarcacoesNaSemana([r1, r2], '2026-12-07')).toBe(2)
+  })
+})
+
+describe('remarcação do coach (n de 5 a 9)', () => {
+  const doAluno = rem('ana_2026-12-07_1', '2026-12-08 18:00', '2026-12-09 18:00')
+  const doCoach = rem('ana_2026-12-07_5', '2026-12-10 18:00', '2026-12-11 18:00')
+  it('não conta nas remarcações do aluno', () => {
+    expect(eDoCoach(doCoach)).toBe(true)
+    expect(eDoCoach(doAluno)).toBe(false)
+    expect(remarcacoesNaSemana([doAluno, doCoach], '2026-12-07')).toBe(1)
+    expect(primeiroNLivre([doCoach], 'ana', '2026-12-07', 1)).toBe(1)
+  })
+  it('o n do aluno nunca entra na faixa do coach', () => {
+    const quatro = [1, 2, 3, 4].map((n) => rem(`ana_2026-12-07_${n}`, '2026-12-08 18:00', '2026-12-09 18:00'))
+    expect(primeiroNLivre(quatro, 'ana', '2026-12-07', 9)).toBeNull()
+  })
+  it('nLivreCoach usa 5..9', () => {
+    expect(nLivreCoach([], 'ana', '2026-12-07')).toBe(5)
+    expect(nLivreCoach([doAluno, doCoach], 'ana', '2026-12-07')).toBe(6)
+    expect(nLivreCoach([doCoach], 'ana', '2026-12-14')).toBe(5) // outra semana
+    const cheias = [5, 6, 7, 8, 9].map((n) => rem(`ana_2026-12-07_${n}`, '2026-12-08 18:00', '2026-12-09 18:00'))
+    expect(nLivreCoach(cheias, 'ana', '2026-12-07')).toBeNull()
   })
 })
 

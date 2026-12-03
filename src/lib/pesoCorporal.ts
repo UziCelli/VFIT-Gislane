@@ -1,3 +1,5 @@
+import { ajusteDe, resolverExercicio } from '../data/catalogo'
+
 // Fração do peso do corpo que o exercício move (plano-volume.md, seção 5).
 // Fontes: Winter 2009 (massa dos segmentos); Ebben et al. 2011 (flexões).
 const TABELA: [RegExp, number][] = [
@@ -25,7 +27,11 @@ export function fracaoPC(nome: string) {
 // Exercícios em que o corpo É a carga: já vêm com "somar peso corporal" marcado (se o slot ainda não tem carga).
 // Barra fixa, flexão de braços, abdominal no solo sem carga extra, superman/paraquedista e agachamento sem implemento.
 // Fica de fora: flexão nórdica/de joelhos/palmar, agachamento com barra/halter/Smith/máquina, abdominal de máquina/polia/peso.
+// Carga corrigida pelo coach no catálogo (ajustesCatalogo) vence a regra pelo nome; sem correção, nada muda.
 export function corpoEhCarga(nome: string) {
+  const e = resolverExercicio(nome)
+  const aj = e && ajusteDe(e.id)?.carga
+  if (aj) return aj === 'corporal'
   const n = semAcento(nome).trim()
   if (/^barra fixa|^flexao de bracos|^agachamento com peso do corpo$|^superman$|^paraquedista$/.test(n)) return true
   return /^abdominal (infra no solo|tesoura|recolhimento)/.test(n) && !/peso|caneleira|anilha|halter|maquina|polia|cabo/.test(n)

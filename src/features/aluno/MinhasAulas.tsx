@@ -1,16 +1,16 @@
 import { useState } from 'react'
-import { apagarDesmarcacao, cancelarReposicao, criarDesmarcacao, criarRemarcacao, cancelarRemarcacao } from '../../lib/acoes'
+import { apagarDesmarcacao, cancelarReposicao, criarDesmarcacao, criarRemarcacao, cancelarRemarcacao, liberarOcupacao, acrescentarOcupacao } from '../../lib/acoes'
 import {
-  anoMesSP, aulasNoMes, DURACAO_PADRAO, horarioDe, nomeMes, opcoesDeRemarcacao, podeCancelar, podeRemarcar, primeiroNLivre, remarcacoesNaSemana, rotuloAula,
+  anoMesSP, aulasNoMes, DURACAO_PADRAO, horarioDe, mesmoHorario, nomeMes, opcoesDeRemarcacao, podeCancelar, podeRemarcar, primeiroNLivre, remarcacoesNaSemana, rotuloAula,
   rotuloDia, segundaSP, semanaDe, textoRemarcou, type Aula, type Horario, type PacoteBase,
 } from '../../lib/aulas'
 import { aulasDoAluno, reposicoesDoPlano, resumoPlano, textoAvaliacoes, textoPacoteAluno, type PlanoComId } from '../../lib/planos'
 import { TEXTO_SEM_INTERNET, useHoje, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import { usePlanoDoAluno } from '../../lib/usePlanos'
-import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach } from '../../lib/useAgenda'
+import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach, useLivreDeOutros } from '../../lib/useAgenda'
 import { bateComAvaliacao, mesDe, nomeDoMes, rotuloAvaliacao } from '../../lib/avaliacaoAgenda'
-import { mostraCartaoAulas, conflitosDaMudanca, SEMANAS_SIMULACAO, textoPacoteEstendido, N_REPOE_COACH_MAX, podeCancelarReposicao, podeDesmarcar, primeiroNLivre as primeiroNDesmarcacao, saldoReposicao, textoDesmarcar, textoSaldo, textoUsadasMes, usadasNoMes } from '../../lib/reposicoes'
+import { mostraCartaoAulas, aulasQueEntram, conflitosDaMudanca, SEMANAS_SIMULACAO, textoPacoteEstendido, N_REPOE_COACH_MAX, podeCancelarReposicao, podeDesmarcar, primeiroNLivre as primeiroNDesmarcacao, saldoReposicao, textoDesmarcar, textoSaldo, textoUsadasMes, usadasNoMes } from '../../lib/reposicoes'
 import MarcarReposicao from '../agenda/MarcarReposicao'
 import { diasDe, horasDe } from '../../lib/painelHorarios'
 import PainelHorarios from '../agenda/PainelHorarios'
@@ -93,9 +93,10 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
   const comAulas = !!plano && (plano.tipo === 'mensal' || plano.tipo === 'pacote')
   const { todas, futuras, pacote, fixos, rem, desm, repos, carregando: carregandoAulas } = useAulasDoAluno(uid, plano ?? { tipo: 'online' }, base, agora)
   // Só deixa gravar horário com tudo carregado (aulas, remarcações, desmarcações, reposições, avaliações e horários do coach).
-  const pronto = !carregandoAulas && !ags.carregando && !horarios.carregando
+  const livreDeOutros = useLivreDeOutros(uid, true, duracao, [...todas.map((a) => a.inicio), ...ags.dados.map((v) => v.em)])
+  const pronto = !carregandoAulas && !ags.carregando && !horarios.carregando && !livreDeOutros.carregando
   // Destinos possíveis de remarcação com os dados de agora (a lista da tela e a revalidação do confirmar usam a mesma conta).
-  const destinos = (a: Aula) => (horarios.dados ? opcoesDeRemarcacao(a, horarios.dados.livres, todas, agora, duracao).filter((t) => !bateComAvaliacao(t, ags.dados, duracao)) : [])
+  const destinos = (a: Aula) => (horarios.dados ? opcoesDeRemarcacao(a, horarios.dados.livres, todas, agora, duracao).filter((t) => !bateComAvaliacao(t, ags.dados, duracao) && livreDeOutros(t)) : [])
   const seg = segundaSP(agora)
   // Reposições além das 2 semanas da lista: ficam numa seção própria (senão o aluno não as veria nem cancelaria).
   const reposDepois = repos.dados.filter((x) => x.em >= seg + 14 * DIA).sort((a, b) => a.em - b.em)
@@ -112,17 +113,25 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
   function desmarcar(a: Aula) {
     const n = primeiroNDesmarcacao(desm.dados, uid, mesDe(a.inicio), Math.min(reposMes, N_REPOE_COACH_MAX))
     if (n === null) return setErro('Você já usou as reposições deste mês. Fale com o coach.')
+    let entram: number[] = []
     // Regra única: simula a lista sem e com a desmarcação (pacote se estende) e confere a aula que entra contra avaliações e reposições.
     {
       const sim = (d: typeof desm.dados) => aulasDoAluno(plano ?? null, fixos.dados, rem.dados, base, agora, SEMANAS_SIMULACAO, d, repos.dados).fixas
       const nova = { id: 'simulada', alunoId: uid, em: a.inicio, tipo: 'repoe' as const }
-      const c = conflitosDaMudanca(sim(desm.dados), sim([...desm.dados, nova]), repos.dados, ags.dados, agora, duracao)[0]
+      const antes = sim(desm.dados)
+      const depois = sim([...desm.dados, nova])
+      const c = conflitosDaMudanca(antes, depois, repos.dados, ags.dados, agora, duracao)[0]
       if (c) { setDesmarcando(null); return setErro(textoPacoteEstendido(c, 'aluno')) }
+      // Pacote: a aula que entra no fim também não pode cair em horário de outro aluno, e passa a contar na ocupação.
+      entram = aulasQueEntram(antes, depois, agora).map((x) => x.inicio)
+      const ocupada = entram.find((t) => !livreDeOutros(t))
+      if (ocupada !== undefined) { setDesmarcando(null); return setErro(`A aula extra do pacote cairia em ${rotuloAula(ocupada)}, horário de outro aluno. Fale com o coach.`) }
     }
     setErro('')
     setDesmarcando(null)
     if (aula?.inicio === a.inicio) { setAula(null); setNovo(null) } // fecha a remarcação aberta desta aula
-    criarDesmarcacao(uid, n, a.inicio, 'repoe', false).catch(falha)
+    // Depois de o servidor aceitar, tira o aluno da contagem do horário (os colegas, se houver, continuam nela).
+    criarDesmarcacao(uid, n, a.inicio, 'repoe', false).then(() => { void liberarOcupacao(a.inicio); for (const t of entram) void acrescentarOcupacao(t) }).catch(falha)
   }
 
   function confirmar() {
@@ -191,7 +200,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                         <div className="w-full space-y-2">
                           <p className="text-sm">Cancelar a reposição de {rotuloAvaliacao(a.inicio)}? O crédito volta para você.</p>
                           <div className="flex gap-2">
-                            <Botao tipo="alerta" onClick={() => { setErro(''); cancelarReposicao(a.reposicaoId!).catch(falha); setCancelandoRepo(null) }}>Cancelar reposição</Botao>
+                            <Botao tipo="alerta" onClick={() => { setErro(''); cancelarReposicao(a.reposicaoId!, a.inicio).catch(falha); setCancelandoRepo(null) }}>Cancelar reposição</Botao>
                             <Botao onClick={() => setCancelandoRepo(null)}>Manter</Botao>
                           </div>
                         </div>
@@ -199,10 +208,10 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                         <Botao onClick={() => setCancelandoRepo(a.reposicaoId!)}>Cancelar reposição</Botao>
                       )
                     )}
-                    {pronto && a.remarcacaoId && a.deEm !== undefined && rem.dados.some((r) => r.id === a.remarcacaoId && podeCancelar(r, agora, todas, duracao) && !bateComAvaliacao(r.deEm, ags.dados, duracao)) && (
+                    {pronto && a.remarcacaoId && a.deEm !== undefined && rem.dados.some((r) => r.id === a.remarcacaoId && podeCancelar(r, agora, todas, duracao) && !bateComAvaliacao(r.deEm, ags.dados, duracao) && livreDeOutros(r.deEm)) /* outro aluno pode ter ocupado o horário original */ && (
                       cancelando === a.remarcacaoId ? (
                         <>
-                          <Botao tipo="alerta" onClick={() => { setErro(''); cancelarRemarcacao(a.remarcacaoId!).catch(falha); setCancelando(null) }}>Voltar para {rotuloAula(a.deEm)}</Botao>
+                          <Botao tipo="alerta" onClick={() => { setErro(''); cancelarRemarcacao(a.remarcacaoId!, { paraEm: a.inicio, deEm: a.deEm! }).catch(falha); setCancelando(null) }}>Voltar para {rotuloAula(a.deEm)}</Botao>
                           <Botao onClick={() => setCancelando(null)}>Manter</Botao>
                         </>
                       ) : (
@@ -253,7 +262,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                   <div className="w-full space-y-2">
                     <p className="text-sm">Cancelar a reposição de {rotuloAvaliacao(x.em)}? O crédito volta para você.</p>
                     <div className="flex gap-2">
-                      <Botao tipo="alerta" onClick={() => { setErro(''); cancelarReposicao(x.id).catch(falha); setCancelandoRepo(null) }}>Cancelar reposição</Botao>
+                      <Botao tipo="alerta" onClick={() => { setErro(''); cancelarReposicao(x.id, x.em).catch(falha); setCancelandoRepo(null) }}>Cancelar reposição</Botao>
                       <Botao onClick={() => setCancelandoRepo(null)}>Manter</Botao>
                     </div>
                   </div>

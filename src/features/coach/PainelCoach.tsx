@@ -18,6 +18,7 @@ import { Aviso, Tela } from '../../ui'
 import { IcBalao, IcCasa, IcGrupo, IcLivro, IcPessoa, IcPrancheta, IcSair, IcSino, IcTrofeu } from '../../icones'
 import { BarraAbas, Bolha, Brilho } from '../../vidro'
 import BotaoSair, { useSair } from '../auth/BotaoSair'
+import { useAjustesCatalogo } from '../catalogo/useAjustes'
 import { useExerciciosProprios } from '../catalogo/useProprios'
 import { AvisoPropostaMcp } from '../conta/AvisoPropostaMcp'
 import { useSugestoesFisio } from '../fisio/useSugestoes'
@@ -135,6 +136,7 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
   const [semFator, setSemFator] = useState(false)
   const [tutorial, setTutorial] = useState(tutorialCoachNaoVisto)
   const { lista: propostasMcp, verificando: verificandoMcp } = usePropostasMcp(true) // treinos que o assistente (Claude, ChatGPT…) preparou e aguardam o coach
+  useAjustesCatalogo() // correções do coach no catálogo base: carga por lado, equipamento e degrau de carga
   useExerciciosProprios() // exercícios cadastrados pelo coach: entram na busca da montagem do treino e nas pílulas
   useEffect(() => baixarDepois(TELAS), [])
   useEffect(() => {

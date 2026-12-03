@@ -77,6 +77,14 @@ export function lerHorarios(d: unknown): HorariosCoach | null {
 export const lerFixos = (d: unknown): Horario[] =>
   d && typeof d === 'object' ? lerLista((d as Record<string, unknown>).fixos, FIXOS_MAX) : []
 
+// agenda/{alunoId}.juntos: fixos que a coach confirmou como "treinam juntos" (só os que também estão em fixos).
+export const lerJuntos = (d: unknown): Horario[] => {
+  if (!d || typeof d !== 'object') return []
+  const x = d as Record<string, unknown>
+  const fixos = lerLista(x.fixos, FIXOS_MAX)
+  return lerLista(x.juntos, FIXOS_MAX).filter((h) => fixos.some((f) => mesmoHorario(f, h)))
+}
+
 const ms = (v: unknown): number | null => {
   if (v && typeof (v as { toMillis?: unknown }).toMillis === 'function') {
     const n = (v as { toMillis: () => number }).toMillis()

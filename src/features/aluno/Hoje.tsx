@@ -2,7 +2,7 @@ import { collection, doc as docRef, query, where } from 'firebase/firestore'
 import { AnimatePresence, m, useAnimationControls, useReducedMotion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { prescreverSessao, type Meso } from '../../engine'
-import { comVolta, diasDaSemana, semanaDeVolta, travado, treinoDeHoje } from '../../lib/agenda'
+import { comVolta, diaDoFeito, diasDaSemana, semanaAbreEm, semanaDeVolta, travado, treinoDeHoje } from '../../lib/agenda'
 import { repsAbaixo, type RegistroAlerta } from '../../lib/alertas'
 import { db } from '../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useHoje, useLista, useSemInternet } from '../../lib/hooks'
@@ -55,7 +55,7 @@ function Semana({ uid, base, coach, abrirHoje, mesoId, nome, meso, hoje }: { uid
   )
   if (carregando) return <Centro>Carregando…</Centro>
   if (erro) return <ErroCarregar tentar={recarregar} />
-  return <SemanaCarregada key={mesoId} base={base} coach={coach} abrirHoje={abrirHoje} mesoId={mesoId} nome={nome} meso={meso} registros={registros} hoje={hoje} semanaInicial={semanaParaAbrir(meso, registros, hoje)} />
+  return <SemanaCarregada key={mesoId} base={base} coach={coach} abrirHoje={abrirHoje} mesoId={mesoId} nome={nome} meso={meso} registros={registros} hoje={hoje} semanaInicial={coach ? semanaParaAbrir(meso, registros, hoje) : Math.min(semanaParaAbrir(meso, registros, hoje), semanaAtual(meso, hoje).semana)} /> // aluno: nunca abre numa semana que ainda não começou
 }
 
 // Aviso de reps abaixo da meta nos últimos 7 dias; "Entendi" guarda no aparelho (sem armazenamento, volta no próximo acesso).
@@ -111,6 +111,9 @@ function SemanaCarregada({ base, coach, abrirHoje, meso, mesoId, nome, registros
   const hojeTreino = proximo && proximo.dataTreino <= hojeISO ? proximo.treino : null
   const datas = Object.fromEntries(meso.dias?.length ? diasDaSemana(meso, semana).filter((d) => d.treino).map((d) => [d.treino, d.data]) : [])
   const travada = (w: number, t?: number) => !coach && travado(meso, registros, hoje, w, t)
+  // Semana que ainda não abriu: o aluno só vê (o coach/presencial nunca).
+  const abreEm = (w: number) => (coach ? null : semanaAbreEm(meso, hoje, w))
+  const abre = (iso: string) => `${diaCurto(iso)}, ${Number(iso.slice(8))}`
   const rotaHoje = hojeTreino != null ? `${base}/treino/${mesoId}/${semana}/${hojeTreino}` : null
   useEffect(() => { if (abrirHoje && rotaHoje) abrirHoje(rotaHoje) }, [!!abrirHoje]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -134,18 +137,20 @@ function SemanaCarregada({ base, coach, abrirHoje, meso, mesoId, nome, registros
         {Array.from({ length: meso.semanas }, (_, i) => i + 1).map((w) => {
           const feita = todos.every((t) => feitos.has(`${w}-${t}`))
           const trava = !feita && travada(w)
+          const futura = !feita ? abreEm(w) : null
           const sel = w === semana
           return (
             <button
               key={w}
               type="button"
-              aria-label={`Semana ${w}${feita ? ', feita' : trava ? ', travada' : ''}`}
+              aria-label={`Semana ${w}${feita ? ', feita' : trava ? ', travada' : futura ? `, abre em ${abre(futura)}` : ''}`}
               aria-current={sel ? 'true' : undefined}
               onClick={() => (trava ? bloqueado(w) : setSemana(w))}
               className={`grid h-12 min-w-12 flex-1 place-items-center rounded-full text-base font-bold ${
                 sel ? 'bg-marca-500 text-white ring-4 ring-marca-500/30'
                 : feita ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40'
                 : trava ? 'bg-white/5 text-slate-500'
+                : futura ? 'text-slate-500 ring-1 ring-white/10'
                 : 'text-slate-200 ring-1 ring-white/25'
               }`}
             >
@@ -169,8 +174,11 @@ function SemanaCarregada({ base, coach, abrirHoje, meso, mesoId, nome, registros
             if (!sessao) return null
             const feito = feitos.has(`${semana}-${treino}`)
             const trava = !feito && travada(semana, treino)
-            const destaque = !feito && treino === hojeTreino
-            const naoFeito = !feito && (semana < semanaData || (datas[treino] != null && datas[treino] < hojeISO))
+            const futura = !feito ? abreEm(semana) : null // semana ainda fechada: só ver
+            const destaque = !feito && !futura && treino === hojeTreino
+            // Feito: o dia em que foi feito (pode ter sido adiantado), não o marcado.
+            const dataCartao = feito && meso.dias?.length ? (diaDoFeito(meso, registros.find((r) => r.realizado && r.semana === semana && r.treino === treino)!, hoje) ?? datas[treino]) : datas[treino]
+            const naoFeito = !feito && !destaque && !futura && (semana < semanaData || (datas[treino] != null && datas[treino] < hojeISO))
             // Anéis por dentro (ring-inset): o Deslizar corta o que passa da borda do cartão.
             const borda = feito ? 'ring-1 ring-inset ring-emerald-400/60'
               : trava ? 'opacity-60'
@@ -191,11 +199,12 @@ function SemanaCarregada({ base, coach, abrirHoje, meso, mesoId, nome, registros
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xl font-bold text-white">Treino {treino}</span>
                         {destaque && <Chip cor="bg-marca-500 text-white">Hoje</Chip>}
-                        {!feito && !destaque && !trava && proximo?.treino === treino && <Chip cor="bg-white/10 text-slate-100">Próximo · {quando(proximo.dataTreino, hojeISO)}</Chip>}
+                        {!feito && !destaque && !trava && !futura && proximo?.treino === treino && <Chip cor="bg-white/10 text-slate-100">Próximo · {quando(proximo.dataTreino, hojeISO)}</Chip>}
                         {feito && <span className="flex items-center gap-1 text-[15px] font-bold text-emerald-300"><IcCheck className="size-4" /> Feito</span>}
                         {naoFeito && <span className="text-[15px] font-bold text-amber-300">Não feito</span>}
                       </div>
-                      <p className="text-[15px] text-slate-300">{datas[treino] ? `${diaCurto(datas[treino])}, ${Number(datas[treino].slice(8))} · ` : ''}{sessao.exercicios.length} exercícios</p>
+                      <p className="text-[15px] text-slate-300">{dataCartao ? `${diaCurto(dataCartao)}, ${Number(dataCartao.slice(8))} · ` : ''}{sessao.exercicios.length} exercícios</p>
+                      {futura && <p className="text-xs text-slate-400">Abre {abre(futura)}</p>}
                       {naoFeito && !trava && semana >= semanaData && <p className="text-[15px] font-semibold text-amber-200">Ainda dá tempo nesta semana</p>}
                     </div>
                     <span className={`flex items-center gap-1 rounded-full px-3 py-1.5 font-display text-base font-extrabold ${acimaDoLimite(sessao.tempoMin, meso.tempoLimiteMin) ? 'bg-red-500/20 text-red-400' : 'bg-white/10 text-white'}`}>
@@ -204,7 +213,7 @@ function SemanaCarregada({ base, coach, abrirHoje, meso, mesoId, nome, registros
                     {trava ? <IcCadeado className="size-5 text-slate-400" /> : <span className="text-2xl text-slate-400" aria-hidden>›</span>}
                   </div>
                   {!trava && !feito && (
-                    <span className={`mt-3 flex h-12 w-full items-center justify-center rounded-2xl text-base font-bold ${destaque ? 'bg-marca-500 text-white shadow-lg' : 'bg-white/10 text-slate-100'}`}>Abrir treino</span>
+                    <span className={`mt-3 flex h-12 w-full items-center justify-center rounded-2xl text-base font-bold ${destaque ? 'bg-marca-500 text-white shadow-lg' : 'bg-white/10 text-slate-100'}`}>{futura ? 'Ver treino' : 'Abrir treino'}</span>
                   )}
                 </Quadro>
               </m.button>

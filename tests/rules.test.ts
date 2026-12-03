@@ -13,6 +13,8 @@ import {
   collection,
   deleteDoc,
   deleteField,
+  FieldPath,
+  increment,
   doc,
   getDoc,
   getDocs,
@@ -2219,6 +2221,20 @@ describe('exerciciosProprios', () => {
     await assertSucceeds(deleteDoc(ex('coach')));
   });
 
+  it('coach corrige só equipamento, lateralidade e carga; com sufixo o equipamento não troca', async () => {
+    await assertSucceeds(setDoc(ex('coach'), ok({ sufixo: false })));
+    await assertSucceeds(updateDoc(ex('coach'), { equipamento: 'maquina_seletora', lateralidade: 'unilateral', carga: 'total', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach'), { base: 'Outro Nome', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach'), { grupo: 'Dorsais', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach'), { sufixo: true, em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach'), { equipamento: 'maquina', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach'), { carga: 'kg', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('ana'), { carga: 'total', em: serverTimestamp() }));
+    await assertSucceeds(setDoc(ex('coach', 'p-com-sufixo'), ok()));
+    await assertSucceeds(updateDoc(ex('coach', 'p-com-sufixo'), { carga: 'total', em: serverTimestamp() }));
+    await assertFails(updateDoc(ex('coach', 'p-com-sufixo'), { equipamento: 'barra', em: serverTimestamp() }));
+  });
+
   it('coach: nega id, equipamento, lados, modo, carga e campos inválidos', async () => {
     await assertFails(setDoc(ex('coach', 'supino'), ok()));
     await assertFails(setDoc(ex('coach'), ok({ equipamento: 'maquina' })));
@@ -2244,6 +2260,45 @@ describe('exerciciosProprios', () => {
       await assertFails(setDoc(ex(uid, 'p-outro'), ok()));
       await assertFails(deleteDoc(ex(uid)));
     }
+  });
+});
+
+// Correções do coach sobre o catálogo base: ajustesCatalogo/{exercicioId}. Qualquer logado lê; só o coach grava.
+describe('ajustesCatalogo', () => {
+  const aj = (uid: string | undefined, id = 'remada-baixa-barra-neutra') => doc(db(uid), 'ajustesCatalogo', id);
+  const ok = (extra: object = {}) => ({ equipamento: 'maquina_seletora', mecanismo: 'pinos', carga: 'total', por: 'Gislane', em: serverTimestamp(), ...extra });
+
+  it('coach grava, atualiza e apaga; aluno e coach leem', async () => {
+    await assertSucceeds(setDoc(aj('coach'), ok()));
+    await assertSucceeds(setDoc(aj('coach'), { lateralidade: 'unilateral', por: 'Gislane', em: serverTimestamp() }));
+    await assertSucceeds(getDoc(aj('coach')));
+    await assertSucceeds(getDoc(aj('ana')));
+    await assertSucceeds(getDocs(collection(db('ana'), 'ajustesCatalogo')));
+    await assertSucceeds(deleteDoc(aj('coach')));
+  });
+
+  it('aluno não grava nem apaga; anônimo e sem login não leem', async () => {
+    await assertSucceeds(setDoc(aj('coach'), ok()));
+    await assertFails(setDoc(aj('ana', 'outro-id'), ok()));
+    await assertFails(setDoc(aj('ana'), ok({ carga: 'por_lado' })));
+    await assertFails(deleteDoc(aj('ana')));
+    await assertFails(getDoc(aj(undefined)));
+  });
+
+  it('coach sem 2º fator não grava', async () => {
+    const semFator = doc(contexto('coach', SEM_FATOR).firestore() as unknown as Firestore, 'ajustesCatalogo', 'remada-baixa-barra-neutra');
+    await assertFails(setDoc(semFator, ok()));
+  });
+
+  it('coach: campo extra, enum inválido, sem por/em ou em antigo são recusados', async () => {
+    await assertFails(setDoc(aj('coach'), ok({ nome: 'Outro' })));
+    await assertFails(setDoc(aj('coach'), ok({ equipamento: 'maquina' })));
+    await assertFails(setDoc(aj('coach'), ok({ mecanismo: 'magico' })));
+    await assertFails(setDoc(aj('coach'), ok({ lateralidade: 'dois' })));
+    await assertFails(setDoc(aj('coach'), ok({ carga: 'kg' })));
+    await assertFails(setDoc(aj('coach'), { carga: 'total', em: serverTimestamp() }));
+    await assertFails(setDoc(aj('coach'), ok({ em: passado })));
+    await assertFails(setDoc(aj('coach', 'Id Inválido'), ok()));
   });
 });
 
@@ -2902,6 +2957,46 @@ describe('agenda', () => {
       await assertFails(setDoc(r, horarios({ livres: Array.from({ length: 505 }, (_, i) => ({ dia: i % 7, hora: '08:00' })) })));
       await assertFails(setDoc(r, horarios({ livres: 'x' })));
     });
+    describe('config/ocupacao', () => {
+      const base = Date.now();
+      const ts = (h: number) => Timestamp.fromMillis(base + h * H);
+      const mapa = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [String(base + (i + 1) * H), 1]));
+      const doc600 = (n: number) => ({ ocupados: mapa(n), ate: ts(1000), atualizadoEm: serverTimestamp() });
+      const k = (h: number) => new FieldPath('ocupados', String(base + h * H));
+      const semear = (ocupados: object = mapa(3)) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore() as unknown as Firestore, 'config', 'ocupacao'), { ocupados, ate: ts(1000), atualizadoEm: Timestamp.now() }));
+      it('coach grava o doc inteiro; qualquer logado lê', async () => {
+        await assertSucceeds(setDoc(doc(db('coach'), 'config', 'ocupacao'), doc600(3)));
+        await assertSucceeds(getDoc(doc(db('ana'), 'config', 'ocupacao')));
+        await assertSucceeds(getDoc(doc(db('exp'), 'config', 'ocupacao')));
+        await assertFails(getDoc(doc(db(), 'config', 'ocupacao')));
+      });
+      it('limite de 600 chaves e chaves fixas', async () => {
+        const r = doc(db('coach'), 'config', 'ocupacao');
+        await assertSucceeds(setDoc(r, doc600(600)));
+        await assertFails(setDoc(r, doc600(601)));
+        await assertFails(setDoc(r, { ...doc600(1), ocupados: [ts(1)] }));
+        await assertFails(setDoc(r, { ...doc600(1), extra: 1 }));
+        await assertFails(setDoc(r, { ...doc600(1), atualizadoEm: Timestamp.fromMillis(1000) }));
+      });
+      it('aluno liberado mexe em até 2 chaves; não cria, não mexe em 3, não mexe em ate', async () => {
+        await assertFails(setDoc(doc(db('ana'), 'config', 'ocupacao'), doc600(1)));
+        await semear();
+        const r = doc(db('ana'), 'config', 'ocupacao');
+        await assertSucceeds(updateDoc(r, k(1), increment(1))); // 1 chave
+        await assertSucceeds(updateDoc(r, k(9), increment(1))); // chave nova
+        await assertSucceeds(updateDoc(r, k(2), increment(-1), k(3), increment(1))); // 2 chaves
+        await assertFails(updateDoc(r, k(1), increment(1), k(2), increment(1), k(3), increment(1))); // 3 chaves
+        await assertFails(updateDoc(r, k(1), increment(1), 'ate', ts(2000)));
+      });
+      it('aluno com pagamento vencido não mexe', async () => {
+        await semear();
+        await assertFails(updateDoc(doc(db('exp'), 'config', 'ocupacao'), k(1), increment(1)));
+      });
+      it('aluno não passa de 600', async () => {
+        await semear(mapa(600));
+        await assertFails(updateDoc(doc(db('ana'), 'config', 'ocupacao'), k(700), increment(1)));
+      });
+    });
     it('config com outro id continua fechada', async () => {
       await assertFails(setDoc(doc(db('coach'), 'config', 'outro'), horarios()));
       await assertFails(getDoc(doc(db('ana'), 'config', 'outro')));
@@ -2929,6 +3024,15 @@ describe('agenda', () => {
       await assertFails(setDoc(r, fixos({ extra: 1 })));
       await assertFails(setDoc(r, fixos({ atualizadoEm: Timestamp.fromMillis(5) })));
       await assertFails(setDoc(r, { fixos: [] }));
+    });
+    it('coach: juntos opcional, lista de até 7', async () => {
+      const r = doc(db('coach'), 'agenda', 'bia');
+      const sete = Array.from({ length: 7 }, (_, i) => ({ dia: i, hora: '08:00' }));
+      await assertSucceeds(setDoc(r, fixos({ juntos: [{ dia: 2, hora: '18:00' }] })));
+      await assertSucceeds(setDoc(r, fixos({ juntos: [] })));
+      await assertFails(setDoc(r, fixos({ juntos: [...sete, { dia: 1, hora: '09:00' }] })));
+      await assertFails(setDoc(r, fixos({ juntos: 'sim' })));
+      await assertFails(setDoc(r, fixos({ outra: [] })));
     });
   });
 

@@ -8,6 +8,7 @@ import { IcLapis } from '../../../icones'
 import { Botao, Folha } from '../../../ui'
 import IconeMetodo from '../../metodos/IconeMetodo'
 import CampoExercicio from '../meso/CampoExercicio'
+import FormAjusteExercicio from '../../catalogo/FormAjusteExercicio'
 import SeletorMaquina from '../../catalogo/SeletorMaquina'
 import { useMaquinas } from '../../catalogo/useMaquinas'
 
@@ -63,6 +64,7 @@ export function EditarExercicio({ meso, mesoId, semana, treino, pos, nome, n, te
           {s.exercicios[pos - 1] && (
             <MaquinaDeHoje nome={s.exercicios[pos - 1].nome} atual={s.exercicios[pos - 1].maquina} mudar={(m) => aplicar(trocarMaquina(s, pos, m))} />
           )}
+          <FormAjusteExercicio nome={nome} titulo="Tipo do exercício" aoFechar={fechar} />
           <div>
             <div className="mb-1 text-sm font-semibold text-slate-300">Métodos</div>
             {nomesAtuais.length > 0 && (

@@ -21,16 +21,17 @@ Vale para as duas marcas (mesmo código; cores e nome vêm de `marcas/<id>/`).
 ## 1. Agenda e regras da semana (lógica pura, TDD) — `src/lib/agenda.ts`
 - **Meso ganha `dias?: number[]`** (0 = dom … 6 = sáb), um dia por treino, marcado pelo coach na aba Config do editor.
   - Sem `dias`, calendário automático por frequência (`DIAS_AUTO`): o próximo treino não feito tem data = max(planejada, dia seguinte ao último feito), limitada ao fim do bloco. É "Hoje" só quando a data ≤ hoje; antes disso aparece como "Próximo · <dia>".
-- **Ordem dos treinos com `dias`:** cada semana é um bloco de 7 dias a partir de `inicio` (como `semanaAtual`). Dentro do bloco, o k-ésimo dia de treino em ordem de calendário recebe o Treino k.
+- **Ordem dos treinos com `dias`:** cada semana é um bloco de 7 dias a partir de `inicio` (como `semanaAtual`). Dentro do bloco, o k-ésimo dia de treino em ordem de calendário recebe o Treino k (só a data marcada; o "hoje" segue o que foi feito).
 - **Treino de hoje:**
-  - com `dias`: o treino marcado para a data de hoje (calendário de São Paulo); num dia de descanso, não há treino de hoje e aparece o próximo dia de treino;
+  - com `dias`: em dia de treino (calendário de São Paulo), o primeiro treino não feito da semana (o adiantado/pendente não bagunça a ordem; o check da semana vai no dia em que foi feito); treino concluído hoje continua como "feito"; em descanso, aparece o próximo dia de treino com o pendente, ou o Treino 1 da semana seguinte; semana nova zera as pendências;
   - "24 h" = virada do dia à meia-noite: o treino de ontem não feito deixa de ser o de hoje e fica "Não feito — ainda dá tempo nesta semana".
 - **Semanas travadas (só para o aluno; o coach no presencial nunca trava):**
   - semana passada (número menor que a semana atual pela data);
   - dentro dela, treino feito pode ser aberto (para ver), treino não feito fica travado;
   - semana passada sem nenhum treino feito fica travada inteira.
   - Tocar em algo travado: a tela treme + aviso "Semana N já passou. Faça o treino desta semana 💪".
-  - `Treino.tsx` não trava. Quem já está dentro do treino na virada da semana termina normalmente.
+  - semana futura (`semanaAbreEm`): o aluno vê os treinos ("Ver treino", "Abre qua, 28"), mas não inicia nem anota até a semana abrir; treino futuro já iniciado/feito (dado antigo) segue como está. Hoje.tsx nunca abre o aluno numa semana futura.
+  - `Treino.tsx` não trava a semana passada. Quem já está dentro do treino na virada da semana termina normalmente.
 - **Semana de volta (−5%):**
   - Condição: semana `w` ≥ 2, `w` ≤ semana atual pela data, e nenhum treino feito na semana `w−1`.
   - Na semana `w`, o volume de cada exercício passa por `ajustarSeries(linha, −5, limite)`. Só nessa semana; as seguintes não mudam.

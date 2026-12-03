@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { EQUIPAMENTOS, EXERCICIOS_ATIVOS, type ConvencaoCarga, type Equipamento, type Lateralidade } from '../../data/catalogo'
+import { EQUIPAMENTOS, EXERCICIOS_ATIVOS, exercicioPorId, type ConvencaoCarga, type Equipamento, type Lateralidade } from '../../data/catalogo'
 import { apagarProprio, gravarProprio } from '../../lib/acoes'
 import { norm } from '../../lib/busca'
 import { cargaPadrao, GRUPOS, MAX_BASE, nomeDoProprio, validarProprio, type ExercicioProprio } from '../../lib/catalogoProprio'
@@ -8,13 +8,16 @@ import { registrarErro } from '../../lib/log'
 import { pilulasDosAtributos } from '../../lib/pilulas'
 import { Botao, Campo, campoBase, Cartao, classesOpcao, Msg } from '../../ui'
 import { BotaoVoltar } from '../../voltar'
+import FormAjusteExercicio from './FormAjusteExercicio'
 import PilulasExercicio, { ListaPilulas } from './PilulasExercicio'
+import { useAjustesCatalogo } from './useAjustes'
 import { useExerciciosProprios } from './useProprios'
 import { useMaquinas } from './useMaquinas'
 import { porExercicio } from '../../lib/maquinas'
 
 // Catálogo de exercícios (épico #255, etapa 4 #259), só coach: consultar o catálogo (nome novo, nome antigo, pílulas)
-// e cadastrar exercícios próprios. O catálogo base não é editado aqui; o cadastro vale só para esta marca.
+// e cadastrar exercícios próprios (valem só para esta marca). Equipamento, carga e lados de qualquer exercício são
+// corrigidos pelo botão Editar (o nome nunca muda).
 const PASSO = 60
 const selecao = `${campoBase} min-h-11 w-full min-w-0 px-3 py-2 outline-none focus:border-marca-500`
 const LADOS: { id: Lateralidade; rotulo: string }[] = [
@@ -121,6 +124,8 @@ type Linha = { id: string; nome: string; grupo: string; equipamento: Equipamento
 
 export default function Catalogo({ nome }: { nome: string }) {
   const r = useExerciciosProprios()
+  const ajustes = useAjustesCatalogo().dados
+  const [editando, setEditando] = useState<string | null>(null)
   const maquinas = useMaquinas().lista
   const maquinasDe = useMemo(() => porExercicio(maquinas), [maquinas])
   const semInternet = useSemInternet()
@@ -134,13 +139,17 @@ export default function Catalogo({ nome }: { nome: string }) {
   const linhas = useMemo<Linha[]>(
     () => [
       ...r.lista.map((p) => ({ id: p.id, nome: p.nome, grupo: p.grupo, equipamento: p.equipamento, proprio: p, ns: [norm(p.nome)] })),
-      ...EXERCICIOS_ATIVOS.map((e) => ({
+      ...EXERCICIOS_ATIVOS.map((b) => {
+        const e = exercicioPorId(b.id) ?? b
+        return {
         id: e.id, nome: e.nome, grupo: e.grupo, equipamento: e.equipamento,
         ...(e.nomeCatalogo !== e.nome ? { antigo: e.nomeCatalogo } : {}),
         ns: [e.nome, e.nomeCatalogo, ...e.apelidos].map(norm),
-      })),
+        }
+      }),
     ],
-    [r.lista],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ajustes muda o resultado de exercicioPorId
+    [r.lista, ajustes],
   )
   const termos = norm(busca).trim().split(/\s+/).filter(Boolean)
   const lista = linhas.filter((l) => (!grupo || l.grupo === grupo) && (!equip || l.equipamento === equip) && (!termos.length || l.ns.some((n) => termos.every((t) => n.includes(t)))))
@@ -212,12 +221,16 @@ export default function Catalogo({ nome }: { nome: string }) {
                       </p>
                     )}
                   </div>
+                  <button type="button" onClick={() => setEditando(editando === l.id ? null : l.id)} className="min-h-11 shrink-0 px-2 text-sm text-slate-300">
+                    {editando === l.id ? 'Fechar' : 'Editar'}
+                  </button>
                   {l.proprio && (
                     <button type="button" onClick={() => apagar(l.proprio!)} className={`min-h-11 shrink-0 px-2 text-sm ${apagando === l.id ? 'font-semibold text-red-300' : 'text-slate-400'}`}>
                       {apagando === l.id ? 'Confirmar' : 'Remover'}
                     </button>
                   )}
                 </div>
+                {editando === l.id && <div className="mt-3 border-t border-slate-700 pt-3"><FormAjusteExercicio nome={l.nome} aoFechar={() => setEditando(null)} /></div>}
               </Cartao>
             </li>
           ))}

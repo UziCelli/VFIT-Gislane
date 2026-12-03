@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { prescreverSessao, type Meso } from '../engine'
-import { cargaVolta, comVolta, diasDaSemana, semanaDeVolta, travado, treinoDeHoje } from './agenda'
+import { cargaVolta, comVolta, diaDoFeito, diasDaSemana, semanaAbreEm, semanaDeVolta, travado, treinoDeHoje } from './agenda'
 
 const sp = (iso: string) => new Date(`${iso}-03:00`)
 const L = (...r: number[]) => [...r, ...Array(6 - r.length).fill(null)]
@@ -27,6 +27,7 @@ const base: Meso = {
 const comDias: Meso = { ...base, dias: [1, 3, 5] } // seg, qua, sex
 
 const feito = (semana: number, treino: number) => ({ semana, treino, realizado: true })
+const em = (semana: number, treino: number, iso: string) => ({ semana, treino, realizado: true, realizadoEm: { toMillis: () => sp(iso).getTime() } })
 const reps = (m: Meso, semana: number, treino: number, pos: number) => prescreverSessao(m, semana, treino)!.exercicios[pos - 1].reps
 
 describe('diasDaSemana', () => {
@@ -54,31 +55,36 @@ describe('diasDaSemana', () => {
 })
 
 describe('treinoDeHoje', () => {
-  it('com dias: o treino marcado para a data de hoje', () => {
+  it('com dias: em dia de treino, o primeiro treino não feito da semana', () => {
     expect(treinoDeHoje(comDias, [], sp('2026-10-07T08:00'))).toEqual({ semana: 1, treino: 1, dataTreino: '2026-10-07', feito: false })
-    expect(treinoDeHoje(comDias, [], sp('2026-10-12T20:00'))).toMatchObject({ semana: 1, treino: 3, dataTreino: '2026-10-12' })
+    expect(treinoDeHoje(comDias, [em(1, 1, '2026-10-07T08:00'), em(1, 2, '2026-10-09T08:00')], sp('2026-10-12T20:00'))).toMatchObject({ semana: 1, treino: 3, dataTreino: '2026-10-12', feito: false })
   })
 
-  it('com dias: marca se o treino de hoje já foi feito', () => {
-    expect(treinoDeHoje(comDias, [feito(1, 1)], sp('2026-10-07T08:00'))).toMatchObject({ treino: 1, feito: true })
+  it('com dias: treino concluído hoje → feito, sem sugerir outro', () => {
+    expect(treinoDeHoje(comDias, [em(1, 1, '2026-10-07T07:00')], sp('2026-10-07T08:00'))).toEqual({ semana: 1, treino: 1, dataTreino: '2026-10-07', feito: true })
   })
 
   it('virada de meia-noite em São Paulo (UTC−3), não em UTC', () => {
     // 23:30 de quarta em SP já é quinta em UTC (02:30Z): continua sendo o Treino 1.
     expect(treinoDeHoje(comDias, [], new Date('2026-10-08T02:30:00Z'))).toMatchObject({ semana: 1, treino: 1, dataTreino: '2026-10-07' })
-    // 00:00 de quinta em SP: o de ontem não feito deixa de ser o de hoje; quinta é descanso.
+    // 00:00 de quinta em SP: quinta é descanso; o treino não feito segue como próximo.
     expect(treinoDeHoje(comDias, [], new Date('2026-10-08T03:00:00Z'))).toEqual({
       semana: 1,
       descanso: true,
-      proximo: { semana: 1, treino: 2, dataTreino: '2026-10-09' },
+      proximo: { semana: 1, treino: 1, dataTreino: '2026-10-09' },
     })
   })
 
-  it('dia de descanso: aparece o próximo dia de treino', () => {
-    expect(treinoDeHoje(comDias, [], sp('2026-10-10T10:00'))).toEqual({
+  it('dia de descanso: aparece o próximo dia de treino, com o treino pendente', () => {
+    expect(treinoDeHoje(comDias, [feito(1, 1), feito(1, 2)], sp('2026-10-10T10:00'))).toEqual({
       semana: 1,
       descanso: true,
       proximo: { semana: 1, treino: 3, dataTreino: '2026-10-12' },
+    })
+    expect(treinoDeHoje(comDias, [em(1, 1, '2026-10-07T08:00')], sp('2026-10-08T10:00'))).toEqual({
+      semana: 1,
+      descanso: true,
+      proximo: { semana: 1, treino: 2, dataTreino: '2026-10-09' },
     })
   })
 
@@ -101,7 +107,6 @@ describe('treinoDeHoje', () => {
   })
 
   // base: frequência 3 → DIAS_AUTO [0,2,4]: T1 07/10, T2 09/10, T3 11/10 (bloco da semana 1 vai até 13/10).
-  const em = (semana: number, treino: number, iso: string) => ({ semana, treino, realizado: true, realizadoEm: { toMillis: () => sp(iso).getTime() } })
 
   it('sem dias: planejado pelo calendário automático', () => {
     expect(treinoDeHoje(base, [], sp('2026-10-07T10:00'))).toEqual({ semana: 1, treino: 1, dataTreino: '2026-10-07', feito: false })
@@ -158,6 +163,62 @@ describe('treinoDeHoje', () => {
   })
 })
 
+describe('treino adiantado (com dias)', () => {
+  // seg a sex, frequência 5, início segunda 2026-10-05: seg T1, ter T2, qua T3, qui T4, sex T5.
+  const sem: Meso = { ...base, frequencia: 5, inicio: '2026-10-05', dias: [1, 2, 3, 4, 5], divisao: [...base.divisao, base.divisao[0], base.divisao[1]] }
+  const adiantado = [em(1, 1, '2026-10-05T08:00'), em(1, 3, '2026-10-06T08:00')]
+
+  it('T1 na segunda, T3 na terça: quarta volta ao T2 e quinta segue no T4', () => {
+    expect(treinoDeHoje(sem, adiantado, sp('2026-10-07T08:00'))).toEqual({ semana: 1, treino: 2, dataTreino: '2026-10-07', feito: false })
+    expect(treinoDeHoje(sem, [...adiantado, em(1, 2, '2026-10-07T08:00')], sp('2026-10-08T08:00'))).toEqual({ semana: 1, treino: 4, dataTreino: '2026-10-08', feito: false })
+  })
+
+  it('diaDoFeito põe o T3 na terça (dia real), não na quarta marcada', () => {
+    expect(diaDoFeito(sem, adiantado[1], sp('2026-10-07T08:00'))).toBe('2026-10-06')
+    expect(diaDoFeito(sem, { semana: 1, treino: 3, realizado: false }, sp('2026-10-07T08:00'))).toBeNull()
+  })
+
+  it('concluiu o pendente hoje: continua nele com feito, sem sugerir outro', () => {
+    expect(treinoDeHoje(sem, [...adiantado, em(1, 2, '2026-10-07T07:00')], sp('2026-10-07T08:00'))).toEqual({ semana: 1, treino: 2, dataTreino: '2026-10-07', feito: true })
+  })
+
+  it('vários feitos hoje: o mais recente', () => {
+    const regs = [em(1, 3, '2026-10-07T07:00'), em(1, 1, '2026-10-07T09:00')]
+    expect(treinoDeHoje(sem, regs, sp('2026-10-07T10:00'))).toMatchObject({ treino: 1, feito: true })
+  })
+
+  it('semana toda feita adiantada: dia de treino seguinte vira descanso com o Treino 1 da próxima semana', () => {
+    const tudo = [1, 2, 3, 4, 5].map((t) => em(1, t, '2026-10-05T08:00'))
+    expect(treinoDeHoje(sem, tudo, sp('2026-10-07T08:00'))).toEqual({
+      semana: 1,
+      descanso: true,
+      proximo: { semana: 2, treino: 1, dataTreino: '2026-10-12' },
+    })
+  })
+
+  it('semana nova zera: pendente da semana 1 não aparece na semana 2', () => {
+    expect(treinoDeHoje(sem, adiantado, sp('2026-10-12T08:00'))).toEqual({ semana: 2, treino: 1, dataTreino: '2026-10-12', feito: false })
+  })
+
+  it('descanso com pendente: o próximo é o pendente, na próxima data de treino', () => {
+    // sábado, T4 pendente mas sem data de treino até o fim do bloco: vira o Treino 1 da semana seguinte (pendência não passa)
+    const regs = [1, 2, 3, 5].map((t) => em(1, t, '2026-10-05T08:00'))
+    expect(treinoDeHoje(sem, regs, sp('2026-10-10T10:00'))).toEqual({ semana: 1, descanso: true, proximo: { semana: 2, treino: 1, dataTreino: '2026-10-12' } })
+    // com bloco que inicia na quarta (comDias: seg, qua, sex): quinta é descanso e T2 pendente fica na sexta
+    expect(treinoDeHoje(comDias, [em(1, 1, '2026-10-07T08:00')], sp('2026-10-08T10:00'))).toMatchObject({ descanso: true, proximo: { treino: 2, dataTreino: '2026-10-09' } })
+  })
+
+  it('realizadoEm null (offline) conta como hoje; sem realizadoEm (antigo) conta na data marcada', () => {
+    const hoje = sp('2026-10-07T10:00')
+    expect(diaDoFeito(sem, { semana: 1, treino: 3, realizado: true, realizadoEm: null }, hoje)).toBe('2026-10-07')
+    expect(diaDoFeito(sem, feito(1, 3), hoje)).toBe('2026-10-07')
+    expect(diaDoFeito(sem, feito(1, 2), hoje)).toBe('2026-10-06')
+    expect(treinoDeHoje(sem, [{ semana: 1, treino: 2, realizado: true, realizadoEm: null }], hoje)).toMatchObject({ treino: 2, feito: true })
+    // antigo: T2 feito (marcado ter) → quarta sugere T1 pendente
+    expect(treinoDeHoje(sem, [feito(1, 2)], hoje)).toMatchObject({ treino: 1, feito: false })
+  })
+})
+
 describe('travado', () => {
   const hoje = sp('2026-10-22T10:00') // semana 3
   const regs = [feito(1, 1)]
@@ -203,6 +264,25 @@ describe('travado', () => {
 
   it('vale igual com dias', () => {
     expect(travado(comDias, regs, hoje, 1, 2)).toBe(true)
+  })
+})
+
+describe('semanaAbreEm', () => {
+  const hoje = sp('2026-10-22T10:00') // semana 3
+
+  it('semana passada e atual: null', () => {
+    expect(semanaAbreEm(base, hoje, 1)).toBeNull()
+    expect(semanaAbreEm(base, hoje, 3)).toBeNull()
+  })
+
+  it('semana futura: o dia em que abre', () => {
+    expect(semanaAbreEm(base, hoje, 4)).toBe('2026-10-28')
+  })
+
+  it('meso que não começou: a semana 1 abre no início', () => {
+    const antes = sp('2026-10-05T10:00')
+    expect(semanaAbreEm(base, antes, 1)).toBe('2026-10-07')
+    expect(semanaAbreEm(base, antes, 2)).toBe('2026-10-14')
   })
 })
 

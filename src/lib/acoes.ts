@@ -23,7 +23,7 @@ import { FirebaseError } from 'firebase/app'
 import { registrarErro } from './log'
 import { idAgendamento, mesDe } from './avaliacaoAgenda'
 import { idDaTroca, idDesmarcacao, type Desmarcacao, type TipoDesmarcacao } from './reposicoes'
-import { idRemarcacao, ordenarHorarios, semanaDe, type Horario } from './aulas'
+import { idRemarcacao, mesmoHorario, ordenarHorarios, semanaDe, type Horario } from './aulas'
 import { acompanharSeries, chavesDeSeries } from './seriesPendentes'
 import {
   addDoc,
@@ -34,6 +34,7 @@ import {
   FieldPath,
   getDoc,
   getDocFromServer,
+  increment,
   getDocs,
   getDocsFromServer,
   query,
@@ -130,13 +131,23 @@ export const salvarHorariosLivres = (livres: Horario[], duracaoMin: number) =>
 // Grava os fixos e apaga, no mesmo lote, as remarcações que deixaram de valer (o coach pode apagar qualquer uma).
 // `pacote` (aluno com pacote em andamento): no mesmo lote o perfil guarda as aulas já feitas (contadas com os fixos antigos,
 // feitasDoPacote) e recomeça a contagem em `desde`, então os fixos novos valem só dali em diante.
-export function salvarFixos(alunoId: string, fixos: Horario[], apagarRemarcacoes: string[] = [], pacote?: { feitas: number; desde: number }) {
+export function salvarFixos(alunoId: string, fixos: Horario[], apagarRemarcacoes: string[] = [], pacote?: { feitas: number; desde: number }, juntos: Horario[] = []) {
   const lote = writeBatch(db)
   if (pacote) lote.update(doc(db, 'usuarios', alunoId), { pacoteFeitas: pacote.feitas, pacoteDesde: Timestamp.fromMillis(pacote.desde) })
-  lote.set(doc(db, 'agenda', alunoId), { fixos: ordenarHorarios(fixos).map((h) => ({ dia: h.dia, hora: h.hora })), atualizadoEm: serverTimestamp() })
+  const limpa = (l: Horario[]) => ordenarHorarios(l).map((h) => ({ dia: h.dia, hora: h.hora }))
+  lote.set(doc(db, 'agenda', alunoId), { fixos: limpa(fixos), juntos: limpa(juntos.filter((j) => fixos.some((f) => mesmoHorario(f, j)))), atualizadoEm: serverTimestamp() })
   for (const id of apagarRemarcacoes) lote.delete(doc(db, 'remarcacoes', id))
   return lote.commit()
 }
+
+// config/ocupacao: contagem de alunos por instante (sem nomes). O coach regrava o doc inteiro; o aluno só soma/subtrai 1 do próprio
+// instante (increment). Falha do aluno nunca desfaz a marcação: só registra o erro; a coach recalcula tudo depois.
+export const salvarOcupacao = (contagem: Record<string, number>, ate: number) =>
+  setDoc(doc(db, 'config', 'ocupacao'), { ocupados: contagem, ate: Timestamp.fromMillis(ate), atualizadoEm: serverTimestamp() })
+const mexerOcupacao = (t: number, n: number) =>
+  updateDoc(doc(db, 'config', 'ocupacao'), new FieldPath('ocupados', String(t)), increment(n)).catch((e) => registrarErro('gravacao', `ocupacao: ${e?.code ?? e}`, e))
+export const acrescentarOcupacao = (t: number) => mexerOcupacao(t, 1)
+export const liberarOcupacao = (t: number) => mexerOcupacao(t, -1)
 
 // Remarcação pontual de uma aula, criada pelo próprio aluno. O id `{uid}_{semana}_{n}` limita a quantidade por semana (regras);
 // `n` vem de primeiroNLivre. `deEm` e `paraEm` em ms. Depois de gravar, avisa o coach.
@@ -149,20 +160,32 @@ export async function criarRemarcacao(uid: string, n: number, deEm: number, para
     semana,
     criadaEm: serverTimestamp(),
   })
+  void acrescentarOcupacao(paraEm)
+  void liberarOcupacao(deEm)
   avisarCoach('remarcou')
 }
 
 // Aluno (com mais de 24 h) ou coach: apaga a remarcação e a aula volta ao horário fixo.
-export const cancelarRemarcacao = (id: string) => deleteDoc(doc(db, 'remarcacoes', id))
+// Do aluno: passe `aluno` ({ paraEm, deEm }) para liberar o horário novo e reocupar o original em config/ocupacao.
+export async function cancelarRemarcacao(id: string, aluno?: { paraEm: number; deEm: number }) {
+  await deleteDoc(doc(db, 'remarcacoes', id))
+  if (aluno) { void liberarOcupacao(aluno.paraEm); void acrescentarOcupacao(aluno.deEm) }
+}
 
 // Avaliação física agendada (fase 5b). O id `{alunoId}_{mes}_{n}` limita a quantidade por mês (regras); `n` vem de primeiroNLivre.
 // Aluno agenda para si e avisa o coach; o coach agenda para um aluno (sem aviso). `em` em ms.
 export async function criarAgendamentoAvaliacao(alunoId: string, n: number, em: number, porCoach: boolean) {
   const mes = mesDe(em)
   await setDoc(doc(db, 'agendamentosAvaliacao', idAgendamento(alunoId, mes, n)), { alunoId, em: Timestamp.fromMillis(em), mes, criadaEm: serverTimestamp() })
-  if (!porCoach) avisarCoach('avaliacao')
+  if (!porCoach) {
+    void acrescentarOcupacao(em)
+    avisarCoach('avaliacao')
+  }
 }
-export const apagarAgendamentoAvaliacao = (id: string) => deleteDoc(doc(db, 'agendamentosAvaliacao', id))
+export async function apagarAgendamentoAvaliacao(id: string, liberarEm?: number) {
+  await deleteDoc(doc(db, 'agendamentosAvaliacao', id))
+  if (liberarEm !== undefined) void liberarOcupacao(liberarEm)
+}
 
 // Reposições (fase 6). Desmarcação: o id `{alunoId}_{mes}_{n}` limita as do aluno por mês (regras); `n` vem de primeiroNLivre/nDoCoach.
 // `em` = instante da aula fixa original (ms). O aluno só grava `repoe` e avisa o coach; o coach grava qualquer tipo, sem aviso.
@@ -192,10 +215,17 @@ export function trocarTipoDesmarcacao(antiga: Desmarcacao, tipo: TipoDesmarcacao
 // Reposição de UMA desmarcação `repoe`: o id é o da desmarcação. `em` = horário da reposição (ms).
 export async function criarReposicao(alunoId: string, desmarcacaoId: string, em: number, porCoach: boolean) {
   await setDoc(doc(db, 'reposicoes', desmarcacaoId), { alunoId, em: Timestamp.fromMillis(em), criadaEm: serverTimestamp() })
-  if (!porCoach) avisarCoach('reposicao')
+  if (!porCoach) {
+    void acrescentarOcupacao(em)
+    avisarCoach('reposicao')
+  }
 }
 // Aluno (a mais de 24 h) ou coach: cancela a reposição e o crédito volta.
-export const cancelarReposicao = (id: string) => deleteDoc(doc(db, 'reposicoes', id))
+// `liberarEm`: só o aluno passa (instante da reposição) para liberar o horário em config/ocupacao.
+export async function cancelarReposicao(id: string, liberarEm?: number) {
+  await deleteDoc(doc(db, 'reposicoes', id))
+  if (liberarEm !== undefined) void liberarOcupacao(liberarEm)
+}
 
 export const informarPagamento = (uid: string) =>
   updateDoc(doc(db, 'usuarios', uid), { pagamentoInformadoEm: serverTimestamp() })
@@ -863,6 +893,15 @@ export function sair() {
 // Só cria (o nome é a identidade no histórico: não se renomeia) ou apaga. Sem await (offline).
 export const gravarProprio = (id: string, dados: Record<string, unknown>) => setDoc(doc(db, 'exerciciosProprios', id), { ...dados, em: serverTimestamp() })
 export const apagarProprio = (id: string) => deleteDoc(doc(db, 'exerciciosProprios', id))
+// Corrige equipamento, lateralidade e carga de um próprio já cadastrado (o resto fica travado nas regras).
+export const atualizarProprio = (id: string, campos: { equipamento: string; lateralidade: string; carga: string }) =>
+  updateDoc(doc(db, 'exerciciosProprios', id), { ...campos, em: serverTimestamp() })
+
+// Correção do coach sobre um exercício do catálogo base (ajustesCatalogo/{id}); vale para todos os alunos.
+// Regrava o documento inteiro: campo que voltou ao padrão sai. Sem await (offline).
+export const gravarAjusteCatalogo = (id: string, campos: Record<string, string>) =>
+  setDoc(doc(db, 'ajustesCatalogo', id), { ...campos, por: (auth.currentUser?.displayName || 'Coach').slice(0, 80), em: serverTimestamp() })
+export const apagarAjusteCatalogo = (id: string) => deleteDoc(doc(db, 'ajustesCatalogo', id))
 
 // Máquina do catálogo do coach (maquinas/{id}); dados de validarMaquina em maquinas.ts. Editar regrava o documento
 // inteiro (setDoc sem merge): campo que saiu do cadastro (ex.: trocou de kg para nível) não fica para trás.

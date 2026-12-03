@@ -9,7 +9,7 @@ import { TEXTO_SEM_INTERNET, useLista, useSemInternet } from '../../../lib/hooks
 import { inicioJanela } from '../../../lib/resumo'
 import { linkEmail, linkWhatsApp, primeiroNome } from '../../../lib/contato'
 import { saida, suave } from '../../../movimento'
-import { Aviso, Botao, classesBotao, Painel, Pagina, sobe, mexe } from '../../../ui'
+import { Aviso, Botao, classesBotao, Painel, Pagina, sobe, mexe, useDepoisDaEntrada } from '../../../ui'
 import { LinhaAcima } from '../meso/SugestaoTempo'
 import { useSugestoesFisio } from '../../fisio/useSugestoes'
 import { TITULO_SUGESTAO } from '../../../lib/sugestoesFisio'
@@ -137,6 +137,8 @@ export default function Alertas() {
   const a = useAlertasCoach()
   const semInternet = useSemInternet()
   const [verArq, setVerArq] = useState(false)
+  // Sem `layout` enquanto a tela entra: senão o botão desliza de cima enquanto os cartões se acomodam (02/12/2026).
+  const entrou = useDepoisDaEntrada()
   const arq = a.arquivados
   const nArq = arq.abaixo.length + arq.acima.length + arq.demorados.length
   const linhas = [
@@ -209,7 +211,7 @@ export default function Alertas() {
             ))}
           </Grupo>
           {nArq > 0 && (
-            <m.section layout="position" transition={suave} className="space-y-2">
+            <m.section layout={entrou ? 'position' : false} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={suave} className="space-y-2">
               <Botao type="button" aria-expanded={verArq} onClick={() => setVerArq((v) => !v)}>
                 Arquivados ({nArq}) <IcVoltar className={`inline size-4 align-[-2px] ${verArq ? '-rotate-90' : 'rotate-180'}`} />
               </Botao>

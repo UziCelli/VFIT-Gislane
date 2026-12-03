@@ -3,7 +3,7 @@ import { AnimatePresence } from 'motion/react'
 import { collection, doc, query, where } from 'firebase/firestore'
 import { prescreverSessao, type Meso } from '../../engine'
 import { coroaAtiva, vencePerto, type Foto, type Usuario } from '../../lib/acesso'
-import { comVolta, diasDaSemana, treinoDeHoje } from '../../lib/agenda'
+import { comVolta, diaDoFeito, diasDaSemana, treinoDeHoje } from '../../lib/agenda'
 import type { RegistroAlerta } from '../../lib/alertas'
 import type { MesoSalvo } from '../../lib/conversores'
 import { db } from '../../lib/firebase'
@@ -124,13 +124,24 @@ function Treinos({ mesoId, meso, registros, hoje }: { mesoId: string; meso: Meso
   const itens = meso.dias?.length
     ? diasDaSemana(meso, h.semana).map((d) => ({ rot: diaCurto(d.data), n: Number(d.data.slice(8)), treino: d.treino, data: d.data as string | null }))
     : Array.from({ length: meso.frequencia }, (_, i) => ({ rot: `T${i + 1}`, n: i + 1, treino: i + 1, data: null as string | null }))
+  const feitosDia = new Set(meso.dias?.length ? registros.filter((r) => r.semana === h.semana).map((r) => diaDoFeito(meso, r, hoje)) : [])
   const dias = itens.map((d) => {
+    if (d.data) {
+      // Com `dias`: o check vai no dia em que foi feito (pode ser um dia sem treino marcado).
+      const estado = feitosDia.has(d.data) ? 'feito'
+        : d.data === hojeISO && treinoProx != null && !('feito' in h && h.feito) ? 'hoje'
+        : d.treino != null && d.data < hojeISO ? 'perdido'
+        : d.treino != null ? 'futuro' : 'folga'
+      return { ...d, estado }
+    }
     const feito = d.treino != null && feitos.has(`${h.semana}-${d.treino}`)
-    const ehHoje = d.treino != null && (d.data ? d.data === hojeISO : d.treino === treinoHoje)
-    const estado = feito ? 'feito' : !d.treino ? 'folga' : ehHoje ? 'hoje' : d.data && d.data < hojeISO ? 'perdido' : 'futuro'
+    const estado = feito ? 'feito' : !d.treino ? 'folga' : d.treino === treinoHoje ? 'hoje' : 'futuro'
     return { ...d, estado }
   })
-  const total = dias.filter((d) => d.treino).length
+  const total = meso.dias?.length ? dias.filter((d) => d.treino).length : dias.length
+  const nFeitos = meso.dias?.length
+    ? Math.min(new Set(registros.filter((r) => r.realizado && r.semana === h.semana).map((r) => r.treino)).size, total)
+    : dias.filter((d) => d.estado === 'feito').length
 
   return (
     <>
@@ -178,7 +189,7 @@ function Treinos({ mesoId, meso, registros, hoje }: { mesoId: string; meso: Meso
             {semanaPol && <p className="flex items-center gap-1 text-xs font-semibold text-teal-300"><IcQueda className="size-3.5" /> Semana de polimento: mais leve de propósito</p>}
           </div>
           <span className="flex items-center gap-1 text-sm font-semibold text-emerald-400">
-            <IcFogo className="size-4" /> {dias.filter((d) => d.estado === 'feito').length} de {total} feitos
+            <IcFogo className="size-4" /> {nFeitos} de {total} feitos
           </span>
         </div>
         <div className="grid gap-1.5 text-center" style={{ gridTemplateColumns: `repeat(${dias.length}, minmax(0, 1fr))` }}>

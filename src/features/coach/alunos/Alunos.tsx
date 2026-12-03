@@ -8,12 +8,12 @@ import { registrarErro } from '../../../lib/log'
 import { docParaMesoSeguro, type MesoSalvo } from '../../../lib/conversores'
 import { filtrosMeso, fimDoMeso, textoFimMeso, type FimMeso, type FiltroMeso } from '../../../lib/fimMeso'
 import { db } from '../../../lib/firebase'
-import { TEXTO_SEM_INTERNET, useLista, useSemInternet, useValorAtrasado } from '../../../lib/hooks'
+import { TEXTO_SEM_INTERNET, useHoje, useLista, useSemInternet, useValorAtrasado } from '../../../lib/hooks'
 import { ir } from '../../../rota'
 import { usePlanos } from '../../../lib/usePlanos'
 import { aulasDoAluno, temAulas, textoPacoteCoach, tipoDoPlano, type PlanoComId } from '../../../lib/planos'
 import { DURACAO_PADRAO, anoMesSP, aulasDoPacote, lerPacote, aulasNoMes, nomeMes, rotuloDia, situacaoPacote } from '../../../lib/aulas'
-import { useDesmarcacoes, useHorariosCoach, useReposicoes, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
+import { useDesmarcacoes, useHorariosCoach, useReposicoes, useSincronizarOcupacao, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
 import { conflitosDaMudanca, instantesQueNaoContam, saldoReposicao, SEMANAS_SIMULACAO, textoConflitoRenovacao } from '../../../lib/reposicoes'
 import MarcarReposicao from '../../agenda/MarcarReposicao'
 import { Avatar } from '../../../avatar'
@@ -99,7 +99,8 @@ export default function Alunos() {
   const nLeads = dados.length - alunos.length
   const mesos = useLista<MesoSalvo>(useMemo(() => query(collection(db, 'mesos')), []))
   const ciclos = useMemo(() => mesos.dados.flatMap((d) => { const meso = docParaMesoSeguro(d); return meso ? [{ id: d.id, alunoId: d.alunoId, meso }] : [] }), [mesos.dados])
-  const agora = new Date()
+  const agora = useHoje()
+  useSincronizarOcupacao(agora.getTime())
   const fimDe = new Map<string, FimMeso>(alunos.map((a) => [a.id, fimDoMeso(a.id, ciclos, agora)]))
   const [filtro, setFiltro] = useState<FiltroMeso | null>(null)
   const semInternet = useSemInternet()

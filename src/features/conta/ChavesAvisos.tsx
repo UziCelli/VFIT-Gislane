@@ -5,15 +5,17 @@ import { agil } from '../../movimento'
 
 // Chave liga/desliga (role="switch"). A bolinha anda por `x`, não por `layout`: com `layout` ela animava
 // também quando a tela mudava de lugar (entrada da aba, foto carregando) e chegava atrasada, vindo de baixo.
-export function Chave({ ligada, rotulo, onChange }: { ligada: boolean; rotulo: string; onChange: (v: boolean) => void }) {
+export function Chave({ ligada, rotulo, onChange, desabilitada, semFoco }: { ligada: boolean; rotulo: string; onChange: (v: boolean) => void; desabilitada?: boolean; semFoco?: boolean }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={ligada}
       aria-label={rotulo}
+      disabled={desabilitada}
+      tabIndex={semFoco ? -1 : undefined}
       onClick={() => onChange(!ligada)}
-      className={`relative flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition-colors after:absolute after:-inset-2 ${ligada ? 'bg-marca-500' : 'bg-white/15'}`}
+      className={`relative flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition-colors disabled:opacity-50 after:absolute after:-inset-2 ${ligada ? 'bg-marca-500' : 'bg-white/15'}`}
     >
       <m.span initial={false} animate={{ transform: ligada ? 'translateX(24px)' : 'translateX(0px)' }} transition={agil} className="size-6 rounded-full bg-white shadow" />
     </button>

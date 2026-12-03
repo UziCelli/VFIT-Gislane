@@ -48,6 +48,7 @@ import { fmt, fmtData } from '../coach/semana/format'
 import LoadInput from '../coach/semana/LoadInput'
 import CampoLados, { BotaoLadosDiferentes } from '../coach/semana/CampoLados'
 import { doisLados, ladosDiferentes, lerCelula } from '../../lib/lados'
+import { Chave } from '../conta/ChavesAvisos'
 import { AdicionarExercicio, EditarExercicio, FaixaAjustado } from '../coach/presencial/EditarTreino'
 import AvisoEstimativaRm from './AvisoEstimativaRm'
 import { textosVoz, useTextosVoz, VozTreino, type Voz } from './voz'
@@ -94,7 +95,7 @@ function Novidades() {
       <ul className="mb-4 space-y-2 text-slate-100">
         {[
           'Anotação em cada exercício',
-          'Feito com o peso do corpo: já vem marcado na barra fixa e na flexão; nos campos, anote só o peso extra',
+          'Peso do corpo: interruptor acima das séries',
           'Número cinza = carga da semana passada',
           'Treino do dia em destaque na tela Hoje',
         ].map((t) => (
@@ -555,6 +556,29 @@ type PropsCartao = {
   vivo: RefObject<Vivo>
 }
 
+// Interruptor "Peso do corpo" antes das séries; o (i) explica. Quando ligado, o app soma o corpo ao extra digitado.
+function LinhaPesoCorpo({ ligado, corpo, pesoKg, frac, vemLigado, desabilitada, alternar }: { ligado: boolean; corpo: number; pesoKg?: number; frac: number; vemLigado: boolean; desabilitada: boolean; alternar: () => void }) {
+  const [info, setInfo] = useState(false)
+  return (
+    <div className="mb-2 flex min-h-11 items-center gap-1 text-sm text-slate-300">
+      <span className="min-w-0">Peso do corpo{ligado && corpo > 0 ? ` · ${fmt(corpo)} kg` : ''}</span>
+      <button type="button" aria-label="O que é peso do corpo" onClick={() => setInfo(true)} className="grid min-h-11 min-w-11 place-items-center text-slate-400"><IcInfo className="size-4" /></button>
+      <span className="ml-auto"><Chave ligada={ligado} rotulo="Peso do corpo" desabilitada={desabilitada} onChange={alternar} /></span>
+      {info && (
+        <Modal rotulo="Peso do corpo" aoFechar={() => setInfo(false)}>
+          <h2 className="text-lg font-bold">Peso do corpo</h2>
+          <p className="mt-2 text-sm text-slate-300">Ligue em barra, flexão, paralela…: o app soma seu peso.</p>
+          <p className="mt-1 text-sm text-slate-300">Anote só o extra (anilha, colete, cinto).</p>
+          <p className="mt-1 text-sm text-slate-300">Série em branco = só o corpo.</p>
+          {vemLigado && <p className="mt-1 text-sm text-slate-300">Já vem ligado neste exercício.</p>}
+          {corpo > 0 && pesoKg && <p className="mt-2 text-xs text-slate-400">Contado: {fmt(corpo)} kg ({Math.round(frac * 100)}% de {fmt(pesoKg)} kg)</p>}
+          <div className="mt-5"><Botao autoFocus onClick={() => setInfo(false)}>Entendi</Botao></div>
+        </Modal>
+      )}
+    </div>
+  )
+}
+
 // Cartão de um exercício. Só redesenha quando os dados DELE mudam (#237): anotar a carga de um exercício não refaz os
 // outros nove. Tudo que aparece na tela vem por prop (comparada por valor); o que só vale no toque vem de `vivo`.
 const CartaoExercicio = memo(function CartaoExercicio({
@@ -660,6 +684,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
       ))}
       <RelatarDor uid={uid} exercicio={e.slot.nome.trim()} sessao={{ mesoId, semana, treino }} slots={{ [e.slot.nome.trim()]: e.slot.slotId }} />
       {anterior && (anterior.estimada || anterior.origem.anterior || anterior.origem.treino !== treino) && <p className="mb-2 text-xs text-slate-400">Cargas em cinza: {anterior.estimada ? 'ajustadas às repetições de hoje, a partir do' : 'última vez no'} Treino {anterior.origem.treino} · {anterior.origem.anterior ? `ciclo anterior (semana ${anterior.origem.semana})` : anterior.origem.semana === semana ? 'esta semana' : `semana ${anterior.origem.semana}`}</p>}
+      <LinhaPesoCorpo ligado={corpo > 0} corpo={corpo} pesoKg={pesoKg} frac={frac} vemLigado={auto || (corpo > 0 && corpoEhCarga(e.slot.nome))} desabilitada={trocandoPc || travado} alternar={alternarPc} />
       {/* data-campos-serie: o "Próximo" do teclado anda só entre os campos deste exercício. */}
       <div className="space-y-2" data-campos-serie>
         {(() => {
@@ -735,7 +760,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   }}
                 />
               )}
-              <span className="text-xs text-slate-600">{dois ? (ed ? 'kg' : 'kg/lado') : 'kg'}</span>
+              <span className="text-xs text-slate-600">{corpo > 0 ? '+' : ''}{dois ? (ed ? 'kg' : 'kg/lado') : 'kg'}</span>
               <LoadInput
                 className="w-full min-w-0"
                 proximo
@@ -782,24 +807,6 @@ const CartaoExercicio = memo(function CartaoExercicio({
         )
         })()}
       </div>
-      {/* Logo abaixo das séries: o app soma o peso do corpo ao extra digitado. */}
-      <label className="mt-4 flex min-h-11 items-start gap-2.5 rounded-xl border border-slate-700/70 bg-slate-950/30 px-3 py-3 text-sm text-slate-200">
-        <input type="checkbox" checked={!!corpo} disabled={trocandoPc || travado} onChange={alternarPc} className="size-6 shrink-0" />
-        <span>
-          <b>Feito com o peso do corpo</b>
-          <span className="block text-xs text-slate-400">
-            {auto || (corpo > 0 && corpoEhCarga(e.slot.nome))
-              ? 'Já vem marcado porque neste exercício o corpo é a carga. Nos campos, anote só o peso extra (anilha, colete, cinto).'
-              : 'Nos campos, anote só o peso extra (anilha, colete, cinto).'}
-          </span>
-          {!!corpo && <span className="mt-1 block text-xs text-slate-400">Séries em branco contam só o peso do corpo ao concluir.</span>}
-        </span>
-      </label>
-      {corpo > 0 && pesoKg && (
-        <p className="mt-2 text-xs text-slate-400">
-          Peso do corpo contado: {fmt(corpo)} kg ({Math.round(frac * 100)}% de {fmt(pesoKg)} kg)
-        </p>
-      )}
     </m.div>
   )
 }, iguais)

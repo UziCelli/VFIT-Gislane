@@ -8,6 +8,7 @@ import { ordemExibicao } from '../../../lib/exibicaoTreino'
 import { seriesDoRotulo } from '../../../lib/metodoSeries'
 import { doisLados } from '../../../lib/lados'
 import { corpoEhCarga } from '../../../lib/pesoCorporal'
+import { Chave } from '../../conta/ChavesAvisos'
 import { classesBotao } from '../../../ui'
 import { fmtData } from '../semana/format'
 import IconeMetodo from '../../metodos/IconeMetodo'
@@ -88,7 +89,7 @@ export default function PreviaAluno({ meso, semana, treino }: { meso: Meso; sema
                   <span className="text-xs font-semibold text-slate-400">{rotuloCol}</span>
                   <span className="truncate text-xs text-slate-400">{e.reps[k]} {iso ? 's' : 'reps'}</span>
                   {campo(dropStage ? e.cargaSugerida[k] : null, `${e.slot.nome}, ${rotuloCol}, carga`)}
-                  <span className="text-xs text-slate-600">{dois ? 'kg/lado' : 'kg'}</span>
+                  <span className="text-xs text-slate-600">{corpoEhCarga(e.slot.nome) ? '+' : ''}{dois ? 'kg/lado' : 'kg'}</span>
                   {campo(e.reps[k], `${e.slot.nome}, ${rotuloCol}, ${iso ? 'segundos feitos' : 'repetições feitas'}`)}
                   <span className="text-xs text-slate-600">{iso ? 's feitos' : 'feitas'}</span>
                 </div>
@@ -128,6 +129,11 @@ export default function PreviaAluno({ meso, semana, treino }: { meso: Meso; sema
                 <div className="mb-3 inline-flex items-center gap-1.5 px-2 text-sm text-slate-400">+ Anotação</div>
                 {iso && <p className="mb-2 text-xs text-slate-400">Tempo em segundos. Cronometre cada série e anote os segundos feitos. Carga opcional.</p>}
                 {dois && <p className="mb-2 text-xs text-slate-400">Anote os kg de cada lado (o app soma os dois).</p>}
+                <div className="mb-2 flex min-h-11 items-center gap-1 text-sm text-slate-300">
+                  <span>Peso do corpo</span>
+                  <span className="grid min-h-11 min-w-11 place-items-center text-slate-400"><IcInfo className="size-4" /></span>
+                  <span className="ml-auto"><Chave ligada={corpoEhCarga(e.slot.nome)} rotulo="Peso do corpo" semFoco onChange={() => {}} /></span>
+                </div>
                 <div className="space-y-2">
                   {Array.from({ length: e.n }, (_, k) => {
                     const cols = dropsDa(k + 1)
@@ -146,17 +152,6 @@ export default function PreviaAluno({ meso, semana, treino }: { meso: Meso; sema
                     )
                   })}
                   {soltos.map(linha)}
-                </div>
-                <div className="mt-4 flex min-h-11 items-start gap-2.5 rounded-xl border border-slate-700/70 bg-slate-950/30 px-3 py-3 text-sm text-slate-200">
-                  <input type="checkbox" readOnly tabIndex={-1} checked={corpoEhCarga(e.slot.nome)} className="size-6 shrink-0" aria-label="Feito com o peso do corpo" />
-                  <span>
-                    <b>Feito com o peso do corpo</b>
-                    <span className="block text-xs text-slate-400">
-                      {corpoEhCarga(e.slot.nome)
-                        ? 'Já vem marcado porque neste exercício o corpo é a carga. Nos campos, anote só o peso extra (anilha, colete, cinto).'
-                        : 'Nos campos, anote só o peso extra (anilha, colete, cinto).'}
-                    </span>
-                  </span>
                 </div>
               </div>
             )

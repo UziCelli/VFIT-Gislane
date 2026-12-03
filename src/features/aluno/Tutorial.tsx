@@ -3,7 +3,7 @@ import { m } from 'motion/react'
 import marca from '@marca/marca.json'
 import Logo from '@marca/Logo'
 import { COR_METODO } from '../../data/metodos'
-import { IcCasa, IcCheck, IcGrafico, IcHaltere, IcInfo, IcLivro, IcNota, IcPausa, IcPessoa, IcPlay, IcSino, IcTrofeu, IcVoltar } from '../../icones'
+import { IcCasa, IcGrafico, IcHaltere, IcInfo, IcLivro, IcNota, IcPausa, IcPessoa, IcPlay, IcSino, IcTrofeu, IcVoltar } from '../../icones'
 import Onboarding, { naoVisto, Palco, useTique, type Passo } from '../onboarding/Onboarding'
 
 // v2 = onboarding novo (11/2026): chave nova para quem já tinha visto o tutorial antigo ver o novo 1 vez.
@@ -155,13 +155,13 @@ const passos = (nome: string): Passo[] => [
   {
     rotulo: 'Passo 5',
     titulo: 'Peso do corpo e anotações',
-    texto: 'Barra fixa, flexão… Marque "Feito com o peso do corpo" e anote só o peso extra. Em "Anotação" você guarda lembretes: banco, pegada, o que sentiu.',
+    texto: 'Barra fixa, flexão… Ligue "Peso do corpo" e anote só o peso extra. Em "Anotação" você guarda lembretes: banco, pegada, o que sentiu.',
     ilustracao: (
       <Palco>
         <div className="space-y-3">
           <div className="flex items-center gap-2 text-sm text-white">
-            <span className="grid size-6 place-items-center rounded bg-marca-500 font-bold"><IcCheck className="size-4" /></span>
-            Feito com o peso do corpo
+            Peso do corpo
+            <span className="ml-auto flex h-8 w-14 items-center rounded-full bg-marca-500 p-1"><span className="size-6 translate-x-6 rounded-full bg-white shadow" /></span>
           </div>
           <Botaozinho className="w-full border-slate-600 bg-slate-800 text-white"><IcNota className="mr-1.5 size-4" /> Anotação: banco na altura 4</Botaozinho>
         </div>

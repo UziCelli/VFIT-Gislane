@@ -71,7 +71,8 @@ for (const presencial of [false, true]) {
     await reps.blur()
     await page.screenshot({ path: '/tmp/claude-0/-home-user-claude-cloud-celli/7bb1957b-62c0-5c39-98cc-434448e8e65a/scratchpad/presencial-treino.png' })
     const fixa = tela.locator('.rounded-xl.border').filter({ hasText: 'Barra Fixa Aberta' })
-    await fixa.getByRole('checkbox', { name: /Feito com o peso do corpo/ }).check()
+    // barra fixa já vem ligada (o corpo é a carga)
+    await expect(fixa.getByRole('switch', { name: 'Peso do corpo', exact: true })).toHaveAttribute('aria-checked', 'true')
 
     await page.getByRole('button', { name: 'Concluir treino' }).click()
     await page.getByRole('button', { name: 'Sim, concluir' }).click()

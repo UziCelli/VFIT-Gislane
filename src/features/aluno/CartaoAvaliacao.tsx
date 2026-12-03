@@ -69,13 +69,14 @@ export default function CartaoAvaliacao({ uid, plano, base }: { uid: string; pla
               {proximo && <Botao onClick={() => setFolha('agendar')}>Agendar a de {nomeProximo}</Botao>}
             </div>
           )}
-          {podeAgendar && estado && !estado.mesAtualUsado && !marcada && (
+          {/* Mês de agora com saldo: agendar continua disponível mesmo com uma marcada (planos com 2 a 4 por mês). */}
+          {podeAgendar && estado && !estado.mesAtualUsado && (
             d.livres.length === 0 && !d.carregando ? (
               <p className="text-sm text-slate-400">O coach ainda não abriu horários</p>
             ) : (
               <>
-                <p className="text-sm text-slate-400">{textoRestam(usadas, max, mes)}</p>
-                <Botao tipo="primario" disabled={d.carregando} onClick={() => setFolha('agendar')}>Agendar avaliação</Botao>
+                {marcada?.mes !== mes && <p className="text-sm text-slate-400">{textoRestam(usadas, max, mes)}</p>}
+                <Botao tipo={marcada ? 'secundario' : 'primario'} disabled={d.carregando} onClick={() => setFolha('agendar')}>{marcada ? 'Agendar outra' : 'Agendar avaliação'}</Botao>
               </>
             )
           )}

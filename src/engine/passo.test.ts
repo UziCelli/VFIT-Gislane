@@ -33,6 +33,7 @@ describe('equipamento ajustado pelo coach', () => {
   it('catálogo vence o palpite pelo nome; fora do catálogo vale o nome', () => {
     expect(equipamentoDoMotor('Snatch')).toBe('barra')
     expect(equipamentoDoMotor('Remada Baixa com Triângulo')).toBe('maquina')
+    expect(equipamentoDoMotor('Remada Baixa Barra Aberta')).toBe('maquina')
     expect(equipamentoDoMotor('Suspensão na Barra Isométrica (Dead Hang)')).toBe('pesoCorporal')
     expect(equipamentoDoMotor('Remada Inventada na Barra')).toBe('barra')
   })

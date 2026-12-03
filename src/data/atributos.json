@@ -1818,8 +1818,8 @@
  "remada-baixa-barra-aberta": {
   "base": "Remada Baixa Barra Aberta",
   "sufixo": false,
-  "equipamento": "barra",
-  "mecanismo": "livre",
+  "equipamento": "maquina_seletora",
+  "mecanismo": "pinos",
   "lateralidade": "bilateral",
   "modo": [
    "dinamico"

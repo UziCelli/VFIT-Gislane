@@ -3220,6 +3220,11 @@ describe('agenda', () => {
       await assertSucceeds(deleteDoc(ref('coach', idRem('ana', perto))));
       await assertSucceeds(deleteDoc(ref('coach', idRem())));
     });
+    it('aluno não apaga a remarcação feita pelo coach (n 5..9)', async () => {
+      await semear(DE, idRem('ana', DE, 5));
+      await assertFails(deleteDoc(ref('ana', idRem('ana', DE, 5))));
+      await assertSucceeds(deleteDoc(ref('coach', idRem('ana', DE, 5))));
+    });
   });
   // Avaliações físicas agendadas (fase 5b): agendamentosAvaliacao/{alunoId}_{mes}_{n}.
   describe('agendamentosAvaliacao', () => {

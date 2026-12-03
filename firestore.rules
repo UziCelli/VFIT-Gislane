@@ -710,8 +710,10 @@ service cloud.firestore {
       allow read: if isCoach() || (signedIn() && resource.data.alunoId == request.auth.uid);
       allow create: if (isCoach() && remarcacaoDoCoach(request.resource.data, id))
         || (signedIn() && remarcacaoValida(request.resource.data, id));
+      // O aluno cancela só as próprias (n < 5): a remarcação feita pelo coach (n 5..9) só o coach desfaz.
       allow delete: if isCoach()
-        || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.deEm > request.time + duration.value(24, 'h'));
+        || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.deEm > request.time + duration.value(24, 'h')
+          && int(id[id.size() - 1:id.size()]) < 5);
     }
 
     // Avaliações físicas agendadas (fase 5b): agendamentosAvaliacao/{alunoId}_{mes}_{n}. (`avaliacoes` já guarda as medidas.)

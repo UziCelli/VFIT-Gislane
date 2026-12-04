@@ -172,6 +172,15 @@ describe('polimento: pisos, % por semana e limpeza', () => {
     const c = plano(a, { semanas: [4], protegidos: ['3-1'] }).meso
     expect(c.polimentos?.['3-1']).toBeTruthy()
   })
+  it('limpeza das semanas desmarcadas respeita o alvo: outro exercício mantém o polimento', () => {
+    const a = plano().meso
+    const ids = Object.keys(a.polimentos?.['3-1'] ?? {})
+    expect(ids.length).toBeGreaterThan(0)
+    const outro = removerPolimento(a, { protegidos: new Set() }, '2026-10-15', [4], { tipo: 'exercicio', slotId: 'nao-existe' })
+    expect(outro.polimentos?.['3-1']).toEqual(a.polimentos?.['3-1'])
+    const mesmo = removerPolimento(a, { protegidos: new Set() }, '2026-10-15', [4], { tipo: 'exercicios', slotIds: ids })
+    expect(mesmo.polimentos?.['3-1']).toBeUndefined()
+  })
   it('removerPolimento limpa só o que não está congelado', () => {
     const a = plano().meso
     expect(removerPolimento(a, { protegidos: new Set() }, '2026-10-15').polimentos).toEqual({})

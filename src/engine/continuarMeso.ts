@@ -18,10 +18,24 @@ const subir = (inicial: (number | null)[], semanas: number, pct: number, limite:
 export function continuarDoPico(anterior: Meso, novo: Meso): Meso {
   const pct = novo.progressaoPct ?? PCT_PADRAO
   const ultima = (l: Linhas) => l[anterior.semanas - 1] ?? l[l.length - 1]
-  const padraoAnterior = anterior.progressao.padrao ?? anterior.progressao.auxiliares
-  const base = ultima(padraoAnterior)
   const resultado: Meso = { ...novo }
-  if (base) resultado.progressao = { ...novo.progressao, padrao: subir(base, novo.semanas, pct, limiteDe(novo)) }
+  const { padrao, principais, auxiliares } = anterior.progressao
+  const continuar = (l: Linhas | undefined) => {
+    const base = l && ultima(l)
+    return base ? subir(base, novo.semanas, pct, limiteDe(novo)) : undefined
+  }
+  if (padrao) {
+    const p = continuar(padrao)
+    if (p) resultado.progressao = { ...novo.progressao, padrao: p }
+  } else {
+    // Meso antigo sem padrão: principais (posições 1–2) e auxiliares continuam separadas.
+    const pr = continuar(principais), au = continuar(auxiliares)
+    if (au && !pr) resultado.progressao = { ...novo.progressao, padrao: au }
+    else if (pr && au) {
+      const { padrao: _semPadrao, ...resto } = novo.progressao
+      resultado.progressao = { ...resto, principais: pr, auxiliares: au }
+    }
+  }
 
   const slots = new Map(novo.divisao.flat().map((s) => [s.slotId, s]))
   const proprias: NonNullable<Meso['progressaoExercicio']> = {}

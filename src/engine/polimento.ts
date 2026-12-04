@@ -36,8 +36,9 @@ export function seriesPolimento(reps: number[], kg: number[], alvo: number, minS
   return novas
 }
 
-const selecionado = (m: Meso, a: AlvoVolume, t: number, e: ExercicioPrescrito) =>
-  a.tipo === 'todos' || (a.tipo === 'treino' ? a.treino === t : a.tipo === 'exercicios' ? a.slotIds.includes(e.slot.slotId) : 'slotId' in a ? a.slotId === e.slot.slotId : m.divisao[a.treino - 1]?.[a.pos - 1]?.slotId === e.slot.slotId && a.treino === t)
+const alvoInclui = (m: Meso, a: AlvoVolume, t: number, slotId: string) =>
+  a.tipo === 'todos' || (a.tipo === 'treino' ? a.treino === t : a.tipo === 'exercicios' ? a.slotIds.includes(slotId) : 'slotId' in a ? a.slotId === slotId : m.divisao[a.treino - 1]?.[a.pos - 1]?.slotId === slotId && a.treino === t)
+const selecionado = (m: Meso, a: AlvoVolume, t: number, e: ExercicioPrescrito) => alvoInclui(m, a, t, e.slot.slotId)
 
 const comparavel = (a: ExercicioPrescrito, b: ExercicioPrescrito) =>
   a.slot.slotId === b.slot.slotId && a.slot.nome === b.slot.nome && a.slot.doisLados === b.slot.doisLados
@@ -50,23 +51,27 @@ const fimSemana = (inicio: string) => {
 }
 
 // Remove as sobreposições das semanas fora de `manter` que ainda não estão congeladas
-// (protegidas, com cópia registrada, semana passada ou sessão editada).
-export function removerPolimento(meso: Meso, h: Pick<Historico, 'protegidos'>, hoje: string, manter: number[] = []): Meso {
+// (protegidas, com cópia registrada, semana passada ou sessão editada). Com `alvo`, só as dos exercícios do alvo.
+export function removerPolimento(meso: Meso, h: Pick<Historico, 'protegidos'>, hoje: string, manter: number[] = [], alvo: AlvoVolume = { tipo: 'todos' }): Meso {
   if (!meso.polimentos) return meso
   const polimentos = { ...meso.polimentos }
   const normal = { ...meso, polimentos: {} }
   for (const k of Object.keys(polimentos)) {
     const [w, t] = k.split('-').map(Number)
+    if (manter.includes(w)) continue
     const s = prescreverSessao(normal, w, t)
     const congelado = h.protegidos.has(k) || !!meso.prescricoesRegistradas?.[k] || !!meso.sessoes?.[k] || !s || fimSemana(s.inicioSemana) < hoje
-    if (!manter.includes(w) && !congelado) delete polimentos[k]
+    if (congelado) continue
+    const resto = Object.fromEntries(Object.entries(polimentos[k]).filter(([slotId]) => !alvoInclui(meso, alvo, t, slotId)))
+    if (Object.keys(resto).length) polimentos[k] = resto
+    else delete polimentos[k]
   }
   return { ...meso, polimentos }
 }
 
 export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, degraus, folga, historico: h, hoje, pctPorSemana, minSeries, minReps }: Opcoes) {
   const marcas0 = [...new Set(semanas)].filter(w => Number.isInteger(w) && w >= 2 && w <= original.semanas)
-  const meso = removerPolimento(original, h, hoje, marcas0)
+  const meso = removerPolimento(original, h, hoje, marcas0, alvo)
   const marcas = [...new Set(semanas)].filter(w => Number.isInteger(w) && w >= 2 && w <= meso.semanas).sort((a,b) => a-b)
   const polimentos = { ...meso.polimentos }
   const treinos = qtdTreinos(meso)

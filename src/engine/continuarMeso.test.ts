@@ -50,4 +50,12 @@ describe('continuarDoPico', () => {
     const ant = meso({ progressao: { principais: [], auxiliares: linhas(4, [9,9,9,null,null,null]) } })
     expect(continuarDoPico(ant, meso()).progressao.padrao![0]).toEqual([9,9,9,null,null,null])
   })
+
+  it('meso antigo sem padrão: principais e auxiliares continuam separadas', () => {
+    const antigo = meso({ progressao: { principais: linhas(4, [12,12,12,null,null,null]), auxiliares: linhas(4, [10,10,null,null,null,null]) } })
+    const novo = continuarDoPico(antigo, meso({ progressao: { principais: [], auxiliares: [], padrao: linhas(4, [8,8,8,null,null,null]) } }))
+    expect(novo.progressao.padrao).toBeUndefined()
+    expect(linhaPrescrita(novo, 1, 1, 1)).toEqual([12,12,12,null,null,null])
+    expect(linhaPrescrita(novo, 1, 1, 2)).toEqual([12,12,12,null,null,null])
+  })
 })

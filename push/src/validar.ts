@@ -43,7 +43,11 @@ export const uidOk = (u: unknown): u is string => typeof u === 'string' && /^[A-
 // Nome da instância (Durable Object): VFIT = uid puro (o que já está no ar); Gislane = projeto:uid.
 export const nomeDO = (projeto: Projeto, uid: string): string => (projeto === 'forca--app' ? uid : `${projeto}:${uid}`)
 
-export type Aviso = { uid: string; tipo: 'vence-3d' | 'vence-hoje' | 'treino-hoje' | 'antes-treino' }
+const TIPOS_MENSALIDADE = ['vence-3d', 'vence-hoje', 'atraso-1', 'atraso-3', 'atraso-6'] as const
+const TIPOS_AVISO = [...TIPOS_MENSALIDADE, 'treino-hoje', 'antes-treino'] as const
+// `valor` (R$) e `venc` (AAAA-MM-DD) são opcionais e só valem nos avisos de mensalidade: entram no texto do aviso.
+export type Aviso = { uid: string; tipo: (typeof TIPOS_AVISO)[number]; valor?: number; venc?: string }
+const ehMensalidade = (t: Aviso['tipo']): boolean => TIPOS_MENSALIDADE.some((x) => x === t)
 
 // Corpo de /aviso-pagamento: projeto da lista, no máximo 20 avisos (limite de 50 subpedidos do plano grátis), só os tipos do contrato.
 // Com `quando` (ms, de agora+1 min até agora+36 h) o Worker guarda e dispara na hora marcada (o agendador do GitHub
@@ -53,9 +57,23 @@ export function validarAvisos(c: unknown, agora = Date.now()): { projeto: Projet
   const projeto = PROJETOS.find((p) => p === o?.projeto)
   if (!projeto || !Array.isArray(o?.avisos) || o.avisos.length > 20) return null
   const avisos: Aviso[] = []
-  for (const a of o.avisos as { uid?: unknown; tipo?: unknown }[]) {
-    if (!a || !uidOk(a.uid) || (a.tipo !== 'vence-3d' && a.tipo !== 'vence-hoje' && a.tipo !== 'treino-hoje' && a.tipo !== 'antes-treino')) return null
-    avisos.push({ uid: a.uid, tipo: a.tipo })
+  for (const a of o.avisos as { uid?: unknown; tipo?: unknown; valor?: unknown; venc?: unknown }[]) {
+    const tipo = TIPOS_AVISO.find((t) => t === a?.tipo)
+    if (!a || !uidOk(a.uid) || !tipo) return null
+    const aviso: Aviso = { uid: a.uid, tipo }
+    if (a.valor !== undefined || a.venc !== undefined) {
+      // Extras só na mensalidade; valor entre R$ 0,01 e R$ 100.000 (centavos), data real.
+      if (!ehMensalidade(tipo)) return null
+      if (a.valor !== undefined) {
+        if (typeof a.valor !== 'number' || !Number.isFinite(a.valor) || a.valor <= 0 || a.valor > 100_000) return null
+        aviso.valor = Math.round(a.valor * 100) / 100
+      }
+      if (a.venc !== undefined) {
+        if (typeof a.venc !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(a.venc) || Number.isNaN(Date.parse(`${a.venc}T00:00:00-03:00`))) return null
+        aviso.venc = a.venc
+      }
+    }
+    avisos.push(aviso)
   }
   const q = o.quando
   if (q === undefined) return o.limparDia === undefined ? { projeto, avisos, inicio: false } : null // limparDia só com quando
@@ -94,8 +112,8 @@ export function passoAgenda(chaves: string[], agora: number): { disparar?: strin
 export const inicioDoDiaBrasilia = (agora: number): number => Math.floor((agora - 3 * 3600_000) / 86400_000) * 86400_000 + 3 * 3600_000
 
 // Tipos de aviso que a pessoa liga/desliga em Conta (o descanso tem chave própria no aparelho).
-// Aluno recebe: treino, mensalidade, lembrete, recado, orientacao. Coach recebe: iniciou, concluiu, comentou, cardio, checkin, pagou, remarcou, avaliacao, desmarcou, reposicao, video.
-export const TIPOS = ['treino', 'mensalidade', 'lembrete', 'recado', 'concluiu', 'comentou', 'pagou', 'video', 'orientacao', 'iniciou', 'cardio', 'checkin', 'remarcou', 'avaliacao', 'desmarcou', 'reposicao'] as const
+// Aluno recebe: treino, mensalidade, pagamento-confirmado, lembrete, recado, orientacao. Coach recebe: iniciou, concluiu, comentou, cardio, checkin, pagou, remarcou, avaliacao, desmarcou, reposicao, video.
+export const TIPOS = ['treino', 'mensalidade', 'pagamento-confirmado', 'lembrete', 'recado', 'concluiu', 'comentou', 'pagou', 'video', 'orientacao', 'iniciou', 'cardio', 'checkin', 'remarcou', 'avaliacao', 'desmarcou', 'reposicao'] as const
 export type Tipo = (typeof TIPOS)[number]
 export const TIPOS_COACH = ['iniciou', 'concluiu', 'comentou', 'cardio', 'checkin', 'pagou', 'remarcou', 'avaliacao', 'desmarcou', 'reposicao'] as const
 export type TipoCoach = (typeof TIPOS_COACH)[number]
@@ -127,6 +145,16 @@ export function validarEsquecer(c: unknown): { projeto: Projeto; uids: string[];
   const midias = o.midias ?? []
   if (!Array.isArray(midias) || midias.length > 500 || !midias.every((m) => typeof m === 'string' && /^[A-Za-z0-9]{20}$/.test(m))) return null
   return { projeto, uids: o.uids as string[], midias: midias as string[] }
+}
+
+// Treino e semana opcionais do /avisar-coach (só números pequenos, nunca texto): entram no aviso do coach ("Treino 2 · S3").
+// Os dois ou nenhum; qualquer coisa fora do formato é ignorada (o aviso sai sem o detalhe).
+// `mesoId` opcional (mesmo formato de id que uidOk): o toque abre a semana do meso, onde o coach vê sessões e anotações.
+export function validarDetalhe(c: unknown): { treino: number; semana: number; mesoId?: string } | undefined {
+  const o = c as { treino?: unknown; semana?: unknown; mesoId?: unknown } | null
+  const ok = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 99
+  if (!o || !ok(o.treino) || !ok(o.semana)) return undefined
+  return uidOk(o.mesoId) ? { treino: o.treino, semana: o.semana, mesoId: o.mesoId } : { treino: o.treino, semana: o.semana }
 }
 
 export const tipoCoachOk = (t: unknown): t is TipoCoach => TIPOS_COACH.some((x) => x === t)

@@ -42,12 +42,26 @@ export async function lerPermissao(uid: string, token: string, agora: number, pr
 
 // /treino-pronto: o token de quem chama precisa conseguir ler o perfil do aluno (só o coach consegue, pelas regras).
 // Devolve o status HTTP: 200 pode avisar; 400 alunoId inválido; 403 sem permissão, próprio uid ou alvo coach; 503 sem resposta do Firestore.
-export async function podeAvisarTreino(projeto: Projeto, uid: string, alunoId: unknown, token: string, buscar: typeof fetch = fetch, appCheck?: string): Promise<200 | 400 | 403 | 503> {
+async function perfilDoAluno(projeto: Projeto, uid: string, alunoId: unknown, token: string, buscar: typeof fetch, appCheck?: string): Promise<Campos | 400 | 403 | 503> {
   if (!uidOk(alunoId)) return 400
   if (alunoId === uid) return 403
   const campos = await lerPerfil(projeto, alunoId, token, buscar, appCheck)
   if (campos === null) return 503
-  return campos === false || campos.papel?.stringValue === 'coach' ? 403 : 200
+  return campos === false || campos.papel?.stringValue === 'coach' ? 403 : campos
+}
+
+export async function podeAvisarTreino(projeto: Projeto, uid: string, alunoId: unknown, token: string, buscar: typeof fetch = fetch, appCheck?: string): Promise<200 | 400 | 403 | 503> {
+  const r = await perfilDoAluno(projeto, uid, alunoId, token, buscar, appCheck)
+  return typeof r === 'number' ? r : 200
+}
+
+// /pagamento-confirmado: mesma conferência (só o coach lê o perfil do aluno). Devolve também o vencimento (AAAA-MM-DD, Brasília)
+// lido do perfil, só se ainda estiver no futuro (senão o texto não cita data).
+export async function podeAvisarPagamento(projeto: Projeto, uid: string, alunoId: unknown, token: string, agora: number, buscar: typeof fetch = fetch, appCheck?: string): Promise<{ venc?: string } | 400 | 403 | 503> {
+  const r = await perfilDoAluno(projeto, uid, alunoId, token, buscar, appCheck)
+  if (typeof r === 'number') return r
+  const ate = Date.parse(r.pagoAte?.timestampValue ?? '')
+  return Number.isFinite(ate) && ate > agora ? { venc: new Date(ate - 3 * 3600_000).toISOString().slice(0, 10) } : {}
 }
 
 // /avisar-coach: quem chama precisa ser aluno (perfil lido com o token dele). Concluir e anotar exigem acesso

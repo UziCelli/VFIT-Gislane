@@ -19,19 +19,39 @@ describe('quaisAvisar', () => {
   const agora = brasilia('2026-10-13')
 
   it('avisa vence-3d quando o vencimento é daqui a 3 dias', () => {
-    expect(quaisAvisar([aluno('a', brasilia('2026-10-16'))], agora)).toEqual([{ uid: 'a', tipo: 'vence-3d' }])
+    expect(quaisAvisar([aluno('a', brasilia('2026-10-16'))], agora)).toEqual([{ uid: 'a', tipo: 'vence-3d', venc: expect.any(String) }])
   })
 
   it('avisa vence-hoje quando vence hoje', () => {
-    expect(quaisAvisar([aluno('a', brasilia('2026-10-13', '23:59'))], agora)).toEqual([{ uid: 'a', tipo: 'vence-hoje' }])
+    expect(quaisAvisar([aluno('a', brasilia('2026-10-13', '23:59'))], agora)).toEqual([{ uid: 'a', tipo: 'vence-hoje', venc: expect.any(String) }])
   })
 
   it('não avisa com 2 dias de folga nem com 4', () => {
     expect(quaisAvisar([aluno('a', brasilia('2026-10-15')), aluno('b', brasilia('2026-10-17'))], agora)).toEqual([])
   })
 
-  it('não avisa mensalidade já vencida', () => {
-    expect(quaisAvisar([aluno('a', brasilia('2026-10-12'))], agora)).toEqual([])
+  it('avisa atraso 1, 3 e 6 dias depois do vencimento, com valor e data', () => {
+    const lista = [
+      aluno('a', brasilia('2026-10-12'), { mensalidade: 150 }),
+      aluno('b', brasilia('2026-10-10')),
+      aluno('c', brasilia('2026-10-07', '23:59'), { mensalidade: 99.9 }),
+    ]
+    expect(quaisAvisar(lista, agora)).toEqual([
+      { uid: 'a', tipo: 'atraso-1', venc: '2026-10-12', valor: 150 },
+      { uid: 'b', tipo: 'atraso-3', venc: '2026-10-10' },
+      { uid: 'c', tipo: 'atraso-6', venc: '2026-10-07', valor: 99.9 },
+    ])
+  })
+
+  it('não avisa atraso nos outros dias (2, 4, 5 e 7) nem aluno bloqueado', () => {
+    const dias = ['2026-10-11', '2026-10-09', '2026-10-08', '2026-10-06']
+    expect(quaisAvisar(dias.map((d, i) => aluno(`a${i}`, brasilia(d))), agora)).toEqual([])
+    expect(quaisAvisar([aluno('x', brasilia('2026-10-12'), { status: 'bloqueado' })], agora)).toEqual([])
+  })
+
+  it('ignora mensalidade inválida (texto, zero, negativa)', () => {
+    const lista = [aluno('a', brasilia('2026-10-12'), { mensalidade: '150' }), aluno('b', brasilia('2026-10-12'), { mensalidade: 0 })]
+    expect(quaisAvisar(lista, agora).every((x: { valor?: number }) => x.valor === undefined)).toBe(true)
   })
 
   it('ignora aluno inativo e coach, mesmo com vencimento na data', () => {
@@ -48,16 +68,16 @@ describe('quaisAvisar', () => {
 
   it('aceita pagoAte como Timestamp do Firestore', () => {
     const ts = { toMillis: () => brasilia('2026-10-13', '08:00') }
-    expect(quaisAvisar([aluno('a', ts)], agora)).toEqual([{ uid: 'a', tipo: 'vence-hoje' }])
+    expect(quaisAvisar([aluno('a', ts)], agora)).toEqual([{ uid: 'a', tipo: 'vence-hoje', venc: expect.any(String) }])
   })
 
   it('vira o dia no fuso de Brasília, não em UTC', () => {
     // 23:30 de 12/10 em Brasília = 02:30 de 13/10 em UTC. Com "hoje" = 13/10 em Brasília, o vencimento de 16/10 é vence-3d.
     const pertoDaMeia = brasilia('2026-10-13', '00:10')
-    expect(quaisAvisar([aluno('a', brasilia('2026-10-16', '00:05'))], pertoDaMeia)).toEqual([{ uid: 'a', tipo: 'vence-3d' }])
+    expect(quaisAvisar([aluno('a', brasilia('2026-10-16', '00:05'))], pertoDaMeia)).toEqual([{ uid: 'a', tipo: 'vence-3d', venc: expect.any(String) }])
     // 23:50 de 12/10 em Brasília ainda é 12/10: o vencimento de 15/10 é vence-3d; o de 16/10 não.
     const antes = brasilia('2026-10-12', '23:50')
-    expect(quaisAvisar([aluno('a', brasilia('2026-10-15'))], antes)).toEqual([{ uid: 'a', tipo: 'vence-3d' }])
+    expect(quaisAvisar([aluno('a', brasilia('2026-10-15'))], antes)).toEqual([{ uid: 'a', tipo: 'vence-3d', venc: expect.any(String) }])
     expect(quaisAvisar([aluno('a', brasilia('2026-10-16'))], antes)).toEqual([])
   })
 })

@@ -23,6 +23,9 @@ const numeroDoDia = (chave) => {
 // pagoAte pode vir como Timestamp do Firestore (toMillis), Date, número (ms) ou texto de data.
 const emMillis = (v) => (typeof v?.toMillis === 'function' ? v.toMillis() : v instanceof Date ? v.getTime() : typeof v === 'string' ? Date.parse(v) : v)
 
+// Avisos de mensalidade (só aluno ativo): 3 dias antes, no dia, e depois do vencimento 1, 3 e 6 dias (o acesso pausa no 7º: CARENCIA_DIAS).
+// Leva `valor` (mensalidade, R$) e `venc` (dia do vencimento, AAAA-MM-DD, Brasília) quando existem: entram no texto do aviso.
+const TIPO_POR_DIAS = { 3: 'vence-3d', 0: 'vence-hoje', [-1]: 'atraso-1', [-3]: 'atraso-3', [-6]: 'atraso-6' }
 export function quaisAvisar(alunos, agora) {
   const hoje = numeroDoDia(diaBrasilia(agora))
   const avisos = []
@@ -30,9 +33,11 @@ export function quaisAvisar(alunos, agora) {
     if (a.papel !== 'aluno' || a.status !== 'ativo' || a.pagoAte == null) continue
     const ms = emMillis(a.pagoAte)
     if (!Number.isFinite(ms)) continue
-    const faltam = numeroDoDia(diaBrasilia(ms)) - hoje
-    if (faltam === 3) avisos.push({ uid: a.uid, tipo: 'vence-3d' })
-    else if (faltam === 0) avisos.push({ uid: a.uid, tipo: 'vence-hoje' })
+    const tipo = TIPO_POR_DIAS[numeroDoDia(diaBrasilia(ms)) - hoje]
+    if (!tipo) continue
+    const aviso = { uid: a.uid, tipo, venc: diaBrasilia(ms) }
+    if (typeof a.mensalidade === 'number' && Number.isFinite(a.mensalidade) && a.mensalidade > 0 && a.mensalidade <= 100_000) aviso.valor = a.mensalidade
+    avisos.push(aviso)
   }
   return avisos
 }
@@ -162,8 +167,8 @@ async function executar() {
   const db = getFirestore()
   const agora = Date.now()
   const lembrete = process.env.MODO === 'lembrete'
-  const snap = await db.collection('usuarios').select('papel', 'status', 'pagoAte', 'presencial').get()
-  const alunos = snap.docs.map((d) => ({ uid: d.id, papel: d.get('papel'), status: d.get('status'), pagoAte: d.get('pagoAte'), presencial: d.get('presencial') }))
+  const snap = await db.collection('usuarios').select('papel', 'status', 'pagoAte', 'presencial', 'mensalidade').get()
+  const alunos = snap.docs.map((d) => ({ uid: d.id, papel: d.get('papel'), status: d.get('status'), pagoAte: d.get('pagoAte'), presencial: d.get('presencial'), mensalidade: d.get('mensalidade') }))
   // Lembrete agendado (AGENDAR=1): calcula para as próximas 6h47 e o Worker guarda até lá.
   const quando = lembrete && process.env.AGENDAR === '1' ? proximoLembrete(agora) : undefined
   let avisos
@@ -192,7 +197,8 @@ async function executar() {
       }
     }
   } else avisos = quaisAvisar(alunos, agora)
-  const tres = avisos.filter((a) => a.tipo === 'vence-3d').length
+  const conta = (t) => avisos.filter((a) => a.tipo === t).length
+  const [tres, atrasados] = [conta('vence-3d'), avisos.filter((a) => a.tipo.startsWith('atraso')).length]
 
   // Manda os avisos em lotes. Agendado: pelo menos um lote (mesmo vazio), para trocar a lista guardada de uma rodada anterior.
   const mandar = async (lista, hora, limparDia) => {
@@ -221,7 +227,7 @@ async function executar() {
 
   const saida = lembrete
     ? `## Lembrete do treino do dia (${marca})\n\n- Alunos a lembrar: ${avisos.length + naFaixa} (${naFaixa} no horário habitual, ${faixas.size} faixas)\n- ${quando ? `Agendados para ${new Date(quando).toLocaleString('pt-BR', { timeZone: FUSO })}` : 'Enviados'}: ${enviados}\n`
-    : `## Avisos de mensalidade (${marca})\n\n- Vencem em 3 dias: ${tres}\n- Vencem hoje: ${avisos.length - tres}\n- Enviados: ${enviados}\n`
+    : `## Avisos de mensalidade (${marca})\n\n- Vencem em 3 dias: ${tres}\n- Vencem hoje: ${conta('vence-hoje')}\n- Em atraso (1, 3 ou 6 dias): ${atrasados}\n- Enviados: ${enviados}\n`
   console.log(saida)
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, saida)
 }

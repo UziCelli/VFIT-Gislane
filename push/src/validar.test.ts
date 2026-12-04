@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { b64u } from './b64'
-import { alvosDe, comAparelho, endpointOk, semAparelho, validarEsquecer, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeDO, passoAgenda, prefixoAgenda, uidOk, validarAvisos, chavesDoDia, validarDesligados, validarRecado, tipoCoachOk, nomeLimpo, nomeCoaches, validarFimEm, validarInscricao } from './validar'
+import { alvosDe, comAparelho, endpointOk, semAparelho, validarEsquecer, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeDO, passoAgenda, prefixoAgenda, uidOk, validarAvisos, chavesDoDia, validarDesligados, validarRecado, tipoCoachOk, nomeLimpo, nomeCoaches, validarFimEm, validarInscricao, validarDetalhe } from './validar'
 
 const p256dh = b64u(new Uint8Array([4, ...new Array(64).fill(7)]))
 const auth = b64u(new Uint8Array(16).fill(9))
@@ -256,5 +256,30 @@ describe('limparDia e chavesDoDia', () => {
     const dentro = [k('2026-12-02T00:00:00-03:00'), k('2026-12-02T18:00:00-03:00'), k('2026-12-02T23:59:00-03:00')]
     const fora = [k('2026-12-01T23:59:00-03:00'), k('2026-12-03T00:00:00-03:00')]
     expect(chavesDoDia([...dentro, ...fora, 'ag:lixo:x'], '2026-12-02')).toEqual(dentro)
+  })
+})
+
+describe('validarAvisos: atraso, valor e vencimento', () => {
+  const mk = (a: object) => ({ projeto: 'forca--app', avisos: [{ uid: 'u1', tipo: 'atraso-3', ...a }] })
+  it('aceita os tipos de atraso, com ou sem valor e vencimento (compatível com o robô antigo)', () => {
+    for (const t of ['atraso-1', 'atraso-3', 'atraso-6']) expect(validarAvisos({ projeto: 'forca--app', avisos: [{ uid: 'u1', tipo: t }] })?.avisos).toEqual([{ uid: 'u1', tipo: t }])
+    expect(validarAvisos(mk({ valor: 150.456, venc: '2026-10-10' }))?.avisos).toEqual([{ uid: 'u1', tipo: 'atraso-3', valor: 150.46, venc: '2026-10-10' }])
+  })
+  it('recusa valor e data fora do formato', () => {
+    for (const a of [{ valor: 0 }, { valor: -1 }, { valor: 100_001 }, { valor: '150' }, { valor: NaN }, { venc: '10/10/2026' }, { venc: '2026-13-45' }, { venc: 20261010 }])
+      expect(validarAvisos(mk(a))).toBeNull()
+  })
+  it('valor e vencimento só na mensalidade', () => {
+    expect(validarAvisos({ projeto: 'forca--app', avisos: [{ uid: 'u1', tipo: 'treino-hoje', valor: 10 }] })).toBeNull()
+    expect(validarAvisos({ projeto: 'forca--app', avisos: [{ uid: 'u1', tipo: 'antes-treino', venc: '2026-10-10' }] })).toBeNull()
+  })
+})
+
+describe('validarDetalhe', () => {
+  it('aceita treino e semana inteiros de 1 a 99', () => {
+    expect(validarDetalhe({ tipo: 'concluiu', treino: 2, semana: 3 })).toEqual({ treino: 2, semana: 3 })
+  })
+  it('ignora ausente, texto, fora da faixa ou só um dos dois', () => {
+    for (const c of [null, {}, { treino: 2 }, { treino: '2', semana: 3 }, { treino: 0, semana: 1 }, { treino: 1, semana: 100 }, { treino: 1.5, semana: 1 }]) expect(validarDetalhe(c)).toBeUndefined()
   })
 })

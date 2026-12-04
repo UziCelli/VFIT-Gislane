@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import marca from '@marca/marca.json'
 import { diaSP, inicioDoDiaSP, type Usuario } from '../../lib/acesso'
 import { informarPagamento } from '../../lib/acoes'
@@ -35,15 +35,27 @@ export const dataCurta = (d: Date) => d.toLocaleDateString('pt-BR', { day: '2-di
 export const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
 // QR + copia e cola + "Já paguei". O "Já paguei" só avisa o coach: o acesso avança quando ele confirma.
-export default function PagarPix({ uid, perfil }: { uid: string; perfil: Usuario }) {
+// `copiarAoAbrir` (toque no aviso da mensalidade): tenta copiar o código assim que a tela abre. Navegador que exige
+// um toque antes de copiar (iPhone) recusa: aí o botão de copiar vira o destaque da tela.
+export default function PagarPix({ uid, perfil, copiarAoAbrir = false }: { uid: string; perfil: Usuario; copiarAoAbrir?: boolean }) {
   const [msg, setMsg] = useState('')
   const [erro, setErro] = useState('')
   const [mostrar, setMostrar] = useState(false)
   const [enviado, setEnviado] = useState<Date | null>(null)
+  const [destacar, setDestacar] = useState(false)
   const agora = useHoje()
+  const conta = PIX ? contaDoDia(perfil, agora) : null
+  const codigo = PIX ? codigoPix({ ...PIX, valor: conta?.total ?? perfil.mensalidade }) : ''
+  const tentou = useRef(false)
+  useEffect(() => {
+    if (!copiarAoAbrir || !codigo || tentou.current) return
+    tentou.current = true
+    navigator.clipboard?.writeText(codigo).then(
+      () => setMsg('Código Pix copiado. É só colar no app do banco.'),
+      () => setDestacar(true),
+    ) ?? setDestacar(true)
+  }, [copiarAoAbrir, codigo])
   if (!PIX) return null
-  const conta = contaDoDia(perfil, agora)
-  const codigo = codigoPix({ ...PIX, valor: conta?.total ?? perfil.mensalidade })
   // A hora do servidor chega nula enquanto a gravação está pendente (offline): mostra a hora do toque.
   const aviso = perfil.pagamentoInformadoEm?.toDate() ?? enviado
 
@@ -52,6 +64,7 @@ export default function PagarPix({ uid, perfil }: { uid: string; perfil: Usuario
       await navigator.clipboard.writeText(codigo)
       setMsg('Código copiado')
       setMostrar(false)
+      setDestacar(false)
     } catch {
       setMsg('')
       setMostrar(true)
@@ -72,7 +85,8 @@ export default function PagarPix({ uid, perfil }: { uid: string; perfil: Usuario
         PIX.atraso && conta && <p className="text-xs text-slate-400">Após o vencimento: multa de {PIX.atraso.multa}% e juros de {PIX.atraso.jurosMes}% ao mês.</p>
       )}
       <img src={qrDataUrl(codigo)} alt="QR Code Pix" width={200} height={200} className="mx-auto size-[200px] rounded-xl bg-white p-3" />
-      <Botao type="button" tipo="vidro" className="w-full" onClick={copiar}>Copiar código Pix</Botao>
+      {destacar && !msg && <p className="text-sm text-slate-300">Toque abaixo para copiar o código e colar no app do banco.</p>}
+      <Botao type="button" tipo={destacar ? 'primario' : 'vidro'} className="w-full" onClick={copiar}>Copiar código Pix</Botao>
       {mostrar && (
         <textarea readOnly rows={4} value={codigo} aria-label="Código Pix" onFocus={(e) => e.currentTarget.select()} className="w-full break-all rounded-lg bg-white/10 p-2 text-xs" />
       )}

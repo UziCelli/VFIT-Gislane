@@ -52,6 +52,7 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
   const { dados: foto } = useDoc<Foto>(doc(db, 'fotos', uid))
   // Abre sozinho 1x por dia perto do vencimento (se ainda não tocou "Já paguei"); o quadro Pagamento abre quando quiser.
   const [pix, setPix] = useState(false)
+  const [copiarPix, setCopiarPix] = useState(false) // aberto pelo aviso: já tenta copiar o código
   const [visto, setVisto] = useState('') // dia já mostrado nesta abertura (vale mesmo sem localStorage)
   const dia = dataSP(hoje)
   const auto = !!perfil && !!PIX && vencePerto(perfil, hoje) != null && !perfil.pagamentoInformadoEm && visto !== dia && !jaViuPopup(dia)
@@ -65,7 +66,10 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
   const pagar = useConsulta().get('pagar') === '1'
   useEffect(() => {
     if (!pagar || !perfil) return
-    if (PIX && perfil.status === 'ativo' && perfil.pagoAte) setPix(true)
+    if (PIX && perfil.status === 'ativo' && perfil.pagoAte) {
+      setPix(true)
+      setCopiarPix(true)
+    }
     trocarRota('/')
   }, [pagar, perfil])
   const anamnese = useAnamnese(uid)
@@ -107,7 +111,7 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
           <IcSeta className="size-5 text-slate-500" />
         </Quadro>
       </a>
-      <AnimatePresence>{pix && perfil && <PixPopup uid={uid} perfil={perfil} hoje={hoje} fechar={() => setPix(false)} />}</AnimatePresence>
+      <AnimatePresence>{pix && perfil && <PixPopup uid={uid} perfil={perfil} hoje={hoje} copiar={copiarPix} fechar={() => { setPix(false); setCopiarPix(false) }} />}</AnimatePresence>
     </main>
   )
 }
@@ -284,7 +288,7 @@ function marcarPopup(dia: string) {
 }
 
 // Pop-up do Pix: perto do vencimento ("adiantar"), ou a qualquer hora pelo quadro Pagamento.
-function PixPopup({ uid, perfil, hoje, fechar }: { uid: string; perfil: Usuario; hoje: Date; fechar: () => void }) {
+function PixPopup({ uid, perfil, hoje, copiar, fechar }: { uid: string; perfil: Usuario; hoje: Date; copiar: boolean; fechar: () => void }) {
   const faltam = vencePerto(perfil, hoje)
   const prazo = faltam === 0 ? 'hoje' : faltam === 1 ? 'amanhã' : `em ${faltam} dias`
   const data = dataCurta(perfil.pagoAte!.toDate())
@@ -297,7 +301,7 @@ function PixPopup({ uid, perfil, hoje, fechar }: { uid: string; perfil: Usuario;
             {faltam != null ? `Vence ${prazo} (${data}). Se quiser, já pode pagar com Pix.` : `Vence em ${data}`}
           </p>
         </div>
-        <PagarPix uid={uid} perfil={perfil} />
+        <PagarPix uid={uid} perfil={perfil} copiarAoAbrir={copiar} />
         <Botao className="w-full" onClick={fechar}>Agora não</Botao>
       </div>
     </Modal>

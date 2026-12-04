@@ -1,18 +1,18 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type KeyboardEvent } from 'react'
 import type { PropostaFisio } from '../../fisio/propostaEditor'
 import { acimaDoLimite, fmtMin } from '../../../lib/tempo'
-import { isometrico, linhaIsometrica, progressaoIsometrica, analisarProgressao, prescreverSessao, progressaoAutomatica, reduzirVolume, tempoPorSemana } from '../../../engine'
+import { isometrico, linhaIsometrica, progressaoIsometrica, analisarProgressao, fracaoPolimento, personalizadosIgnorados, prescreverSessao, preencherSemanas, progressaoAutomatica, reduzirVolume } from '../../../engine'
 import type { AlvoVolume, Meso, TipoPolimento } from '../../../engine'
-import { planejarPolimento } from '../../../engine/polimento'
+import { planejarPolimento, removerPolimento } from '../../../engine/polimento'
 import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
 import { docsParaLados, docsParaRegistrosReps, docsParaRegistros, type RegistroDoc } from '../../../lib/conversores'
 import { corpoEhCarga } from '../../../lib/pesoCorporal'
 import { doisLados } from '../../../lib/lados'
 import { dataSP } from '../../aluno/mesoAtual'
 import GraficoVolume from './GraficoVolume'
+import { resumo } from './resumoVolume'
 import { Botao, campoBase, Cartao, CampoNumero } from '../../../ui'
 
-type Previa = { mov: number; tempo: number }[]
 type Modo = 'prog' | 'red' | 'pol'
 
 const fmt = (n: number) => n.toFixed(1).replace('.', ',')
@@ -24,17 +24,6 @@ const TIPOS_POL: Record<TipoPolimento, [string, string]> = {
   linear: ['Linear', 'Cai o mesmo tanto a cada semana até chegar ao total.'],
 }
 
-// Movimentos (reps prescritas) e tempo (maior treino) de cada semana.
-function resumo(meso: Meso): Previa {
-  const tempos = tempoPorSemana(meso)
-  return tempos.map((tempo, i) => ({
-    tempo,
-    mov: Array.from({ length: meso.frequencia }, (_, t) =>
-      (prescreverSessao(meso, i + 1, t + 1)?.exercicios ?? []).reduce((s, e) => s + (isometrico(e.slot) ? 0 : e.reps.reduce((a, b) => a + b, 0)), 0),
-    ).reduce((a, b) => a + b, 0),
-  }))
-}
-
 export default function TabProgressao({ meso, onAtualizar, proposta = null, registros, historicoPronto }: { meso: Meso; onAtualizar: (patch: Partial<Meso>) => void; proposta?: PropostaFisio | null; registros: RegistroDoc[]; historicoPronto: boolean }) {
   const padrao = meso.progressao.padrao ?? meso.progressao.auxiliares
   const proprias = meso.progressaoExercicio ?? {}
@@ -44,6 +33,7 @@ export default function TabProgressao({ meso, onAtualizar, proposta = null, regi
     const { [slotId]: _, ...resto } = proprias
     onAtualizar({ progressaoExercicio: resto })
   }
+  const [aberto, setAberto] = useState<string | null>(null)
   const vazia = () => Array.from({ length: 6 }, () => null)
   const deSemana = (l: (number | null)[][], w: number) => l[w] ?? padrao[w] ?? vazia()
 
@@ -63,24 +53,37 @@ export default function TabProgressao({ meso, onAtualizar, proposta = null, regi
           {slots.length === 0 && <p className="text-sm text-slate-500">Sem exercícios.</p>}
           {slots.map((slot) => {
             const iso = isometrico(slot)
-            const propria = proprias[slot.slotId] ?? (iso ? progressaoIsometrica(meso.semanas) : undefined)
+            const propria = proprias[slot.slotId]
             if (!propria)
               return (
                 <div key={slot.slotId} className="flex items-center justify-between gap-2 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
                   <span className="min-w-0 break-words text-sm">{slot.nome}</span>
-                  <Botao className="shrink-0" onClick={() => setProprio(slot.slotId, padrao.map((l) => [...l]))}>
+                  <Botao className="shrink-0" onClick={() => { setProprio(slot.slotId, iso ? progressaoIsometrica(meso.semanas) : padrao.map((l) => [...l])); setAberto(slot.slotId) }}>
                     Personalizar
+                  </Botao>
+                </div>
+              )
+            if (aberto !== slot.slotId)
+              return (
+                <div key={slot.slotId} className="flex items-center justify-between gap-2 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
+                  <span className="min-w-0 break-words text-sm">
+                    {slot.nome}{' '}
+                    <span className="ml-1 rounded-full border border-marca-500 px-2 py-0.5 text-xs text-marca-300">Personalizado</span>
+                  </span>
+                  <Botao className="shrink-0" aria-expanded={false} onClick={() => setAberto(slot.slotId)}>
+                    Abrir
                   </Botao>
                 </div>
               )
             return (
               <TabelaProgressao
                 key={slot.slotId}
+                onFechar={() => setAberto(null)}
                 titulo={slot.nome}
                 unidade={iso ? 's' : 'reps'}
                 linhas={Array.from({length: meso.semanas}, (_, w) => propria[w] ?? (iso ? linhaIsometrica() : deSemana(propria, w)))}
                 onLinhas={(l) => setProprio(slot.slotId, l)}
-                acao={{ rotulo: iso ? 'Restaurar 3 × 30 s' : 'Voltar ao padrão', fazer: () => confirm('Isso apaga a personalização deste exercício. Continuar?') && (iso ? setProprio(slot.slotId, progressaoIsometrica(meso.semanas)) : voltarPadrao(slot.slotId)) }}
+                acao={{ rotulo: iso ? 'Restaurar 3 × 30 s' : 'Voltar ao padrão', fazer: () => confirm('Isso apaga a personalização deste exercício. Continuar?') && (iso ? setProprio(slot.slotId, progressaoIsometrica(meso.semanas)) : (voltarPadrao(slot.slotId), setAberto(null))) }}
               />
             )
           })}
@@ -98,6 +101,9 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
   const [semPol, setSemPol] = useState<number[]>(proposta?.semanas ?? [meso.semanas])
   const [folga, setFolga] = useState(0)
   const [degraus, setDegraus] = useState<0 | 1 | 2>(0)
+  const [minSeries, setMinSeries] = useState(1)
+  const [minReps, setMinReps] = useState(1)
+  const [pctManual, setPctManual] = useState<Record<number, number>>({})
   const [tipoPol, setTipoPol] = useState<TipoPolimento>('degrau')
   const [de, setDe] = useState('2')
   const [ate, setAte] = useState(String(meso.semanas))
@@ -133,7 +139,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
   // Prévia sempre atual: recalcula quando o meso ou algum parâmetro muda.
   const previa = useMemo(() => {
     const alvo: AlvoVolume = onde === 'fisio' && proposta ? { tipo: 'exercicios', slotIds: proposta.slotIds } : onde === 'todos' ? { tipo: 'todos' } : onde === 'treino' ? { tipo: 'treino', treino: +treino } : { tipo: 'exercicio', slotId }
-    const pol = modo === 'pol' && historicoPronto ? planejarPolimento(meso, { pct: Number(reducaoPol) || 0, semanas: semPol, alvo, tipo: tipoPol, degraus, folga, historico, hoje }) : null
+    const pol = modo === 'pol' && historicoPronto ? planejarPolimento(meso, { pct: Number(reducaoPol) || 0, semanas: semPol, alvo, tipo: tipoPol, degraus, folga, historico, hoje, pctPorSemana: pctManual, minSeries, minReps }) : null
     const novo =
       modo === 'prog'
         ? progressaoAutomatica(meso, { pct: pctSemana, de: +de, ate: +ate, alvo, pausas })
@@ -141,8 +147,8 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
           ? reduzirVolume(meso, { pct: Number(reducao) || 0, de: +de, ate: +ate, retorno: +retorno, alvo })
           : pol?.meso ?? meso
     const depois = resumo(novo)
-    return { antes: resumo(meso), depois, novo, pol: pol?.linhas ?? [], igual: JSON.stringify(novo) === JSON.stringify(meso), analise: analisarProgressao(depois.map((x) => x.mov)) }
-  }, [meso, modo, pctSemana, reducao, reducaoPol, pausas, semPol, tipoPol, de, ate, retorno, onde, treino, slotId, proposta, degraus, folga, historico, historicoPronto, hoje])
+    return { antes: resumo(meso), depois, novo, ignorados: modo === 'pol' ? 0 : personalizadosIgnorados(meso, alvo), pol: pol?.linhas ?? [], igual: JSON.stringify(novo) === JSON.stringify(meso), analise: analisarProgressao(depois.map((x) => x.mov)) }
+  }, [meso, modo, pctSemana, reducao, reducaoPol, pausas, semPol, tipoPol, de, ate, retorno, onde, treino, slotId, proposta, degraus, folga, historico, historicoPronto, hoje, pctManual, minSeries, minReps])
 
   // Chips de semana (como o seletor de séries do drop set): um clique liga/desliga.
   const alternar = (lista: number[], w: number) => (lista.includes(w) ? lista.filter((x) => x !== w) : [...lista, w].sort((a, b) => a - b))
@@ -156,6 +162,15 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
     </div>
   )
   const semanasProg = Array.from({ length: meso.semanas }, (_, i) => i + 1).filter((w) => w >= Math.max(+de, 2) && w <= +ate)
+
+  // % de queda de cada semana marcada: o da curva (pct total × fração do bloco) ou o digitado.
+  const divisaoPol = [...new Set(semPol)].sort((a, b) => a - b).map((w): [number, number] => {
+    let ini = w, fim = w
+    while (semPol.includes(ini - 1)) ini--
+    while (semPol.includes(fim + 1)) fim++
+    const auto = (+reducaoPol || 0) * fracaoPolimento(tipoPol, w - ini + 1, fim - ini + 1)
+    return [w, pctManual[w] ?? Math.round(auto)]
+  })
 
   function aplicar() {
     const limite = meso.tempoLimiteMin
@@ -182,8 +197,12 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
             <option value="pol">Polimento (semanas finais)</option>
           </select>
         </label>
-        <CampoNumero rotulo="% por semana" min={0} valor={pctSemana} onConfirmar={(n) => onAtualizar({ progressaoPct: n })} />
-        <CampoNumero rotulo="Limite de reps por série" min={1} valor={meso.limiteReps ?? 15} onConfirmar={(n) => onAtualizar({ limiteReps: n })} />
+        {modo !== 'pol' && (
+          <>
+            <CampoNumero rotulo="% por semana" min={0} valor={pctSemana} onConfirmar={(n) => onAtualizar({ progressaoPct: n })} />
+            <CampoNumero rotulo="Limite de reps por série" min={1} valor={meso.limiteReps ?? 15} onConfirmar={(n) => onAtualizar({ limiteReps: n })} />
+          </>
+        )}
         {modo === 'red' && (
           <>
             <CampoNumero rotulo="% de redução" min={0} valor={+reducao || 0} onConfirmar={(n) => setReducao(String(n))} />
@@ -201,7 +220,9 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
               </select>
               <span className="text-xs text-slate-500">{TIPOS_POL[tipoPol][1]}</span>
             </label>
-            <CampoNumero rotulo="% de redução na última semana" min={0} max={90} valor={+reducaoPol || 0} onConfirmar={(n) => setReducaoPol(String(n))} />
+            <CampoNumero rotulo="% de redução na última semana" min={0} max={90} valor={+reducaoPol || 0} onConfirmar={(n) => { setReducaoPol(String(n)); setPctManual({}) }} />
+            <CampoNumero rotulo="Mínimo de séries" min={1} max={6} valor={minSeries} onConfirmar={setMinSeries} />
+            <CampoNumero rotulo="Mínimo de reps por série" min={1} valor={minReps} onConfirmar={setMinReps} />
             <label className={`${rot} col-span-2`}>
               Esforço (folga orientada pelo coach)
               <select value={folga} onChange={(e) => setFolga(Number(e.target.value))} className={sel}>
@@ -221,12 +242,27 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
             </label>
             <div className={`${rot} col-span-2`}>
               Semanas de polimento
-              {chipsSemana(Array.from({ length: meso.semanas - 1 }, (_, i) => i + 2), semPol, (w) => setSemPol(alternar(semPol, w)))}
+              {chipsSemana(Array.from({ length: meso.semanas - 1 }, (_, i) => i + 2), semPol, (w) => { setSemPol(alternar(semPol, w)); setPctManual({}) })}
               <span className="text-xs text-slate-500">
                 O polimento corta séries primeiro e depois ajusta as reps, sem mudar a progressão normal.
                 {tipoPol !== 'degrau' && semPol.length < 2 && ' Marque 2 ou mais semanas seguidas para ver a diferença entre os tipos.'}
               </span>
             </div>
+            {semPol.length > 0 && (
+              <div className={`${rot} col-span-2`}>
+                <span className="flex items-center justify-between gap-2">
+                  Divisão por semana (% de queda)
+                  {Object.keys(pctManual).length > 0 && (
+                    <button type="button" className="toque text-xs text-marca-300 underline" onClick={() => setPctManual({})}>voltar ao automático</button>
+                  )}
+                </span>
+                <div className="grid grid-cols-3 gap-3">
+                  {divisaoPol.map(([w, v]) => (
+                    <CampoNumero key={w} rotulo={`S${w}`} min={0} max={100} valor={v} onConfirmar={(n) => setPctManual({ ...pctManual, [w]: n })} />
+                  ))}
+                </div>
+              </div>
+            )}
           </>
         )}
         {modo !== 'pol' && (
@@ -315,9 +351,17 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
           </tr>
         </tbody>
       </table>
-      <Botao tipo="primario" className="mt-3" disabled={previa.igual} onClick={aplicar}>
-        Aplicar alterações
-      </Botao>
+      {previa.ignorados > 0 && <p className="mt-3 text-xs text-slate-400">{previa.ignorados} {previa.ignorados === 1 ? 'exercício personalizado não foi alterado' : 'exercícios personalizados não foram alterados'}.</p>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Botao tipo="primario" disabled={previa.igual} onClick={aplicar}>
+          Aplicar alterações
+        </Botao>
+        {modo === 'pol' && historicoPronto && Object.keys(meso.polimentos ?? {}).length > 0 && (
+          <Botao onClick={() => confirm('Remover o polimento das semanas que ainda não foram treinadas?') && onAtualizar({ polimentos: removerPolimento(meso, historico, hoje).polimentos })}>
+            Remover polimento
+          </Botao>
+        )}
+      </div>
     </Cartao>
   )
 }
@@ -328,7 +372,9 @@ function TabelaProgressao({
   onLinhas,
   acao,
   unidade = 'reps',
+  onFechar,
 }: {
+  onFechar?: () => void
   titulo: string
   unidade?: 'reps' | 's'
   linhas: (number | null)[][]
@@ -340,13 +386,24 @@ function TabelaProgressao({
     tab[w - 1][s - 1] = val == null ? null : Math.min(unidade === 's' ? 60 : Infinity, Math.max(1, Math.round(val)))
     onLinhas(tab)
   }
+  // Enter: vai para a próxima série da mesma semana; no fim da linha, para a 1ª série da semana seguinte.
+  const proxima = (e: KeyboardEvent<HTMLInputElement>, w: number, s: number) => {
+    e.preventDefault()
+    const alvo = s < 6 ? [w, s + 1] : [w + 1, 1]
+    const prox = e.currentTarget.closest('table')?.querySelector<HTMLInputElement>(`[data-celula="${alvo[0]}-${alvo[1]}"]`)
+    if (prox) { prox.focus(); prox.select() } else e.currentTarget.blur()
+  }
   const copiarAnterior = (w: number) => onLinhas(linhas.map((r, i) => (i === w - 1 ? [...linhas[w - 2]] : r)))
   return (
     <Cartao>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">{titulo} · {unidade === 's' ? 'segundos por série (até 60 s)' : 'reps'}</h3>
-        <Botao onClick={acao.fazer}>{acao.rotulo}</Botao>
+        <div className="flex items-center gap-2">
+          <Botao onClick={acao.fazer}>{acao.rotulo}</Botao>
+          {onFechar && <button type="button" aria-label="Fechar" onClick={onFechar} className="grid size-11 place-items-center rounded-xl text-slate-400 hover:text-slate-100">✕</button>}
+        </div>
       </div>
+      {onFechar && <PreencherRapido semanas={linhas.length} onAplicar={(series, reps, sem) => onLinhas(preencherSemanas(linhas, series, unidade === 's' ? Math.min(60, reps) : reps, sem))} />}
       <div className="overflow-x-auto">
       <table className="mx-auto border-separate border-spacing-x-0.5 border-spacing-y-1 text-sm @2xl:mx-0 @2xl:w-full @2xl:border-spacing-2">
         <thead>
@@ -381,12 +438,18 @@ function TabelaProgressao({
                 {linha.map((v, j) => (
                   <td key={j}>
                     <input
-                      type="number"
-                      min={1}
-                      max={unidade === 's' ? 60 : undefined}
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      data-celula={`${w}-${j + 1}`}
                       aria-label={`${titulo}, semana ${w}, série ${j + 1}, ${unidade}`}
                       value={v ?? ''}
-                      onChange={(e) => setCelula(w, j + 1, e.target.value === '' ? null : Number(e.target.value))}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onKeyDown={(e) => e.key === 'Enter' && proxima(e, w, j + 1)}
+                      onChange={(e) => {
+                        const d = e.target.value.replace(/\D/g, '')
+                        setCelula(w, j + 1, d === '' ? null : Number(d))
+                      }}
                       className={`${campoBase} w-11 px-0 py-1 text-center @2xl:w-16 @2xl:px-2 @2xl:text-left outline-none focus:border-marca-500`}
                     />
                   </td>
@@ -405,5 +468,30 @@ function TabelaProgressao({
       </table>
       </div>
     </Cartao>
+  )
+}
+
+// Preenche várias semanas de uma vez: séries × reps nas semanas marcadas.
+function PreencherRapido({ semanas, onAplicar }: { semanas: number; onAplicar: (series: number, reps: number, semanas: number[]) => void }) {
+  const todas = Array.from({ length: semanas }, (_, i) => i + 1)
+  const [series, setSeries] = useState(3)
+  const [reps, setReps] = useState(10)
+  const [marcadas, setMarcadas] = useState<number[]>(todas)
+  return (
+    <div className="mb-3 space-y-2 rounded-xl border border-slate-800 p-3">
+      <p className="text-sm font-semibold">Preencher rápido</p>
+      <div className="grid grid-cols-2 gap-3">
+        <CampoNumero rotulo="Séries" min={1} max={6} valor={series} onConfirmar={setSeries} />
+        <CampoNumero rotulo="Reps" min={1} valor={reps} onConfirmar={setReps} />
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {todas.map((w) => (
+          <Botao key={w} aria-pressed={marcadas.includes(w)} tipo={marcadas.includes(w) ? 'primario' : undefined} onClick={() => setMarcadas(marcadas.includes(w) ? marcadas.filter((x) => x !== w) : [...marcadas, w].sort((a, b) => a - b))}>
+            S{w}
+          </Botao>
+        ))}
+      </div>
+      <Botao tipo="primario" disabled={!marcadas.length} onClick={() => onAplicar(series, reps, marcadas)}>Aplicar</Botao>
+    </div>
   )
 }

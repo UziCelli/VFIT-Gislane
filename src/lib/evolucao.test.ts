@@ -7,6 +7,7 @@ import {
   historicoExercicios,
   painelEvolucao,
   rankingAlunos,
+  realizadoPorSemana,
   recordeAnterior,
   resumoTreino,
   treinosFeitos,
@@ -506,5 +507,17 @@ describe('rankingAlunos', () => {
     const acabou = { id: 'x', alunoId: 'x', meso: meso({ inicio: '2026-08-31', semanas: 3, frequencia: 2 }) } // 31/08 a 20/09
     const [x] = rankingAlunos([{ id: 'x', nome: 'X' }], [acabou], [], agora)
     expect(x.previstos4s).toBe(2 * 1) // só a semana de 14/09 (as outras 3 já estão fora do meso)
+  })
+})
+
+describe('realizadoPorSemana', () => {
+  it('treino concluído conta inteiro; parcial conta só as séries anotadas', () => {
+    const r = realizadoPorSemana([m1], [
+      feito('m1', 1, 1, '2026-07-21T10:00', carga('A', 50)), // concluído: A e B, 2×10 cada = 40 reps; kg só de A
+      { mesoId: 'm1', semana: 2, treino: 1, realizado: false, cargas: { A: { s1: 60 } } }, // parcial: só A/S1
+    ])
+    expect(r.get('m1-1')).toEqual({ reps: 40, kg: 1000 })
+    expect(r.get('m1-2')).toEqual({ reps: 10, kg: 600 })
+    expect(r.get('m1-3')).toBeUndefined()
   })
 })

@@ -1,6 +1,7 @@
 import { isometrico, prescreverSessao, tempoPorSemana } from '../../../engine'
 import type { Meso } from '../../../engine'
 import { realizadoPorSemana, type MesoEvolucao, type RegistroEvolucao } from '../../../lib/evolucao'
+import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
 
 export type Previa = { mov: number; tempo: number }[]
 
@@ -29,7 +30,8 @@ export function blocosHistorico(mesos: MesoEvolucao[], registros: RegistroEvoluc
       const semanas = Array.from({ length: m.meso.semanas }, (_, w) => feito.get(`${m.id}-${w + 1}`))
       return {
         rotulo: `M${i + 1}`,
-        prescrito: resumo(m.meso).map((x) => x.mov),
+        // Sessões já registradas usam a prescrição congelada (a mesma base do "feito"), também no rascunho.
+        prescrito: resumo(comPrescricoesRegistradas(m.meso, registros.filter((r) => r.mesoId === m.id))).map((x) => x.mov),
         feito: semanas.map((x) => (x ? x.reps : null)),
         kg: semanas.map((x) => (x ? Math.round(x.kg) : null)),
         ...(atual?.id === m.id && { atual: true }),

@@ -134,3 +134,28 @@ Pedido do Victor: saber pelo push tudo de importante que o aluno faz no app.
 - Texto fixo, só com o nome: nunca as notas do check-in nem os minutos do cardio (dado de saúde fora do push).
 - "Começou" e "concluiu" do mesmo aluno usam a mesma tag: o "concluiu" substitui o "começou" na tela do coach.
 - Cardio e check-in avisam só depois que o Firestore aceitou a gravação. Presencial (o coach marca pelo aluno): o Worker ignora, como no "concluiu".
+
+---
+
+# 4ª parte (04/12/2026): atraso, pagamento confirmado e toque abre a tela certa
+
+## Mensalidade
+- O robô (`quaisAvisar`) avisa também **atraso de 1, 3 e 6 dias** (tipos `atraso-1`, `atraso-3`, `atraso-6`; o acesso só pausa no 7º dia, `CARENCIA_DIAS`). Só aluno `ativo`.
+- Cada aviso de mensalidade leva `valor` (mensalidade, R$) e `venc` (AAAA-MM-DD de Brasília), opcionais. O Worker valida (`validarAvisos`): valor de R$ 0,01 a R$ 100.000, data real, e só nos tipos de mensalidade (nos outros, 400). Robô antigo, sem os dois campos, segue valendo: o texto sai sem valor e data. Exemplo: "R$ 150,00 · venceu 12/10. Toque para pagar."
+- Todos usam a tag `mensalidade` (o aviso novo substitui o antigo na tela) e o botão "Vencimento da mensalidade" em Conta.
+- **Pagamento confirmado** (tipo `pagamento-confirmado`, novo botão em Conta): ao confirmar o pagamento, o app do coach chama `POST /pagamento-confirmado` `{ alunoId }` depois que o Firestore aceitou a gravação. Mesma barreira do `/treino-pronto` (o Worker lê o perfil do aluno com o token de quem chama, então só o coach dele passa; 3 avisos por 10 min por aluno). O novo vencimento no texto vem do perfil lido pelo Worker, não do pedido. Resposta `{ ok: true, enviado }`.
+
+## Toque abre a tela certa (todas as URLs têm `#`)
+| Aviso | Abre |
+|---|---|
+| mensalidade (vence e atraso) | `/#/?pagar=1`: Início abre o Pix e limpa o parâmetro |
+| pagamento confirmado | `/#/` (Início, com o novo vencimento) |
+| treino pronto, lembrete do treino | `/#/treino` |
+| coach: começou, concluiu, anotou | `/#/aluno/<uid>/registros` |
+| coach: cardio, check-in | `/#/aluno/<uid>/evolucao` |
+| coach: "Já paguei" | `/#/alunos?aluno=<uid>`: abre e rola até a linha do aluno |
+| coach: agenda (avaliação, desmarcou, reposição, remarcou) | `/#/agenda` |
+| coach: vídeo | `/#/execucoes` |
+- `useRota` agora devolve só o caminho; a consulta fica em `useConsulta` (`src/rota.ts`). Assim `/#/?pagar=1` ainda é o Início.
+- O `uid` na URL passa por `uidOk` (letras, números, `_`, `-`) e por `encodeURIComponent`.
+- **Texto do coach com treino:** `/avisar-coach` aceita `treino` e `semana` (inteiros de 1 a 99; os dois ou nenhum, senão ignora). Textos: "Ana concluiu o Treino 2 · S3.", "Ana começou o Treino 2 · S3.", "Ana escreveu uma anotação no Treino 2 · S3.". Sem os números, o texto antigo. Mensagens em `push/src/mensagens.ts`.

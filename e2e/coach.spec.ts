@@ -105,7 +105,7 @@ test('fluxo completo do painel do coach', async ({ page }) => {
     // 8 reps +10% = 8,8 -> arredonda para 9 em alguma série da semana 2 (prévia some após aplicar)
     await expect(page.getByRole('button', { name: 'Aplicar alterações' })).toBeDisabled()
     await expect(page.getByRole('heading', { name: 'Progressão padrão' })).toBeVisible()
-    expect(await page.locator('input[type="number"][value]').count()).toBeGreaterThan(0)
+    expect(await page.locator('input[data-celula][value]').count()).toBeGreaterThan(0)
     await page.getByRole('button', { name: 'Salvar', exact: true }).click()
     await expect(page.getByText('Salvo', { exact: true })).toBeVisible({ timeout: 10_000 })
   })

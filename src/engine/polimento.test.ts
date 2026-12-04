@@ -181,6 +181,16 @@ describe('polimento: pisos, % por semana e limpeza', () => {
     const mesmo = removerPolimento(a, { protegidos: new Set() }, '2026-10-15', [4], { tipo: 'exercicios', slotIds: ids })
     expect(mesmo.polimentos?.['3-1']).toBeUndefined()
   })
+  it('reaplicar com 0% na semana remove a sobreposição antiga', () => {
+    const a = plano().meso
+    expect(a.polimentos?.['3-1']).toBeTruthy()
+    const opc = (pctPorSemana?: Record<number, number>, pct = 40) => planejarPolimento(a, {
+      pct, semanas: [3], alvo: { tipo: 'todos' }, tipo: 'degrau', degraus: 0, hoje: '2026-10-15', pctPorSemana,
+      historico: { meso: a, completos: new Set(['1-1','2-1']), protegidos: new Set(['1-1','2-1']), cargas: {}, reps: {} },
+    }).meso
+    expect(opc({ 3: 0 }).polimentos?.['3-1']).toBeUndefined()
+    expect(opc(undefined, 0).polimentos?.['3-1']).toBeUndefined()
+  })
   it('removerPolimento limpa só o que não está congelado', () => {
     const a = plano().meso
     expect(removerPolimento(a, { protegidos: new Set() }, '2026-10-15').polimentos).toEqual({})

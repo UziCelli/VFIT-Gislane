@@ -78,7 +78,9 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
   const linhas: { semana: number; plano: number; aplicado: number; metaKg: number | null; previstoKg: number | null; base: number[]; ignorados: number; semIntensificadores: number; medidos: number; tempoAntes: number; tempoDepois: number }[] = []
   const normal = { ...meso, polimentos: {} }
   const manual = Object.values(pctPorSemana ?? {}).some(v => v > 0)
-  if (!marcas.length || !(pct >= 0 && pct <= 100) || (!pct && !manual && !folga && !degraus)) return { meso, linhas }
+  if (!marcas.length || !(pct >= 0 && pct <= 100)) return { meso, linhas }
+  // Nada a aplicar: as semanas marcadas voltam ao normal (só no alvo e fora do que está congelado).
+  if (!pct && !manual && !folga && !degraus) return { meso: removerPolimento(meso, h, hoje, [], alvo), linhas }
   for (const w of marcas) {
     let inicio = w
     while (marcas.includes(inicio - 1)) inicio--
@@ -158,7 +160,15 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
       }
       const iso = isometrico(a.e.slot)
       const menor = !iso && !h.semKgNoPlano?.(a.e) ? degraus : 0
-      if (!queda && !menor && (iso || !folga)) continue
+      if (!queda && !menor && (iso || !folga)) {
+        // Semana zerada: a sobreposição antiga deste exercício sai (a.inc já exclui sessão congelada ou editada).
+        if (polimentos[a.k]?.[a.e.slot.slotId]) {
+          const { [a.e.slot.slotId]: _antiga, ...resto } = polimentos[a.k]
+          if (Object.keys(resto).length) polimentos[a.k] = resto
+          else delete polimentos[a.k]
+        }
+        continue
+      }
       const entrada: PolimentoExercicio = { reps: leves, nome: a.e.slot.nome, degraus: menor, ...(!iso && folga && { folga }) }
       polimentos[a.k] = { ...polimentos[a.k], [a.e.slot.slotId]: entrada }
     }

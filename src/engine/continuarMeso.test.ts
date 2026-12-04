@@ -58,4 +58,11 @@ describe('continuarDoPico', () => {
     expect(linhaPrescrita(novo, 1, 1, 1)).toEqual([12,12,12,null,null,null])
     expect(linhaPrescrita(novo, 1, 1, 2)).toEqual([12,12,12,null,null,null])
   })
+
+  it('exercício das adições mantidas também continua do pico', () => {
+    const extra = slot('E')
+    const ant = meso({ adicoes: { '2-1': [extra] }, progressaoExercicio: { E: [[8,8,null,null,null,null],[9,9,null,null,null,null],[10,10,null,null,null,null],[12,12,null,null,null,null]] } })
+    const novo = continuarDoPico(ant, meso({ adicoes: { '2-1': [extra] }, progressaoExercicio: ant.progressaoExercicio }))
+    expect(novo.progressaoExercicio?.E?.[0]).toEqual([12,12,null,null,null,null])
+  })
 })

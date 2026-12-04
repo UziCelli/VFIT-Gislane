@@ -37,7 +37,8 @@ export function continuarDoPico(anterior: Meso, novo: Meso): Meso {
     }
   }
 
-  const slots = new Map(novo.divisao.flat().map((s) => [s.slotId, s]))
+  // Exercícios da divisão e das adições mantidas no novo meso.
+  const slots = new Map([...novo.divisao.flat(), ...Object.values(novo.adicoes ?? {}).flat()].map((s) => [s.slotId, s]))
   const proprias: NonNullable<Meso['progressaoExercicio']> = {}
   for (const [slotId, linhas] of Object.entries(anterior.progressaoExercicio ?? {})) {
     const slot = slots.get(slotId)

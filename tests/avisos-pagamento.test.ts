@@ -49,6 +49,12 @@ describe('quaisAvisar', () => {
     expect(quaisAvisar([aluno('x', brasilia('2026-10-12'), { status: 'bloqueado' })], agora)).toEqual([])
   })
 
+  it('não cobra atraso de quem já tocou "Já paguei", mas avisa antes do vencimento', () => {
+    const informou = { pagamentoInformadoEm: new Date('2026-10-12T15:00:00Z') }
+    expect(quaisAvisar([aluno('a', brasilia('2026-10-12'), informou)], agora)).toEqual([])
+    expect(quaisAvisar([aluno('b', brasilia('2026-10-13', '23:59'), informou)], agora)).toEqual([{ uid: 'b', tipo: 'vence-hoje', venc: expect.any(String) }])
+  })
+
   it('ignora mensalidade inválida (texto, zero, negativa)', () => {
     const lista = [aluno('a', brasilia('2026-10-12'), { mensalidade: '150' }), aluno('b', brasilia('2026-10-12'), { mensalidade: 0 })]
     expect(quaisAvisar(lista, agora).every((x: { valor?: number }) => x.valor === undefined)).toBe(true)

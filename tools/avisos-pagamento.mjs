@@ -34,7 +34,8 @@ export function quaisAvisar(alunos, agora) {
     const ms = emMillis(a.pagoAte)
     if (!Number.isFinite(ms)) continue
     const tipo = TIPO_POR_DIAS[numeroDoDia(diaBrasilia(ms)) - hoje]
-    if (!tipo) continue
+    // Quem já tocou "Já paguei" não recebe cobrança de atraso enquanto o coach não confere.
+    if (!tipo || (tipo.startsWith('atraso') && a.pagamentoInformadoEm != null)) continue
     const aviso = { uid: a.uid, tipo, venc: diaBrasilia(ms) }
     if (typeof a.mensalidade === 'number' && Number.isFinite(a.mensalidade) && a.mensalidade > 0 && a.mensalidade <= 100_000) aviso.valor = a.mensalidade
     avisos.push(aviso)
@@ -167,8 +168,8 @@ async function executar() {
   const db = getFirestore()
   const agora = Date.now()
   const lembrete = process.env.MODO === 'lembrete'
-  const snap = await db.collection('usuarios').select('papel', 'status', 'pagoAte', 'presencial', 'mensalidade').get()
-  const alunos = snap.docs.map((d) => ({ uid: d.id, papel: d.get('papel'), status: d.get('status'), pagoAte: d.get('pagoAte'), presencial: d.get('presencial'), mensalidade: d.get('mensalidade') }))
+  const snap = await db.collection('usuarios').select('papel', 'status', 'pagoAte', 'presencial', 'mensalidade', 'pagamentoInformadoEm').get()
+  const alunos = snap.docs.map((d) => ({ uid: d.id, papel: d.get('papel'), status: d.get('status'), pagoAte: d.get('pagoAte'), presencial: d.get('presencial'), mensalidade: d.get('mensalidade'), pagamentoInformadoEm: d.get('pagamentoInformadoEm') }))
   // Lembrete agendado (AGENDAR=1): calcula para as próximas 6h47 e o Worker guarda até lá.
   const quando = lembrete && process.env.AGENDAR === '1' ? proximoLembrete(agora) : undefined
   let avisos

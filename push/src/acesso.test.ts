@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { acessoComCache, appCheckOk, lerPermissao, podeAvisarTreino, quemAvisaCoach, ehCoach, registrarAgendamento } from './acesso'
+import { acessoComCache, appCheckOk, lerPermissao, podeAvisarPagamento, podeAvisarTreino, quemAvisaCoach, ehCoach, registrarAgendamento } from './acesso'
 
 const AGORA = Date.parse('2026-10-01T12:00:00Z')
 const perfil = (campos: Record<string, string>) => ({
@@ -221,5 +221,23 @@ describe('ehCoach', () => {
   it('negado ou sem resposta: não é coach', async () => {
     expect(await ehCoach('forca--app', 'c1', 't', buscaCom({}, 403))).toBe(false)
     expect(await ehCoach('forca--app', 'c1', 't', buscaCom({}, 500))).toBe(false)
+  })
+})
+
+describe('podeAvisarPagamento', () => {
+  it('coach: devolve o vencimento (dia de Brasília) lido do perfil do aluno', async () => {
+    const b = buscaCom(perfil({ papel: 'aluno', pagoAte: '2026-11-05T02:59:59.999Z' })) // 04/11 23:59 em Brasília
+    expect(await podeAvisarPagamento('forca--app', 'c1', 'a1', 'tok', AGORA, b)).toEqual({ venc: '2026-11-04' })
+  })
+  it('vencimento no passado ou ausente: avisa sem data', async () => {
+    expect(await podeAvisarPagamento('forca--app', 'c1', 'a1', 't', AGORA, buscaCom(perfil({ papel: 'aluno', pagoAte: '2026-09-01T00:00:00Z' })))).toEqual({})
+    expect(await podeAvisarPagamento('forca--app', 'c1', 'a1', 't', AGORA, buscaCom(perfil({ papel: 'aluno' })))).toEqual({})
+  })
+  it('mesmas barreiras do treino pronto: id inválido, próprio uid, alvo coach, sem permissão, falha de rede', async () => {
+    expect(await podeAvisarPagamento('forca--app', 'c1', 'a/b', 't', AGORA, buscaCom(perfil({})))).toBe(400)
+    expect(await podeAvisarPagamento('forca--app', 'c1', 'c1', 't', AGORA, buscaCom(perfil({})))).toBe(403)
+    expect(await podeAvisarPagamento('forca--app', 'c1', 'c2', 't', AGORA, buscaCom(perfil({ papel: 'coach' })))).toBe(403)
+    expect(await podeAvisarPagamento('forca--app', 'a1', 'a2', 't', AGORA, buscaCom({ error: {} }, 403))).toBe(403)
+    expect(await podeAvisarPagamento('forca--app', 'c1', 'a1', 't', AGORA, buscaCom({ error: {} }, 500))).toBe(503)
   })
 })

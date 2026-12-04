@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 
 // Roteador mínimo por hash (#/aluno/123). Funciona offline e no Firebase Hosting sem configuração.
 const assinar = (cb: () => void) => {
@@ -6,7 +6,16 @@ const assinar = (cb: () => void) => {
   return () => removeEventListener('hashchange', cb)
 }
 
-export const useRota = () => useSyncExternalStore(assinar, () => location.hash.slice(1) || '/')
+// Caminho do hash, sem a consulta ('/alunos?aluno=x' vira '/alunos'): as telas casam só pelo caminho.
+export const caminhoDe = (hash: string) => hash.slice(1).split('?')[0] || '/'
+export const useRota = () => useSyncExternalStore(assinar, () => caminhoDe(location.hash))
+
+// Consulta do hash ('?pagar=1'). Muda mesmo quando o caminho é o mesmo.
+export const consultaDe = (hash: string) => new URLSearchParams(hash.split('?')[1] ?? '')
+export const useConsulta = () => {
+  const hash = useSyncExternalStore(assinar, () => location.hash)
+  return useMemo(() => consultaDe(hash), [hash])
+}
 
 // Aviso de saída: com `aviso`, trocar de endereço pede confirmação; recusar volta ao endereço anterior.
 // Listener registrado antes dos outros para rodar primeiro e barrar os demais (stopImmediatePropagation).

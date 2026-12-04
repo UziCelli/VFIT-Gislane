@@ -67,7 +67,7 @@ import { inicioDoProximo } from './fimMeso'
 import { proximoMesoId } from './proximoMesoId'
 import { VERSAO_PRIVACIDADE } from './privacidade'
 import { problemaSenha } from './senha'
-import { avisarCoach, desinscreverAvisos } from './push'
+import { avisarCoach, avisarPagamentoConfirmado, desinscreverAvisos } from './push'
 import { totalLados } from './lados'
 import marca from '@marca/marca.json'
 
@@ -270,7 +270,7 @@ export function confirmarPagamento(uid: string, pagoAte: Timestamp | undefined) 
   const gravando = updateDoc(doc(db, 'usuarios', uid), {
     pagoAte: Timestamp.fromDate(fimDoDiaSaoPaulo(data)),
     pagamentoInformadoEm: deleteField(),
-  })
+  }).then(() => avisarPagamentoConfirmado(uid)) // só avisa o aluno depois que o servidor aceitou a gravação
   return { data, gravando }
 }
 

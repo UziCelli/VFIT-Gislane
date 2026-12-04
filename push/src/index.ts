@@ -1,48 +1,17 @@
 import { lerCorpoBinario, lerCorpoJson } from './corpo'
 import { atenderIA, MAX_CORPO_IA, ROTAS_IA, type AcaoIA, type ResultadoIA } from './ia'
 import { DurableObject } from 'cloudflare:workers'
-import { acessoComCache, appCheckOk, ehCoach, lerPermissao, podeAvisarTreino, quemAvisaCoach, registrarAgendamento, type CacheAcesso } from './acesso'
+import { acessoComCache, appCheckOk, ehCoach, lerPermissao, podeAvisarPagamento, podeAvisarTreino, quemAvisaCoach, registrarAgendamento, type CacheAcesso } from './acesso'
 import { cors } from './cors'
+import { DESCANSO, DO_ALUNO, mensagemRobo, ORIENTACAO, pagamentoConfirmado, recado, TREINO, VIDEO_COACH, type Mensagem } from './mensagens'
 import { chaveDaConta, chaveDoGoogle, verificarAviso, verificarIdToken, type Projeto } from './jwt'
-import { alvosDe, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, chavesDoDia, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, type Aviso, type Inscricao, type Tipo, type TipoCoach } from './validar'
+import { alvosDe, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, chavesDoDia, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarDetalhe, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, type Aviso, type Inscricao, type Tipo, type TipoCoach } from './validar'
 import { enviarPush, gerarParVapid, type ParVapid } from './webpush'
 import { assinar, conferir, faixa, faltando, idOk, LINK_MS, limitarFaixa, lerMidia, marcarPronto, nomeMidia, ORFAO_MS, PARTE, partesDe, podeApagar, RETENCAO_DIAS, retomar, tamanhoParte, TETO_TOTAL, validarInicio, type Meta } from './midia'
 
 // VIDEOS = "1" liga as rotas /midia/* (vídeos privados, #253). Desligado por padrão em wrangler.toml.
 type Env = { DESCANSO: DurableObjectNamespace<Descanso>; MIDIA: DurableObjectNamespace<Midia>; VIDEOS?: string }
 
-type Mensagem = { title: string; body: string; tag: string; url: string }
-
-// Lidas pelo public/sw-push.js. Sem emoji (o ícone é a letra da marca).
-const DESCANSO: Mensagem = { title: 'Descanso acabou', body: 'Volte para o treino', tag: 'descanso', url: '/' }
-const TREINO: Mensagem = { title: 'Treino novo pronto', body: 'Seu próximo treino já está no app. Toque para ver.', tag: 'treino', url: '/' }
-// Avisos do robô diário: [mensagem, tipo que a pessoa liga/desliga em Conta].
-const ROBO: Record<Aviso['tipo'], [Mensagem, Tipo]> = {
-  'vence-3d': [{ title: 'Mensalidade vence em 3 dias', body: 'Toque para ver como pagar.', tag: 'mensalidade', url: '/#/' }, 'mensalidade'],
-  'vence-hoje': [{ title: 'Mensalidade vence hoje', body: 'Toque para ver como pagar.', tag: 'mensalidade', url: '/#/' }, 'mensalidade'],
-  'treino-hoje': [{ title: 'Hoje tem treino', body: 'Seu treino de hoje está no app. Toque para começar.', tag: 'lembrete', url: '/' }, 'lembrete'],
-  // Lembrete pelo horário habitual do aluno (robô agenda ~10 min antes). Nunca leva dado de saúde.
-  'antes-treino': [{ title: 'Seu treino está chegando', body: 'Como você dormiu e se alimentou hoje? Abra o app e responda o check-in no começo do treino.', tag: 'lembrete', url: '/' }, 'lembrete'],
-}
-const recado = (texto: string): Mensagem => ({ title: 'Aviso do coach', body: texto, tag: 'recado', url: '/' })
-// Para o coach. A tag leva o uid do aluno: o aviso de um aluno não apaga o de outro na tela do coach.
-// Começou e concluiu dividem a tag: o "concluiu" substitui o "começou" do mesmo aluno, sem acumular na tela.
-// Check-in e cardio: dado de saúde fica fora do texto (só diz que respondeu/registrou, nunca as notas ou minutos).
-const DO_ALUNO: Record<TipoCoach, (nome: string, uid: string) => Mensagem> = {
-  iniciou: (n, u) => ({ title: 'Treino em andamento', body: `${n} começou o treino.`, tag: `concluiu:${u}`, url: '/' }),
-  cardio: (n, u) => ({ title: 'Cardio registrado', body: `${n} registrou um cardio.`, tag: `cardio:${u}`, url: '/#/alunos' }),
-  checkin: (n, u) => ({ title: 'Check-in respondido', body: `${n} respondeu o check-in do treino.`, tag: `checkin:${u}`, url: '/#/alunos' }),
-  concluiu: (n, u) => ({ title: 'Treino concluído', body: `${n} concluiu o treino.`, tag: `concluiu:${u}`, url: '/' }),
-  comentou: (n, u) => ({ title: 'Nova anotação', body: `${n} escreveu uma anotação no treino.`, tag: `comentou:${u}`, url: '/' }),
-  pagou: (n, u) => ({ title: 'Pagamento informado', body: `${n} tocou em "Já paguei". Toque para confirmar.`, tag: `pagou:${u}`, url: '/#/alunos' }),
-  avaliacao: (n, u) => ({ title: 'Avaliação agendada', body: `${n} agendou uma avaliação física. Toque para ver a agenda.`, tag: `avaliacao:${u}`, url: '/#/agenda' }),
-  desmarcou: (n, u) => ({ title: 'Aluno desmarcou', body: `${n} desmarcou uma aula e ganhou uma reposição. Toque para ver a agenda.`, tag: `desmarcou:${u}`, url: '/#/agenda' }),
-  reposicao: (n, u) => ({ title: 'Reposição marcada', body: `${n} marcou uma reposição. Toque para ver a agenda.`, tag: `reposicao:${u}`, url: '/#/agenda' }),
-  remarcou: (n, u) => ({ title: 'Aula remarcada', body: `${n} remarcou uma aula. Toque para ver a agenda.`, tag: `remarcou:${u}`, url: '/#/agenda' }),
-}
-// Vídeos (#253): sem nome, link ou miniatura no texto. O coach abre a fila; o aluno abre o treino.
-const VIDEO_COACH: Mensagem = { title: 'Execução para analisar', body: 'Um aluno enviou um vídeo. Toque para ver.', tag: 'video', url: '/#/execucoes' }
-const ORIENTACAO: Mensagem = { title: 'Orientação do coach', body: 'Chegou um vídeo com orientação. Ligue o som.', tag: 'orientacao', url: '/' }
 const DEZ_MIN = 10 * 60_000
 const MAX_COACHES = 5
 
@@ -191,7 +160,7 @@ export class Descanso extends DurableObject<Env> {
     await Promise.all(
       lote.avisos.map((a) =>
         this.env.DESCANSO.get(this.env.DESCANSO.idFromName(nomeDO(lote.projeto, a.uid)))
-          .avisar(...ROBO[a.tipo], false)
+          .avisar(...mensagemRobo(a), false)
           .catch(() => false),
       ),
     )
@@ -429,7 +398,7 @@ export default {
       let enviados = 0
       for (let k = 0; k < dados.avisos.length; k += 10) {
         const lote = dados.avisos.slice(k, k + 10)
-        const r = await Promise.all(lote.map((a) => aluno(dados.projeto, a.uid).avisar(...ROBO[a.tipo], false).catch(() => false)))
+        const r = await Promise.all(lote.map((a) => aluno(dados.projeto, a.uid).avisar(...mensagemRobo(a), false).catch(() => false)))
         enviados += r.filter((x) => x === true).length
       }
       return json({ ok: true, enviados })
@@ -452,7 +421,7 @@ export default {
       return json({ ok: true, esquecidos: dados.uids.length })
     }
 
-    if (req.method === 'POST' && ['/agendar', '/cancelar', '/inscrever', '/desinscrever', '/treino-pronto', '/avisar-coach', '/recado'].includes(pathname)) {
+    if (req.method === 'POST' && ['/agendar', '/cancelar', '/inscrever', '/desinscrever', '/treino-pronto', '/pagamento-confirmado', '/avisar-coach', '/recado'].includes(pathname)) {
       const id = token ? await verificarIdToken(token, (kid) => chaveDoGoogle(kid), agora) : null
       if (!token || !id || !uidOk(id.uid)) return json({ erro: 'não autorizado' }, 401)
       const { uid, projeto } = id
@@ -486,6 +455,17 @@ export default {
         return json({ ok: true, enviado: r })
       }
 
+      // Coach confirmou o pagamento: avisa o aluno. Só o coach lê o perfil de outro; o novo vencimento sai do perfil, não do pedido.
+      if (pathname === '/pagamento-confirmado') {
+        const s = await podeAvisarPagamento(projeto, uid, corpo?.alunoId, token, Date.now(), fetch, appCheck)
+        if (s === 400) return json({ erro: 'alunoId inválido' }, 400)
+        if (s === 403) return json({ erro: 'sem permissão' }, 403)
+        if (s === 503) return json({ erro: 'não foi possível verificar o aluno' }, 503)
+        const r = await aluno(projeto, corpo!.alunoId as string).avisar(pagamentoConfirmado(s.venc), 'pagamento-confirmado', true)
+        if (r === 'limite') return json({ erro: 'aviso já enviado há pouco' }, 429, { 'Retry-After': '600' })
+        return json({ ok: true, enviado: r })
+      }
+
       // Aluno avisa o coach (começou, concluiu, anotou, cardio, check-in, "Já paguei"). Texto fixo; o nome sai do perfil do aluno.
       if (pathname === '/avisar-coach') {
         const tipo = corpo?.tipo
@@ -498,7 +478,7 @@ export default {
         if (tipo === 'concluiu') await meu.marcarConcluiu()
         if (!(await meu.passar(`coach:${tipo}`, 1, DEZ_MIN))) return json({ erro: 'aviso já enviado há pouco' }, 429, { 'Retry-After': '600' })
         const lista = (await coaches(projeto).coaches()).filter((c) => c !== uid)
-        await Promise.all(lista.map((c) => aluno(projeto, c).avisar(DO_ALUNO[tipo](quem.nome, uid), tipo, false).catch(() => false)))
+        await Promise.all(lista.map((c) => aluno(projeto, c).avisar(DO_ALUNO[tipo](quem.nome, uid, validarDetalhe(corpo)), tipo, false).catch(() => false)))
         return json({ ok: true }) // não revela se o coach recebeu
       }
 

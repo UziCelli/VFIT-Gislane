@@ -276,6 +276,11 @@ describe('validarAvisos: atraso, valor e vencimento', () => {
 })
 
 describe('validarDetalhe', () => {
+  it('mesoId só entra se for um id válido', () => {
+    expect(validarDetalhe({ treino: 1, semana: 2, mesoId: 'abc_1-x' })).toEqual({ treino: 1, semana: 2, mesoId: 'abc_1-x' })
+    expect(validarDetalhe({ treino: 1, semana: 2, mesoId: '../x' })).toEqual({ treino: 1, semana: 2 })
+    expect(validarDetalhe({ treino: 1, semana: 2, mesoId: 5 })).toEqual({ treino: 1, semana: 2 })
+  })
   it('aceita treino e semana inteiros de 1 a 99', () => {
     expect(validarDetalhe({ tipo: 'concluiu', treino: 2, semana: 3 })).toEqual({ treino: 2, semana: 3 })
   })

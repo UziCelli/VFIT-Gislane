@@ -151,8 +151,8 @@ Pedido do Victor: saber pelo push tudo de importante que o aluno faz no app.
 | mensalidade (vence e atraso) | `/#/?pagar=1`: Início abre o Pix e limpa o parâmetro |
 | pagamento confirmado | `/#/` (Início, com o novo vencimento) |
 | treino pronto, lembrete do treino | `/#/treino` |
-| coach: começou, concluiu, anotou | `/#/aluno/<uid>/registros` |
-| coach: cardio, check-in | `/#/aluno/<uid>/evolucao` |
+| coach: começou, concluiu, anotou | `/#/meso/<mesoId>/semana/<n>` (sessões e anotações); sem meso, `/#/aluno/<uid>` |
+| coach: cardio, check-in | `/#/aluno/<uid>/registros` |
 | coach: "Já paguei" | `/#/alunos?aluno=<uid>`: abre e rola até a linha do aluno |
 | coach: agenda (avaliação, desmarcou, reposição, remarcou) | `/#/agenda` |
 | coach: vídeo | `/#/execucoes` |

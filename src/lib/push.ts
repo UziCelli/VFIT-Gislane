@@ -243,9 +243,9 @@ export async function avisarTreinoPronto(alunoId: string): Promise<'enviado' | '
 // Aluno: avisa o coach (começou/concluiu o treino, anotação, cardio, check-in, tocou "Já paguei"). Silencioso: sem rede, o aviso
 // se perde (o dado em si já foi gravado no Firestore). O Worker limita a 1 por tipo a cada 10 min.
 // `sessao` (treino e semana, só números): o aviso do coach diz qual treino ("Ana concluiu o Treino 2 · S3").
-export function avisarCoach(tipo: (typeof AVISOS_COACH)[number][0], sessao?: { treino: number; semana: number }) {
+export function avisarCoach(tipo: (typeof AVISOS_COACH)[number][0], sessao?: { treino: number; semana: number; mesoId?: string }) {
   if (!BASE) return
-  chamar(BASE, '/avisar-coach', sessao ? { tipo, treino: sessao.treino, semana: sessao.semana } : { tipo }).catch(() => {})
+  chamar(BASE, '/avisar-coach', sessao ? { tipo, treino: sessao.treino, semana: sessao.semana, ...(sessao.mesoId && { mesoId: sessao.mesoId }) } : { tipo }).catch(() => {})
 }
 
 // Coach: depois de gravar o pagamento, avisa o aluno. Silencioso (o dado já está gravado). Só o coach do aluno passa no Worker.

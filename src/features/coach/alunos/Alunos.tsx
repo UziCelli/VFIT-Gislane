@@ -173,20 +173,26 @@ export default function Alunos() {
   const avatar = (a: Aluno) => <Avatar img={imgs.get(a.id)} nome={a.nome} selo={a.selo} coroa={coroaAtiva(a)} tamanho={36} />
   const [busca, setBusca] = useState('')
   const [aberto, setAberto] = useState<string | null>(null)
+  const [arquivados, setArquivados] = useState(false)
   // Toque no aviso "Já paguei" ('#/alunos?aluno=<uid>'): abre a linha do aluno, rola até ela e limpa o endereço.
   const alvo = useConsulta().get('aluno')
-  const alvoExiste = !!alvo && alunos.some((a) => a.id === alvo)
+  const alvoAluno = alvo ? alunos.find((a) => a.id === alvo) : undefined
+  const alvoExiste = !!alvoAluno
+  const alvoArquivado = alvoAluno?.status === 'arquivado'
   useEffect(() => {
     if (!alvo || !alvoExiste) return
+    // Busca, filtro e lista de arquivados podem esconder a linha: deixa o aluno do aviso visível.
+    setBusca('')
+    setFiltro(null)
+    setArquivados(alvoArquivado)
     setAberto(alvo)
     trocarRota('/alunos')
     // Espera a linha abrir; há duas listas (celular e tela grande), só uma visível.
     setTimeout(() => [...document.querySelectorAll<HTMLElement>(`[data-aluno="${alvo}"]`)].find((el) => el.offsetParent)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150)
-  }, [alvo, alvoExiste])
+  }, [alvo, alvoExiste, alvoArquivado])
   const [editando, setEditando] = useState<string | null>(null)
   const [erro, setErro] = useState('')
   const [ok, setOk] = useState('')
-  const [arquivados, setArquivados] = useState(false)
   const [confirmando, setConfirmando] = useState<{ id: string; tipo: TipoConfirmacao } | null>(null)
   // "Desfazer" do bloqueio: some sozinho depois de DESFAZER_MS. Desfazer devolve o status de antes (nada mais muda no bloqueio).
   // Só vale enquanto o aluno continua bloqueado: outra mudança de acesso (arquivar, liberar, outro aparelho) o invalida.

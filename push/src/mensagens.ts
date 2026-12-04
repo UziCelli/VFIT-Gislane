@@ -46,16 +46,18 @@ export const pagamentoConfirmado = (venc?: string): Mensagem => ({
 // Começou e concluiu dividem a tag: o "concluiu" substitui o "começou" do mesmo aluno, sem acumular na tela.
 // Check-in e cardio: dado de saúde fica fora do texto (só diz que respondeu/registrou, nunca as notas ou minutos).
 // `d` = treino e semana (números validados, vindos do app). O uid vai na URL já validado (uidOk) e codificado.
-export type Detalhe = { treino: number; semana: number }
+export type Detalhe = { treino: number; semana: number; mesoId?: string }
 const qual = (d?: Detalhe) => (d ? `Treino ${d.treino} · S${d.semana}` : 'treino')
+// Check-in e cardio aparecem em Registros. Treino (início, fim, anotação) aparece na semana do meso;
+// sem o meso, abre a página do aluno.
 const reg = (u: string) => `/#/aluno/${encodeURIComponent(u)}/registros`
-const evo = (u: string) => `/#/aluno/${encodeURIComponent(u)}/evolucao`
+const sessao = (u: string, d?: Detalhe) => (d?.mesoId ? `/#/meso/${encodeURIComponent(d.mesoId)}/semana/${d.semana}` : `/#/aluno/${encodeURIComponent(u)}`)
 export const DO_ALUNO: Record<TipoCoach, (nome: string, uid: string, d?: Detalhe) => Mensagem> = {
-  iniciou: (n, u, d) => ({ title: 'Treino em andamento', body: `${n} começou o ${qual(d)}.`, tag: `concluiu:${u}`, url: reg(u) }),
-  cardio: (n, u) => ({ title: 'Cardio registrado', body: `${n} registrou um cardio.`, tag: `cardio:${u}`, url: evo(u) }),
-  checkin: (n, u) => ({ title: 'Check-in respondido', body: `${n} respondeu o check-in do treino.`, tag: `checkin:${u}`, url: evo(u) }),
-  concluiu: (n, u, d) => ({ title: 'Treino concluído', body: `${n} concluiu o ${qual(d)}.`, tag: `concluiu:${u}`, url: reg(u) }),
-  comentou: (n, u, d) => ({ title: 'Nova anotação', body: `${n} escreveu uma anotação no ${qual(d)}.`, tag: `comentou:${u}`, url: reg(u) }),
+  iniciou: (n, u, d) => ({ title: 'Treino em andamento', body: `${n} começou o ${qual(d)}.`, tag: `concluiu:${u}`, url: sessao(u, d) }),
+  cardio: (n, u) => ({ title: 'Cardio registrado', body: `${n} registrou um cardio.`, tag: `cardio:${u}`, url: reg(u) }),
+  checkin: (n, u) => ({ title: 'Check-in respondido', body: `${n} respondeu o check-in do treino.`, tag: `checkin:${u}`, url: reg(u) }),
+  concluiu: (n, u, d) => ({ title: 'Treino concluído', body: `${n} concluiu o ${qual(d)}.`, tag: `concluiu:${u}`, url: sessao(u, d) }),
+  comentou: (n, u, d) => ({ title: 'Nova anotação', body: `${n} escreveu uma anotação no ${qual(d)}.`, tag: `comentou:${u}`, url: sessao(u, d) }),
   pagou: (n, u) => ({ title: 'Pagamento informado', body: `${n} tocou em "Já paguei". Toque para confirmar.`, tag: `pagou:${u}`, url: `/#/alunos?aluno=${encodeURIComponent(u)}` }),
   avaliacao: (n, u) => ({ title: 'Avaliação agendada', body: `${n} agendou uma avaliação física. Toque para ver a agenda.`, tag: `avaliacao:${u}`, url: '/#/agenda' }),
   desmarcou: (n, u) => ({ title: 'Aluno desmarcou', body: `${n} desmarcou uma aula e ganhou uma reposição. Toque para ver a agenda.`, tag: `desmarcou:${u}`, url: '/#/agenda' }),

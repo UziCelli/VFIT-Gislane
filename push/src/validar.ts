@@ -149,10 +149,12 @@ export function validarEsquecer(c: unknown): { projeto: Projeto; uids: string[];
 
 // Treino e semana opcionais do /avisar-coach (só números pequenos, nunca texto): entram no aviso do coach ("Treino 2 · S3").
 // Os dois ou nenhum; qualquer coisa fora do formato é ignorada (o aviso sai sem o detalhe).
-export function validarDetalhe(c: unknown): { treino: number; semana: number } | undefined {
-  const o = c as { treino?: unknown; semana?: unknown } | null
+// `mesoId` opcional (mesmo formato de id que uidOk): o toque abre a semana do meso, onde o coach vê sessões e anotações.
+export function validarDetalhe(c: unknown): { treino: number; semana: number; mesoId?: string } | undefined {
+  const o = c as { treino?: unknown; semana?: unknown; mesoId?: unknown } | null
   const ok = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 99
-  return o && ok(o.treino) && ok(o.semana) ? { treino: o.treino, semana: o.semana } : undefined
+  if (!o || !ok(o.treino) || !ok(o.semana)) return undefined
+  return uidOk(o.mesoId) ? { treino: o.treino, semana: o.semana, mesoId: o.mesoId } : { treino: o.treino, semana: o.semana }
 }
 
 export const tipoCoachOk = (t: unknown): t is TipoCoach => TIPOS_COACH.some((x) => x === t)

@@ -34,15 +34,17 @@ describe('pagamentoConfirmado', () => {
 
 describe('DO_ALUNO (avisos ao coach)', () => {
   const d = { treino: 2, semana: 3 }
-  it('diz o aluno, a ação e o treino, e abre os registros', () => {
-    expect(DO_ALUNO.concluiu('Ana', 'u1', d)).toMatchObject({ body: 'Ana concluiu o Treino 2 · S3.', url: '/#/aluno/u1/registros' })
+  it('diz o aluno, a ação e o treino, e abre a semana do meso (ou o aluno, sem meso)', () => {
+    expect(DO_ALUNO.concluiu('Ana', 'u1', { ...d, mesoId: 'm1' })).toMatchObject({ body: 'Ana concluiu o Treino 2 · S3.', url: '/#/meso/m1/semana/3' })
+    expect(DO_ALUNO.comentou('Ana', 'u1', { ...d, mesoId: 'm1' }).url).toBe('/#/meso/m1/semana/3')
+    expect(DO_ALUNO.iniciou('Ana', 'u1', d).url).toBe('/#/aluno/u1')
     expect(DO_ALUNO.iniciou('Ana', 'u1', d).body).toBe('Ana começou o Treino 2 · S3.')
     expect(DO_ALUNO.comentou('Ana', 'u1', d).body).toBe('Ana escreveu uma anotação no Treino 2 · S3.')
     expect(DO_ALUNO.concluiu('Ana', 'u1').body).toBe('Ana concluiu o treino.')
   })
-  it('cardio e check-in abrem a evolução; "pagou" abre o aluno na lista', () => {
-    expect(DO_ALUNO.cardio('Ana', 'u1').url).toBe('/#/aluno/u1/evolucao')
-    expect(DO_ALUNO.checkin('Ana', 'u1').url).toBe('/#/aluno/u1/evolucao')
+  it('cardio e check-in abrem os registros; "pagou" abre o aluno na lista', () => {
+    expect(DO_ALUNO.cardio('Ana', 'u1').url).toBe('/#/aluno/u1/registros')
+    expect(DO_ALUNO.checkin('Ana', 'u1').url).toBe('/#/aluno/u1/registros')
     expect(DO_ALUNO.pagou('Ana', 'u1').url).toBe('/#/alunos?aluno=u1')
   })
   it('uid vai codificado na URL e toda URL tem hash', () => {

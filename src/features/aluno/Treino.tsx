@@ -223,7 +223,7 @@ function AvisoAdaptado({ chave }: { chave: string }) {
   )
 }
 
-function Nota({ uid, nome, texto, em, outras, sessao }: { uid: string; nome: string; texto: string; em?: number; outras: string[]; sessao: { treino: number; semana: number } }) {
+function Nota({ uid, nome, texto, em, outras, sessao }: { uid: string; nome: string; texto: string; em?: number; outras: string[]; sessao: { treino: number; semana: number; mesoId: string } }) {
   const [editando, setEditando] = useState(false)
   const [rascunho, setRascunho] = useState('')
   const montou = useMontou()
@@ -669,7 +669,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
       </div>
       {pol && <SeloPolimento mudancas={pol} discreto={discretoPol} />}
       {videos !== null && videos !== undefined && <VideosDoCartao alunoId={uid} nome={e.slot.nome.trim()} exercicioId={chaveExercicio(e.slot.nome)} sessao={{ mesoId, semana, treino }} coach={coach} resumo={videos.orientacao || videos.execucao ? videos : undefined} />}
-      <Nota key={notaTexto} uid={uid} nome={e.slot.nome.trim()} texto={notaTexto} em={notaEm} outras={notaOutras} sessao={{ treino, semana }} />
+      <Nota key={notaTexto} uid={uid} nome={e.slot.nome.trim()} texto={notaTexto} em={notaEm} outras={notaOutras} sessao={{ treino, semana, mesoId }} />
       {iso && <p className="mb-2 text-xs text-slate-400">Tempo em segundos. Cronometre cada série e anote os segundos feitos. Carga opcional.</p>}
       {dois && (
         <div className="mb-2 flex items-center justify-between gap-2">
@@ -1006,7 +1006,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     const t = Date.now()
     setInicioLocal(t)
     marcarTreino(t) // treino em andamento neste aparelho conta como uso (inatividade)
-    avisarCoach('iniciou', { treino, semana }) // o Worker ignora quando quem inicia é o coach (presencial)
+    avisarCoach('iniciou', { treino, semana, mesoId }) // o Worker ignora quando quem inicia é o coach (presencial)
     // Reaproveita a cópia gravada só se for válida; a defeituosa (sem séries) é refeita, e nunca se grava uma vazia.
     const copiaGravada = lerPrescricaoRegistrada(docAtual?.prescricaoRegistrada) ? docAtual?.prescricaoRegistrada : undefined
     marcarInicio(mesoId, uid, semana, treino, copiaGravada ?? (copiaVazia({ sessao }) ? undefined : JSON.stringify({ versao: 1, sessao, metodos: metodosDaSessao(meso, semana, treino) })))
@@ -1069,7 +1069,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
         else registrarCarga(mesoId, uid, semana, treino, slot, coluna, kg)
     }
     limparTreino()
-    avisarCoach('concluiu', { treino, semana }) // o Worker ignora quando quem conclui é o coach (presencial)
+    avisarCoach('concluiu', { treino, semana, mesoId }) // o Worker ignora quando quem conclui é o coach (presencial)
     marcarRealizado(mesoId, uid, semana, treino, true, fimMs != null) // fim real desta sessão (inclusive offline, pendente) é mantido; fim de fora (planilha/antigo) é trocado por agora
     setFimLocal(Date.now())
     setConfirmarFim(false)

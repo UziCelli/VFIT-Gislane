@@ -47,7 +47,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore'
-import type { Meso, SessaoEditada } from '../engine'
+import { continuarDoPico, type Meso, type SessaoEditada } from '../engine'
 import { temAulas, type DadosPlano, type TipoPlano } from './planos'
 import { DIAS_COROA, fimDoDiaSaoPaulo, hojeMaisDias, proximoVencimento, type Usuario } from './acesso'
 import { CHAVE_RASCUNHO, parqGrave, VERSAO_ANAMNESE, type Respostas } from './anamnese'
@@ -399,7 +399,7 @@ export async function salvarProximoMeso(origemId: string, alunoId: string, nome:
     const original = docParaMeso(fonte.data() as MesoDoc)
     const inicio = inicioDoProximo(fimISO(original), hojeMaisDias(0))
     if (inicioEsperado && inicio !== inicioEsperado) throw new Error(CICLO_MUDOU)
-    const meso = { ...original, polimentos: {}, inicio }
+    const meso = continuarDoPico(original, { ...original, polimentos: {}, inicio })
     tx.set(destino, { nome, ...mesoParaDoc(meso), alunoId, criadoEm: serverTimestamp(), atualizadoEm: serverTimestamp() })
   })
   return destino.id

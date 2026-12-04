@@ -4,7 +4,7 @@ import { collection, doc, query, where, type Timestamp } from 'firebase/firestor
 import type { Usuario } from '../../../lib/acesso'
 import { darAcessoAoApp, duplicarMeso, excluirMeso, salvarMeso, salvarProximoMeso } from '../../../lib/acoes'
 import { registrarErro } from '../../../lib/log'
-import type { Meso } from '../../../engine'
+import { continuarDoPico, type Meso } from '../../../engine'
 import { docParaMeso, mesoDocUsavel, type MesoSalvo } from '../../../lib/conversores'
 import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet } from '../../../lib/hooks'
@@ -62,7 +62,11 @@ export default function MesosDoAluno({ uid }: { uid: string }) {
       criando.current = false
     })
   }
-  const novoMeso = () => criar(`Mesociclo ${mesos.dados.length + 1}`, mesoPadrao())
+  // Com meso anterior, o novo começa do pico dele (semana 1 = última semana do mais recente).
+  const novoMeso = () => {
+    const recente = mesos.dados.filter(mesoDocUsavel).sort((a, b) => b.inicio.localeCompare(a.inicio))[0]
+    criar(`Mesociclo ${mesos.dados.length + 1}`, recente ? continuarDoPico(docParaMeso(recente), mesoPadrao()) : mesoPadrao())
+  }
 
   const hoje = new Date()
   const hojeISO = dataSP(hoje)

@@ -20,3 +20,4 @@ export { arredondarNoAparelho, kgAnotado, kgDaPilha, kgDoNivel, kgSentido, nivel
 export type { Aparelho, MaquinaTreino, AparelhoKg, AparelhoNivel, RazaoPolia, TipoAparelho, Unidade } from './aparelho'
 export { gerarTreinoDemo } from './demo'
 export type { ArticulacoesDe, EntradaDemo, NivelDemo } from './demo'
+export { continuarDoPico } from './continuarMeso'

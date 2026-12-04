@@ -13,7 +13,7 @@ import { usePropostasMcp } from '../../lib/propostasMcp'
 import { inscreverAvisos } from '../../lib/push'
 import { inicioJanela, type AlunoComId } from '../../lib/resumo'
 import { baixarDepois, tela as preguicosa } from '../../lib/telas'
-import { casar, useRota } from '../../rota'
+import { casar, useConsulta, useRota } from '../../rota'
 import { Aviso, Tela } from '../../ui'
 import { IcBalao, IcCasa, IcGrupo, IcLivro, IcPessoa, IcPrancheta, IcSair, IcSino, IcTrofeu } from '../../icones'
 import { BarraAbas, Bolha, Brilho } from '../../vidro'
@@ -133,6 +133,7 @@ function Menu({ rota, propostas }: { rota: string; propostas: number }) {
 
 export default function Coach({ uid, email, nome }: { uid: string; email: string; nome: string }) {
   const rota = useRota()
+  const consulta = useConsulta()
   const [semFator, setSemFator] = useState(false)
   const [tutorial, setTutorial] = useState(tutorialCoachNaoVisto)
   const { lista: propostasMcp, verificando: verificandoMcp } = usePropostasMcp(true) // treinos que o assistente (Claude, ChatGPT…) preparou e aguardam o coach
@@ -175,8 +176,8 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
   else if (guia) tela = <GuiasCoach guia={guia} nome={nome} />
   else if (rota === '/catalogo') tela = <Catalogo nome={nome} />
   else if (rota === '/maquinas') tela = <Maquinas nome={nome} />
-  else if (rota.startsWith('/confirmar-treino-mcp')) tela = <ConfirmarTreinoMcp id={new URLSearchParams(rota.split('?')[1]).get('id')} pendentes={propostasMcp} verificando={verificandoMcp} />
-  else if (rota.startsWith('/conectar-claude')) tela = <ConectarClaude pedido={new URLSearchParams(rota.split('?')[1]).get('pedido')} />
+  else if (rota.startsWith('/confirmar-treino-mcp')) tela = <ConfirmarTreinoMcp id={consulta.get('id')} pendentes={propostasMcp} verificando={verificandoMcp} />
+  else if (rota.startsWith('/conectar-claude')) tela = <ConectarClaude pedido={consulta.get('pedido')} />
   else if (rota === '/conta') tela = <MinhaConta uid={uid} email={email} abrirTutorial={() => setTutorial(true)} />
   return (
     <div className="lg:flex">

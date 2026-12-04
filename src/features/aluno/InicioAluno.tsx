@@ -16,7 +16,7 @@ import CartaoAvaliacao from './CartaoAvaliacao'
 import { CartaoAulas, CartaoDoPlano } from './MinhasAulas'
 import { IcTrofeu, IcCartao, IcCheck, IcFogo, IcGrafico, IcLivro, IcPrancheta, IcQueda, IcRelogio, IcSeta } from '../../icones'
 import { escopoPolimento, semanaDePolimento } from '../../lib/polimentoAluno'
-import { ir } from '../../rota'
+import { ir, trocarRota, useConsulta } from '../../rota'
 import { Avatar } from '../../avatar'
 import { Chip, IconeQuadrado, Quadro } from '../../vidro'
 import { fmtData } from '../coach/semana/format'
@@ -61,6 +61,13 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
     setVisto(dia)
     marcarPopup(dia)
   }, [auto, dia])
+  // Toque no aviso da mensalidade ('#/?pagar=1'): abre o Pix e limpa o endereço (voltar/recarregar não reabre).
+  const pagar = useConsulta().get('pagar') === '1'
+  useEffect(() => {
+    if (!pagar || !perfil) return
+    if (PIX && perfil.status === 'ativo' && perfil.pagoAte) setPix(true)
+    trocarRota('/')
+  }, [pagar, perfil])
   const anamnese = useAnamnese(uid)
   if (carregando || carregandoReg) return <Centro>Carregando…</Centro>
 

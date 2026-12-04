@@ -326,3 +326,16 @@ export function rankingAlunos(
     }
   })
 }
+
+// Reps feitas e kg × reps por semana de cada meso, vindos dos registros. Chave `${mesoId}-${semana}`.
+// Semana sem registro não aparece (o gráfico mostra falha, não zero).
+export function realizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvolucao[]): Map<string, { reps: number; kg: number }> {
+  const out = new Map<string, { reps: number; kg: number }>()
+  for (const os of Object.values(historicoExercicios(mesos, registros)))
+    for (const o of os) {
+      const k = `${o.mesoId}-${o.semana}`
+      const v = out.get(k) ?? { reps: 0, kg: 0 }
+      out.set(k, { reps: v.reps + o.movimentos, kg: v.kg + (o.volume ?? 0) })
+    }
+  return out
+}

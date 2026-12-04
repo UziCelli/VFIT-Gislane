@@ -18,6 +18,8 @@ import { mesoAtual } from '../aluno/mesoAtual'
 import { fmt } from '../coach/semana/format'
 import { pontosRm, rirMedio, tendenciaRm } from '../../lib/rmEvolucao'
 import BotaoCompartilhar from './BotaoCompartilhar'
+import GraficoVolumeHistorico from '../coach/meso/GraficoVolumeHistorico'
+import { blocosHistorico } from '../coach/meso/resumoVolume'
 import { IcMedalha } from '../../icones'
 
 
@@ -62,6 +64,7 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
   const historico = useMemo(() => historicoExercicios(mesoId ? mesos.filter((x) => x.id === mesoId) : mesos, regsL.dados), [mesos, regsL.dados, mesoId])
   const nomes = useMemo(() => Object.keys(historico).sort((a, b) => a.localeCompare(b)), [historico])
   const nomeSel = nomes.includes(exercicio) ? exercicio : (nomes[0] ?? '')
+  const blocos = useMemo(() => blocosHistorico(mesos, regsL.dados), [mesos, regsL.dados])
   const pontos = useMemo(
     () =>
       (mesoId ? mesos.filter((x) => x.id === mesoId) : [...mesos]) // cópia: o sort não mexe na lista memorizada
@@ -289,6 +292,7 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
         )}
 
         {detalhes(<>
+        {mesos.length > 0 && <m.div variants={item}><Cartao><GraficoVolumeHistorico blocos={blocos} /></Cartao></m.div>}
         {resumido && <m.div variants={item}><Cartao>{barras}</Cartao></m.div>}
         <m.div variants={item} className="grid gap-4 sm:grid-cols-2">
           <Cartao>

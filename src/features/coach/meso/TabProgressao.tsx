@@ -9,8 +9,14 @@ import { docsParaLados, docsParaRegistrosReps, docsParaRegistros, type RegistroD
 import { corpoEhCarga } from '../../../lib/pesoCorporal'
 import { doisLados } from '../../../lib/lados'
 import { dataSP } from '../../aluno/mesoAtual'
+import { collection, query, where } from 'firebase/firestore'
+import { db } from '../../../lib/firebase'
+import { useLista } from '../../../lib/hooks'
+import { docParaMesoSeguro, type MesoSalvo } from '../../../lib/conversores'
+import type { RegistroEvolucao } from '../../../lib/evolucao'
 import GraficoVolume from './GraficoVolume'
-import { resumo } from './resumoVolume'
+import GraficoVolumeHistorico from './GraficoVolumeHistorico'
+import { blocosHistorico, resumo } from './resumoVolume'
 import { Botao, campoBase, Cartao, CampoNumero } from '../../../ui'
 
 type Modo = 'prog' | 'red' | 'pol'
@@ -24,7 +30,7 @@ const TIPOS_POL: Record<TipoPolimento, [string, string]> = {
   linear: ['Linear', 'Cai o mesmo tanto a cada semana até chegar ao total.'],
 }
 
-export default function TabProgressao({ meso, onAtualizar, proposta = null, registros, historicoPronto }: { meso: Meso; onAtualizar: (patch: Partial<Meso>) => void; proposta?: PropostaFisio | null; registros: RegistroDoc[]; historicoPronto: boolean }) {
+export default function TabProgressao({ mesoId, alunoId, meso, onAtualizar, proposta = null, registros, historicoPronto }: { mesoId: string; alunoId: string; meso: Meso; onAtualizar: (patch: Partial<Meso>) => void; proposta?: PropostaFisio | null; registros: RegistroDoc[]; historicoPronto: boolean }) {
   const padrao = meso.progressao.padrao ?? meso.progressao.auxiliares
   const proprias = meso.progressaoExercicio ?? {}
   const setPadrao = (l: (number | null)[][]) => onAtualizar({ progressao: { ...meso.progressao, padrao: l } })
@@ -40,6 +46,7 @@ export default function TabProgressao({ meso, onAtualizar, proposta = null, regi
   return (
     <div className="space-y-4">
       <AjustarVolume meso={meso} onAtualizar={onAtualizar} proposta={proposta} registros={registros} historicoPronto={historicoPronto} />
+      <HistoricoDoAluno mesoId={mesoId} alunoId={alunoId} meso={meso} />
       <TabelaProgressao
         titulo="Progressão padrão"
         linhas={padrao}
@@ -494,4 +501,14 @@ function PreencherRapido({ semanas, onAplicar }: { semanas: number; onAplicar: (
       <Botao tipo="primario" disabled={!marcadas.length} onClick={() => onAplicar(series, reps, marcadas)}>Aplicar</Botao>
     </div>
   )
+}
+
+// Mesos anteriores do aluno + o rascunho deste (tracejado), para ver de onde a progressão parte.
+function HistoricoDoAluno({ mesoId, alunoId, meso }: { mesoId: string; alunoId: string; meso: Meso }) {
+  const mesosL = useLista<MesoSalvo & { id: string }>(useMemo(() => query(collection(db, 'mesos'), where('alunoId', '==', alunoId || '-')), [alunoId]))
+  const regsL = useLista<RegistroEvolucao>(useMemo(() => query(collection(db, 'registros'), where('alunoId', '==', alunoId || '-')), [alunoId]))
+  const mesos = useMemo(() => mesosL.dados.flatMap((d) => { const m = docParaMesoSeguro(d); return m ? [{ id: d.id, meso: m, nome: d.nome }] : [] }), [mesosL.dados])
+  const blocos = useMemo(() => blocosHistorico(mesos, regsL.dados, { id: mesoId, meso }), [mesos, regsL.dados, mesoId, meso])
+  if (!alunoId || blocos.length < 2) return null
+  return <Cartao><GraficoVolumeHistorico blocos={blocos} /></Cartao>
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planejarPolimento, seriesPolimento } from './polimento'
+import { planejarPolimento, removerPolimento, seriesPolimento } from './polimento'
 import { metodosDaSessao, prescreverSessao } from './sessao'
 import { cargaPolimento } from './degrauPolimento'
 import { cargaAnterior } from '../lib/treino'
@@ -145,5 +145,56 @@ describe('polimento com meta de volume e tempo', () => {
     const { meso, linhas } = plano(m,{folga:4})
     expect(linhas[0]).toMatchObject({ignorados:1, semIntensificadores:0})
     expect(prescreverSessao(meso,3,1)?.exercicios[0]).toEqual(prescreverSessao(m,3,1)?.exercicios[0])
+  })
+})
+
+describe('polimento: pisos, % por semana e limpeza', () => {
+  it('pisos de séries e reps; nunca sobem o que já está abaixo', () => {
+    expect(seriesPolimento(l, [50,50,50,50], 1200, 4).length).toBe(4)
+    expect(seriesPolimento(l, [50,50,50,50], 200, 1, 9)).toEqual([9])
+    expect(seriesPolimento([6,6,6,6], [50,50,50,50], 100, 1, 8)).toEqual([6])
+  })
+  it('% manual da semana substitui a curva', () => {
+    const a = plano().meso
+    const m = planejarPolimento(base, {
+      pct: 40, semanas: [3], alvo: { tipo: 'todos' }, tipo: 'degrau', degraus: 0, hoje: '2026-10-15', pctPorSemana: { 3: 20 },
+      historico: { meso: base, completos: new Set(['1-1','2-1']), protegidos: new Set(['1-1','2-1']), cargas: { '1-1': { sup: [50,50,50,50] }, '2-1': { sup: [50,50,50,50] } }, reps: { '1-1': { sup: l }, '2-1': { sup: l } }, semKgNoPlano: e => e.slot.slotId === 'flex' },
+    }).meso
+    const soma = (x: Meso) => prescreverSessao(x,3,1)!.exercicios[0].reps.reduce((s, r) => s + r, 0)
+    expect(soma(m)).toBeGreaterThan(soma(a))
+  })
+  it('reaplicar com outras semanas remove o polimento das desmarcadas; congeladas ficam', () => {
+    const a = plano().meso
+    expect(a.polimentos?.['3-1']).toBeTruthy()
+    const b = plano(a, { semanas: [4] }).meso
+    expect(b.polimentos?.['3-1']).toBeUndefined()
+    expect(b.polimentos?.['4-1']).toBeTruthy()
+    const c = plano(a, { semanas: [4], protegidos: ['3-1'] }).meso
+    expect(c.polimentos?.['3-1']).toBeTruthy()
+  })
+  it('limpeza das semanas desmarcadas respeita o alvo: outro exercício mantém o polimento', () => {
+    const a = plano().meso
+    const ids = Object.keys(a.polimentos?.['3-1'] ?? {})
+    expect(ids.length).toBeGreaterThan(0)
+    const outro = removerPolimento(a, { protegidos: new Set() }, '2026-10-15', [4], { tipo: 'exercicio', slotId: 'nao-existe' })
+    expect(outro.polimentos?.['3-1']).toEqual(a.polimentos?.['3-1'])
+    const mesmo = removerPolimento(a, { protegidos: new Set() }, '2026-10-15', [4], { tipo: 'exercicios', slotIds: ids })
+    expect(mesmo.polimentos?.['3-1']).toBeUndefined()
+  })
+  it('reaplicar com 0% na semana remove a sobreposição antiga', () => {
+    const a = plano().meso
+    expect(a.polimentos?.['3-1']).toBeTruthy()
+    const opc = (pctPorSemana?: Record<number, number>, pct = 40) => planejarPolimento(a, {
+      pct, semanas: [3], alvo: { tipo: 'todos' }, tipo: 'degrau', degraus: 0, hoje: '2026-10-15', pctPorSemana,
+      historico: { meso: a, completos: new Set(['1-1','2-1']), protegidos: new Set(['1-1','2-1']), cargas: {}, reps: {} },
+    }).meso
+    expect(opc({ 3: 0 }).polimentos?.['3-1']).toBeUndefined()
+    expect(opc(undefined, 0).polimentos?.['3-1']).toBeUndefined()
+  })
+  it('removerPolimento limpa só o que não está congelado', () => {
+    const a = plano().meso
+    expect(removerPolimento(a, { protegidos: new Set() }, '2026-10-15').polimentos).toEqual({})
+    expect(removerPolimento(a, { protegidos: new Set(['3-1']) }, '2026-10-15').polimentos?.['3-1']).toBeTruthy()
+    expect(removerPolimento(a, { protegidos: new Set() }, '2026-11-30').polimentos?.['3-1']).toBeTruthy()
   })
 })

@@ -25,6 +25,22 @@ export function ajustarSeries(reps: Linha, pct: number, limite: number, tetoAbso
   return saida
 }
 
+// Quantos exercícios têm linha própria e seriam ignorados por um ajuste em `todos`/`treino`.
+export function personalizadosIgnorados(meso: Meso, alvo: AlvoVolume): number {
+  const ids = Object.keys(meso.progressaoExercicio ?? {})
+  if (alvo.tipo === 'todos') return ids.length
+  if (alvo.tipo !== 'treino') return 0
+  const doTreino = new Set((meso.divisao[alvo.treino - 1] ?? []).map((s) => s.slotId))
+  return ids.filter((id) => doTreino.has(id)).length
+}
+
+// Preenche as semanas escolhidas (1-based) com `series` × `reps` (até 6 colunas; o resto fica vazio).
+export function preencherSemanas(linhas: Linha[], series: number, reps: number, semanas: number[]): Linha[] {
+  const n = Math.max(1, Math.min(6, Math.round(series)))
+  const nova: Linha = Array.from({ length: 6 }, (_, i) => (i < n ? reps : null))
+  return linhas.map((l, i) => (semanas.includes(i + 1) ? [...nova] : l))
+}
+
 export const limiteDe = (m: Meso, slot?: Slot) => slot && isometrico(slot) ? LIMITE_ISOMETRIA_S : m.limiteReps ?? LIMITE_PADRAO
 
 // Aplica `f` (recebe as linhas semana a semana, devolve as novas) aos exercícios do alvo. Devolve um meso novo.
@@ -43,13 +59,10 @@ function aplicar(meso: Meso, alvo: AlvoVolume, f: (linhas: Linha[], slot?: Slot)
   const slotDe = (id: string) => slots.find(s => s.slotId === id)
 
   if (alvo.tipo === 'todos') {
-    for (const slot of slots) if (isometrico(slot) && !overrides[slot.slotId]) {
+    // Linhas personalizadas (override já existente) não são recalculadas; só as isométricas criadas agora.
+    for (const slot of slots) if (isometrico(slot) && !meso.progressaoExercicio?.[slot.slotId]) {
       const pos = posicaoDe(slot.slotId)
-      overrides[slot.slotId] = pos ? sequencia(...pos) : Array.from({ length: meso.semanas }, linhaIsometrica)
-    }
-    for (const [slotId, linhas] of Object.entries(overrides)) {
-      const pos = posicaoDe(slotId)
-      overrides[slotId] = f(pos ? sequencia(...pos) : Array.from({ length: meso.semanas }, (_, w) => [...(linhas[w] ?? [])]), slotDe(slotId))
+      overrides[slot.slotId] = f(pos ? sequencia(...pos) : Array.from({ length: meso.semanas }, linhaIsometrica), slot)
     }
     const { principais, auxiliares, padrao } = meso.progressao
     return {
@@ -71,6 +84,7 @@ function aplicar(meso: Meso, alvo: AlvoVolume, f: (linhas: Linha[], slot?: Slot)
   for (const pos of alvos) {
     const slotId = pos && meso.divisao[pos[0] - 1]?.[pos[1] - 1]?.slotId
     if (!pos || !slotId) continue
+    if (alvo.tipo === 'treino' && meso.progressaoExercicio?.[slotId]) continue
     overrides[slotId] = f(sequencia(...pos), meso.divisao[pos[0] - 1][pos[1] - 1])
     mudou = true
   }

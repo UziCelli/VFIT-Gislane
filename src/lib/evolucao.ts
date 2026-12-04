@@ -326,3 +326,38 @@ export function rankingAlunos(
     }
   })
 }
+
+// Reps feitas e kg × reps por semana de cada meso, vindos dos registros. Chave `${mesoId}-${semana}`.
+// Treino concluído conta inteiro (reps anotadas, ou as prescritas onde não houve anotação). Registro parcial
+// (sem Concluir) conta só as séries com carga ou reps anotadas. Isometria fica de fora (é segundo, não rep).
+// Semana sem registro não aparece (o gráfico mostra falha, não zero).
+export function realizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvolucao[]): Map<string, { reps: number; kg: number }> {
+  const out = new Map<string, { reps: number; kg: number }>()
+  const feitos = coletar(mesos, registros)
+  const lidos = new Map<string, { cargas: Registros; reps: Registros; meso: Meso }>()
+  for (const { mesoId, semana, treino, conta } of feitos) {
+    let l = lidos.get(mesoId)
+    if (!l) {
+      const docs = feitos.filter((f) => f.mesoId === mesoId).map((f) => f.doc)
+      const meso = comPrescricoesRegistradas(mesos.find((m) => m.id === mesoId)!.meso, docs)
+      l = { meso, cargas: docsParaRegistros(docs, meso), reps: docsParaRegistrosReps(docs) }
+      lidos.set(mesoId, l)
+    }
+    const k = `${semana}-${treino}`
+    let reps = 0, kg = 0
+    for (const e of prescreverSessao(l.meso, semana, treino)?.exercicios ?? []) {
+      if (isometrico(e.slot)) continue
+      const anotadas = l.reps[k]?.[e.slot.slotId] ?? []
+      const cargas = l.cargas[k]?.[e.slot.slotId] ?? []
+      const efetivas = repsEfetivas(e.reps, anotadas)
+      const series = efetivas.map((_, i) => i).filter((i) => conta || (cargas[i] ?? 0) > 0 || (anotadas[i] ?? 0) > 0)
+      const m = metricasExercicio(series.map((i) => efetivas[i]), series.map((i) => cargas[i] ?? null))
+      reps += m.movimentos
+      kg += m.volume ?? 0
+    }
+    const chave = `${mesoId}-${semana}`
+    const v = out.get(chave) ?? { reps: 0, kg: 0 }
+    out.set(chave, { reps: v.reps + reps, kg: v.kg + kg })
+  }
+  return out
+}

@@ -6,7 +6,7 @@ import type { AlvoVolume, ExercicioPrescrito, Meso, PolimentoExercicio, Registro
 import { fracaoPolimento, type TipoPolimento } from './volume'
 
 type Historico = { meso: Meso; completos: ReadonlySet<string>; protegidos: ReadonlySet<string>; cargas: Registros; reps: Registros; semKgNoPlano?: (e: ExercicioPrescrito) => boolean; semKg?: (chave: string, e: ExercicioPrescrito) => boolean; lados?: Registros; doisLados?: (e: ExercicioPrescrito) => boolean }
-type Opcoes = { pct: number; semanas: number[]; alvo: AlvoVolume; tipo: TipoPolimento; degraus: PolimentoExercicio['degraus']; folga?: number; historico: Historico; hoje: string }
+type Opcoes = { pctPorSemana?: Record<number, number>; minSeries?: number; minReps?: number; pct: number; semanas: number[]; alvo: AlvoVolume; tipo: TipoPolimento; degraus: PolimentoExercicio['degraus']; folga?: number; historico: Historico; hoje: string }
 const soma = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 const chave = (w: number, t: number) => `${w}-${t}`
 const movimentos = (e: ExercicioPrescrito) => e.reps.slice(0, e.n)
@@ -15,18 +15,21 @@ const qtdTreinos = (m: Meso) => Array.from({ length: m.frequencia }, (_, i) => i
 
 // Remove séries inteiras, sem subir as reps de nenhuma série. Dentro desse limite, preenche
 // até o alvo; quando nem uma repetição cabe, mantém uma e deixa a prévia sinalizar a diferença.
-export function seriesPolimento(reps: number[], kg: number[], alvo: number): number[] {
+// `minSeries`/`minReps` são pisos: nunca abaixo deles, mas nunca sobem o que já está abaixo.
+export function seriesPolimento(reps: number[], kg: number[], alvo: number, minSeries = 1, minReps = 1): number[] {
   if (!reps.length) return []
+  const pisoSeries = Math.min(reps.length, Math.max(1, minSeries))
   const total = (n: number) => soma(reps.slice(0, n).map((r, i) => r * kg[i]))
   let n = reps.length
-  while (n > 1 && total(n - 1) >= alvo - 1e-8) n--
+  while (n > pisoSeries && total(n - 1) >= alvo - 1e-8) n--
   // Se nenhuma série inteira puder sair, não force uma queda muito maior que a escolhida.
   const novas = reps.slice(0, n)
   let restante = total(n)
   while (restante > alvo + 1e-8) {
-    let i = novas.length - 1
-    for (let j = i - 1; j >= 0; j--) if (novas[j] > novas[i]) i = j
-    if (novas[i] <= 1) break
+    const piso = (j: number) => Math.min(Math.max(1, minReps), reps[j])
+    let i = -1
+    for (let j = novas.length - 1; j >= 0; j--) if (novas[j] > piso(j) && (i < 0 || novas[j] > novas[i])) i = j
+    if (i < 0) break
     novas[i]--
     restante -= kg[i]
   }
@@ -46,19 +49,38 @@ const fimSemana = (inicio: string) => {
   return d.toISOString().slice(0, 10)
 }
 
-export function planejarPolimento(meso: Meso, { pct, semanas, alvo, tipo, degraus, folga, historico: h, hoje }: Opcoes) {
+// Remove as sobreposições das semanas fora de `manter` que ainda não estão congeladas
+// (protegidas, com cópia registrada, semana passada ou sessão editada).
+export function removerPolimento(meso: Meso, h: Pick<Historico, 'protegidos'>, hoje: string, manter: number[] = []): Meso {
+  if (!meso.polimentos) return meso
+  const polimentos = { ...meso.polimentos }
+  const normal = { ...meso, polimentos: {} }
+  for (const k of Object.keys(polimentos)) {
+    const [w, t] = k.split('-').map(Number)
+    const s = prescreverSessao(normal, w, t)
+    const congelado = h.protegidos.has(k) || !!meso.prescricoesRegistradas?.[k] || !!meso.sessoes?.[k] || !s || fimSemana(s.inicioSemana) < hoje
+    if (!manter.includes(w) && !congelado) delete polimentos[k]
+  }
+  return { ...meso, polimentos }
+}
+
+export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, degraus, folga, historico: h, hoje, pctPorSemana, minSeries, minReps }: Opcoes) {
+  const marcas0 = [...new Set(semanas)].filter(w => Number.isInteger(w) && w >= 2 && w <= original.semanas)
+  const meso = removerPolimento(original, h, hoje, marcas0)
   const marcas = [...new Set(semanas)].filter(w => Number.isInteger(w) && w >= 2 && w <= meso.semanas).sort((a,b) => a-b)
   const polimentos = { ...meso.polimentos }
   const treinos = qtdTreinos(meso)
   const linhas: { semana: number; plano: number; aplicado: number; metaKg: number | null; previstoKg: number | null; base: number[]; ignorados: number; semIntensificadores: number; medidos: number; tempoAntes: number; tempoDepois: number }[] = []
   const normal = { ...meso, polimentos: {} }
-  if (!marcas.length || !(pct >= 0 && pct <= 100) || (!pct && !folga && !degraus)) return { meso, linhas }
+  const manual = Object.values(pctPorSemana ?? {}).some(v => v > 0)
+  if (!marcas.length || !(pct >= 0 && pct <= 100) || (!pct && !manual && !folga && !degraus)) return { meso, linhas }
   for (const w of marcas) {
     let inicio = w
     while (marcas.includes(inicio - 1)) inicio--
     let fim = w
     while (marcas.includes(fim + 1)) fim++
-    const fator = 1 - pct * fracaoPolimento(tipo, w - inicio + 1, fim - inicio + 1) / 100
+    const queda = Math.min(100, Math.max(0, pctPorSemana?.[w] ?? pct * fracaoPolimento(tipo, w - inicio + 1, fim - inicio + 1)))
+    const fator = 1 - queda / 100
     // Não confunda semanas já polidas com uma referência normal, inclusive ao reaplicar.
     let ref = inicio - 1
     while (ref > 1 && treinos.some(t => Object.keys(meso.polimentos?.[chave(ref,t)] ?? {}).length)) ref--
@@ -112,7 +134,7 @@ export function planejarPolimento(meso: Meso, { pct, semanas, alvo, tipo, degrau
       const amostras = idx >= 0 ? base.map(b => b.amostras[idx]) : []
       const kg = reps.map((_,i) => amostras.length ? soma(amostras.map(x => x.kg[i])) / amostras.length : 1)
       const meta = (amostras.length ? soma(amostras.map(x => soma(x.kg.map((k,i) => k*x.reps[i])))) / amostras.length : soma(refReps)) * fator
-      const leves = pct ? seriesPolimento(reps,kg,meta) : atual
+      const leves = queda ? seriesPolimento(reps,kg,meta,minSeries,minReps) : atual
       plano += atual.length
       aplicado += leves.length
       if (amostras.length) {
@@ -131,7 +153,7 @@ export function planejarPolimento(meso: Meso, { pct, semanas, alvo, tipo, degrau
       }
       const iso = isometrico(a.e.slot)
       const menor = !iso && !h.semKgNoPlano?.(a.e) ? degraus : 0
-      if (!pct && !menor && (iso || !folga)) continue
+      if (!queda && !menor && (iso || !folga)) continue
       const entrada: PolimentoExercicio = { reps: leves, nome: a.e.slot.nome, degraus: menor, ...(!iso && folga && { folga }) }
       polimentos[a.k] = { ...polimentos[a.k], [a.e.slot.slotId]: entrada }
     }

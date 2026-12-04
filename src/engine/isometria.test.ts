@@ -25,11 +25,11 @@ describe('isometria', () => {
     expect(m.tempoSobTensaoS).toBe(60)
     expect(metricasSemana([{sessao:s,cargas:{a:[10,10,10],p:[20]},reps:{p:[25,0,35]}}]).tempoSobTensaoS).toBe(60)
   })
-  it('progressão de todos mantém isometria em segundos com teto 60, abrindo outra série', () => {
+  it('progressão do exercício mantém isometria em segundos com teto 60, abrindo outra série', () => {
     const m=base(); m.progressaoExercicio={p:[[60,60,60],[60,60,60],[60,60,60]]}
-    const novo=progressaoAutomatica(m,{pct:10,de:2,ate:3,alvo:{tipo:'todos'}})
+    const novo=progressaoAutomatica(m,{pct:10,de:2,ate:3,alvo:{tipo:'exercicio',slotId:'p'}})
     expect(prescreverSessao(novo,2,1)!.exercicios[1].reps).toEqual([50,50,49,49])
-    expect(prescreverSessao(novo,2,1)!.exercicios[0].reps).toEqual([9,9,9])
+    expect(prescreverSessao(novo,2,1)!.exercicios[0].reps).toEqual([8,8,8])
   })
   it('aplica progressão à isometria mesmo sem override salvo', () => {
     const m=progressaoAutomatica(base(),{pct:10,de:2,ate:2,alvo:{tipo:'todos'}})

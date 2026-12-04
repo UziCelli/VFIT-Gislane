@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ajustarSeries, analisarProgressao, fracaoPolimento, polimento, progressaoAutomatica, reduzirVolume, tempoPorSemana } from './volume'
+import { ajustarSeries, analisarProgressao, fracaoPolimento, personalizadosIgnorados, polimento, preencherSemanas, progressaoAutomatica, reduzirVolume, tempoPorSemana } from './volume'
 import { prescreverSessao } from './sessao'
 import type { Meso, Slot } from './tipos'
 
@@ -119,10 +119,10 @@ describe('progressaoAutomatica', () => {
     expect(m.progressaoExercicio!.A[1]).toEqual([11, 11, 11, null, null, null]) // 30 -> 33
   })
 
-  it('alvo todos também ajusta os overrides existentes', () => {
+  it('alvo todos não mexe nos overrides existentes (personalizados)', () => {
     const base = mesoBase({ progressaoExercicio: { A: Array.from({ length: 8 }, () => [10, 10, 10, null, null, null]) } })
     const m = progressaoAutomatica(base, { pct: 10, de: 2, ate: 2, alvo: { tipo: 'todos' } })
-    expect(m.progressaoExercicio!.A[1]).toEqual([11, 11, 11, null, null, null])
+    expect(m.progressaoExercicio!.A).toEqual(base.progressaoExercicio!.A)
     expect(m.progressao.principais[1]).toEqual([9, 9, 9, null, null, null]) // 24 -> 26,4 -> 27
   })
 })
@@ -148,21 +148,53 @@ describe('progressaoAutomatica — modelo por slotId', () => {
     expect(m.progressao.padrao).toEqual(padrao()) // padrão intacto
   })
 
-  it('alvo todos ajusta o padrão e os overrides por slotId (e só eles)', () => {
+  it('alvo todos ajusta o padrão e preserva os overrides por slotId', () => {
     const base = mesoBase({
       progressao: { principais: padrao(), auxiliares: padrao(), padrao: padrao() },
       progressaoExercicio: { B: padrao() },
     })
     const m = progressaoAutomatica(base, { pct: 10, de: 2, ate: 2, alvo: { tipo: 'todos' } })
     expect(m.progressao.padrao![1]).toEqual([11, 11, 11, null, null, null])
-    expect(m.progressaoExercicio!.B[1]).toEqual([11, 11, 11, null, null, null])
+    expect(m.progressaoExercicio!.B).toEqual(padrao())
     expect(Object.keys(m.progressaoExercicio!)).toEqual(['B'])
   })
 
-  it('alvo todos: override de slot fora da divisão também é ajustado', () => {
+  it('alvo todos: override de slot fora da divisão também é preservado', () => {
     const base = mesoBase({ progressaoExercicio: { orfao: padrao() } })
     const m = progressaoAutomatica(base, { pct: 10, de: 2, ate: 2, alvo: { tipo: 'todos' } })
-    expect(m.progressaoExercicio!.orfao[1]).toEqual([11, 11, 11, null, null, null])
+    expect(m.progressaoExercicio!.orfao).toEqual(padrao())
+  })
+
+  it('alvo treino pula exercícios com override; alvo exercício aplica', () => {
+    const base = mesoBase({ progressaoExercicio: { A: padrao() } })
+    const t = progressaoAutomatica(base, { pct: 10, de: 2, ate: 2, alvo: { tipo: 'treino', treino: 1 } })
+    expect(t.progressaoExercicio!.A).toEqual(padrao())
+    expect(t.progressaoExercicio!.B[1]).toEqual([9, 9, 9, null, null, null])
+    const e = progressaoAutomatica(base, { pct: 10, de: 2, ate: 2, alvo: { tipo: 'exercicio', slotId: 'A' } })
+    expect(e.progressaoExercicio!.A[1]).toEqual([11, 11, 11, null, null, null])
+  })
+
+  it('aplicar duas vezes dá o mesmo resultado', () => {
+    const base = mesoBase({ progressaoExercicio: { A: padrao() } })
+    const o = { pct: 10, de: 2, ate: 4, alvo: { tipo: 'todos' } as const }
+    const um = progressaoAutomatica(base, o)
+    expect(progressaoAutomatica(um, o)).toEqual(um)
+  })
+
+  it('preencherSemanas escreve séries×reps só nas semanas escolhidas', () => {
+    const l = preencherSemanas(padrao(), 4, 6, [2, 3])
+    expect(l[0]).toEqual([10, 10, 10, null, null, null])
+    expect(l[1]).toEqual([6, 6, 6, 6, null, null])
+    expect(l[2]).toEqual([6, 6, 6, 6, null, null])
+    expect(l[3]).toEqual([10, 10, 10, null, null, null])
+    expect(preencherSemanas(padrao(), 9, 5, [1])[0]).toEqual([5, 5, 5, 5, 5, 5])
+  })
+
+  it('personalizadosIgnorados conta overrides por alvo', () => {
+    const base = mesoBase({ progressaoExercicio: { A: padrao(), E: padrao() } })
+    expect(personalizadosIgnorados(base, { tipo: 'todos' })).toBe(2)
+    expect(personalizadosIgnorados(base, { tipo: 'treino', treino: 1 })).toBe(1)
+    expect(personalizadosIgnorados(base, { tipo: 'exercicio', slotId: 'A' })).toBe(0)
   })
 
   it('o motor enxerga o resultado (sessão usa o override do slot)', () => {

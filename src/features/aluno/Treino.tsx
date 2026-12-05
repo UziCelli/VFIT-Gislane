@@ -934,14 +934,14 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   }, [verResumo])
   // Toque no aviso do check-in ('?checkin=1'): abre o resumo (onde está o check-in) e limpa o endereço.
   const checkinAviso = useConsulta().get('checkin') === '1'
-  const [forcarCheckin, setForcarCheckin] = useState(false)
+  const [forcarCheckin, setForcarCheckin] = useState(0) // nº de toques no aviso: cada um remonta o check-in (desfaz um "Pular" na tela aberta)
   useEffect(() => {
     if (!checkinAviso || carregandoReg) return
     const concluido = docsRegistros.some((r) => r.semana === semana && r.treino === treino && r.realizado)
     // Só do cache (ex.: concluiu em outro aparelho): espera o servidor antes de desistir do link.
     if (!concluido && cacheReg) return
     if (concluido) {
-      setForcarCheckin(true)
+      setForcarCheckin((n) => n + 1)
       setVerResumo(true)
     }
     trocarRota(location.hash.slice(1).split('?')[0])

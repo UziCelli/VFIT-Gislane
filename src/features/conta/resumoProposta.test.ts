@@ -80,4 +80,24 @@ describe('resumirProposta', () => {
     expect(r).toContainEqual({ nome: 'Supino Reto Barra', treino: 1, texto: 'S1–4: pausa 120 s → 15 s, máquina trocada' })
     expect(r).toContainEqual({ nome: 'Remada Curvada Barra', treino: 1, texto: 'S1–4: agora dos dois lados' })
   })
+  it('só reordenar mostra o exercício que mudou de ordem, com o motivo', () => {
+    const depois = base()
+    depois.divisao[0] = [depois.divisao[0][1], depois.divisao[0][0]]
+    const r = resumirProposta(base(), depois, { alteracoes: [{ tipo: 'mover', slotId: 'sup', motivo: 'Principal depois' }] })
+    expect(r.mudancas).toEqual([{ tipo: 'moveu', nome: 'Supino Reto Barra', treino: 1, detalhe: '1º → 2º no Treino A', motivo: 'Principal depois' }])
+    expect(r.generico).toBe(false)
+  })
+  it('incluir outro exercício não marca os demais como movidos', () => {
+    const depois = base()
+    depois.divisao[0] = [{ slotId: 'novo', nome: 'Agachamento Livre' }, ...depois.divisao[0]]
+    expect(resumirProposta(base(), depois).mudancas.map((m) => m.tipo)).toEqual(['entrou'])
+  })
+  it('mudança sem categoria vira item genérico; meso idêntico não mostra nada', () => {
+    const depois = base()
+    depois.limiteReps = 30
+    expect(resumirProposta(base(), depois).generico).toBe(true)
+    const igual = resumirProposta(base(), base())
+    expect(igual.generico).toBe(false)
+    expect([igual.mudancas, igual.prescricao, igual.metodos, igual.configuracao].every((x) => x.length === 0)).toBe(true)
+  })
 })

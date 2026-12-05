@@ -6,13 +6,14 @@ import { resumo } from '../coach/meso/resumoVolume'
 
 export type AlteracaoMotivo = { tipo: string; slotId?: string; nome?: string; motivo: string }
 export type Contexto = { alteracoes?: AlteracaoMotivo[]; motivos?: Record<string, string> }
-export type Mudanca = { tipo: 'entrou' | 'saiu' | 'trocou'; nome: string; de?: string; treino: number; motivo?: string }
+export type Mudanca = { tipo: 'entrou' | 'saiu' | 'trocou' | 'moveu'; nome: string; de?: string; detalhe?: string; treino: number; motivo?: string }
 export type DiffPrescricao = { nome: string; treino: number; texto: string }
 export type DiffMetodos = { nome: string; treino: number; texto: string }
 export type Grupo = { musculo: string; antes: number | null; depois: number }
 export type TreinoDia = { treino: number; letra: string; exercicios: { slotId: string; nome: string; marca?: 'novo' | 'trocado' }[] }
 export type ResumoProposta = {
   mudancas: Mudanca[]
+  generico: boolean // há diferença nos dados que nenhuma categoria descreveu
   prescricao: DiffPrescricao[]
   metodos: DiffMetodos[]
   configuracao: string[]
@@ -148,6 +149,20 @@ function configuracao(antes: Meso, m: Meso) {
   return campos.filter(([, a, b]) => a !== b).map(([n, a, b]) => `${n}: ${a} → ${b}`)
 }
 
+// Maior subsequência comum de duas sequências de ids: o que fica fora dela trocou de ordem relativa.
+function ordemComum(a: string[], b: string[]) {
+  const t = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) t[i][j] = a[i] === b[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1])
+  const fica = new Set<string>()
+  for (let i = 0, j = 0; i < a.length && j < b.length;) {
+    if (a[i] === b[j]) { fica.add(a[i]); i++; j++ } else if (t[i + 1][j] >= t[i][j + 1]) i++; else j++
+  }
+  return fica
+}
+
+// Dados relevantes do meso numa forma comparável (sem a data de início, que no próximo ciclo sempre muda).
+const relevantes = (m: Meso) => estavel({ divisao: m.divisao, trocas: m.trocas ?? {}, adicoes: m.adicoes ?? {}, progressao: m.progressao, progressaoExercicio: m.progressaoExercicio ?? {}, metodos: m.metodos, polimentos: m.polimentos ?? {}, semanas: m.semanas, frequencia: m.frequencia, dias: m.dias ?? [], pausaS: m.pausaS, pausaPrincipaisS: m.pausaPrincipaisS ?? null, progressaoPct: m.progressaoPct ?? null, limiteReps: m.limiteReps ?? null, tempoLimiteMin: m.tempoLimiteMin ?? null })
+
 export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Contexto = {}): ResumoProposta {
   const depoisVol = resumo(dados).map((x) => x.mov)
   const antesVol = antes ? resumo(antes).map((x) => x.mov) : null
@@ -180,6 +195,21 @@ export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Conte
     for (const e of saiu) mudancas.push({ tipo: 'saiu', nome: e.nome, treino: e.treino, motivo: motivoDe(e.slotId, e.nome, ['remover'], false) })
     for (const e of entrou) { mudancas.push({ tipo: 'entrou', nome: e.nome, treino: e.treino, motivo: motivoDe(e.slotId, e.nome, ['adicionar', 'substituir'], true) }); marcas.set(e.slotId, 'novo') }
 
+    // Ordem: compara a sequência relativa dos exercícios mantidos em cada treino (incluir/remover outro não conta).
+    const treinoDe = (m: Meso) => new Map(m.divisao.flatMap((slots, t) => slots.map((x, i) => [x.slotId, { t: t + 1, i: i + 1 }] as const)))
+    const ta = treinoDe(antes), td = treinoDe(dados)
+    const motivoMover = (slotId: string) => ctx.alteracoes?.find((x) => x.tipo === 'mover' && x.slotId === slotId)?.motivo
+    for (const [t, slots] of dados.divisao.entries()) {
+      const novos = slots.map((x) => x.slotId).filter((x) => ta.get(x)?.t === t + 1)
+      const velhos = antes.divisao[t]?.map((x) => x.slotId).filter((x) => novos.includes(x)) ?? []
+      const fica = ordemComum(velhos, novos)
+      for (const slotId of novos.filter((x) => !fica.has(x))) mudancas.push({ tipo: 'moveu', nome: d.get(slotId)!.nome, treino: t + 1, detalhe: `${ta.get(slotId)!.i}º → ${td.get(slotId)!.i}º no Treino ${letraTreino(t + 1)}`, motivo: motivoMover(slotId) })
+    }
+    for (const [slotId, novo] of td) {
+      const velho = ta.get(slotId)
+      if (velho && velho.t !== novo.t) mudancas.push({ tipo: 'moveu', nome: d.get(slotId)!.nome, treino: novo.t, detalhe: `Treino ${letraTreino(velho.t)} → Treino ${letraTreino(novo.t)}`, motivo: motivoMover(slotId) })
+    }
+
     const ma = metodosPorSlot(antes), md = metodosPorSlot(dados)
     for (const e of d.values()) {
       const antigo = a.get(e.slotId)
@@ -198,11 +228,13 @@ export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Conte
     .sort((x, y) => Math.abs(y.depois - (y.antes ?? 0)) - Math.abs(x.depois - (x.antes ?? 0)) || y.depois - x.depois)
     .slice(0, 8)
 
+  const config = antes ? configuracao(antes, dados) : []
+  const generico = !!antes && !mudancas.length && !prescricao.length && !metodos.length && !config.length && relevantes(antes) !== relevantes(dados)
   const fraseDepois = frase(depoisVol)
   const picoAntes = antesVol && analisarProgressao(antesVol).pico
   return {
-    mudancas, prescricao, metodos,
-    configuracao: antes ? configuracao(antes, dados) : [],
+    mudancas, generico, prescricao, metodos,
+    configuracao: config,
     progressao: { antes: antesVol, depois: depoisVol, frase: antesVol && picoAntes !== pico ? `${fraseDepois} (antes: até a semana ${picoAntes! + 1})` : fraseDepois },
     semanaGrupos: pico + 1,
     grupos,

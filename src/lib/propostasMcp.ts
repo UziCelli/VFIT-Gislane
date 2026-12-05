@@ -17,6 +17,17 @@ export async function buscarPendentes(base: string, token: string, buscar: typeo
 // Pede para o app conferir de novo agora (botão "Verificar agora", depois de salvar uma proposta).
 export const atualizarPropostasMcp = () => window.dispatchEvent(new Event(EVENTO))
 
+// Apaga uma proposta que ainda não foi salva (o assistente passa a vê-la como descartada).
+export async function descartarProposta(id: string): Promise<{ status: string; mensagem?: string }> {
+  if (!CONECTOR_URL || !auth.currentUser) throw new Error('Entre novamente para descartar.')
+  const idToken = await auth.currentUser.getIdToken(true)
+  const r = await fetch(`${CONECTOR_URL}/prescricao/descartar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, idToken }) })
+  const resposta = await r.json() as { status: string; mensagem?: string; erro?: string }
+  if (!r.ok) throw new Error(resposta.erro || 'Não foi possível descartar a proposta.')
+  atualizarPropostasMcp()
+  return resposta
+}
+
 // Sem consulta periódica (poupa Worker, Firestore e App Check). Confere em poucos momentos:
 // ao abrir o app, ao voltar para ele depois de um tempo fora, e quando o coach pede ("Verificar agora").
 // Falha de rede mantém a última lista.

@@ -71,14 +71,14 @@ const metodosDaSemana = (semana) => {
   const todas = { escopo: 'Todas as séries' }
   const ultima = { escopo: 'Série específica', serie: 3 }
   return [
-    base(1, 1, 'Rest-pause', { ...ultima, pausaInternaS: 20, blocos: 2 }),
-    base(1, 3, 'Dropset', { ...ultima, pausaInternaS: 10, blocos: 1, etapas: 1, reducaoCarga: 30, cargaEtapa: [14], repsEtapa: [10] }),
-    ...[4, 5].map((p) => base(1, p, 'Biset', { ...todas, grupo: 1, pausaInternaS: 15, blocos: 1 })),
-    ...[6, 7, 8, 9].map((p) => base(1, p, 'Superset', { ...todas, grupo: 1, pausaInternaS: 15, blocos: 1 })),
+    base(1, 1, 'Rest-pause', { ...ultima, pausaInternaS: 20, blocos: 3 }),
+    base(1, 3, 'Dropset', { ...ultima, etapas: 1, reducaoCarga: 30, repsEtapa: [10] }),
+    ...[4, 5].map((p) => base(1, p, 'Biset', { ...todas, grupo: 1 })),
+    ...[6, 7, 8, 9].map((p) => base(1, p, 'Superset', { ...todas, grupo: 1 })),
     base(2, 1, 'Clusterset', { ...todas, pausaInternaS: 30, blocos: 3, repsPorBloco: semana === 1 ? 5 : 6 }),
-    base(2, 2, 'Dropset', { ...ultima, pausaInternaS: 10, blocos: 1, etapas: 1, reducaoCarga: 40, cargaEtapa: [120], repsEtapa: [12] }),
-    ...[3, 4, 5].map((p) => base(2, p, 'Triset', { ...todas, grupo: 1, pausaInternaS: 15, blocos: 1 })),
-    ...[6, 7, 8, 9].map((p) => base(2, p, 'Circuito', { ...todas, grupo: 1, pausaInternaS: 20, blocos: 3 })),
+    base(2, 2, 'Dropset', { ...ultima, etapas: 1, reducaoCarga: 40, repsEtapa: [12] }),
+    ...[3, 4, 5].map((p) => base(2, p, 'Triset', { ...todas, grupo: 1 })),
+    ...[6, 7, 8, 9].map((p) => base(2, p, 'Circuito', { ...todas, grupo: 1, pausaInternaS: 20 })),
   ]
 }
 

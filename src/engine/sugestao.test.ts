@@ -227,8 +227,8 @@ describe('aplicarSugestao', () => {
   it('cria uma linha de método por posição, "Todas as séries", com o mesmo grupo', () => {
     const r = aplicarSugestao(m, prop, [1])
     expect(r.metodos).toEqual([
-      { ativo: true, semana: 1, treino: 1, exercicio: 3, metodo: 'Biset', escopo: 'Todas as séries', pausaInternaS: 15, blocos: 1, grupo: 1 },
-      { ativo: true, semana: 1, treino: 1, exercicio: 4, metodo: 'Biset', escopo: 'Todas as séries', pausaInternaS: 15, blocos: 1, grupo: 1 },
+      { ativo: true, semana: 1, treino: 1, exercicio: 3, metodo: 'Biset', escopo: 'Todas as séries', grupo: 1 },
+      { ativo: true, semana: 1, treino: 1, exercicio: 4, metodo: 'Biset', escopo: 'Todas as séries', grupo: 1 },
     ])
   })
 

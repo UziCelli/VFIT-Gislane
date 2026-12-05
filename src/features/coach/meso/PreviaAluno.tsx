@@ -1,6 +1,6 @@
 import '../../aluno/treino.css'
 import { Fragment } from 'react'
-import { isometrico, prescreverSessao, type Meso, type Metodo } from '../../../engine'
+import { isometrico, mecanicasDoExercicio, metodosDaSessao, prescreverSessao, type Meso, type Metodo } from '../../../engine'
 import { COR_METODO, metodoDoRotulo } from '../../../data/metodos'
 import { IcInfo, IcPlay, IcSino, IcVoltar } from '../../../icones'
 import { acimaDoLimite, fmtMin } from '../../../lib/tempo'
@@ -12,6 +12,7 @@ import { Chave } from '../../conta/ChavesAvisos'
 import { classesBotao } from '../../../ui'
 import { fmtData } from '../semana/format'
 import IconeMetodo from '../../metodos/IconeMetodo'
+import MecanicaMetodos from '../../metodos/MecanicaMetodos'
 
 // Campo de carga/reps como na tela do aluno (LoadInput), só para ver: nada grava.
 const campo = (placeholder: string | number | null | undefined, rotulo: string) => (
@@ -41,6 +42,7 @@ export default function PreviaAluno({ meso, semana, treino }: { meso: Meso; sema
   if (!sessao) return <p className="p-4 text-sm text-slate-400">Sem treino para mostrar nesta semana.</p>
   const vermelho = acimaDoLimite(sessao.tempoMin, meso.tempoLimiteMin)
   const itens = ordemExibicao(meso, semana, treino, sessao)
+  const metodosDia = metodosDaSessao(meso, semana, treino)
 
   return (
     <>
@@ -124,6 +126,7 @@ export default function PreviaAluno({ meso, semana, treino }: { meso: Meso; sema
                       )}
                     </div>
                   </div>
+                  <MecanicaMetodos itens={mecanicasDoExercicio(metodosDia, e.pos, iso)} />
                 </div>
                 {e.folgaPolimento != null && <p className="text-sm text-marca-300">Polimento: encerre a série quando sentir que ainda faria cerca de {e.folgaPolimento} {e.folgaPolimento === 1 ? 'repetição boa' : 'repetições boas'}.</p>}
                 <div className="mb-3 inline-flex items-center gap-1.5 px-2 text-sm text-slate-400">+ Anotação</div>

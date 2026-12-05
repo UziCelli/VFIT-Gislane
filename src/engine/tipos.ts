@@ -21,14 +21,16 @@ export interface AplicacaoMetodo {
   escopo: Escopo
   serie?: number
   grupo?: number
-  reducaoCarga?: number
-  pausaInternaS?: number
-  blocos?: number
-  repsPorBloco?: number
-  adicional?: number
+  // Campos de cada método: ver `limparMetodo` (engine/metodo.ts). Legado, aceitos mas ignorados: `adicional` e
+  // `cargaEtapa` (todos os métodos), `pausaInternaS`/`blocos` fora de Circuito/Rest-pause/Clusterset.
+  reducaoCarga?: number // Dropset: % tirado a cada drop (padrão 20)
+  pausaInternaS?: number // Circuito: entre exercícios; Rest-pause: entre mini-séries; Clusterset: entre blocos
+  blocos?: number // Clusterset: blocos; Rest-pause: série principal + mini-séries (blocos − 1 = mini-séries)
+  repsPorBloco?: number // Clusterset: reps por bloco; Rest-pause: reps por mini-série (vazio = máximo)
+  adicional?: number // legado, ignorado
   etapas?: number
-  cargaEtapa?: (number | null)[]
-  repsPadrao?: number
+  cargaEtapa?: (number | null)[] // legado, ignorado (a carga do drop é calculada)
+  repsPadrao?: number // só Biset/Triset/Superset/Circuito
   repsEtapa?: (number | null)[]
 }
 
@@ -111,9 +113,9 @@ export interface ExercicioPrescrito {
   reps: number[] // n séries + etapas do dropset
   repsBase?: number[] // séries antes dos métodos; preservadas para edição presencial de sessão registrada
   rotulo: string // '' sem método
-  cargaSugerida: (number | null)[] // null nas séries; carga da etapa nas etapas do dropset
+  cargaSugerida: (number | null)[] // sempre null em prescrições novas; cópias antigas podem trazer a carga da etapa do drop
   pausaS: number // pausa resolvida: slot > principais (pos 1–2) > meso
-  drops: { serie: number; etapa: number }[] // coluna n + j = etapa `etapa` do drop da série `serie` (1-based)
+  drops: { serie: number; etapa: number; reducao?: number }[] // coluna n + j = etapa `etapa` do drop da série `serie` (1-based)
 }
 
 export interface Sessao {

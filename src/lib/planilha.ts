@@ -1,5 +1,5 @@
 // Port de tools/planilha_para_meso.py: aba de mesociclo da planilha -> Meso do motor + cargas já registradas.
-import type { AplicacaoMetodo, Escopo, Meso, Metodo, Slot } from '../engine'
+import { limparMetodo, type AplicacaoMetodo, type Escopo, type Meso, type Metodo, type Slot } from '../engine'
 import type { Valor } from './xlsx'
 
 export interface RegistroImportado {
@@ -158,7 +158,7 @@ export function planilhaParaMeso(celulas: Map<string, Valor>, novoId: () => stri
     const chave = JSON.stringify(ap)
     if (!vistos.has(chave)) {
       vistos.add(chave)
-      metodos.push(ap)
+      metodos.push(limparMetodo(ap))
     }
   }
 

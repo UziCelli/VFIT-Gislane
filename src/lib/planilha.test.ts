@@ -60,7 +60,7 @@ describe('planilhaParaMeso', () => {
     const { meso } = planilhaParaMeso(new Map(Object.entries(aba(true, { ...linha, ...iguais, ...outroTreino, CD12: 3, CE12: 2, CD13: 3, CE13: 2 }))), ids())
     expect(meso.frequencia).toBe(2)
     expect(meso.metodos).toEqual([
-      { ativo: true, semana: 1, treino: 1, exercicio: 2, metodo: 'Dropset', escopo: 'Todas as séries', reducaoCarga: 12, cargaEtapa: [3, 2, null] },
+      { ativo: true, semana: 1, treino: 1, exercicio: 2, metodo: 'Dropset', escopo: 'Todas as séries', reducaoCarga: 12 }, // cargaEtapa da planilha é descartada (limparMetodo)
     ])
   })
 
@@ -69,7 +69,7 @@ describe('planilhaParaMeso', () => {
     const ruim = metodoLinha(11, AY, ['', 'SIM', 1, 1, null, 'n', 'Biset', 'Todas as séries'])
     const { meso } = planilhaParaMeso(new Map(Object.entries(aba(false, { ...l, ...ruim }))), ids())
     expect(meso.metodos).toEqual([
-      { ativo: false, semana: 1, treino: 2, exercicio: 1, metodo: 'Biset', escopo: 'Todas as séries', grupo: 2, reducaoCarga: 20, pausaInternaS: 30 },
+      { ativo: false, semana: 1, treino: 2, exercicio: 1, metodo: 'Biset', escopo: 'Todas as séries', grupo: 2 }, // Biset: reducaoCarga e pausaInternaS da planilha são descartados
     ])
   })
 

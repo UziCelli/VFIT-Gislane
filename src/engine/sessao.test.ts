@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { LIMITE_ISOMETRIA_S } from './isometria'
 import { prescreverSessao } from './sessao'
 import type { AplicacaoMetodo, Escopo, Meso, Slot } from './tipos'
 
@@ -135,10 +136,19 @@ describe('prescreverSessao — escopo e reps (AvRep)', () => {
     expect(ex1(com([met({ semana: 2, escopo: 'Últimas 4 séries', repsPadrao: 5 })]), 2).reps).toEqual([5, 5, 5])
   })
 
-  it('precedência: repsPadrao > repsPorBloco > base', () => {
-    expect(ex1(com([met({ repsPadrao: 6, repsPorBloco: 4 })])).reps).toEqual([6, 6, 6, 6])
-    expect(ex1(com([met({ repsPorBloco: 4 })])).reps).toEqual([4, 4, 4, 4])
-    expect(ex1(com([met({ repsPadrao: 0, repsPorBloco: 0 })])).reps).toEqual([10, 9, 8, 7])
+  it('precedência: Clusterset (blocos × reps por bloco) > repsPadrao > base', () => {
+    const cl = (o: Partial<AplicacaoMetodo>) => met({ metodo: 'Clusterset', ...o })
+    expect(ex1(com([cl({ blocos: 3, repsPorBloco: 4, repsPadrao: 6 })])).reps).toEqual([12, 12, 12, 12]) // total da série, não um bloco
+    expect(ex1(com([cl({ blocos: 3, repsPadrao: 6 })])).reps).toEqual([6, 6, 6, 6])
+    expect(ex1(com([cl({ blocos: 3 })])).reps).toEqual([10, 9, 8, 7])
+    expect(ex1(com([cl({ repsPorBloco: 4 })])).reps).toEqual([12, 12, 12, 12]) // sem blocos = 3 (o mesmo que o aluno vê)
+    expect(ex1(com([met({ repsPadrao: 6 })])).reps).toEqual([6, 6, 6, 6])
+    expect(ex1(com([met({ repsPadrao: 0, repsPorBloco: 4 })])).reps).toEqual([10, 9, 8, 7]) // repsPorBloco só vale no Clusterset
+  })
+
+  it('Clusterset isométrico: o total é limitado a LIMITE_ISOMETRIA_S', () => {
+    const iso: Meso = { ...base, divisao: [[slot('A', 'Afundo Isométrico'), slot('B'), slot('C')], base.divisao[1]], metodos: [met({ metodo: 'Clusterset', blocos: 3, repsPorBloco: 40 })] }
+    expect(ex1(iso).reps.every((r) => r === LIMITE_ISOMETRIA_S)).toBe(true)
   })
 
   it('várias linhas no mesmo exercício combinam com MAX só entre as que cobrem a série', () => {
@@ -146,10 +156,10 @@ describe('prescreverSessao — escopo e reps (AvRep)', () => {
     expect(ex1(com([met({ repsPadrao: 5 }), met({ escopo: 'Últimas 2 séries', repsPadrao: 7 })])).reps).toEqual([
       5, 5, 7, 7,
     ])
-    // Todas bloco=3 + Primeiras 2 pad=6 → s1–2: pad 6; s3–4: pad 0 → bloco 3
+    // Clusterset (2 × 2) nas últimas 2 + Primeiras 2 pad=6 → s1–2: pad 6; s3–4: total 4
     expect(
-      ex1(com([met({ repsPorBloco: 3 }), met({ escopo: 'Primeiras 2 séries', repsPadrao: 6 })])).reps,
-    ).toEqual([6, 6, 3, 3])
+      ex1(com([met({ metodo: 'Clusterset', escopo: 'Últimas 2 séries', blocos: 2, repsPorBloco: 2 }), met({ escopo: 'Primeiras 2 séries', repsPadrao: 6 })])).reps,
+    ).toEqual([6, 6, 4, 4])
   })
 
   it('ignora linhas inativas e de outra semana/treino/exercício', () => {
@@ -172,10 +182,10 @@ describe('prescreverSessao — dropset (etapas extras e carga sugerida)', () => 
     // séries: nenhuma linha tem pad/bloco → base [10,9,8,7]
     // etapa 1: repsEtapa[1]=6 → 6; etapa 2: repsEtapa vazio, repsPadrao vazio, alvo=n=4 → base(4)=7
     const e = ex1(
-      com([met({ metodo: 'Dropset', escopo: 'Últimas 2 séries', etapas: 2, repsEtapa: [6, null], cargaEtapa: [40, 30] })]),
+      com([met({ metodo: 'Dropset', escopo: 'Últimas 2 séries', etapas: 2, repsEtapa: [6, null], cargaEtapa: [40, 30] })]), // cargaEtapa: legado, ignorada
     )
     expect(e.reps).toEqual([10, 9, 8, 7, 6, 7])
-    expect(e.cargaSugerida).toEqual([null, null, null, null, 40, 30])
+    expect(e.cargaSugerida).toEqual([null, null, null, null, null, null]) // a carga do drop é calculada pelo app (cargaDoDrop)
     expect(e.n).toBe(4)
   })
 
@@ -199,7 +209,7 @@ describe('prescreverSessao — dropset (etapas extras e carga sugerida)', () => 
     ])
   })
 
-  it('etapas = MAX entre linhas Dropset; carga sugerida vem da PRIMEIRA linha (0 = vazio)', () => {
+  it('etapas = MAX entre linhas Dropset; cargaEtapa legado não vira carga sugerida', () => {
     const e = ex1(
       com([
         met({ metodo: 'Dropset', escopo: 'Últimas 2 séries', etapas: 1, cargaEtapa: [0, 30] }),
@@ -208,7 +218,7 @@ describe('prescreverSessao — dropset (etapas extras e carga sugerida)', () => 
     )
     // et = max(1,2) = 2; alvo = max(serie) = 4 → base(4)=7 nas duas etapas
     expect(e.reps).toEqual([10, 9, 8, 7, 7, 7])
-    expect(e.cargaSugerida).toEqual([null, null, null, null, null, 30])
+    expect(e.cargaSugerida).toEqual([null, null, null, null, null, null])
   })
 
   it('etapas só contam em linhas Dropset', () => {
@@ -245,7 +255,12 @@ describe('prescreverSessao — drop de cada série (drops)', () => {
     )
     expect(e.drops).toEqual([{ serie: 1, etapa: 1 }, { serie: 1, etapa: 2 }, { serie: 3, etapa: 1 }])
     expect(e.reps).toEqual([10, 9, 8, 7, 6, 10, 8]) // S1: repsEtapa 6, depois base(1); S3: base(3)
-    expect(e.cargaSugerida).toEqual([null, null, null, null, 40, 30, 20])
+    expect(e.cargaSugerida).toEqual([null, null, null, null, null, null, null])
+  })
+
+  it('cada drop leva a redução da linha da série (sem valor = padrão do app)', () => {
+    const e = ex1(com([drop({ escopo: 'Série específica', serie: 1, etapas: 2, reducaoCarga: 30 }), drop({ escopo: 'Série específica', serie: 3, etapas: 1 })]))
+    expect(e.drops).toEqual([{ serie: 1, etapa: 1, reducao: 30 }, { serie: 1, etapa: 2, reducao: 30 }, { serie: 3, etapa: 1 }])
   })
 })
 
@@ -288,55 +303,44 @@ describe('prescreverSessao — tempo da sessão', () => {
     )
   })
 
-  it('Rest-pause: ad + p·1 quando b ≤ 1', () => {
-    // 0 + 20·1 = 20 → 10 + 230/60
-    expect(tempo({ metodo: 'Rest-pause', escopo: 'Últimas 2 séries', pausaInternaS: 20, blocos: 1 })).toBeCloseTo(
-      10 + 230 / 60,
-      6,
-    )
+  it('Rest-pause: p·(mini-séries) + mini-séries·(reps da mini-série || 3 s)', () => {
+    // blocos 2 (legado) = 1 mini-série: 20 + 3 = 23 → 10 + 233/60
+    expect(tempo({ metodo: 'Rest-pause', escopo: 'Últimas 2 séries', pausaInternaS: 20, blocos: 2 })).toBeCloseTo(10 + 233 / 60, 6)
+    // blocos 3 = 2 mini-séries, 5 reps cada: 40 + 10 = 50 → 10 + 260/60
+    expect(tempo({ metodo: 'Rest-pause', escopo: 'Últimas 2 séries', pausaInternaS: 20, blocos: 3, repsPorBloco: 5 })).toBeCloseTo(10 + 260 / 60, 6)
+    // adicional (legado) não conta: 40 + 6 = 46 → 10 + 256/60
+    expect(tempo({ metodo: 'Rest-pause', escopo: 'Últimas 2 séries', pausaInternaS: 20, blocos: 3, adicional: 99 })).toBeCloseTo(10 + 256 / 60, 6)
   })
 
-  it('Rest-pause: ad + p·(b−1) quando b > 1', () => {
-    // 5 + 20·2 = 45 → 10 + 255/60 = 14.25
-    expect(
-      tempo({ metodo: 'Rest-pause', escopo: 'Últimas 2 séries', pausaInternaS: 20, blocos: 3, adicional: 5 }),
-    ).toBeCloseTo(14.25, 6)
-  })
-
-  it('Clusterset [CORRIGIDO]: rp·(b−1) + p·(b−1)', () => {
-    // repsPorBloco 4 em todas → reps 12; rp = 4; extra = 4·2 + 30·2 = 68 → 10 + (12+180+68)/60 = 10 + 260/60
-    // (a regra genérica da planilha daria 0 + 30·2 = 60 → 10 + 252/60 = 14.2)
-    expect(tempo({ metodo: 'Clusterset', pausaInternaS: 30, blocos: 3, repsPorBloco: 4 })).toBeCloseTo(10 + 260 / 60, 6)
-  })
-
-  it('Clusterset: rp prefere repsPadrao; b ≤ 1 não soma nada', () => {
-    // reps 6×3 = 18; rp = 6; extra = 6·1 + 30·1 = 36 → 10 + (18+180+36)/60 = 13.9
-    expect(tempo({ metodo: 'Clusterset', pausaInternaS: 30, blocos: 2, repsPadrao: 6, repsPorBloco: 4 })).toBeCloseTo(
-      13.9,
-      6,
-    )
+  it('Clusterset: só a pausa × (blocos − 1); as reps entram no total da série', () => {
+    // 3 × 4 = 12 reps nas 3 séries = 36; extra = 30·2 = 60 → 10 + (36+180+60)/60
+    expect(tempo({ metodo: 'Clusterset', pausaInternaS: 30, blocos: 3, repsPorBloco: 4 })).toBeCloseTo(10 + 276 / 60, 6)
+    // blocos 2 × 4 = 8 por série = 24; extra = 30 → 10 + 234/60
+    expect(tempo({ metodo: 'Clusterset', pausaInternaS: 30, blocos: 2, repsPadrao: 6, repsPorBloco: 4 })).toBeCloseTo(10 + 234 / 60, 6)
+    // blocos 1: nada a mais
     expect(tempo({ metodo: 'Clusterset', pausaInternaS: 30, blocos: 1, adicional: 9 })).toBeCloseTo(13.5, 6)
   })
 
-  it('Demais métodos: ad + p·(b−1) se b > 1, senão só ad', () => {
-    // Circuito: 0 + 20·2 = 40 → 10 + 250/60
-    expect(tempo({ metodo: 'Circuito', pausaInternaS: 20, blocos: 3 })).toBeCloseTo(10 + 250 / 60, 6)
-    // Superset b=1: 12 + 0 = 12 → 10 + 222/60 = 13.7
-    expect(tempo({ metodo: 'Superset', pausaInternaS: 15, blocos: 1, adicional: 12 })).toBeCloseTo(13.7, 6)
-    // Triset b=2: 0 + 15·1 = 15 → 10 + 225/60 = 13.75
-    expect(tempo({ metodo: 'Triset', pausaInternaS: 15, blocos: 2 })).toBeCloseTo(13.75, 6)
-    // Biset b=3, ad=10: 10 + 15·2 = 40 (1 linha → 0 pares) → 10 + 250/60
-    expect(tempo({ metodo: 'Biset', pausaInternaS: 15, blocos: 3, adicional: 10 })).toBeCloseTo(10 + 250 / 60, 6)
+  it('Circuito: pausa × (exercícios do grupo − 1); Biset/Triset/Superset: 0 extra', () => {
+    // 3 exercícios de 3×10, pausa 60: Circuito de 3 divide uma pausa (economiza 2): 10 + (90 + 3·60·1 + 20·2)/60
+    const tres: Meso = { ...umEx, divisao: [[slot('A'), slot('B'), slot('C')]] }
+    const circ = (pausaInternaS: number) => [1, 2, 3].map((exercicio) => met({ metodo: 'Circuito', exercicio, grupo: 1, pausaInternaS }))
+    expect(prescreverSessao({ ...tres, metodos: circ(20) }, 1, 1)!.tempoMin).toBeCloseTo(10 + 310 / 60, 6)
+    expect(prescreverSessao({ ...tres, metodos: circ(0) }, 1, 1)!.tempoMin).toBeCloseTo(10 + 270 / 60, 6)
+    // campos legados não somam nada
+    expect(tempo({ metodo: 'Superset', pausaInternaS: 15, blocos: 1, adicional: 12 })).toBeCloseTo(13.5, 6)
+    expect(tempo({ metodo: 'Triset', pausaInternaS: 15, blocos: 2 })).toBeCloseTo(13.5, 6)
+    expect(tempo({ metodo: 'Biset', pausaInternaS: 15, blocos: 3, adicional: 10 })).toBeCloseTo(13.5, 6)
   })
 
   it('extras somam todas as linhas ativas do treino', () => {
-    // Rest-pause 20 + Circuito 40 = 60 → 10 + 270/60 = 14.5
+    // Rest-pause blocos 2 (23) + Clusterset blocos 2, pausa 30 (30) = 53 → 10 + 263/60
     expect(
       tempo(
-        { metodo: 'Rest-pause', escopo: 'Últimas 2 séries', pausaInternaS: 20 },
-        { exercicio: 2, metodo: 'Circuito', pausaInternaS: 20, blocos: 3 },
+        { metodo: 'Rest-pause', escopo: 'Últimas 2 séries', pausaInternaS: 20, blocos: 2 },
+        { exercicio: 2, metodo: 'Clusterset', pausaInternaS: 30, blocos: 2 },
       ),
-    ).toBeCloseTo(14.5, 6)
+    ).toBeCloseTo(10 + 263 / 60, 6)
   })
 
   it('pares de Biset reduzem as pausas: 2 linhas → 1 par', () => {
@@ -365,7 +369,7 @@ describe('prescreverSessao — tempo da sessão', () => {
     it('Superset de 3 sem grupo → 2 (todas as posições)', () => expect(econ(...em('Superset', [1, 2, 3]))).toBeCloseTo(2, 6))
     it('Superset com grupo → posições − 1 por grupo', () =>
       expect(econ(...em('Superset', [1, 2], { grupo: 1 }), ...em('Superset', [3, 4], { grupo: 2 }))).toBeCloseTo(2, 6))
-    it('Circuito de 4 → 3', () => expect(econ(...em('Circuito', [1, 2, 3, 4]))).toBeCloseTo(3, 6))
+    it('Circuito de 4 → 3', () => expect(econ(...em('Circuito', [1, 2, 3, 4], { pausaInternaS: 0 }))).toBeCloseTo(3, 6))
     it('dois Bisets por grupo (1 e 2) → 2', () =>
       expect(econ(...em('Biset', [1, 2], { grupo: 1 }), ...em('Biset', [3, 4], { grupo: 2 }))).toBeCloseTo(2, 6))
     it('4 linhas Biset sem grupo → 2', () => expect(econ(...em('Biset', [1, 2, 3, 4]))).toBeCloseTo(2, 6))

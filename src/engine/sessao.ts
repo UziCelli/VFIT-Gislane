@@ -1,4 +1,5 @@
 import { isometrico, linhaIsometrica, LIMITE_ISOMETRIA_S } from './isometria'
+import { blocosClusterset, miniSeries, PAUSA_CIRCUITO_S, PAUSA_CLUSTER_S, PAUSA_REST_PAUSE_S, REPS_MINI_SERIE } from './metodo'
 import type { AplicacaoMetodo, ExercicioPrescrito, Meso, PolimentoExercicio, Sessao, SlotSessao } from './tipos'
 
 // MAX da planilha: campos vazios valem 0 e MAX de nada é 0.
@@ -23,16 +24,16 @@ function sufixo(m: AplicacaoMetodo): string {
 // §8 — tamanho do bloco que divide uma pausa (Superset e Circuito: todas as posições)
 const TAMANHO: Record<string, number> = { Biset: 2, Triset: 3, Superset: 0, Circuito: 0 }
 
-// §8 — segundos extras de uma linha de método (AvTempo)
+// §8 — segundos extras de uma linha de método (AvTempo). Circuito e conjugados ficam de fora: o tempo deles vem do grupo (abaixo).
+const SEGUNDOS_POR_DROP = 10 // troca de carga sem descanso, por etapa do Dropset (estimativa fixa)
 function extraTempo(m: AplicacaoMetodo): number {
-  const p = m.pausaInternaS ?? 0
-  const b = m.blocos ?? 0
-  const ad = m.adicional ?? 0
-  const rp = (m.repsPadrao ?? 0) > 0 ? m.repsPadrao! : (m.repsPorBloco ?? 0)
-  if (m.metodo === 'Clusterset') return b > 1 ? rp * (b - 1) + p * (b - 1) : 0 // [CORRIGIDO]
-  if (m.metodo === 'Dropset') return p * (m.etapas ?? 0)
-  if (m.metodo === 'Rest-pause') return ad + p * (b > 1 ? b - 1 : 1)
-  return ad + p * (b > 1 ? b - 1 : 0)
+  if (m.metodo === 'Dropset') return SEGUNDOS_POR_DROP * (m.etapas ?? 0)
+  if (m.metodo === 'Rest-pause') {
+    const k = miniSeries(m)
+    return k * (m.pausaInternaS ?? PAUSA_REST_PAUSE_S) + k * (m.repsPorBloco || REPS_MINI_SERIE)
+  }
+  if (m.metodo === 'Clusterset') return Math.max(0, blocosClusterset(m) - 1) * (m.pausaInternaS ?? PAUSA_CLUSTER_S) // as reps já estão no total da série
+  return 0
 }
 
 // Cópia congelada em que todo exercício ficou com 0 série é defeito de gravação, não histórico: vale o plano.
@@ -139,8 +140,9 @@ export function prescreverSessao(meso: Meso, semana: number, treino: number): Se
     for (let k = 1; k <= n; k++) {
       const cobrem = linhas.filter((m) => cobre(m, k, n))
       const pad = max(cobrem, (m) => m.repsPadrao)
-      const bloco = max(cobrem, (m) => m.repsPorBloco)
-      reps.push(pad > 0 ? pad : bloco > 0 ? bloco : base(k))
+      // Clusterset: o alvo é o total da série (blocos × reps por bloco), não as reps de um bloco.
+      const cluster = max(cobrem, (m) => (m.metodo === 'Clusterset' && m.repsPorBloco ? blocosClusterset(m) * m.repsPorBloco : 0))
+      reps.push(cluster > 0 ? cluster : pad > 0 ? pad : base(k))
       cargaSugerida.push(null)
     }
 
@@ -151,16 +153,17 @@ export function prescreverSessao(meso: Meso, semana: number, treino: number): Se
       m.escopo === 'Série específica'
         ? Math.min(m.serie || n, n)
         : Math.max(0, ...Array.from({ length: n }, (_, i) => i + 1).filter((k) => cobre(m, k, n))) || n
-    const drops: { serie: number; etapa: number }[] = []
+    const drops: { serie: number; etapa: number; reducao?: number }[] = []
     for (const serie of [...new Set(dropLinhas.map(serieDoDrop))].sort((a, b) => a - b)) {
       const daSerie = dropLinhas.filter((m) => serieDoDrop(m) === serie)
       const et = max(daSerie, (m) => m.etapas)
       const padDrop = max(daSerie, (m) => m.repsPadrao)
+      const reducao = daSerie.find((m) => m.reducaoCarga != null)?.reducaoCarga
       for (let passo = 1; passo <= et; passo++) {
         const repEt = max(daSerie, (m) => m.repsEtapa?.[passo - 1])
         reps.push(repEt > 0 ? repEt : padDrop > 0 ? padDrop : base(serie))
-        cargaSugerida.push(daSerie[0].cargaEtapa?.[passo - 1] || null)
-        drops.push({ serie, etapa: passo })
+        cargaSugerida.push(null) // a carga do drop sai da carga anotada na série (cargaDoDrop)
+        drops.push({ serie, etapa: passo, ...(reducao != null && { reducao }) })
       }
     }
 
@@ -187,7 +190,11 @@ export function prescreverSessao(meso: Meso, semana: number, treino: number): Se
     economizados += Math.floor(pos.size / t) * (t - 1)
   }
   const somaReps = exercicios.reduce((s, e) => s + e.reps.reduce((a, r) => a + r, 0), 0)
-  const extras = doTreino.reduce((s, m) => s + extraTempo(m), 0)
+  // Circuito: pausa entre os exercícios do grupo (uma pausa a menos que o número de exercícios).
+  const pausaCircuito = new Map<string, number>()
+  for (const m of doTreino) if (m.metodo === 'Circuito' && !pausaCircuito.has(m.grupo?.toString() ?? '')) pausaCircuito.set(m.grupo?.toString() ?? '', m.pausaInternaS ?? PAUSA_CIRCUITO_S)
+  const extraCircuito = [...pausaCircuito].reduce((s, [g, p]) => s + p * Math.max(0, (grupos.get(`Circuito|${g}`)?.size ?? 0) - 1), 0)
+  const extras = doTreino.reduce((s, m) => s + extraTempo(m), 0) + extraCircuito
   // A pausa de cada exercício é a do slot, senão a dos principais (pos 1–2), senão a do meso; a economia usa a pausa média.
   const somaPausas = exercicios.reduce((s, e) => s + e.pausaS, 0)
   const pausas = exercicios.length ? series * (somaPausas / exercicios.length) * Math.max(0, exercicios.length - economizados) : 0

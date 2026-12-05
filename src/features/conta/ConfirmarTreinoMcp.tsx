@@ -172,7 +172,7 @@ function ConferirProposta({ id }: { id: string }) {
           <Progressao r={resumo} />
           <SeriesPorGrupo r={resumo} />
           <TreinoPorDia r={resumo} comentarios={comentarios} onComentar={dados?.status === 'proposta' ? (slotId, nome, texto) => setComentarios((c) => {
-            if (texto === null) { const { [slotId]: _x, ...resto } = c; return resto }
+            if (!texto) { const { [slotId]: _x, ...resto } = c; return resto }
             return { ...c, [slotId]: { nome, texto } }
           }) : undefined} />
           <details className="rounded-xl border border-slate-700 p-3"><summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-slate-300">Ver semana a semana</summary><div className="mt-2"><PreviaTreinoMcp dados={prop.previaDados ?? prop.dados} /></div></details>

@@ -96,6 +96,18 @@ describe('planoDeMaquinas', () => {
     expect(c.escolher.map((x) => x.exercicioId)).toEqual([])
   })
 
+  it('escolha explícita vale para todos os slots, inclusive o que já tem máquina da academia', () => {
+    const m = meso()
+    m.divisao[0][1] = { slotId: 's2', nome: LEG, maquina: paraSlot(LEG_A1)! } // já com a 1ª da academia; o do treino 2 está vazio
+    const r = planoDeMaquinas(m, A, todas, { 'leg-press-45': 'lega2' })
+    expect(r.meso.divisao[0][1].maquina?.ref).toBe(LEG_A2.ref)
+    expect(r.meso.divisao[1][0].maquina?.ref).toBe(LEG_A2.ref)
+    // Sem escolha, a atual da academia fica.
+    expect(planoDeMaquinas(m, A, todas).meso.divisao[0][1].maquina?.ref).toBe(LEG_A1.ref)
+    // Proposta do agente (somenteSemMaquina) não mexe em slot com máquina.
+    expect(planoDeMaquinas(m, A, todas, { 'leg-press-45': 'lega2' }, true).meso.divisao[0][1].maquina?.ref).toBe(LEG_A1.ref)
+  })
+
   it('somenteSemMaquina: preenche só slot sem máquina com 1 opção; não remove nem resolve 2+', () => {
     const r = planoDeMaquinas(meso(), A, todas, {}, true)
     expect(r.meso.divisao[0][0].maquina?.ref).toBe(EXT_B.ref) // já tinha (de outra academia): intocada

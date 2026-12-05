@@ -14,7 +14,7 @@ import { Conteudo } from './AnamneseAluno'
 import EsqueletoTreino from './EsqueletoTreino'
 import FichaAnamnese from './FichaAnamnese'
 
-const quando = (a: Anamnese) => (a.em == null ? 'agora' : dataBR(new Date(diaSP(a.em) * 86_400_000).toISOString().slice(0, 10)))
+export const quando = (a: Anamnese) => (a.em == null ? 'agora' : dataBR(new Date(diaSP(a.em) * 86_400_000).toISOString().slice(0, 10)))
 const quandoMs = (ms: number) => dataBR(new Date(diaSP(ms) * 86_400_000).toISOString().slice(0, 10))
 const codigo = (e: unknown) => (e as { code?: string })?.code ?? 'erro'
 const falhou = (e: unknown) => registrarErro('gravacao', `anamnese coach: ${codigo(e)}`, e) // nunca a resposta

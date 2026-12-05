@@ -836,7 +836,7 @@ function ConfirmarCancelar({ series, cancelar, fechar }: { series: number; cance
 export default function Treino({ uid, mesoId, semana, treino, base = '', coach }: { uid: string; mesoId: string; semana: number; treino: number; base?: string; coach?: boolean }) {
   const { dados: dadosBrutos, carregando } = useDoc<MesoSalvo>(doc(db, 'mesos', mesoId))
   const dados = useMemo(() => (dadosBrutos && mesoDocUsavel(dadosBrutos) ? dadosBrutos : null), [dadosBrutos]) // doc malformado = treino não encontrado
-  const { dados: docsRegistros, pendente, carregando: carregandoReg } = useLista<RegistroFlag>(
+  const { dados: docsRegistros, pendente, carregando: carregandoReg, cache: cacheReg } = useLista<RegistroFlag>(
     query(collection(db, 'registros'), where('alunoId', '==', uid), where('mesoId', '==', mesoId)),
   )
   const { dados: notas } = useDoc<NotasDoc>(doc(db, 'notas', uid))
@@ -937,12 +937,15 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const [forcarCheckin, setForcarCheckin] = useState(false)
   useEffect(() => {
     if (!checkinAviso || carregandoReg) return
-    if (docsRegistros.some((r) => r.semana === semana && r.treino === treino && r.realizado)) {
+    const concluido = docsRegistros.some((r) => r.semana === semana && r.treino === treino && r.realizado)
+    // Só do cache (ex.: concluiu em outro aparelho): espera o servidor antes de desistir do link.
+    if (!concluido && cacheReg) return
+    if (concluido) {
       setForcarCheckin(true)
       setVerResumo(true)
     }
     trocarRota(location.hash.slice(1).split('?')[0])
-  }, [checkinAviso, carregandoReg, docsRegistros, semana, treino])
+  }, [checkinAviso, carregandoReg, cacheReg, docsRegistros, semana, treino])
   const [fimLocal, setFimLocal] = useState<number | null>(null) // hora do "Concluir", até o servidor confirmar
   const [confirmarCancelar, setConfirmarCancelar] = useState(false) // confirmação do próprio app (não o confirm() do navegador)
   const [confirmarFim, setConfirmarFim] = useState(false) // 2º toque no "Concluir": aluno pediu, concluía sem querer

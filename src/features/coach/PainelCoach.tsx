@@ -47,6 +47,7 @@ const AvaliacoesCoach = preguicosa(() => import('../avaliacao/AvaliacoesCoach').
 const AvaliacaoCoach = preguicosa(() => import('../avaliacao/AvaliacaoCoach').then((m) => m.default))
 const AnamneseCoach = preguicosa(() => import('../anamnese/AnamneseCoach').then((m) => m.default))
 const EvolucaoCoach = preguicosa(() => import('../evolucao/PainelEvolucao').then((m) => m.EvolucaoCoach))
+const HistoricoAluno = preguicosa(() => import('./HistoricoAluno').then((m) => m.default))
 const FisioCoach = preguicosa(() => import('../fisio/FisioCoach').then((m) => m.default))
 const RegistrosAluno = preguicosa(() => import('./RegistrosAluno').then((m) => m.default))
 const Catalogo = preguicosa(() => import('../catalogo/Catalogo').then((m) => m.default))
@@ -54,7 +55,7 @@ const Maquinas = preguicosa(() => import('../catalogo/Maquinas').then((m) => m.d
 const MinhaConta = preguicosa(() => import('../conta/MinhaConta').then((m) => m.default))
 const ConectarClaude = preguicosa(() => import('../conta/ConectarClaude').then((m) => m.default))
 const ConfirmarTreinoMcp = preguicosa(() => import('../conta/ConfirmarTreinoMcp').then((m) => m.default))
-const TELAS = [Alunos, Leads, Planos, Agenda, MesosDoAluno, EditorMeso, VisaoSemana, NovoAluno, RankingAlunos, RelatorioCoach, AvaliacoesCoach, AvaliacaoCoach, AnamneseCoach, EvolucaoCoach, FisioCoach, RegistrosAluno, Catalogo, Maquinas, MinhaConta, ConectarClaude, ConfirmarTreinoMcp]
+const TELAS = [Alunos, Leads, Planos, Agenda, MesosDoAluno, EditorMeso, VisaoSemana, NovoAluno, RankingAlunos, RelatorioCoach, AvaliacoesCoach, AvaliacaoCoach, AnamneseCoach, EvolucaoCoach, HistoricoAluno, FisioCoach, RegistrosAluno, Catalogo, Maquinas, MinhaConta, ConectarClaude, ConfirmarTreinoMcp]
 
 const ativaAba = (rota: string) =>
   rota.startsWith('/confirmar-treino-mcp') ? 'propostas'
@@ -161,6 +162,7 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
   else if (rota === '/alunos/novo') tela = <NovoAluno />
   else if ((p = casar('/aluno/:uid', rota))) tela = <MesosDoAluno key={p.uid} uid={p.uid} />
   else if ((p = casar('/aluno/:uid/evolucao', rota))) tela = <EvolucaoCoach key={p.uid} uid={p.uid} />
+  else if ((p = casar('/aluno/:uid/historico', rota))) tela = <HistoricoAluno key={p.uid} uid={p.uid} />
   else if ((p = casar('/aluno/:uid/avaliacoes', rota))) tela = <AvaliacoesCoach key={p.uid} uid={p.uid} />
   else if ((p = casar('/aluno/:uid/avaliacao/:id', rota))) tela = <AvaliacaoCoach key={p.uid} uid={p.uid} id={p.id} />
   else if ((p = casar('/aluno/:uid/anamnese', rota))) tela = <AnamneseCoach key={p.uid} uid={p.uid} />

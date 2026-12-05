@@ -111,7 +111,7 @@ test('fluxo completo do painel do coach', async ({ page }) => {
   })
 
   await test.step('semana 1 mostra o tempo estimado do treino 1', async () => {
-    await page.getByRole('button', { name: 'Ver semanas' }).click()
+    await page.evaluate((i) => { location.hash = `/meso/${i}/semana/1` }, page.url().split('/meso/')[1].split('/')[0])
     await page.waitForURL(/#\/meso\/.+\/semana\/1/)
     // A URL muda antes da tela: sem esperar a visão da semana, o editor (que também tem tabelas e "30 min") ainda estava montado.
     await expect(page.getByRole('button', { name: 'Editar meso' })).toBeVisible()
@@ -221,7 +221,7 @@ test('aluno presencial vira aluno com app sem perder o meso; e cria aluno com ap
   await page.getByLabel('Nome').fill('Pres Teste')
   await page.getByRole('button', { name: 'Cadastrar' }).click()
   await expect(page.getByRole('heading', { name: 'Mesociclos de Pres Teste' })).toBeVisible()
-  await expect(page.getByText('Aluno presencial: você anota as cargas em Ver semanas.')).toBeVisible()
+  await expect(page.getByText('Aluno presencial: anote as cargas no Treino presencial.')).toBeVisible()
   const urlPres = page.url()
 
   await page.getByRole('button', { name: 'Novo mesociclo' }).click()
@@ -235,7 +235,7 @@ test('aluno presencial vira aluno com app sem perder o meso; e cria aluno com ap
   }
   await page.getByRole('button', { name: 'Salvar', exact: true }).click()
   await expect(page.getByText('Salvo', { exact: true })).toBeVisible({ timeout: 10_000 })
-  await page.getByRole('button', { name: 'Ver semanas' }).click()
+  await page.evaluate((i) => { location.hash = `/meso/${i}/semana/1` }, page.url().split('/meso/')[1].split('/')[0])
   await page.waitForURL(/#\/meso\/.+\/semana\/1/)
   const linha = page.locator('table').first().locator('tbody tr').first()
   const serie1 = linha.locator('input[inputmode="decimal"]').first()

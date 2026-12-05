@@ -53,7 +53,7 @@ test('coach importa um mesociclo da planilha', async ({ page }) => {
   await expect(page.getByTestId('treino-1').locator('input[role="combobox"]').first()).toHaveValue('Supino')
   await expect(page.getByTestId('treino-2').locator('input[role="combobox"]').first()).toHaveValue('Agachamento')
 
-  await page.getByRole('button', { name: 'Ver semanas' }).click()
+  await page.evaluate((id) => { location.hash = `/meso/${id}/semana/1` }, mesoId)
   await page.waitForURL(/#\/meso\/.+\/semana\/1/)
   await expect(page.locator('input[inputmode="decimal"]').first()).toHaveValue('20')
   expect((await lerDoc(`registros/${mesoId}_s01_t1`))?.fields).toMatchObject({ alunoId: { stringValue: alunoId }, realizado: { booleanValue: true } })

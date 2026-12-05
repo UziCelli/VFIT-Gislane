@@ -205,7 +205,7 @@ export default function EditorMeso({ id }: { id: string }) {
           <Botao tipo="primario" disabled={salvando || !dirty || !nome.trim() || !meso.inicio} onClick={() => salvar()}>
             Salvar
           </Botao>
-          <Botao onClick={() => ir(`/meso/${id}/semana/1`)}>Ver semanas</Botao>
+          {alunoId && <Botao onClick={() => ir(`/aluno/${alunoId}/historico`)}>Histórico</Botao>}
           <Botao
             disabled={dirty || salvando || mesoDoc.pendente || !alunoId || aviso === 'Enviando…'}
             onClick={async () => {

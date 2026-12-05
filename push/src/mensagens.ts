@@ -20,6 +20,8 @@ const mensalidade = (a: Aviso, title: string, verbo: string, fim = 'Toque para p
   return { title, body: [detalhe, fim].filter(Boolean).join('. '), tag: 'mensalidade', url: PAGAR }
 }
 
+const tarefa = (title: string, body: string, url: string): Mensagem => ({ title, body, tag: 'tarefa', url })
+
 // Avisos do robô diário: [mensagem, tipo que a pessoa liga/desliga em Conta].
 export function mensagemRobo(a: Aviso): [Mensagem, Tipo] {
   switch (a.tipo) {
@@ -31,8 +33,16 @@ export function mensagemRobo(a: Aviso): [Mensagem, Tipo] {
     case 'treino-hoje': return [{ title: 'Hoje tem treino', body: 'Seu treino de hoje está no app. Toque para começar.', tag: 'lembrete', url: '/#/treino' }, 'lembrete']
     // Lembrete pelo horário habitual do aluno (robô agenda ~10 min antes). Nunca leva dado de saúde.
     case 'antes-treino': return [{ title: 'Seu treino está chegando', body: 'Como você dormiu e se alimentou hoje? Abra o app e responda o check-in no começo do treino.', tag: 'lembrete', url: '/#/treino' }, 'lembrete']
+    // Tarefas do aluno: sem dado de saúde no texto.
+    case 'anamnese': return [tarefa('Sua anamnese está pendente', 'Leva 3 minutos e ajuda seu coach a cuidar de você.', '/#/anamnese'), 'tarefas']
+    case 'pesquisa': return [tarefa('Sua opinião ajuda o app', 'Conte o que melhorar ou o que você curte. Leva 1 minuto.', '/#/feedback'), 'tarefas']
+    case 'cardio-hoje': return [tarefa('Fez cardio hoje?', 'Registre em poucos segundos no Início.', '/#/'), 'tarefas']
   }
 }
+
+// Check-in pendente (~30 min depois do treino): o toque abre o resumo do treino com o check-in.
+export const checkinPendente = (d?: { mesoId: string; semana: number; treino: number }): Mensagem =>
+  tarefa('Falta o check-in do treino', 'Leva 1 minuto e ajuda seu coach a ajustar seu treino.', d ? `/#/treino/${encodeURIComponent(d.mesoId)}/${d.semana}/${d.treino}?checkin=1` : '/#/treino')
 
 // O coach confirmou o pagamento. `venc` = novo vencimento (AAAA-MM-DD), lido do perfil no Firestore, nunca do pedido.
 export const pagamentoConfirmado = (venc?: string): Mensagem => ({

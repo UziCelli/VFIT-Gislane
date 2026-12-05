@@ -36,7 +36,9 @@ describe('resumirProposta', () => {
     depois.pausaS = 90
     depois.progressaoExercicio = { sup: Array.from({ length: depois.semanas }, () => [10, 10, 10, 10, null, null]) }
     const r = resumirProposta(base(), depois)
-    expect(r.prescricao).toEqual([{ nome: 'Supino Reto Barra', treino: 1, texto: 'S1: 3×8 → 4×10 · S2: 3×9/9/8 → 4×10 e mais 2' }])
+    expect(r.prescricao.find((p) => p.nome === 'Supino Reto Barra')?.texto).toBe('S1: 3×8 → 4×10, pausa 120 s → 90 s · S2: 3×9/9/8 → 4×10, pausa 120 s → 90 s e mais 2')
+    // A pausa global mudou: a Remada (sem outra mudança) também mostra a pausa efetiva nova.
+    expect(r.prescricao.find((p) => p.nome === 'Remada Curvada Barra')?.texto).toBe('S1–4: pausa 120 s → 90 s')
     expect(r.configuracao).toEqual(['Pausa: 120 s → 90 s'])
     expect(r.grupos.find((g) => g.musculo === 'Peitoral')?.depois).toBe(4)
     expect(r.grupos.length).toBeLessThanOrEqual(8)
@@ -68,5 +70,16 @@ describe('resumirProposta', () => {
     expect(resumirProposta(antes, com([met(2), met(3)])).metodos[0].texto).toBe('Rest-pause sai das semanas 4')
     expect(resumirProposta(antes, com([met(2), met(3), met(4), met(1)])).metodos[0].texto).toBe('Rest-pause agora nas semanas 1')
     expect(resumirProposta(antes, com([])).metodos[0].texto).toBe('− Rest-pause')
+  })
+  it('pausa por exercício, lados e máquina trocada aparecem', () => {
+    const maq = (ref: string) => ({ ref, nome: 'Leg', tipo: 'maquina' as const, unidade: 'kg' as const }) as never
+    const antes = base()
+    antes.divisao[0][0] = { ...antes.divisao[0][0], maquina: maq('mq-aaaaaaaaaaaaaaaaaaaa') }
+    const depois = base()
+    depois.divisao[0][0] = { ...depois.divisao[0][0], maquina: maq('mq-bbbbbbbbbbbbbbbbbbbb'), pausaS: 15 }
+    depois.divisao[0][1] = { ...depois.divisao[0][1], doisLados: true }
+    const r = resumirProposta(antes, depois).prescricao
+    expect(r).toContainEqual({ nome: 'Supino Reto Barra', treino: 1, texto: 'S1–4: pausa 120 s → 15 s, máquina trocada' })
+    expect(r).toContainEqual({ nome: 'Remada Curvada Barra', treino: 1, texto: 'S1–4: agora dos dois lados' })
   })
 })

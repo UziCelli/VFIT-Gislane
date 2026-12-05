@@ -28,27 +28,48 @@ const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
 type Ex = { slotId: string; nome: string; treino: number }
 const exercicios = (m: Meso): Ex[] => m.divisao.flatMap((slots, t) => slots.map((s) => ({ slotId: s.slotId, nome: s.nome, treino: t + 1 })))
 
-// Séries × reps de um exercício numa semana: "3×10" ou "3×10/8/8" se variar; isometria em segundos.
-function descricaoSemana(m: Meso, semana: number, slotId: string) {
+type Semana = { sr: string; pausa: number; lados: boolean; maquina: string; resto: string }
+
+// Prescrição resolvida do exercício numa semana (o que o motor produz): séries × reps ("3×10", "3×10/8/8";
+// isometria em segundos), pausa efetiva, lados, máquina e o resto (etapas, rótulo, polimento) numa assinatura.
+function semanaDe(m: Meso, semana: number, slotId: string): Semana | null {
   for (let t = 1; t <= m.frequencia; t++) {
     const ex = prescreverSessao(m, semana, t)?.exercicios.find((e) => e.slot.slotId === slotId)
     if (!ex) continue
     const reps = ex.reps.slice(0, ex.n)
-    if (!reps.length) return 'sem séries'
     const iguais = reps.every((r) => r === reps[0])
-    return `${reps.length}×${iguais ? reps[0] : reps.join('/')}${isometrico(ex.slot) ? ' s' : ''}`
+    return {
+      sr: reps.length ? `${reps.length}×${iguais ? reps[0] : reps.join('/')}${isometrico(ex.slot) ? ' s' : ''}` : 'sem séries',
+      pausa: ex.pausaS, lados: !!ex.slot.doisLados, maquina: estavel(ex.slot.maquina ?? null),
+      resto: estavel({ reps: ex.reps, repsBase: ex.repsBase, rotulo: ex.rotulo, drops: ex.drops, polimento: ex.polimento, folga: ex.folgaPolimento }),
+    }
   }
-  return '—'
+  return null
 }
 
-// Todas as semanas comuns aos dois: só as que diferem, em texto curto (2 primeiras + "e mais N").
+function diferencas(x: Semana | null, y: Semana | null) {
+  if (!x || !y) return x === y ? [] : ['prescrição ajustada']
+  const d: string[] = []
+  if (x.sr !== y.sr) d.push(`${x.sr} → ${y.sr}`)
+  if (x.pausa !== y.pausa) d.push(`pausa ${x.pausa} s → ${y.pausa} s`)
+  if (x.lados !== y.lados) d.push(y.lados ? 'agora dos dois lados' : 'não é mais dos dois lados')
+  if (x.maquina !== y.maquina) d.push(y.maquina === 'null' ? 'máquina removida' : x.maquina === 'null' ? 'máquina definida' : 'máquina trocada')
+  if (!d.length && x.resto !== y.resto) d.push('prescrição ajustada')
+  return d
+}
+
+// Todas as semanas comuns aos dois; semanas seguidas com o mesmo texto viram uma faixa ("S1–4: pausa 120 s → 15 s").
+// Mostra os 2 primeiros grupos e "e mais N".
 function mudancasDePrescricao(antes: Meso, dados: Meso, slotId: string) {
-  const dif: string[] = []
+  const grupos: { semanas: number[]; texto: string }[] = []
   for (let w = 1; w <= Math.min(antes.semanas, dados.semanas); w++) {
-    const x = descricaoSemana(antes, w, slotId), y = descricaoSemana(dados, w, slotId)
-    if (x !== y) dif.push(`S${w}: ${x} → ${y}`)
+    const texto = diferencas(semanaDe(antes, w, slotId), semanaDe(dados, w, slotId)).join(', ')
+    if (!texto) continue
+    const g = grupos.find((x) => x.texto === texto)
+    if (g) g.semanas.push(w); else grupos.push({ semanas: [w], texto })
   }
-  return dif.length > 2 ? `${dif.slice(0, 2).join(' · ')} e mais ${dif.length - 2}` : dif.join(' · ')
+  const linhas = grupos.map((g) => `S${faixas(g.semanas)}: ${g.texto}`)
+  return linhas.length > 2 ? `${linhas.slice(0, 2).join(' · ')} e mais ${linhas.length - 2}` : linhas.join(' · ')
 }
 
 // Assinatura estável (chaves ordenadas) de uma aplicação de método, sem a posição (semana, treino, exercício).

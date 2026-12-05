@@ -5,7 +5,7 @@ name: Avisos de mensalidade
 # - Lembrete do treino do dia (seg a sáb, 6h47 de Brasília): o agendador do GitHub atrasa de 5 a 10 horas neste
 #   repositório, então o robô roda 3 vezes por dia só para ENTREGAR a lista ao Worker (push/), que guarda e dispara
 #   pontualmente às 6h47. Cada rodada troca a lista da anterior. A mensalidade continua saindo quando o robô roda.
-# - Tarefas do aluno (push de anamnese, pesquisa e cardio): saem na mesma rodada agendada, às 10h12 e 19h00 do dia do
+# - Tarefas do aluno (push de anamnese, pesquisa e cardio): saem na mesma rodada agendada, às 10h12 e 19h02 do dia do
 #   lembrete. Manual com modo "tarefas": calcula as de hoje e manda na hora.
 # O log só tem contagens: nunca nome, e-mail ou uid.
 on:

@@ -170,11 +170,11 @@ Pedido do Victor: push para o aluno fazer as tarefas do app. Público: aluno `at
 |---|---|---|---|
 | Anamnese (`anamnese`) | Nunca respondeu, ou ciclo terminou há até 30 dias e a última resposta é de antes dos 7 dias finais (igual a `precisaAtualizar`) | 10h12, a cada 3 dias até responder | `/#/anamnese` |
 | Pesquisa (`pesquisa`) | 1 vez a cada 30 dias; pula quem enviou "Sua opinião" com nome nos últimos 30 dias e quem recebe a anamnese no dia | 10h12 | `/#/feedback` |
-| Cardio (`cardio-hoje`) | Registrou cardio nos 14 dias anteriores e ainda não registrou hoje | 19h00 | `/#/` (cartão do cardio) |
+| Cardio (`cardio-hoje`) | Registrou cardio nos 14 dias anteriores e ainda não registrou hoje | 19h02 | `/#/` (cartão do cardio) |
 | Check-in | Concluiu um treino sem check-in nas 4 h anteriores | ~30 min depois de concluir | `/#/treino/<mesoId>/<semana>/<treino>?checkin=1` (resumo com o check-in, mesmo se pulado) |
 
 - **Dia do aluno sem guardar nada:** `vezDoAluno(uid, dia, período)` (hash do uid) escolhe em qual dos 3 (anamnese) ou 30 dias (pesquisa) o aluno recebe.
-- **Robô** (`tools/avisos-pagamento.mjs`, `quaisTarefas`): nas rodadas agendadas do lembrete, depois dele, entrega ao Worker a lista do mesmo dia (`quando` = 10h12 e 19h00). Lê só `anamneses.alunoId/em`, `feedbacks.alunoId/em` e `cardios.alunoId/dia`. Teste manual: workflow "Avisos de mensalidade", `modo: tarefas` (envia na hora).
+- **Robô** (`tools/avisos-pagamento.mjs`, `quaisTarefas`): nas rodadas agendadas do lembrete, depois dele, entrega ao Worker a lista do mesmo dia (`quando` = 10h12 e 19h02; nunca minuto múltiplo de 5, para não trocar os lotes das faixas do "antes do treino"). Lê só `anamneses.alunoId/em`, `feedbacks.alunoId/em` e `cardios.alunoId/dia`. Teste manual: workflow "Avisos de mensalidade", `modo: tarefas` (envia na hora).
 - **Worker:** `/aviso-pagamento` aceita `anamnese`, `pesquisa` e `cardio-hoje` (sem `valor`/`venc`). `/avisar-coach` grava `cardioEm` e `checkinEm` na instância do aluno; no disparo, o cardio é pulado se `cardioEm` é de hoje (Brasília).
 - **Check-in:** no `concluiu` (com `mesoId`), o Worker agenda o aviso para +30 min na instância `__tarefas:<projeto>` (separada da `__agenda`, para o `limparDia` do robô não apagar). No disparo, pula se `checkinEm` >= conclusão − 4 h. No máximo 1 por aluno a cada 10 min.
 - **LGPD:** `esquecer` já apaga `cardioEm`/`checkinEm` (`deleteAll`). O lote do check-in guarda o uid por ~30 min.

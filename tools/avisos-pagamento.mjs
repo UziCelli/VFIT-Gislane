@@ -1,7 +1,7 @@
 // Avisos do robô diário, mandados ao Worker (push/). Roda no workflow "Avisos de mensalidade".
 // MODO=mensalidade (padrão): quem vence em 3 dias ou hoje. MODO=lembrete: lembrete do treino do dia (seg a sáb);
 // com AGENDAR=1 o lembrete é entregue ao Worker para disparar nas próximas 6h47 (sem isso, sai na hora).
-// Nessa mesma rodada agendada saem também as tarefas do aluno (anamnese e pesquisa às 10h12, cardio às 19h00 do dia do lembrete).
+// Nessa mesma rodada agendada saem também as tarefas do aluno (anamnese e pesquisa às 10h12, cardio às 19h02 do dia do lembrete).
 // MODO=tarefas (manual): calcula as tarefas de hoje e manda na hora, manhã e noite juntas.
 // Só contagens no log: nunca nome, e-mail ou uid. Sem dependência nova: o JWT é assinado com node:crypto.
 // Uso local: PROJETO=forca--app GOOGLE_APPLICATION_CREDENTIALS=sa.json node avisos-pagamento.mjs
@@ -151,7 +151,9 @@ const hashUid = (uid) => [...String(uid)].reduce((s, c, i) => (s + c.charCodeAt(
 export const vezDoAluno = (uid, dia, periodo) => (dia + hashUid(uid)) % periodo === 0
 
 // Horários fixos das tarefas no dia `diaChave` (AAAA-MM-DD, Brasília).
-export const horariosTarefas = (diaChave) => ({ manha: Date.parse(`${diaChave}T10:12:00-03:00`), noite: Date.parse(`${diaChave}T19:00:00-03:00`) })
+// Nunca em minuto múltiplo de 5: as faixas do "antes do treino" (agruparPorHorario) usam esses minutos, e o 1º lote
+// de um horário (inicio: true) troca TUDO o que estava guardado para ele (apagaria o lembrete do treino).
+export const horariosTarefas = (diaChave) => ({ manha: Date.parse(`${diaChave}T10:12:00-03:00`), noite: Date.parse(`${diaChave}T19:02:00-03:00`) })
 
 const DIA_ISO = /^\d{4}-\d{2}-\d{2}$/
 // Espelha precisaAtualizar (src/lib/anamnese.ts) e fimISO/RELATORIO_DIAS (src/lib/relatorio.ts): fim = início + 7*semanas - 1.

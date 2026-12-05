@@ -219,8 +219,11 @@ describe('vezDoAluno', () => {
 })
 
 describe('horariosTarefas', () => {
-  it('manhã 10h12 e noite 19h00 de Brasília do dia', () => {
-    expect(horariosTarefas('2026-12-06')).toEqual({ manha: brasilia('2026-12-06', '10:12'), noite: brasilia('2026-12-06', '19:00') })
+  it('manhã 10h12 e noite 19h02 de Brasília do dia', () => {
+    expect(horariosTarefas('2026-12-06')).toEqual({ manha: brasilia('2026-12-06', '10:12'), noite: brasilia('2026-12-06', '19:02') })
+  })
+  it('nunca cai numa faixa do antes-do-treino (minuto múltiplo de 5), que seria trocada pelo lote das tarefas', () => {
+    for (const ms of Object.values(horariosTarefas('2026-12-06'))) expect((ms / 60_000) % 5).not.toBe(0)
   })
 })
 

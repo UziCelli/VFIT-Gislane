@@ -36,7 +36,12 @@ test('máquinas: cadastro em nível, vínculo com exercício e edição sem troc
   await test.step('cadastro: seletora em nível, pilha 5 + 5 kg, ligada à Cadeira Extensora', async () => {
     await page.getByRole('button', { name: 'Adicionar máquina' }).click()
     await page.getByLabel('Nome', { exact: true }).fill('Cadeira Extensora')
-    await page.getByLabel('Onde fica').fill('Academia Teste')
+    // Fluxo real: sem academia cadastrada, cria pelo seletor ("+ Nova academia") e ela já fica escolhida.
+    await page.getByRole('button', { name: '+ Nova academia' }).click()
+    await page.getByLabel('Nova academia', { exact: true }).fill('Academia Teste')
+    await page.getByRole('button', { name: 'Criar', exact: true }).click()
+    await expect(page.getByLabel('Onde fica')).toHaveValue(/^a-/)
+    await expect(page.getByLabel('Onde fica').locator('option:checked')).toHaveText('Academia Teste')
     await page.getByLabel('Marca (opcional)').fill('Movement')
     await page.getByLabel('Níveis').fill('12')
     await page.getByLabel('Nível 1 ≈ kg').fill('5')
@@ -60,7 +65,7 @@ test('máquinas: cadastro em nível, vínculo com exercício e edição sem troc
   await test.step('duplicata no mesmo local é recusada', async () => {
     await page.getByRole('button', { name: 'Adicionar máquina' }).click()
     await page.getByLabel('Nome', { exact: true }).fill('cadeira extensora')
-    await page.getByLabel('Onde fica').fill('Academia Teste')
+    await page.getByLabel('Onde fica').selectOption({ label: 'Academia Teste' })
     await page.getByLabel('Níveis').fill('10')
     await page.getByRole('button', { name: 'Salvar' }).click()
     await expect(page.getByText('Já existe: Cadeira Extensora em Academia Teste.')).toBeVisible()

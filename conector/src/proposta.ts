@@ -1,12 +1,17 @@
 import { DurableObject } from 'cloudflare:workers'
+import { z } from 'zod'
 import { proximoMesoId } from '../../src/lib/proximoMesoId'
 import { ErroConector, ErroPrescricaoRecusada, Firestore } from './firestore'
 import { salvarPrescricao, type PropostaPrescricao } from './prescricao'
 
 const VALIDADE_MS = 24 * 60 * 60 * 1000
 const RETENCAO_MS = 24 * 60 * 60 * 1000
-export type ResultadoProposta = { status: 'proposta'; proposta: PropostaPrescricao } | { status: 'expirada' } | { status: 'resultado_pendente' } | { status: 'recusada'; mensagem: string } | { status: 'salva'; resultado: { mesoId: string } }
-type Registro = { id: string; uid: string; expira: number; resultado: ResultadoProposta; tentativa?: PropostaPrescricao; tentativaEm?: number }
+const VALIDADE_AJUSTES_MS = 72 * 60 * 60 * 1000
+// Pedido de ajustes do coach: texto geral e/ou comentários por exercício.
+export const respostaSchema = z.object({ geral: z.string().trim().max(1000), porExercicio: z.array(z.object({ slotId: z.string().min(1).max(128), nome: z.string().trim().min(1).max(120), texto: z.string().trim().min(1).max(300) })).max(30) }).refine((r) => r.geral !== '' || r.porExercicio.length > 0, 'Escreva um pedido de ajuste.')
+export type RespostaCoach = z.infer<typeof respostaSchema> & { em: string }
+export type ResultadoProposta = { status: 'proposta'; proposta: PropostaPrescricao } | { status: 'expirada' } | { status: 'resultado_pendente' } | { status: 'recusada'; mensagem: string } | { status: 'salva'; resultado: { mesoId: string } } | { status: 'ajustes_pedidos'; proposta: PropostaPrescricao; resposta: RespostaCoach } | { status: 'substituida'; por: string }
+type Registro = { id: string; uid: string; expira: number; resultado: ResultadoProposta; tentativa?: PropostaPrescricao; tentativaEm?: number; reservada?: { proposta: PropostaPrescricao; resposta: RespostaCoach } }
 // Resumo curto de cada proposta do coach (nunca o treino inteiro), para o app listar o que aguarda.
 export type ItemIndice = { id: string; nome: string; alunoNome: string; acao: string; resumo: string; expira: number }
 export const MENSAGEM_DESCARTADA = 'Descartada pelo coach no app.'
@@ -67,7 +72,7 @@ export class PropostaTreino extends DurableObject {
   private async registro(uid: string, agora: number): Promise<Registro | null> {
     const registro = await this.ctx.storage.get<Registro>('registro')
     if (!registro || registro.uid !== uid) return null
-    if (registro.resultado.status === 'proposta' && agora >= registro.expira) {
+    if ((registro.resultado.status === 'proposta' || registro.resultado.status === 'ajustes_pedidos') && agora >= registro.expira) {
       registro.resultado = { status: 'expirada' }
       await this.ctx.storage.transaction(async (tx) => {
         await tx.put('registro', registro)
@@ -107,7 +112,7 @@ export class PropostaTreino extends DurableObject {
       const registro = await this.registro(uid, agora)
       if (!registro) return null
       if (somenteConsulta && registro.resultado.status === 'proposta') return registro.resultado
-      if (registro.resultado.status === 'salva' || registro.resultado.status === 'expirada' || registro.resultado.status === 'recusada') return registro.resultado
+      if (registro.resultado.status === 'salva' || registro.resultado.status === 'expirada' || registro.resultado.status === 'recusada' || registro.resultado.status === 'ajustes_pedidos' || registro.resultado.status === 'substituida') return registro.resultado
       const fs = new Firestore(projeto, idToken, fetch, appCheck)
       if (registro.resultado.status === 'resultado_pendente') {
         // Depois de uma resposta perdida só consultamos o marcador, nunca repetimos a escrita.
@@ -166,10 +171,58 @@ export class PropostaTreino extends DurableObject {
       const agora = Date.now()
       const registro = await this.registro(uid, agora)
       if (!registro) return null
-      if (registro.resultado.status !== 'proposta' || registro.tentativa) return registro.resultado
+      if ((registro.resultado.status !== 'proposta' && registro.resultado.status !== 'ajustes_pedidos') || registro.tentativa) return registro.resultado
       registro.resultado = { status: 'recusada', mensagem: MENSAGEM_DESCARTADA }
       await this.persistir(registro, agora)
       return registro.resultado
+    })
+  }
+
+  // O coach pede ajustes: a proposta fica à espera da nova versão do agente (prazo renovado para 72 h).
+  async responder(uid: string, resposta: z.infer<typeof respostaSchema>): Promise<ResultadoProposta | null> {
+    return this.serializar(async () => {
+      const agora = Date.now()
+      const registro = await this.registro(uid, agora)
+      if (!registro) return null
+      if (registro.resultado.status !== 'proposta' || registro.tentativa) return registro.resultado
+      registro.expira = agora + VALIDADE_AJUSTES_MS
+      registro.resultado = { status: 'ajustes_pedidos', proposta: registro.resultado.proposta, resposta: { ...resposta, em: new Date(agora).toISOString() } }
+      await this.ctx.storage.transaction(async (tx) => {
+        await tx.put('registro', registro)
+        await tx.setAlarm(registro.expira)
+      })
+      return registro.resultado
+    })
+  }
+
+  // Reserva atômica para a nova versão `por`: só de proposta em ajustes_pedidos, do mesmo aluno e da mesma ação.
+  // Devolve a versão da nova (anterior + 1); a anterior vira `substituida`. Uma segunda reserva é recusada.
+  async reservarResposta(uid: string, alunoId: string, acao: string, por: string): Promise<{ ok: true; versao: number } | { ok: false; erro: string }> {
+    return this.serializar(async () => {
+      const agora = Date.now()
+      const registro = await this.registro(uid, agora)
+      const r = registro?.resultado
+      if (!registro || r?.status !== 'ajustes_pedidos') return { ok: false as const, erro: 'A proposta indicada em respondeA não aguarda ajustes (ou venceu, ou já foi respondida). Chame respostas_do_coach.' }
+      if (r.proposta.alunoId !== alunoId || r.proposta.acao !== acao) return { ok: false as const, erro: 'respondeA é de outro aluno ou de outra ação.' }
+      registro.reservada = { proposta: r.proposta, resposta: r.resposta }
+      registro.resultado = { status: 'substituida', por }
+      await this.persistir(registro, agora)
+      return { ok: true as const, versao: (r.proposta.versao ?? 1) + 1 }
+    })
+  }
+
+  // Se a nova proposta não foi gravada, a anterior volta a aguardar ajustes (só se a reserva ainda é desta `por`).
+  async desfazerReserva(uid: string, por: string): Promise<void> {
+    await this.serializar(async () => {
+      const agora = Date.now()
+      const registro = await this.registro(uid, agora)
+      if (!registro?.reservada || registro.resultado.status !== 'substituida' || registro.resultado.por !== por) return
+      registro.resultado = { status: 'ajustes_pedidos', ...registro.reservada }
+      delete registro.reservada
+      await this.ctx.storage.transaction(async (tx) => {
+        await tx.put('registro', registro)
+        await tx.setAlarm(Math.max(registro.expira, agora + 1000))
+      })
     })
   }
 
@@ -189,7 +242,7 @@ export class PropostaTreino extends DurableObject {
         })
         return
       }
-      if (registro.resultado.status === 'proposta') {
+      if (registro.resultado.status === 'proposta' || registro.resultado.status === 'ajustes_pedidos') {
         registro.resultado = { status: 'expirada' }
         await this.ctx.storage.transaction(async (tx) => {
           await tx.put('registro', registro)

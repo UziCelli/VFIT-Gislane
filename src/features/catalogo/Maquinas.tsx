@@ -1,17 +1,19 @@
 import { useMemo, useState } from 'react'
 import { EXERCICIOS_ATIVOS } from '../../data/catalogo'
 import type { RazaoPolia, Unidade } from '../../engine/aparelho'
-import { apagarMaquina, gravarMaquina } from '../../lib/acoes'
+import { academiasDosLocais, LIMITES_ACADEMIA, locaisSemAcademia, validarAcademia, type Academia } from '../../lib/academias'
+import { apagarMaquina, criarAcademiasDosLocais, gravarAcademia, gravarMaquina } from '../../lib/acoes'
 import { norm } from '../../lib/busca'
 import { TEXTO_SEM_INTERNET, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import {
-  LIMITES, lerNumero, lerPlaquinhas, locais, nomeDoExercicio, paraEntrada, resumoEscala, TIPOS_MAQUINA, validarMaquina,
+  LIMITES, lerNumero, lerPlaquinhas, nomeDoExercicio, paraEntrada, resumoEscala, TIPOS_MAQUINA, validarMaquina,
   type EntradaMaquina, type Maquina, type TipoMaquina,
 } from '../../lib/maquinas'
-import { Botao, Campo, Cartao, classesOpcao, Msg } from '../../ui'
+import { Botao, Campo, campoBase, Cartao, classesOpcao, Msg } from '../../ui'
 import { BotaoVoltar } from '../../voltar'
 import { useExerciciosProprios } from './useProprios'
+import { useAcademias } from './useAcademias'
 import { useMaquinas } from './useMaquinas'
 
 // Máquinas da academia (épico #255, etapa 5 #260), só coach: cadastrar cada máquina com a escala dela (kg ou nível,
@@ -77,11 +79,11 @@ function EscolherExercicios({ ids, mudar, proprios }: { ids: string[]; mudar: (i
 
 const VAZIA: EntradaMaquina = { nome: '', local: '', tipo: 'maquina', unidade: 'nivel', porLado: false, exercicios: [] }
 
-function Formulario({ inicial, existentes, nome, confirmado, fechar, aviso }: {
-  inicial: Maquina | null; existentes: readonly Maquina[]; nome: string; confirmado: boolean; fechar: () => void; aviso: (t: string) => void
+function Formulario({ inicial, existentes, academias, nome, confirmado, fechar, aviso }: {
+  inicial: Maquina | null; existentes: readonly Maquina[]; academias: readonly Academia[]; nome: string; confirmado: boolean; fechar: () => void; aviso: (t: string) => void
 }) {
   const proprios = useExerciciosProprios().lista
-  const ini = inicial ? paraEntrada(inicial) : { ...VAZIA, local: locais(existentes)[0] ?? '', pilhaIrregular: false }
+  const ini = inicial ? paraEntrada(inicial) : { ...VAZIA, academiaId: academias[0]?.id, pilhaIrregular: false }
   const [f, setF] = useState(ini)
   const [n, setN] = useState({
     incremento: txt(ini.incremento), minimo: txt(ini.minimo), maximo: txt(ini.maximo), complementos: (ini.complementos ?? []).map(txt).join(' '),
@@ -91,7 +93,22 @@ function Formulario({ inicial, existentes, nome, confirmado, fechar, aviso }: {
   const mudar = (x: Partial<EntradaMaquina>) => (setF((a) => ({ ...a, ...x })), setErro(''))
   const num = (k: keyof typeof n) => ({ value: n[k], inputMode: 'decimal' as const, onChange: (e: { target: { value: string } }) => (setN((a) => ({ ...a, [k]: e.target.value })), setErro('')) })
   const polia = f.tipo === 'polia' || f.tipo === 'duasPolias'
-  const sugestoes = locais(existentes)
+  // Academia criada aqui no formulário aparece já no seletor (a lista do servidor chega logo depois).
+  const [criadas, setCriadas] = useState<Academia[]>([])
+  const [novaAcademia, setNovaAcademia] = useState<string | null>(null)
+  const todas = [...academias, ...criadas.filter((c) => !academias.some((a) => a.id === c.id))]
+  const criarAcademia = () => {
+    if (!confirmado) return setErro('Sem internet. Conecte-se para salvar.')
+    const v = validarAcademia({ nome: novaAcademia ?? '' }, todas)
+    if ('erro' in v) return setErro(v.erro ?? '')
+    gravarAcademia(v.id, v.dados).catch((e) => {
+      registrarErro('gravacao', `academias: ${e?.code ?? e}`, e)
+      aviso('Não deu para salvar a academia. Tente de novo.')
+    })
+    setCriadas((c) => [...c, { id: v.id, ...v.dados }])
+    mudar({ academiaId: v.id })
+    setNovaAcademia(null)
+  }
 
   const salvar = () => {
     if (!confirmado) return setErro('Sem internet. Conecte-se para salvar.')
@@ -105,7 +122,10 @@ function Formulario({ inicial, existentes, nome, confirmado, fechar, aviso }: {
         ? { incremento: lerNumero(n.incremento), minimo: lerNumero(n.minimo), maximo: lerNumero(n.maximo), complementos: plaquinhas, niveis: undefined, kgTopo: undefined, kgPlaca: undefined }
         : { niveis, kgTopo: lerNumero(n.kgTopo), kgPlaca: lerNumero(n.kgPlaca), incremento: undefined, minimo: undefined, maximo: undefined, complementos: undefined }),
     }
-    const r = validarMaquina(entrada, existentes, nome, inicial?.id)
+    // O texto "local" acompanha o nome da academia (as regras o exigem; cadastros antigos mantêm o deles).
+    const academia = todas.find((a) => a.id === f.academiaId)
+    if (!academia && !f.local) return setErro('Escolha a academia.')
+    const r = validarMaquina({ ...entrada, academiaId: academia?.id, local: academia?.nome ?? f.local }, existentes, nome, inicial?.id)
     if ('erro' in r) return setErro(r.erro ?? '')
     gravarMaquina(r.id, { ...r.dados }).catch((e) => {
       registrarErro('gravacao', `maquinas: ${e?.code ?? e}`, e)
@@ -119,8 +139,24 @@ function Formulario({ inicial, existentes, nome, confirmado, fechar, aviso }: {
     <Cartao className="mb-3 space-y-3 p-3">
       <p className="text-base font-bold">{inicial ? 'Editar máquina' : 'Adicionar máquina'}</p>
       <Campo rotulo="Nome" placeholder="Ex.: Cadeira Extensora" maxLength={LIMITES.nome} value={f.nome} onChange={(e) => mudar({ nome: e.target.value })} />
-      <Campo rotulo="Onde fica" placeholder="Ex.: Academia Centro" maxLength={LIMITES.local} list="locais-maquinas" value={f.local} onChange={(e) => mudar({ local: e.target.value })} />
-      <datalist id="locais-maquinas">{sugestoes.map((l) => <option key={l} value={l} />)}</datalist>
+      <div>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-slate-400">Onde fica</span>
+          <select aria-label="Onde fica" value={f.academiaId ?? ''} onChange={(e) => mudar({ academiaId: e.target.value || undefined })} className={`${campoBase} min-h-11 px-2 outline-none focus:border-marca-500`}>
+            <option value="">{f.local ? `${f.local} (sem academia)` : 'Escolha a academia'}</option>
+            {todas.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
+          </select>
+        </label>
+        {novaAcademia === null ? (
+          <button type="button" onClick={() => setNovaAcademia('')} className="min-h-11 text-sm font-semibold text-marca-500">+ Nova academia</button>
+        ) : (
+          <div className="mt-2 flex items-end gap-2">
+            <Campo className="min-w-0 flex-1" rotulo="Nova academia" placeholder="Ex.: Academia Centro" maxLength={LIMITES_ACADEMIA.nome} value={novaAcademia} onChange={(e) => setNovaAcademia(e.target.value)} />
+            <Botao tipo="primario" onClick={criarAcademia}>Criar</Botao>
+            <Botao tipo="fantasma" onClick={() => setNovaAcademia(null)}>Cancelar</Botao>
+          </div>
+        )}
+      </div>
       <div>
         <Campo rotulo="Nome para o aluno (opcional)" placeholder={f.nome.trim() || 'Ex.: Extensora 2'} maxLength={LIMITES.rotulo} value={f.rotuloAluno ?? ''} onChange={(e) => mudar({ rotuloAluno: e.target.value })} />
         <p className="mt-1 text-xs text-slate-400">O aluno vê só este nome no treino. O local e a observação ficam só com você.</p>
@@ -175,15 +211,32 @@ function Formulario({ inicial, existentes, nome, confirmado, fechar, aviso }: {
 
 export default function Maquinas({ nome }: { nome: string }) {
   const r = useMaquinas()
+  const academias = useAcademias()
   const semInternet = useSemInternet()
   const [aberto, setAberto] = useState<Maquina | 'nova' | null>(null)
   const [apagando, setApagando] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
-  const porLocal = useMemo(() => {
-    const m = new Map<string, Maquina[]>()
-    for (const x of r.lista) m.set(x.local, [...(m.get(x.local) ?? []), x])
-    return [...m.entries()]
-  }, [r.lista])
+  // Agrupa por academia; sem academia (cadastro antigo), pelo texto do local.
+  const grupos = useMemo(() => {
+    const m = new Map<string, { titulo: string; academia?: Academia; maquinas: Maquina[] }>()
+    for (const x of r.lista) {
+      const academia = academias.lista.find((a) => a.id === x.academiaId)
+      const k = x.academiaId ? `a:${x.academiaId}` : `l:${x.local}`
+      const g = m.get(k) ?? { titulo: academia?.nome ?? x.local, academia, maquinas: [] }
+      g.maquinas.push(x)
+      m.set(k, g)
+    }
+    return [...m.values()].sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'))
+  }, [r.lista, academias.lista])
+  const antigos = locaisSemAcademia(r.lista)
+  const criarDosLocais = () => {
+    if (r.cache || academias.cache) return setMsg('Sem internet. Conecte-se para criar.')
+    criarAcademiasDosLocais(academiasDosLocais(r.lista, academias.lista)).catch((e) => {
+      registrarErro('gravacao', `academias: ${e?.code ?? e}`, e)
+      setMsg('Não deu para criar as academias. Tente de novo.')
+    })
+    setMsg(`Academias criadas: ${antigos.length}.`)
+  }
   const apagar = (m: Maquina) => {
     if (apagando !== m.id) return setApagando(m.id)
     apagarMaquina(m.id).catch((e) => {
@@ -200,20 +253,23 @@ export default function Maquinas({ nome }: { nome: string }) {
       <h1 className="mb-1 text-lg font-bold">Máquinas</h1>
       <p className="mb-3 text-xs text-slate-400">Cada máquina com a escala dela, ligada aos exercícios.</p>
       {aberto ? (
-        <Formulario key={aberto === 'nova' ? 'nova' : aberto.id} inicial={aberto === 'nova' ? null : aberto} existentes={r.lista} nome={nome} confirmado={!r.cache} fechar={() => setAberto(null)} aviso={setMsg} />
+        <Formulario key={aberto === 'nova' ? 'nova' : aberto.id} inicial={aberto === 'nova' ? null : aberto} existentes={r.lista} academias={academias.lista} nome={nome} confirmado={!r.cache} fechar={() => setAberto(null)} aviso={setMsg} />
       ) : (
         <Botao tipo="primario" className="mb-3 w-full" onClick={() => (setAberto('nova'), setMsg(''))} disabled={r.carregando}>
           Adicionar máquina
         </Botao>
+      )}
+      {!aberto && antigos.length > 0 && (
+        <Botao tipo="fantasma" className="mb-3 w-full" onClick={criarDosLocais}>Criar academias a partir dos locais</Botao>
       )}
       <Msg className="mb-3 text-sm text-emerald-300">{msg}</Msg>
       {r.erro && <p className="mb-3 text-sm text-red-300">Não deu para carregar as máquinas.</p>}
       {semInternet && r.carregando && <p className="mb-3 text-sm text-slate-400">{TEXTO_SEM_INTERNET}</p>}
       {!r.carregando && !r.erro && r.lista.length === 0 && <p className="text-sm text-slate-400">Nenhuma máquina cadastrada ainda.</p>}
 
-      {porLocal.map(([local, maquinas]) => (
-        <section key={local} className="mb-4">
-          <h2 className="mb-2 text-sm font-bold text-slate-300">{local} · {maquinas.length}</h2>
+      {grupos.map(({ titulo, academia, maquinas }) => (
+        <section key={academia?.id ?? `l:${titulo}`} className="mb-4">
+          <h2 className="mb-2 text-sm font-bold text-slate-300">{titulo} · {maquinas.length}</h2>
           <ul className="space-y-2">
             {maquinas.map((m) => (
               <li key={m.id}>

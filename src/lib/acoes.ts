@@ -67,6 +67,8 @@ import { inicioDoProximo } from './fimMeso'
 import { proximoMesoId } from './proximoMesoId'
 import { VERSAO_PRIVACIDADE } from './privacidade'
 import { problemaSenha } from './senha'
+import { deDoc as deDocMaquina, novaRef, type DocMaquina } from './maquinas'
+import { planoDeMaquinas } from './academias'
 import { avisarCoach, avisarPagamentoConfirmado, desinscreverAvisos } from './push'
 import { totalLados } from './lados'
 import marca from '@marca/marca.json'
@@ -953,3 +955,37 @@ export const garantirRefMaquina = (id: string, nova: string) =>
     return nova
   })
 export const apagarMaquina = (id: string) => deleteDoc(doc(db, 'maquinas', id))
+
+// Academias (academias/{id}, só coach): dados de validarAcademia em academias.ts.
+export const gravarAcademia = (id: string, dados: Record<string, unknown>) => setDoc(doc(db, 'academias', id), { ...dados, em: serverTimestamp() })
+export const apagarAcademia = (id: string) => deleteDoc(doc(db, 'academias', id))
+// Ação explícita do coach: uma academia por local antigo e `academiaId` nas máquinas dele. Cadastro sem `ref` ganha uma
+// (as regras exigem `ref` em toda gravação de máquina). `dados` ausente = academia que já existe. Um lote só: ou tudo, ou nada.
+export function criarAcademiasDosLocais(grupos: { id: string; dados?: Record<string, unknown>; maquinas: { id: string; ref?: string }[] }[]) {
+  const lote = writeBatch(db)
+  for (const g of grupos) {
+    if (g.dados) lote.set(doc(db, 'academias', g.id), { ...g.dados, em: serverTimestamp() })
+    for (const m of g.maquinas) lote.update(doc(db, 'maquinas', m.id), { academiaId: g.id, ...(m.ref ? {} : { ref: novaRef() }), em: serverTimestamp() })
+  }
+  return lote.commit()
+}
+
+// Depois de salvar uma proposta do agente: se o aluno tem academia, completa só os slots sem máquina que têm exatamente
+// 1 máquina nela (nada é removido nem escolhido). Precisa do servidor (offline falha e o chamador só avisa).
+// Devolve quantos exercícios ficaram com mais de uma máquina (o coach escolhe no editor).
+export async function associarMaquinasDaProposta(mesoId: string): Promise<{ pendentes: number }> {
+  const d = await getDocFromServer(doc(db, 'mesos', mesoId))
+  const alunoId = d.data()?.alunoId
+  if (typeof alunoId !== 'string') return { pendentes: 0 }
+  const academiaId = (await getDocFromServer(doc(db, 'usuarios', alunoId))).data()?.academiaId
+  if (typeof academiaId !== 'string') return { pendentes: 0 }
+  const maquinas = (await getDocsFromServer(collection(db, 'maquinas'))).docs.map((x) => deDocMaquina({ ...(x.data() as DocMaquina), id: x.id }))
+  const meso = docParaMeso({ ...(d.data() as MesoDoc) })
+  const r = planoDeMaquinas(meso, academiaId, maquinas, {}, true)
+  if (JSON.stringify(r.meso) !== JSON.stringify(meso)) await salvarMeso(mesoId, alunoId, d.data()!.nome, r.meso).gravado
+  return { pendentes: r.escolher.length }
+}
+
+// Academia do aluno (null = sem academia). As máquinas dos treinos são aplicadas à parte (salvarMeso).
+export const atribuirAcademia = (uid: string, academiaId: string | null) =>
+  updateDoc(doc(db, 'usuarios', uid), { academiaId: academiaId ?? deleteField() })

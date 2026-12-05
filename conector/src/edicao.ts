@@ -7,15 +7,16 @@ import { ErroConector } from './firestore'
 
 const treino = z.number().int().min(1).max(7)
 const semanas = z.array(z.number().int().min(1).max(12)).min(1).max(12)
+const motivo = z.string().min(1).max(200).optional().describe('Por que desta alteração (1 frase, aparece para o coach).')
 const dadosMetodo = metodoSchema.omit({ ativo: true, semana: true, treino: true, exercicio: true, metodo: true, grupo: true, escopo: true }).partial()
 export const alteracaoSchema = z.discriminatedUnion('tipo', [
-  z.object({ tipo: z.literal('adicionar'), treino, nome, referencia: id.optional(), antesDeSlotId: id.optional() }).strict(),
-  z.object({ tipo: z.literal('substituir'), slotId: id, nome }).strict(),
-  z.object({ tipo: z.literal('remover'), slotId: id }).strict(),
-  z.object({ tipo: z.literal('mover'), slotId: id, antesDeSlotId: id.optional() }).strict(),
-  z.object({ tipo: z.literal('prescricao'), slotId: id, semanas, reps: repsSchema.min(1), pausaS: z.number().min(0).max(3600).optional(), doisLados: z.boolean().optional() }).strict(),
-  z.object({ tipo: z.literal('metodo'), slotIds: z.array(id).min(1).max(10), semanas, metodo: z.enum(METODOS), remover: z.boolean().optional(), escopo: metodoSchema.shape.escopo.optional(), ajustes: dadosMetodo.optional() }).strict(),
-  z.object({ tipo: z.literal('configurar'), inicio: z.iso.date().optional(), semanas: z.number().int().min(1).max(12).optional(), frequencia: treino.optional(), dias: z.array(z.number().int().min(0).max(6)).max(7).optional(), pausaS: z.number().min(0).max(3600).optional(), pausaPrincipaisS: z.number().min(0).max(3600).optional(), tempoLimiteMin: z.number().int().min(1).max(600).optional(), progressaoPct: z.number().min(0).max(100).optional() }).strict(),
+  z.object({ tipo: z.literal('adicionar'), treino, nome, referencia: id.optional(), antesDeSlotId: id.optional(), motivo }).strict(),
+  z.object({ tipo: z.literal('substituir'), slotId: id, nome, motivo }).strict(),
+  z.object({ tipo: z.literal('remover'), slotId: id, motivo }).strict(),
+  z.object({ tipo: z.literal('mover'), slotId: id, antesDeSlotId: id.optional(), motivo }).strict(),
+  z.object({ tipo: z.literal('prescricao'), slotId: id, semanas, reps: repsSchema.min(1), pausaS: z.number().min(0).max(3600).optional(), doisLados: z.boolean().optional(), motivo }).strict(),
+  z.object({ tipo: z.literal('metodo'), slotIds: z.array(id).min(1).max(10), semanas, metodo: z.enum(METODOS), remover: z.boolean().optional(), escopo: metodoSchema.shape.escopo.optional(), ajustes: dadosMetodo.optional(), motivo }).strict(),
+  z.object({ tipo: z.literal('configurar'), inicio: z.iso.date().optional(), semanas: z.number().int().min(1).max(12).optional(), frequencia: treino.optional(), dias: z.array(z.number().int().min(0).max(6)).max(7).optional(), pausaS: z.number().min(0).max(3600).optional(), pausaPrincipaisS: z.number().min(0).max(3600).optional(), tempoLimiteMin: z.number().int().min(1).max(600).optional(), progressaoPct: z.number().min(0).max(100).optional(), motivo }).strict(),
 ])
 export type Alteracao = z.infer<typeof alteracaoSchema>
 // Aceita o nome atual, o novo (gerado) e os apelidos: o app já grava o nome novo (épico #255).
@@ -36,7 +37,7 @@ export function aplicarAlteracoes(base: Meso, alteracoes: Alteracao[]): Meso {
   for (const a of alteracoes) {
     if ('semanas' in a && Array.isArray(a.semanas) && (new Set(a.semanas).size !== a.semanas.length || a.semanas.some((w) => w > m.semanas))) erro('Confira as semanas da alteração.')
     if (a.tipo === 'configurar') {
-      const { tipo: _tipo, ...config } = a
+      const { tipo: _tipo, motivo: _motivo, ...config } = a
       const n = a.semanas ?? m.semanas, f = a.frequencia ?? m.frequencia
       const linhas = (l: (number | null)[][], iso = false) => redimensionar(l, n, () => iso ? linhaIsometrica() : [8, 8, 8, null, null, null])
       m = { ...m, ...config, divisao: redimensionar(m.divisao, f, () => []), progressao: { principais: linhas(m.progressao.principais), auxiliares: linhas(m.progressao.auxiliares), ...(m.progressao.padrao && { padrao: linhas(m.progressao.padrao) }) }, progressaoExercicio: Object.fromEntries(Object.entries(m.progressaoExercicio ?? {}).map(([k, l]) => [k, linhas(l, m.divisao.flat().some((s) => s.slotId === k && isometrico(s)))])), metodos: m.metodos.filter((x) => x.semana <= n && x.treino <= f), trocas: Object.fromEntries(Object.entries(m.trocas ?? {}).filter(([k]) => { const [w, t] = k.split('-').map(Number); return w <= n && t <= f })), adicoes: Object.fromEntries(Object.entries(m.adicoes ?? {}).filter(([k]) => { const [w, t] = k.split('-').map(Number); return w <= n && t <= f })) }

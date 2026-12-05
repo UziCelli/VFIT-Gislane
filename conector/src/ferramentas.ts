@@ -7,6 +7,7 @@ import { fichaAnamnese, lerAnamnese, maisRecente, pausadoSaude, sinaisAtencao } 
 import { lerAvaliacao } from '../../src/lib/avaliacao'
 import { lerCheckin } from '../../src/lib/checkin'
 import { docParaMeso, docsParaRegistros, docsParaRegistrosReps, type MesoSalvo, type RegistroDoc } from '../../src/lib/conversores'
+import { deDoc as proprioDeDoc, type DocProprio } from '../../src/lib/catalogoProprio'
 import { lerDor } from '../../src/lib/dor'
 import { fimISO } from '../../src/lib/relatorio'
 import { semanaAtual } from '../../src/lib/treino'
@@ -61,14 +62,34 @@ async function aluno(fs: Firestore, alunoId: string) {
   return u
 }
 
+// Academia do aluno e as máquinas dela com os exercícios que atendem (nomes legíveis). Sem academia: null e lista vazia.
+async function academiaDoAluno(fs: Firestore, academiaId: unknown) {
+  if (typeof academiaId !== 'string' || !/^a-[a-z0-9-]{1,78}$/.test(academiaId)) return { academia: null, maquinasDisponiveis: [] }
+  const [acad, maquinas] = await Promise.all([fs.doc(`academias/${academiaId}`), fs.consulta('maquinas', 'academiaId', academiaId)])
+  if (!acad) return { academia: null, maquinasDisponiveis: [] }
+  const lista = maquinas.map((m) => ({ nome: texto(m.dados.nome), ids: Array.isArray(m.dados.exercicios) ? (m.dados.exercicios as unknown[]).filter((x): x is string => typeof x === 'string') : [] }))
+  const nomes = new Map(catalogo.flatMap((g) => g.exercicios.map((e) => [e.id, e.nome] as const)))
+  // Exercício cadastrado pelo coach (id 'p-…') não está no catálogo base: só busca se alguma máquina o usa.
+  if (lista.some((m) => m.ids.some((id) => !nomes.has(id)))) {
+    for (const d of await fs.consulta('exerciciosProprios')) {
+      try { nomes.set(d.id, proprioDeDoc({ ...(d.dados as unknown as DocProprio), id: d.id }).nome) } catch { /* documento fora do formato: fica pelo id */ }
+    }
+  }
+  return {
+    academia: { nome: texto(acad.dados.nome) },
+    maquinasDisponiveis: lista.map((m) => ({ nome: m.nome, exercicios: m.ids.map((id) => nomes.get(id) ?? id) })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
+  }
+}
+
 export async function verAluno(fs: Firestore, alunoId: string) {
   const u = await aluno(fs, alunoId)
-  const [anamneses, avaliacoes, notas, dores, checkins] = await Promise.all([
+  const [anamneses, avaliacoes, notas, dores, checkins, local] = await Promise.all([
     fs.consulta('anamneses', 'alunoId', alunoId),
     fs.consulta('avaliacoes', 'alunoId', alunoId),
     fs.doc(`notas/${alunoId}`),
     fs.consulta('fisioDores', 'alunoId', alunoId),
     fs.consulta('fisioCheckins', 'alunoId', alunoId),
+    academiaDoAluno(fs, u.dados.academiaId),
   ])
   const lidas = anamneses.flatMap((d) => lerAnamnese(d.id, d.dados) ?? [])
   const an = maisRecente(lidas)
@@ -85,6 +106,7 @@ export async function verAluno(fs: Firestore, alunoId: string) {
       ficha: fichaAnamnese(an.r),
     },
     ultimaAvaliacao: av ?? null,
+    ...(local.academia && local),
     notasDoAluno: (notas?.dados.exercicios ?? {}) as Record<string, string>,
     dores: dores.flatMap((d) => lerDor(d.id, d.dados) ?? []).sort((x, y) => em(y.em) - em(x.em)).slice(0, 20)
       .map((d) => ({ em: isoMs(d.em), exercicio: d.exercicio, local: d.articulacao, tipo: d.tipo, intensidade: d.intensidade, momento: d.momento, texto: d.texto, respostaDoCoach: d.resposta })),

@@ -55,7 +55,7 @@ import AvisoEstimativaRm from './AvisoEstimativaRm'
 import { textosVoz, useTextosVoz, VozTreino, type Voz } from './voz'
 import PerguntaRir from './PerguntaRir'
 import { Demonstracao, useDemos } from '../videos/Demonstracao'
-import { idDoCatalogo, type FonteDemo } from '../../lib/videos'
+import { idDoVideo, type FonteDemo } from '../../lib/videos'
 import { chaveExercicio, resumoPorExercicio, VIDEOS_PRIVADOS, type DocMidia, type Resumo } from '../../lib/midias'
 import VideosDoCartao from '../videos/VideosDoCartao'
 import { envioPendentes } from '../../lib/envioVideo'
@@ -1259,7 +1259,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               rir={rirFeito[chave]?.[slot]?.[e.n - 1] ?? null}
               dropsAbertos={dropsAbertos}
               pesoKg={perfil?.pesoKg}
-              demo={demos?.get(idDoCatalogo(nome) ?? '')}
+              demo={demos?.get(idDoVideo(nome))}
               videos={videosPorEx ? (videosPorEx.get(chaveExercicio(nome)) ?? SEM_VIDEOS) : null}
               vivo={vivo}
             />

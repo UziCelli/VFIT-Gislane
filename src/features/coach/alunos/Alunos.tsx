@@ -20,6 +20,7 @@ import { Avatar } from '../../../avatar'
 import type { Foto } from '../../../lib/acesso'
 import { contaDoDia, PIX, reais } from '../../aluno/PagarPix'
 import EnviarAviso from './EnviarAviso'
+import EscolherAcademia from './AcademiaAluno'
 import EditorFixos from '../agenda/EditorFixos'
 import AgendarAvaliacao from '../../agenda/AgendarAvaliacao'
 import { IcEngrenagem, IcPlay } from '../../../icones'
@@ -365,6 +366,7 @@ export default function Alunos() {
               <div className="w-full space-y-3 pb-2">
                 <FormularioData padrao={dataPadrao(a)} onConfirmar={(v) => liberar(a.id, v)} onCancelar={() => setEditando(null)} />
                 {a.status === 'ativo' && !a.presencial && <EscolherPlano a={a} planos={planos} onErro={() => setErro('Não deu para gravar. Tente de novo.')} bloqueio={(p) => bloqueioPlano(a, p, 'trocar o plano')} onBloqueio={setErro} />}
+                <EscolherAcademia a={a} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />
                 {PIX && <Mensalidade key={a.mensalidade ?? 'sem'} a={a} onSalvo={() => setEditando(null)} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />}
               </div>
             ) : (

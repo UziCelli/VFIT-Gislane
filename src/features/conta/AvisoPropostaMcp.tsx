@@ -6,7 +6,9 @@ export const ROTA_PROPOSTAS = '/confirmar-treino-mcp'
 export const rotaDaProposta = (id: string) => `${ROTA_PROPOSTAS}?id=${id}`
 
 // Aviso fixo no topo do painel: aparece sozinho quando o assistente prepara um treino.
-export function AvisoPropostaMcp({ propostas }: { propostas: PropostaPendente[] }) {
+export function AvisoPropostaMcp({ propostas: todas }: { propostas: PropostaPendente[] }) {
+  // Com ajustes pedidos o coach já decidiu: aguarda a nova versão do assistente.
+  const propostas = todas.filter((p) => p.status !== 'ajustes_pedidos')
   if (!propostas.length) return null
   const uma = propostas.length === 1 ? propostas[0] : null
   return (

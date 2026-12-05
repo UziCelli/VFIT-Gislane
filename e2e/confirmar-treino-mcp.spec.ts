@@ -32,7 +32,9 @@ test('confere todas as semanas e tenta salvar novamente após falha', async ({ p
   await expect(page.locator('strong:visible').filter({ hasText: 'Agachamento Livre Halter' }).first()).toBeVisible()
   await page.getByText('Treino atual antes da alteração').click()
   await expect(page.getByText(/S1: 6 reps/)).toBeVisible()
-  await expect(page.getByText(/carga por etapa: 12 kg/)).toBeVisible()
+  // A carga fixa da etapa é legado (a carga do drop sai da carga feita na série): não aparece mais.
+  await expect(page.getByText(/reps por etapa: 6/)).toBeVisible()
+  await expect(page.getByText(/carga por etapa/)).toHaveCount(0)
   await page.getByText('Semana 2', { exact: true }).click()
   await expect(page.getByText(/S1: 10 reps/)).toBeVisible()
   await page.getByRole('button', { name: 'Salvar treino' }).click()

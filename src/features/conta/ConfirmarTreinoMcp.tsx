@@ -18,7 +18,14 @@ function ListaPropostas({ pendentes, verificando }: { pendentes: PropostaPendent
     if (!confirm(`Descartar a proposta de treino de ${p.alunoNome}? O assistente não poderá mais salvá-la.`)) return
     setErro('')
     setOcultos((o) => [...o, p.id])
-    try { await descartarProposta(p.id) } catch (e) {
+    try {
+      const r = await descartarProposta(p.id)
+      // O servidor não descarta o que já começou a ser salvo (ex.: em outra aba): volta para a lista com a orientação.
+      if (r.status === 'proposta' || r.status === 'resultado_pendente') {
+        setOcultos((o) => o.filter((x) => x !== p.id))
+        setErro('Esta proposta já começou a ser salva e não pode ser descartada. Toque nela para conferir se o treino foi salvo.')
+      }
+    } catch (e) {
       setOcultos((o) => o.filter((x) => x !== p.id))
       setErro(e instanceof Error ? e.message : 'Não foi possível descartar a proposta.')
     }

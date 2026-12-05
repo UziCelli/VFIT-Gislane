@@ -1,0 +1,30 @@
+name: Navegador e emuladores
+description: Chromium do Playwright e emuladores do Firebase, com cache entre execuções. Rodar depois do npm ci.
+runs:
+  using: composite
+  steps:
+    - name: Versões
+      id: versoes
+      shell: bash
+      run: |
+        echo "playwright=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+        echo "firebase=$(node -p "require('firebase-tools/package.json').version")" >> "$GITHUB_OUTPUT"
+    - name: Cache do Chromium
+      id: cache-navegador
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.versoes.outputs.playwright }}
+    - name: Cache dos emuladores
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/firebase/emulators
+        key: firebase-emuladores-${{ runner.os }}-${{ steps.versoes.outputs.firebase }}
+    - name: Instalar Chromium
+      if: steps.cache-navegador.outputs.cache-hit != 'true'
+      shell: bash
+      run: npx playwright install --with-deps chromium
+    - name: Dependências do sistema para o Chromium
+      if: steps.cache-navegador.outputs.cache-hit == 'true'
+      shell: bash
+      run: npx playwright install-deps chromium

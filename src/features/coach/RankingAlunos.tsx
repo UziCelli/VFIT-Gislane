@@ -222,7 +222,7 @@ export default function RankingAlunos() {
       : `Contagem ${periodoTexto} (semana de segunda a domingo).`
     : 'Meso atual, 4 últimas semanas.'
   return (
-    <Pagina titulo="Ranking de evolução" voltar={<BotaoVoltar para="/" />}>
+    <Pagina titulo="Ranking de evolução" voltar={<BotaoVoltar para="/" soCelular />}>
       <div role="tablist" aria-label="Quadro do ranking" className="mb-3 flex gap-2 overflow-x-auto">
         {ABAS.map(([k, t]) => (
           <button

@@ -1,6 +1,8 @@
 // Seletor "Treino | Físio | Referências | Vídeos" no topo da aba Guias do coach.
 // Fica montado entre as quatro rotas (GuiasCoach): a pílula desliza até a aba tocada só com transição CSS de transform
 // (roda na GPU, sem medir layout; ver a nota da Bolha em vidro.tsx).
+import { trocarRota } from '../../rota'
+
 export type Guia = 'treino' | 'fisio' | 'referencias' | 'videos'
 const ABAS: { id: Guia; href: string; rotulo: string }[] = [
   { id: 'treino', href: '#/metodos', rotulo: 'Treino' },
@@ -23,6 +25,7 @@ export default function SeletorGuia({ ativo }: { ativo: Guia }) {
         <a
           key={a.id}
           href={a.href}
+          onClick={(e) => { e.preventDefault(); trocarRota(a.href.slice(1)) }} // irmãs da mesma tela: não cria entrada no histórico
           aria-current={a.id === ativo ? 'page' : undefined}
           className={`relative flex min-h-11 items-center justify-center rounded-lg text-sm font-semibold transition-colors duration-300 ${a.id === ativo ? 'text-white' : 'text-slate-300'}`}
         >

@@ -13,7 +13,8 @@ export const flash = { texto: '' }
 // Parte comum dos campos de formulário; cada campo soma padding/largura/foco.
 export const campoBase = 'rounded-lg border border-slate-700 bg-slate-950 text-base text-slate-100'
 
-// `voltar`: o <BotaoVoltar> da tela (src/voltar.tsx); aba não tem.
+// `voltar`: o <BotaoVoltar> da tela (src/voltar.tsx). Só telas em que se entra vindo de outra; aba do menu principal não tem
+// (e trocar entre funções irmãs da mesma tela não cria entrada: ver `trocarRota`).
 export const Pagina = ({ titulo, acoes, voltar, children }: { titulo: ReactNode; acoes?: ReactNode; voltar?: ReactNode; children: ReactNode }) => (
   <main className="mx-auto max-w-6xl px-4 py-6">
     {voltar && <div className="-mt-3">{voltar}</div>}

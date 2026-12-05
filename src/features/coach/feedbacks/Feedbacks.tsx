@@ -10,7 +10,6 @@ import { TEXTO_SEM_INTERNET, useLista, useSemInternet } from '../../../lib/hooks
 import { IcEstrela } from '../../../icones'
 import { Botao, classesOpcao, Msg, Pagina } from '../../../ui'
 import { Quadro } from '../../../vidro'
-import { BotaoVoltar } from '../../../voltar'
 import BotaoCompartilhar from '../../evolucao/BotaoCompartilhar'
 import { gerarCartaoDepoimento, type DadosDepoimento } from './cartaoDepoimento'
 
@@ -99,7 +98,7 @@ export default function Feedbacks() {
   const maxSemana = Math.max(1, ...semanas)
   const lista = filtrar(fb.dados, filtro)
   return (
-    <Pagina titulo="Feedbacks" voltar={<BotaoVoltar para="/" />}>
+    <Pagina titulo="Feedbacks">
       <Quadro className="mb-3 flex items-center gap-4">
         <div className="shrink-0">
           <p className="flex items-center gap-1 font-display text-3xl font-extrabold"><IcEstrela cheia className="size-6 text-amber-400" />{mediaTexto(media)}</p>

@@ -220,7 +220,7 @@ const passos = (nome: string): Passo[] => [
   {
     rotulo: 'Passo 5',
     titulo: 'Acompanhe sem esforço',
-    texto: 'O Início mostra quem treinou hoje, quem sumiu e quem vence. Em Alertas: reps abaixo da meta e treinos longos. Em "Ver semanas", o feito contra o prescrito.',
+    texto: 'O Início mostra quem treinou hoje, quem sumiu e quem vence. Em Alertas: reps abaixo da meta e treinos longos. Em "Ver o que ele fez", o feito contra o prescrito.',
     ilustracao: <Palco><Acompanhar /></Palco>,
   },
   {

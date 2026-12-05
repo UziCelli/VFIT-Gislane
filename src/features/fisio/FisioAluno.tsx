@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 import { metodoFisio, metodoLiberavel, type OrientacaoFisio } from '../../lib/fisio'
 import { TEXTO_SEM_INTERNET, useSemInternet } from '../../lib/hooks'
 import { Aviso, Cartao } from '../../ui'
-import { BotaoVoltar } from '../../voltar'
 import BotaoSinal from './BotaoSinal'
 import ConteudoMetodo from './ConteudoMetodo'
 import { type RelatoDor } from '../../lib/dor'
@@ -25,7 +24,6 @@ export default function FisioAluno({ uid, pausado = false }: { uid: string; paus
     return prog.progressao.filter((p) => p.articulacoes.some((a) => regioes.has(a)))
   }, [prog.progressao, dores.todos])
   return <main className="mx-auto max-w-md space-y-4 px-4 py-4">
-    <BotaoVoltar para="/conta" />
     <h1 className="text-2xl font-bold">Físio · minhas orientações</h1>
     <p className="text-sm text-slate-300">Orientações individuais enviadas pelo seu coach. Não substituem avaliação de médico ou fisioterapeuta.</p>
     {pausado && <Aviso>Seu treino está pausado por saúde. Os protocolos ficam ocultos até o seu coach conversar com você e liberar. Você ainda pode consultar os alertas e relatar um sinal.</Aviso>}

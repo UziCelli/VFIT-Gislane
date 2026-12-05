@@ -1,7 +1,7 @@
 import { collection, doc, query, where } from 'firebase/firestore'
 import { m, useReducedMotion } from 'motion/react'
 import { suave } from '../../movimento'
-import { useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { evolucaoExercicio } from '../../engine'
 import type { Usuario } from '../../lib/acesso'
 import { diaSP } from '../../lib/acesso'
@@ -27,10 +27,10 @@ const segunda = (dia: number) => dia - ((dia + 3) % 7)
 const dataCurta = (dia: number) => new Date(dia * 86_400_000).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'UTC' })
 const plural = (n: number, um: string, varios: string) => (n === 1 ? um : varios)
 
-function Faixa({ frac, className = 'bg-marca-500' }: { frac: number; className?: string }) {
+function Faixa({ frac, className = 'bg-marca-500', fina = false }: { frac: number; className?: string; fina?: boolean }) {
   const quieto = useReducedMotion()
   return (
-    <div className="h-2 overflow-hidden rounded bg-slate-800">
+    <div className={`${fina ? 'h-1.5' : 'h-2'} overflow-hidden rounded bg-slate-800`}>
       <m.div
         className={`h-full origin-left rounded ${className}`}
         style={{ width: `${Math.max(3, Math.round(Math.min(1, frac) * 100))}%` }}
@@ -42,7 +42,13 @@ function Faixa({ frac, className = 'bg-marca-500' }: { frac: number; className?:
   )
 }
 
-const Titulo = ({ children }: { children: string }) => <h2 className="mb-3 font-semibold">{children}</h2>
+// Título de seção: escala fixa + 1 linha de apoio opcional.
+const Titulo = ({ children, apoio }: { children: string; apoio?: string }) => (
+  <div className="mb-3">
+    <h2 className="text-base font-semibold">{children}</h2>
+    {apoio && <p className="text-xs text-slate-400">{apoio}</p>}
+  </div>
+)
 
 export function Painel({ uid, nome, voltar, compartilhar = false, resumido = false, coach = false }: { uid: string; nome: string; voltar?: string; compartilhar?: boolean; resumido?: boolean; coach?: boolean }) {
   const mesosL = useLista<MesoSalvo & { id: string }>(useMemo(() => query(collection(db, 'mesos'), where('alunoId', '==', uid)), [uid]))
@@ -88,27 +94,54 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
     return rms.length || esforco ? { ultimo: rms.length ? rms[rms.length - 1] : null, tendencia: tendenciaRm(rms), esforco, n: rms.length } : null
   }, [coach, mesos, regsL.dados, mesoId, nomeSel])
 
-  const cabeca = (
+
+  const seletor = atual && mesos.length > 1 && (
+    // Pílula deslizante só com transform CSS (mesmo padrão do SeletorGuia).
+    <div className="relative grid w-44 shrink-0 grid-cols-2 gap-1 rounded-xl border border-slate-700 bg-slate-900 p-1" role="group" aria-label="Período">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-0.75rem)/2)] rounded-lg bg-marca-600 transition-transform duration-[550ms] ease-[var(--mola-suave)] motion-reduce:transition-none"
+        style={{ transform: `translateX(${soMeso ? 'calc(100% + 0.25rem)' : '0'})` }}
+      />
+      {[false, true].map((v) => (
+        <button
+          key={String(v)}
+          aria-pressed={soMeso === v}
+          onClick={() => setSoMeso(v)}
+          className={`relative min-h-11 rounded-lg text-sm font-semibold transition-colors duration-300 ${soMeso === v ? 'text-white' : 'text-slate-300'}`}
+        >
+          {v ? 'Este meso' : 'Tudo'}
+        </button>
+      ))}
+    </div>
+  )
+  const cabeca = (comSeletor: boolean) => (
     <>
       {voltar && <BotaoVoltar para={voltar} />}
-      <h1 className="mb-3 text-lg font-bold">Evolução</h1>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-lg font-bold">Evolução</h1>
+          {coach && nome && <p className="truncate text-sm text-slate-400">{nome}</p>}
+        </div>
+        {comSeletor && seletor}
+      </div>
     </>
   )
   const base = 'mx-auto max-w-md px-4 py-4 lg:max-w-3xl'
   if (mesosL.carregando || regsL.carregando)
     return (
       <main className={base}>
-        {cabeca}
+        {cabeca(false)}
         <Centro>Carregando…</Centro>
       </main>
     )
   if (p.totalTreinos === 0)
     return (
       <main className={base}>
-        {cabeca}
+        {cabeca(false)}
         <Cartao className="py-8 text-center">
-          <p className="text-lg font-semibold">{semInternet ? TEXTO_SEM_INTERNET : 'Seu primeiro treino vai aparecer aqui'}</p>
-          {!semInternet && <p className="mt-1 text-sm text-slate-400">Cada treino feito entra na sua evolução.</p>}
+          <p className="text-lg font-semibold">{semInternet ? TEXTO_SEM_INTERNET : coach ? 'Ainda sem treinos registrados.' : 'Seu primeiro treino vai aparecer aqui'}</p>
+          {!semInternet && !coach && <p className="mt-1 text-sm text-slate-400">Cada treino feito entra na sua evolução.</p>}
         </Cartao>
       </main>
     )
@@ -128,43 +161,43 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
   })
 
   const grade = (
-    <>
-            <Titulo>Seus últimos 3 meses</Titulo>
-            <div className="grid grid-flow-col grid-cols-12 grid-rows-7 gap-1" role="img" aria-label={`${p.dias.length} dias treinados nos últimos 84 dias${cardio.size ? ` e ${cardio.size} ${plural(cardio.size, 'dia', 'dias')} de cardio` : ''}`}>
-              {Array.from({ length: 84 }, (_, i) => {
-                const dia = inicioGrade + Math.floor(i / 7) * 7 + (i % 7)
-                const cor =
-                  dia > hoje ? 'bg-transparent'
-                  : treinou.has(dia) ? `bg-marca-400${cardio.has(dia) ? ' ring-2 ring-inset ring-teal-300' : ''}`
-                  : cardio.has(dia) ? 'bg-teal-400/80'
-                  : 'bg-slate-800'
-                return <div key={dia} title={dataCurta(dia)} className={`aspect-square rounded-sm ${cor}`} />
-              })}
-            </div>
-            {cardio.size > 0 && (
-              <p className="mt-2 text-xs text-slate-400">
-                <span aria-hidden className="mr-1 inline-block size-2.5 rounded-sm bg-marca-400 align-middle" /> Treino ·{' '}
-                <span aria-hidden className="mr-1 inline-block size-2.5 rounded-sm bg-teal-400/80 align-middle" /> Cardio
-              </p>
-            )}
-    </>
+    <div className="grid grid-flow-col grid-cols-12 grid-rows-7 gap-1" role="img" aria-label={`${p.dias.length} dias treinados nos últimos 84 dias${cardio.size ? ` e ${cardio.size} ${plural(cardio.size, 'dia', 'dias')} de cardio` : ''}`}>
+      {Array.from({ length: 84 }, (_, i) => {
+        const dia = inicioGrade + Math.floor(i / 7) * 7 + (i % 7)
+        const cor =
+          dia > hoje ? 'bg-transparent'
+          : treinou.has(dia) ? `bg-marca-400${cardio.has(dia) ? ' ring-2 ring-inset ring-teal-300' : ''}`
+          : cardio.has(dia) ? 'bg-teal-400/80'
+          : 'bg-slate-800'
+        return <div key={dia} title={dataCurta(dia)} className={`aspect-square rounded-sm ${cor}`} />
+      })}
+    </div>
+  )
+  const legendaGrade = cardio.size > 0 && (
+    <p className="mt-2 text-xs text-slate-400">
+      <span aria-hidden className="mr-1 inline-block size-2.5 rounded-sm bg-marca-400 align-middle" /> Treino ·{' '}
+      <span aria-hidden className="mr-1 inline-block size-2.5 rounded-sm bg-teal-400/80 align-middle" /> Cardio
+    </p>
   )
   const barras = (
     <>
-            <div className="relative mt-4 flex h-24 items-end gap-1">
-              {p.porSemana.map((s) => (
-                <div key={s.inicio} className="flex h-full flex-1 flex-col justify-end" title={`Semana de ${dataCurta(s.inicio)}: ${s.feitos}`}>
-                  <div className={`rounded-t ${s.feitos ? 'bg-marca-500' : 'bg-slate-800'}`} style={{ height: `${Math.max(4, (s.feitos / maxSemana) * 100)}%` }} />
-                </div>
-              ))}
-              {p.meta != null && (
-                <div className="pointer-events-none absolute inset-x-0 border-t border-dashed border-amber-300" style={{ bottom: `${(p.meta / maxSemana) * 100}%` }} />
-              )}
-            </div>
-            {cardio.size > 0 && <p className="mt-2 text-sm text-slate-400">Cardio: {cardio.size} {plural(cardio.size, 'dia', 'dias')} nos últimos 3 meses</p>}
-            <p className="mt-2 text-sm text-slate-400">
-              Média de {fmt(p.mediaSemanal)} por semana{p.meta != null && ` · meta ${p.meta} por semana`}
-            </p>
+      <div className="relative flex h-24 items-end gap-1">
+        {p.porSemana.map((s) => (
+          <div key={s.inicio} className="flex h-full flex-1 flex-col justify-end" title={`Semana de ${dataCurta(s.inicio)}: ${s.feitos}`}>
+            <div className={`rounded-t ${s.feitos ? 'bg-marca-500' : 'bg-slate-800'}`} style={{ height: `${Math.max(4, (s.feitos / maxSemana) * 100)}%` }} />
+          </div>
+        ))}
+        {p.meta != null && (
+          <div className="pointer-events-none absolute inset-x-0 border-t border-dashed border-amber-300" style={{ bottom: `${(p.meta / maxSemana) * 100}%` }} />
+        )}
+      </div>
+      <p className="mt-2 text-sm text-slate-300">Média de {fmt(p.mediaSemanal)} por semana</p>
+      {p.meta != null && (
+        <p className="mt-1 flex items-center gap-2 text-xs text-slate-400">
+          <span aria-hidden className="w-5 border-t border-dashed border-amber-300" /> Meta: {p.meta} por semana
+        </p>
+      )}
+      {cardio.size > 0 && <p className="mt-1 text-xs text-slate-400">Cardio: {cardio.size} {plural(cardio.size, 'dia', 'dias')} nos últimos 3 meses</p>}
     </>
   )
   const mesAtual = new Date(hoje * 86_400_000).toISOString().slice(0, 7)
@@ -172,238 +205,262 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
   const evolucoes = resumido ? p.topEvolucao.slice(0, 3) : p.topEvolucao
 
   const numero = 'text-3xl font-extrabold text-marca-400'
-  const detalhes = (children: ReactNode) =>
-    resumido ? (
-      <details className="group">
-        <summary className="toque flex min-h-12 cursor-pointer list-none items-center justify-center vidro-tenue rounded-xl px-4 text-sm font-semibold text-slate-200">Ver mais detalhes</summary>
-        <div className="mt-4 space-y-4">{children}</div>
-      </details>
-    ) : (
-      <>{children}</>
-    )
-  return (
-    <main className={base}>
-      {cabeca}
-      {atual && mesos.length > 1 && (
-        <div className="mb-4 inline-flex rounded-lg border border-slate-600 bg-slate-800 p-1 text-sm" role="group" aria-label="Período">
-          {[false, true].map((v) => (
-            <button
-              key={String(v)}
-              aria-pressed={soMeso === v}
-              onClick={() => setSoMeso(v)}
-              className={`min-h-11 rounded-md px-4 ${soMeso === v ? 'bg-marca-500 text-white' : 'text-slate-300'}`}
-            >
-              {v ? 'Este meso' : 'Tudo'}
-            </button>
+  const pct = (v: number) => Math.round(v).toLocaleString('pt-BR')
+
+  // Blocos da tela; a ordem muda por modo (coach: trabalho; aluno: motivação).
+  const resumoAluno = (
+    <Cartao className="space-y-4">
+      <p className="text-base font-semibold">
+        {noMes > 0 ? `Você treinou ${noMes} ${plural(noMes, 'dia', 'dias')} neste mês` : 'Neste mês você ainda não treinou'}
+        {top ? ` e subiu ${pct(top.pct)}% de carga no ${top.nome}.` : '.'}
+      </p>
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <div>
+          <p className={numero}><Contar n={noMes} /></p>
+          <p className="text-xs text-slate-400">{plural(noMes, 'treino no mês', 'treinos no mês')}</p>
+        </div>
+        <div>
+          <p className={numero}><Contar n={p.semanasSeguidas} /></p>
+          <p className="text-xs text-slate-400">{plural(p.semanasSeguidas, 'semana seguida', 'semanas seguidas')}</p>
+        </div>
+        <div>
+          <p className="text-3xl font-extrabold text-green-400">{top ? `+${pct(top.pct)}%` : '–'}</p>
+          <p className="text-xs text-slate-400">maior evolução</p>
+        </div>
+      </div>
+    </Cartao>
+  )
+  // Coach: um número principal (treinos) e dois de apoio, no mesmo cartão.
+  const numerosCoach = (
+    <Cartao>
+      <div className="grid grid-cols-[1.3fr_1fr_1fr] items-end gap-2 text-center">
+        <div>
+          <p className="text-4xl font-extrabold text-marca-400"><Contar n={p.totalTreinos} /></p>
+          <p className="text-xs text-slate-400">{plural(p.totalTreinos, 'treino feito', 'treinos feitos')}</p>
+        </div>
+        <div>
+          <p className="text-2xl font-bold text-slate-100"><Contar n={p.semanasSeguidas} /></p>
+          <p className="text-xs text-slate-400">{plural(p.semanasSeguidas, 'semana seguida', 'semanas seguidas')}</p>
+          <p className="text-xs text-slate-500">melhor: {p.melhorSequencia}</p>
+        </div>
+        <div>
+          <p className="text-2xl font-bold text-slate-100">{toneladas >= 10 ? <><Contar n={Math.round(toneladas)} /> t</> : `${fmt(toneladas)} t`}</p>
+          <p className="text-xs text-slate-400">levantadas</p>
+          {compTexto && <p className="text-xs text-slate-500">{compTexto}</p>}
+        </div>
+      </div>
+      <p className="mt-3 text-sm text-slate-300">
+        <IcMedalha className="inline size-4 align-[-2px] text-amber-300" /> Recordes: <span className="font-bold text-amber-300">{p.recordes.total}</span> no total · <span className="font-semibold">{p.recordes.ultimos30}</span> nos últimos 30 dias
+      </p>
+    </Cartao>
+  )
+  const maioresEvolucoes = p.topEvolucao.length > 0 && (
+    <Cartao>
+      <Titulo apoio="Carga máxima, do começo até agora">Maiores evoluções</Titulo>
+      <ul className="space-y-4">
+        {evolucoes.map((e) => (
+          <li key={e.nome}>
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="min-w-0 truncate text-sm font-medium">{e.nome}</p>
+              <p className="shrink-0 text-sm font-bold text-green-400">
+                <span aria-hidden>▲</span> +{pct(e.pct)}%<span className="sr-only"> de evolução</span>
+              </p>
+            </div>
+            <p className="mb-1.5 text-xs text-slate-400 tabular-nums">{fmt(e.de)} → {fmt(e.ate)} kg</p>
+            <Faixa fina frac={e.pct / p.topEvolucao[0].pct} className="bg-green-500" />
+          </li>
+        ))}
+      </ul>
+    </Cartao>
+  )
+  const compartilharBloco = compartilhar && (
+    <BotaoCompartilhar
+      dados={{
+        nome: nome.split(' ')[0],
+        treinos: p.totalTreinos,
+        semanasSeguidas: p.semanasSeguidas,
+        toneladas: `${fmt(toneladas)} t`,
+        comparacao: compTexto,
+        destaque: top && { nome: top.nome, de: top.de, ate: top.ate, pct: top.pct },
+      }}
+    />
+  )
+  const frequenciaCoach = (
+    <Cartao>
+      <Titulo apoio="Dias treinados e treinos por semana">Frequência</Titulo>
+      <h3 className="mb-2 text-sm font-semibold text-slate-200">Últimos 3 meses</h3>
+      {grade}
+      {legendaGrade}
+      <h3 className="mb-2 mt-5 text-sm font-semibold text-slate-200">Treinos por semana</h3>
+      {barras}
+    </Cartao>
+  )
+  const gradeAluno = (
+    <Cartao>
+      <Titulo apoio="Dias em que você treinou">Últimos 3 meses</Titulo>
+      {grade}
+      {legendaGrade}
+    </Cartao>
+  )
+  const barrasAluno = (
+    <Cartao>
+      <Titulo apoio="Últimos 3 meses">Treinos por semana</Titulo>
+      {barras}
+    </Cartao>
+  )
+  const volume = mesos.length > 0 && <Cartao><GraficoVolumeHistorico blocos={blocos} /></Cartao>
+  const constante = (
+    <Cartao>
+      <Titulo apoio="Carga mantida sem baixar">Mais constante</Titulo>
+      <p className="text-sm text-slate-300">
+        {p.maisConstante ? `${p.maisConstante.nome}: ${p.maisConstante.sequencia} treinos seguidos sem baixar a carga` : 'Mantenha a carga por 3 treinos seguidos e ele aparece aqui.'}
+      </p>
+    </Cartao>
+  )
+  const recordes = (
+    <Cartao>
+      <Titulo apoio="Cargas que bateram a melhor marca">Recordes</Titulo>
+      <p className="text-sm text-slate-300">
+        <span className="text-2xl font-bold text-amber-300">{p.recordes.total}</span> no total ·{' '}
+        <span className="font-semibold">{p.recordes.ultimos30}</span> nos últimos 30 dias
+      </p>
+    </Cartao>
+  )
+  const conquistas = (
+    <Cartao>
+      <Titulo apoio="Medalhas ganhas e as próximas">Conquistas</Titulo>
+      <div className="mb-4 flex flex-wrap gap-2">
+        {grupos.flatMap((g) => g.ganhas).map((q) => (
+          <span key={q.id} className="rounded-full bg-amber-400/20 px-3 py-1 text-sm font-medium text-amber-300">
+            <IcMedalha className="inline size-4 align-[-2px]" /> {q.titulo}
+          </span>
+        ))}
+      </div>
+      <ul className="space-y-3">
+        {grupos.flatMap((g) => (g.proxima ? [g.proxima] : [])).map((q) => (
+          <li key={q.id}>
+            <p className="mb-1 flex justify-between gap-2 text-sm">
+              <span>{q.titulo}</span>
+              <span className="text-slate-400 tabular-nums">faltam {fmt(q.falta)}{q.categoria === 'toneladas' && ' t'}</span>
+            </p>
+            <Faixa frac={q.progresso} className="bg-amber-400" />
+          </li>
+        ))}
+      </ul>
+    </Cartao>
+  )
+  const resumoDetalhes = 'toque flex min-h-12 cursor-pointer list-none items-center justify-center vidro-tenue rounded-xl px-4 text-sm font-semibold text-slate-200'
+  const porExercicio = (
+    <Cartao>
+      <Titulo apoio="Carga máxima por semana, em kg">Por exercício</Titulo>
+      <label className="mb-3 block">
+        <span className="mb-1 block text-xs text-slate-400">Exercício</span>
+        <select value={nomeSel} onChange={(e) => setExercicio(e.target.value)} className={`${campoBase} min-h-11 w-full px-3 py-2 outline-none focus:border-marca-500`}>
+          {nomes.map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
           ))}
+        </select>
+      </label>
+      {pontos.length === 0 ? (
+        <p className="text-sm text-slate-400">Sem registros ainda.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-right text-sm tabular-nums">
+            <thead className="text-xs text-slate-400">
+              <tr>
+                <th className="px-1 py-2 text-left font-medium">Semana</th>
+                <th className="px-1 py-2 font-medium">Máx</th>
+                <th className="px-1 py-2 font-medium">Média</th>
+                <th className="px-1 py-2 font-medium">Volume</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pontos.map((x) => (
+                <Fragment key={x.id}>
+                  <tr>
+                    <td className="px-1 pt-2 text-left text-slate-300">{x.semana}</td>
+                    <td className="px-1 pt-2 font-semibold">{fmt(x.cargaMax)}</td>
+                    <td className="px-1 pt-2 text-slate-300">{fmt(x.cargaMedia)}</td>
+                    <td className="px-1 pt-2 text-slate-300">{fmt(x.volume)}</td>
+                  </tr>
+                  <tr className="border-b border-slate-800 last:border-0">
+                    <td colSpan={4} className="px-1 pb-2 pt-1" aria-hidden>
+                      <Faixa fina frac={(x.cargaMax ?? 0) / maxCarga} />
+                    </td>
+                  </tr>
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
-      <m.div className="space-y-4" variants={cascata} initial="hidden" animate="show">
-        {resumido ? (
-          <m.div variants={item}>
-          <Cartao className="space-y-4">
-            <p className="text-base font-semibold">
-              {noMes > 0 ? `Você treinou ${noMes} ${plural(noMes, 'dia', 'dias')} neste mês` : 'Neste mês você ainda não treinou'}
-              {top ? ` e subiu ${Math.round(top.pct).toLocaleString('pt-BR')}% de carga no ${top.nome}.` : '.'}
-            </p>
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div>
-                <p className={numero}><Contar n={noMes} /></p>
-                <p className="text-xs text-slate-400">{plural(noMes, 'treino no mês', 'treinos no mês')}</p>
-              </div>
-              <div>
-                <p className={numero}><Contar n={p.semanasSeguidas} /></p>
-                <p className="text-xs text-slate-400">{plural(p.semanasSeguidas, 'semana seguida', 'semanas seguidas')}</p>
-              </div>
-              <div>
-                <p className={numero}>{top ? `+${Math.round(top.pct).toLocaleString('pt-BR')}%` : '–'}</p>
-                <p className="text-xs text-slate-400">maior evolução</p>
-              </div>
-            </div>
-          </Cartao>
-        </m.div>
-        ) : (
-        <m.div variants={item} className="grid grid-cols-3 gap-2 text-center">
-          <Cartao className="px-2">
-            <p className={numero}>
-              <Contar n={p.totalTreinos} />
-            </p>
-            <p className="text-xs text-slate-400">{plural(p.totalTreinos, 'treino feito', 'treinos feitos')}</p>
-          </Cartao>
-          <Cartao className="px-2">
-            <p className={numero}>
-              <Contar n={p.semanasSeguidas} />
-            </p>
-            <p className="text-xs text-slate-400">{plural(p.semanasSeguidas, 'semana seguida', 'semanas seguidas')}</p>
-            <p className="text-xs text-slate-500">melhor: {p.melhorSequencia}</p>
-          </Cartao>
-          <Cartao className="px-2">
-            <p className={numero}>{toneladas >= 10 ? <><Contar n={Math.round(toneladas)} /> t</> : `${fmt(toneladas)} t`}</p>
-            <p className="text-xs text-slate-400">levantadas</p>
-            {compTexto && <p className="text-xs text-slate-500">{compTexto}</p>}
-          </Cartao>
-        </m.div>
-        )}
-
-        {resumido ? (
-          <m.div variants={item}>
-            <Cartao>{grade}</Cartao>
-          </m.div>
-        ) : (
-          <m.div variants={item}>
-            <Cartao>
-              {grade}
-              {barras}
-            </Cartao>
-          </m.div>
-        )}
-
-        {p.topEvolucao.length > 0 && (
-          <m.div variants={item}>
-            <Cartao>
-              <Titulo>Maiores evoluções</Titulo>
-              <ul className="space-y-3">
-                {evolucoes.map((e) => (
-                  <li key={e.nome}>
-                    <p className="mb-1 text-sm">
-                      {e.nome}: {fmt(e.de)} → {fmt(e.ate)} kg <span className="font-semibold text-green-400">(+{Math.round(e.pct).toLocaleString('pt-BR')}%)</span>
-                    </p>
-                    <Faixa frac={e.pct / p.topEvolucao[0].pct} className="bg-green-500" />
-                  </li>
-                ))}
-              </ul>
-            </Cartao>
-          </m.div>
-        )}
-
-        {compartilhar && (
-          <m.div variants={item}>
-            <BotaoCompartilhar
-              dados={{
-                nome: nome.split(' ')[0],
-                treinos: p.totalTreinos,
-                semanasSeguidas: p.semanasSeguidas,
-                toneladas: `${fmt(toneladas)} t`,
-                comparacao: compTexto,
-                destaque: top && { nome: top.nome, de: top.de, ate: top.ate, pct: top.pct },
-              }}
-            />
-          </m.div>
-        )}
-
-        {detalhes(<>
-        {mesos.length > 0 && <m.div variants={item}><Cartao><GraficoVolumeHistorico blocos={blocos} /></Cartao></m.div>}
-        {resumido && <m.div variants={item}><Cartao>{barras}</Cartao></m.div>}
-        <m.div variants={item} className="grid gap-4 sm:grid-cols-2">
-          <Cartao>
-            <Titulo>Mais constante</Titulo>
-            <p className="text-sm text-slate-300">
-              {p.maisConstante ? `${p.maisConstante.nome}: ${p.maisConstante.sequencia} treinos seguidos sem baixar a carga` : 'Mantenha a carga por 3 treinos seguidos e ele aparece aqui.'}
-            </p>
-          </Cartao>
-          <Cartao>
-            <Titulo>Recordes</Titulo>
-            <p className="text-sm text-slate-300">
-              <span className="text-2xl font-bold text-marca-400">{p.recordes.total}</span> no total ·{' '}
-              <span className="font-semibold">{p.recordes.ultimos30}</span> nos últimos 30 dias
-            </p>
-          </Cartao>
-        </m.div>
-
-        <m.div variants={item}>
-          <Cartao>
-            <Titulo>Conquistas</Titulo>
-            <div className="mb-4 flex flex-wrap gap-2">
-              {grupos.flatMap((g) => g.ganhas).map((q) => (
-                <span key={q.id} className="rounded-full bg-amber-400/20 px-3 py-1 text-sm font-medium text-amber-300">
-                  <IcMedalha className="inline size-4 align-[-2px]" /> {q.titulo}
+      {rmInfo && (
+        <div className="mt-4 rounded-xl bg-slate-800/50 p-3 text-sm">
+          <h3 className="text-sm font-semibold">1RM estimado</h3>
+          <p className="mb-2 text-xs text-slate-400">Só o coach vê</p>
+          {rmInfo.ultimo == null && <p className="text-slate-400">Sem 1RM estimável neste exercício (séries acima de 15 repetições, peso do corpo, 2 lados ou isometria).</p>}
+          {rmInfo.ultimo != null && (
+            <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="font-display text-3xl font-bold text-marca-400">{fmt(Math.round(rmInfo.ultimo * 10) / 10)} kg</span>
+              {rmInfo.tendencia ? (
+                <span className={`font-semibold ${rmInfo.tendencia.sentido === 'subindo' ? 'text-green-400' : rmInfo.tendencia.sentido === 'caindo' ? 'text-rose-400' : 'text-slate-300'}`}>
+                  {rmInfo.tendencia.sentido === 'subindo' ? '↑ subindo' : rmInfo.tendencia.sentido === 'caindo' ? '↓ caindo' : '→ estável'} ({rmInfo.tendencia.pct > 0 ? '+' : ''}{(rmInfo.tendencia.pct * 100).toFixed(1).replace('.', ',')}%)
                 </span>
-              ))}
-            </div>
-            <ul className="space-y-3">
-              {grupos.flatMap((g) => (g.proxima ? [g.proxima] : [])).map((q) => (
-                <li key={q.id}>
-                  <p className="mb-1 flex justify-between gap-2 text-sm">
-                    <span>{q.titulo}</span>
-                    <span className="text-slate-400">faltam {fmt(q.falta)}{q.categoria === 'toneladas' && ' t'}</span>
-                  </p>
-                  <Faixa frac={q.progresso} />
-                </li>
-              ))}
-            </ul>
-          </Cartao>
-        </m.div>
+              ) : (
+                <span className="text-xs text-slate-400">tendência com 3 ou mais treinos</span>
+              )}
+            </p>
+          )}
+          {rmInfo.esforco && (
+            <p className="mt-2 text-slate-300">
+              Esforço: costuma sobrar ~{rmInfo.esforco.media.toFixed(1).replace('.', ',')} {Math.round(rmInfo.esforco.media * 10) / 10 === 1 ? 'repetição' : 'repetições'} no fim da última série ({rmInfo.esforco.respostas} {rmInfo.esforco.respostas === 1 ? 'resposta' : 'respostas'}).
+            </p>
+          )}
+          {rmInfo.ultimo != null && (
+            <p className="mt-2 text-xs text-slate-400">
+              Estimado pelas séries de até 15 repetições, <strong>por baixo</strong> (quem para antes da falha rende mais que isso). Maior 1RM implícito de cada treino, em {rmInfo.n} {rmInfo.n === 1 ? 'treino' : 'treinos'}.
+            </p>
+          )}
+        </div>
+      )}
+    </Cartao>
+  )
 
-        <m.div variants={item}>
-          <Cartao>
-            <Titulo>Por exercício</Titulo>
-            <select value={nomeSel} onChange={(e) => setExercicio(e.target.value)} className={`${campoBase} mb-3 w-full px-3 py-2 outline-none focus:border-marca-500`}>
-              {nomes.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-            {pontos.length === 0 ? (
-              <p className="text-sm text-slate-400">Sem registros ainda.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-800 text-slate-400">
-                    <tr>
-                      <th className="p-2">Sem.</th>
-                      <th className="p-2 text-right">Carga máx</th>
-                      <th className="p-2 text-right">Carga média</th>
-                      <th className="p-2 text-right">Volume</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pontos.map((x) => (
-                      <tr key={x.id} className="border-b border-slate-800 last:border-0">
-                        <td className="p-2">{x.semana}</td>
-                        <td className="p-2 text-right">
-                          {fmt(x.cargaMax)}
-                          <Faixa frac={(x.cargaMax ?? 0) / maxCarga} />
-                        </td>
-                        <td className="p-2 text-right">{fmt(x.cargaMedia)}</td>
-                        <td className="p-2 text-right">{fmt(x.volume)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+  const it = (k: string, no: ReactNode) => (no ? <m.div key={k} variants={item}>{no}</m.div> : null)
+  return (
+    <main className={base}>
+      {cabeca(true)}
+      <m.div className="space-y-4" variants={cascata} initial="hidden" animate="show">
+        {coach ? (
+          <>
+            {it('num', numerosCoach)}
+            {it('ex', porExercicio)}
+            {it('evo', maioresEvolucoes)}
+            {it('freq', frequenciaCoach)}
+            {it('vol', volume)}
+            {it('const', constante)}
+            {it('conq', <details className="group"><summary className={resumoDetalhes}>Conquistas</summary><div className="mt-4">{conquistas}</div></details>)}
+          </>
+        ) : (
+          <>
+            {it('res', resumoAluno)}
+            {it('evo', maioresEvolucoes)}
+            {it('comp', compartilharBloco)}
+            {it('grade', gradeAluno)}
+            <details className="group">
+              <summary className={resumoDetalhes}>Ver mais detalhes</summary>
+              <div className="mt-4 space-y-4">
+                {it('vol', volume)}
+                {it('barras', barrasAluno)}
+                <m.div variants={item} className="grid gap-4 sm:grid-cols-2">{constante}{recordes}</m.div>
+                {it('conq', conquistas)}
+                {it('ex', porExercicio)}
               </div>
-            )}
-            {rmInfo && (
-              <div className="mt-3 border-t border-slate-800 pt-3 text-sm">
-                <h3 className="mb-1 text-xs font-semibold uppercase text-slate-400">1RM estimado (só coach)</h3>
-                {rmInfo.ultimo == null && <p className="text-slate-400">Sem 1RM estimável neste exercício (séries acima de 15 repetições, peso do corpo, 2 lados ou isometria).</p>}
-                {rmInfo.ultimo != null && (
-                <p>
-                  <span className="font-display text-lg font-bold">{fmt(Math.round(rmInfo.ultimo * 10) / 10)} kg</span>{' '}
-                  {rmInfo.tendencia ? (
-                    <span className={rmInfo.tendencia.sentido === 'subindo' ? 'text-emerald-400' : rmInfo.tendencia.sentido === 'caindo' ? 'text-amber-400' : 'text-slate-300'}>
-                      {rmInfo.tendencia.sentido === 'subindo' ? '↑ subindo' : rmInfo.tendencia.sentido === 'caindo' ? '↓ caindo' : '→ estável'} ({rmInfo.tendencia.pct > 0 ? '+' : ''}{(rmInfo.tendencia.pct * 100).toFixed(1).replace('.', ',')}%)
-                    </span>
-                  ) : (
-                    <span className="text-slate-400">tendência com 3 ou mais treinos</span>
-                  )}
-                </p>
-                )}
-                {rmInfo.esforco && (
-                  <p className="mt-1 text-slate-300">
-                    Esforço: costuma sobrar ~{rmInfo.esforco.media.toFixed(1).replace('.', ',')} {Math.round(rmInfo.esforco.media * 10) / 10 === 1 ? 'repetição' : 'repetições'} no fim da última série ({rmInfo.esforco.respostas} {rmInfo.esforco.respostas === 1 ? 'resposta' : 'respostas'}).
-                  </p>
-                )}
-                {rmInfo.ultimo != null && (
-                <p className="mt-1 text-xs text-slate-500">
-                  Estimado pelas séries de até 15 repetições, <strong>por baixo</strong> (quem para antes da falha rende mais que isso). Maior 1RM implícito de cada treino, em {rmInfo.n} {rmInfo.n === 1 ? 'treino' : 'treinos'}.
-                </p>
-                )}
-              </div>
-            )}
-          </Cartao>
-        </m.div>
-        </>)}
+            </details>
+          </>
+        )}
       </m.div>
     </main>
   )

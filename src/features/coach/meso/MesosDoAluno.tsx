@@ -107,6 +107,7 @@ export default function MesosDoAluno({ uid }: { uid: string }) {
       <Painel aberto={mais}>
         <div className="mb-3 flex flex-wrap gap-2">
           <Botao onClick={() => ir(`/aluno/${uid}/evolucao`)}>Evolução</Botao>
+          <Botao onClick={() => ir(`/aluno/${uid}/historico`)}>Histórico</Botao>
           <Botao onClick={() => ir(`/aluno/${uid}/registros`)}>Check-in e cardio</Botao>
           <Botao onClick={() => ir(`/aluno/${uid}/avaliacoes`)}>Avaliação física</Botao>
           <Botao onClick={() => ir(`/aluno/${uid}/fisio`)}>Físio · orientações</Botao>
@@ -272,7 +273,6 @@ function CartaoMeso({ meso }: { meso: MesoSalvo & { id: string } }) {
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Botao onClick={() => ir(`/meso/${meso.id}`)}>Editar</Botao>
-        <Botao onClick={() => ir(`/meso/${meso.id}/semana/1`)}>Ver semanas</Botao>
         {cicloTerminou(docParaMeso(meso), new Date()) && <Botao onClick={() => ir(`/meso/${meso.id}/relatorio`)}>Relatório</Botao>}
         <Botao onClick={() => alternar('duplicar')}>Duplicar</Botao>
         <Botao tipo="perigo" onClick={() => alternar('excluir')}>Excluir</Botao>
@@ -399,7 +399,7 @@ function DarAcesso({ id }: { id: string }) {
 
   return (
     <div className="mb-4 space-y-3">
-      <Aviso>Aluno presencial: você anota as cargas em Ver semanas.</Aviso>
+      <Aviso>Aluno presencial: anote as cargas no Treino presencial.</Aviso>
       <Painel aberto={aberto}>
         <Cartao className="max-w-md">
           <form onSubmit={enviar} className="space-y-3">

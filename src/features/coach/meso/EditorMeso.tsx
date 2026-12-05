@@ -7,16 +7,18 @@ import type { Meso } from '../../../engine'
 import { marcarAdaptado, salvarMeso } from '../../../lib/acoes'
 import { registrarErro } from '../../../lib/log'
 import { avisarTreinoPronto } from '../../../lib/push'
+import type { Usuario } from '../../../lib/acesso'
 import { docParaMeso, type MesoSalvo, type RegistroDoc, docsParaRegistros } from '../../../lib/conversores'
 import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet } from '../../../lib/hooks'
-import { ir, protegerSaida } from '../../../rota'
+import { protegerSaida } from '../../../rota'
 import { DIAS_AUTO } from '../../../lib/agenda'
 import { fimISO } from '../../../lib/relatorio'
 import { dataSP, diaCurto } from '../../aluno/mesoAtual'
 import { fmtData } from '../semana/format'
 import { Aviso, Botao, Campo, CampoNumero, mexe, Msg, Pagina } from '../../../ui'
 import { BotaoVoltar } from '../../../voltar'
+import FichaRapida from './FichaRapida'
 import Preview, { BarraTempo } from './Preview'
 import { LinhaAcima, treinosAcima } from './SugestaoTempo'
 import TabDivisao from './TabDivisao'
@@ -42,6 +44,8 @@ export default function EditorMeso({ id }: { id: string }) {
   const ref = useMemo(() => doc(db, 'mesos', id), [id])
   const mesoDoc = useDoc<MesoSalvo>(ref)
   const semInternet = useSemInternet()
+  const alunoRef = useMemo(() => (mesoDoc.dados?.alunoId ? doc(db, 'usuarios', mesoDoc.dados.alunoId) : null), [mesoDoc.dados?.alunoId])
+  const nomeAluno = useDoc<Usuario>(alunoRef).dados?.nome?.trim().split(/\s+/)[0] ?? 'aluno'
   const registrosQ = useMemo(() => query(collection(db, 'registros'), where('mesoId', '==', id)), [id])
   const registrosDocs = useLista<RegistroDoc>(registrosQ)
   const registros = useMemo(() => docsParaRegistros(registrosDocs.dados), [registrosDocs.dados])
@@ -60,6 +64,7 @@ export default function EditorMeso({ id }: { id: string }) {
   const [treinoPrevia, setTreinoPrevia] = useState(1)
   const [erro, setErro] = useState<string | null>(null)
   const [aviso, setAviso] = useState('')
+  const [fichaAberta, setFichaAberta] = useState(false)
   const [previaAberta, setPreviaAberta] = useState(() => localStorage.getItem('preview-aberta') === '1')
 
   // Acompanha o documento remoto: sem edições locais, recarrega; com edições, avisa do conflito
@@ -187,6 +192,8 @@ export default function EditorMeso({ id }: { id: string }) {
   const status = dirty ? 'Alterações não salvas' : salvando || mesoDoc.pendente ? 'Salvando… será enviado quando houver internet' : 'Salvo'
 
   return (
+    // Ficha aberta no computador: a gaveta fica à direita e o editor inteiro (cabeçalho com Salvar incluído) abre espaço para ela.
+    <div className={`transition-[padding] duration-300 motion-reduce:transition-none ${fichaAberta ? 'lg:pr-[26rem]' : ''}`}>
     <Pagina
       voltar={<BotaoVoltar para={alunoId ? `/aluno/${alunoId}` : '/alunos'} />}
       titulo={
@@ -205,7 +212,7 @@ export default function EditorMeso({ id }: { id: string }) {
           <Botao tipo="primario" disabled={salvando || !dirty || !nome.trim() || !meso.inicio} onClick={() => salvar()}>
             Salvar
           </Botao>
-          <Botao onClick={() => ir(`/meso/${id}/semana/1`)}>Ver semanas</Botao>
+          {alunoId && <FichaRapida uid={alunoId} nome={nomeAluno} aberta={fichaAberta} aoMudar={setFichaAberta} />}
           <Botao
             disabled={dirty || salvando || mesoDoc.pendente || !alunoId || aviso === 'Enviando…'}
             onClick={async () => {
@@ -350,5 +357,6 @@ export default function EditorMeso({ id }: { id: string }) {
       </div>
       </div>
     </Pagina>
+    </div>
   )
 }

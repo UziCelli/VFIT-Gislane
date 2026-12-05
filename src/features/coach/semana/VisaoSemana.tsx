@@ -9,7 +9,7 @@ import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
 import { comVolta } from '../../../lib/agenda'
 import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet } from '../../../lib/hooks'
-import { ir } from '../../../rota'
+import { ir, trocarRota } from '../../../rota'
 import { Botao, Centro, Deslizar, Msg, Pagina } from '../../../ui'
 import { BotaoVoltar } from '../../../voltar'
 import EvolucaoCoach from './EvolucaoCoach'
@@ -79,13 +79,13 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
     >
       {!!meso.historicoIncerto?.length && <p role="status" className="mb-3 text-sm text-amber-200">Há registros antigos sem versão da prescrição. As prescrições anteriores são referências; confira as cargas registradas.</p>}
       <div className="relative mb-4 flex flex-wrap items-center justify-center gap-3">
-        <Botao disabled={semanaAtual <= 1} onClick={() => ir(`/meso/${id}/semana/${semanaAtual - 1}`)}>
+        <Botao disabled={semanaAtual <= 1} onClick={() => trocarRota(`/meso/${id}/semana/${semanaAtual - 1}`)}>
           ← Semana
         </Botao>
         <span className="font-semibold">
           Semana {semanaAtual} de {meso.semanas}
         </span>
-        <Botao disabled={semanaAtual >= meso.semanas} onClick={() => ir(`/meso/${id}/semana/${semanaAtual + 1}`)}>
+        <Botao disabled={semanaAtual >= meso.semanas} onClick={() => trocarRota(`/meso/${id}/semana/${semanaAtual + 1}`)}>
           Semana →
         </Botao>
         {/* Fora do fluxo (27/11/2026): ao aparecer, não recentra a linha nem empurra os botões de semana. */}

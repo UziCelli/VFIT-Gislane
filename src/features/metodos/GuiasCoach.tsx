@@ -1,6 +1,5 @@
 import GuiaFisio from '../fisio/GuiaFisio'
 import { Tela } from '../../ui'
-import { BotaoVoltar } from '../../voltar'
 import GuiaMetodos from './GuiaMetodos'
 import GuiaReferencias from './GuiaReferencias'
 import Videos from '../videos/Videos'
@@ -16,7 +15,6 @@ const LADO: Record<Guia, number> = { treino: 0, fisio: 1, referencias: 2, videos
 export default function GuiasCoach({ guia, nome }: { guia: Guia; nome: string }) {
   return (
     <main className="mx-auto max-w-md px-4 py-4">
-      <BotaoVoltar para="/" />
       <SeletorGuia ativo={guia} />
       <a href="#/catalogo" className="mb-3 flex min-h-11 items-center justify-between rounded-xl border border-slate-700 px-3 text-sm font-semibold text-slate-200 hover:text-white">
         Catálogo de exercícios <span aria-hidden className="text-slate-400">›</span>

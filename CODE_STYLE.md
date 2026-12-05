@@ -32,6 +32,7 @@ Propósito: mudanças pequenas, legíveis e compatíveis com o treino offline. E
 - **Espaço agrupa:** itens relacionados juntos, blocos separados por espaço (`gap`/`mb` da escala vizinha), não por linhas extras.
 - **Toque e leitura:** alvo ≥ 44 px (`min-h-11`), funciona em 360 px de largura, uma mão, com pressa e suado; estado vazio, carregando e erro sempre ditos.
 - **Feedback e reversão:** toda ação responde na hora; ação destrutiva pede confirmação ou permite desfazer.
+- **Voltar só onde se entra vindo de outra tela:** aba do menu principal não tem Voltar; trocar entre funções irmãs da mesma tela usa `trocarRota` (sem criar entrada no histórico).
 - **Siga o padrão vizinho** (componentes, ícones, espaçamento) antes de criar um novo; mudança visual relevante pede print/conferência em tela estreita.
 
 ## Comentários, documentação e testes

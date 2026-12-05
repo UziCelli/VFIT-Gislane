@@ -89,6 +89,11 @@ describe('planoDeMaquinas', () => {
     expect(r.meso.divisao[0][1].maquina?.ref).toBe(antiga.ref)
     expect(r.meso.divisao[0][2].maquina?.ref).toBe(antiga.ref)
     expect(r.meso.divisao[0][0].maquina?.ref).toBe(EXT_A.ref)
+    expect(r.escolher.map((x) => x.exercicioId)).toEqual(['leg-press-45']) // 2+: a antiga fica, mas a escolha é oferecida
+    // Escolha explícita do coach substitui a antiga.
+    const c = planoDeMaquinas(m, A, [...todas, antiga], { 'leg-press-45': 'lega2' })
+    expect(c.meso.divisao[0][1].maquina?.ref).toBe(LEG_A2.ref)
+    expect(c.escolher.map((x) => x.exercicioId)).toEqual([])
   })
 
   it('somenteSemMaquina: preenche só slot sem máquina com 1 opção; não remove nem resolve 2+', () => {

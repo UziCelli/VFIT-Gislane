@@ -7,7 +7,7 @@ import { resumo } from '../coach/meso/resumoVolume'
 export type AlteracaoMotivo = { tipo: string; slotId?: string; nome?: string; motivo: string }
 export type Contexto = { alteracoes?: AlteracaoMotivo[]; motivos?: Record<string, string> }
 export type Mudanca = { tipo: 'entrou' | 'saiu' | 'trocou'; nome: string; de?: string; treino: number; motivo?: string }
-export type DiffPrescricao = { nome: string; treino: number; antes: string; depois: string }
+export type DiffPrescricao = { nome: string; treino: number; texto: string }
 export type DiffMetodos = { nome: string; treino: number; novos: string[]; removidos: string[] }
 export type Grupo = { musculo: string; antes: number | null; depois: number }
 export type TreinoDia = { treino: number; letra: string; exercicios: { slotId: string; nome: string; marca?: 'novo' | 'trocado' }[] }
@@ -41,10 +41,14 @@ function descricaoSemana(m: Meso, semana: number, slotId: string) {
   return '—'
 }
 
-const prescricaoDe = (m: Meso, slotId: string, pico: number) => {
-  const a = descricaoSemana(m, 1, slotId)
-  const b = pico > 0 ? descricaoSemana(m, pico + 1, slotId) : null
-  return b && b !== a ? `S1 ${a} · S${pico + 1} ${b}` : a
+// Todas as semanas comuns aos dois: só as que diferem, em texto curto (2 primeiras + "e mais N").
+function mudancasDePrescricao(antes: Meso, dados: Meso, slotId: string) {
+  const dif: string[] = []
+  for (let w = 1; w <= Math.min(antes.semanas, dados.semanas); w++) {
+    const x = descricaoSemana(antes, w, slotId), y = descricaoSemana(dados, w, slotId)
+    if (x !== y) dif.push(`S${w}: ${x} → ${y}`)
+  }
+  return dif.length > 2 ? `${dif.slice(0, 2).join(' · ')} e mais ${dif.length - 2}` : dif.join(' · ')
 }
 
 // Métodos ativos de cada exercício (qualquer semana).
@@ -122,14 +126,12 @@ export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Conte
     for (const e of saiu) mudancas.push({ tipo: 'saiu', nome: e.nome, treino: e.treino, motivo: motivoDe(e.slotId, e.nome, ['remover'], false) })
     for (const e of entrou) { mudancas.push({ tipo: 'entrou', nome: e.nome, treino: e.treino, motivo: motivoDe(e.slotId, e.nome, ['adicionar', 'substituir'], true) }); marcas.set(e.slotId, 'novo') }
 
-    // As duas prescrições são descritas nas mesmas semanas (S1 e o pico da proposta, limitado às semanas do antes).
-    const semanaCmp = Math.min(pico, antes.semanas - 1)
     const ma = metodosPorSlot(antes), md = metodosPorSlot(dados)
     for (const e of d.values()) {
       const antigo = a.get(e.slotId)
       if (!antigo || antigo.nome !== e.nome) continue
-      const x = prescricaoDe(antes, e.slotId, semanaCmp), y = prescricaoDe(dados, e.slotId, semanaCmp)
-      if (x !== y) prescricao.push({ nome: e.nome, treino: e.treino, antes: x, depois: y })
+      const texto = mudancasDePrescricao(antes, dados, e.slotId)
+      if (texto) prescricao.push({ nome: e.nome, treino: e.treino, texto })
       const sa = ma.get(e.slotId) ?? new Set<string>(), sd = md.get(e.slotId) ?? new Set<string>()
       const novos = [...sd].filter((n) => !sa.has(n)), removidos = [...sa].filter((n) => !sd.has(n))
       if (novos.length || removidos.length) metodos.push({ nome: e.nome, treino: e.treino, novos, removidos })

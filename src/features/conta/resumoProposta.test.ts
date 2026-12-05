@@ -36,7 +36,7 @@ describe('resumirProposta', () => {
     depois.pausaS = 90
     depois.progressaoExercicio = { sup: Array.from({ length: depois.semanas }, () => [10, 10, 10, 10, null, null]) }
     const r = resumirProposta(base(), depois)
-    expect(r.prescricao).toEqual([{ nome: 'Supino Reto Barra', treino: 1, antes: 'S1 3×8 · S4 3×10', depois: '4×10' }])
+    expect(r.prescricao).toEqual([{ nome: 'Supino Reto Barra', treino: 1, texto: 'S1: 3×8 → 4×10 · S2: 3×9/9/8 → 4×10 e mais 2' }])
     expect(r.configuracao).toEqual(['Pausa: 120 s → 90 s'])
     expect(r.grupos.find((g) => g.musculo === 'Peitoral')?.depois).toBe(4)
     expect(r.grupos.length).toBeLessThanOrEqual(8)
@@ -50,5 +50,12 @@ describe('resumirProposta', () => {
     const antes = base()
     antes.progressao = { principais: Array.from({ length: 4 }, () => [8, 8, 8, null, null, null]), auxiliares: Array.from({ length: 4 }, () => [8, 8, 8, null, null, null]) }
     expect(resumirProposta(antes, depois).prescricao).toEqual([])
+  })
+  it('muda só uma semana intermediária: aparece com a semana', () => {
+    const antes = base()
+    antes.progressaoExercicio = { sup: Array.from({ length: 4 }, () => [8, 8, 8, null, null, null]) }
+    const depois = base()
+    depois.progressaoExercicio = { sup: Array.from({ length: 4 }, (_, w) => (w === 1 ? [12, 12, 12, null, null, null] : [8, 8, 8, null, null, null])) }
+    expect(resumirProposta(antes, depois).prescricao).toEqual([{ nome: 'Supino Reto Barra', treino: 1, texto: 'S2: 3×8 → 3×12' }])
   })
 })

@@ -43,4 +43,12 @@ describe('resumirProposta', () => {
     expect(r.progressao.antes).toHaveLength(4)
     expect(r.progressao.depois).toHaveLength(4)
   })
+  it('mais semanas com a mesma prescrição não marca exercício como mudado', () => {
+    const depois = base()
+    depois.semanas = 8
+    depois.progressao = { principais: Array.from({ length: 8 }, () => [8, 8, 8, null, null, null]), auxiliares: Array.from({ length: 8 }, () => [8, 8, 8, null, null, null]) }
+    const antes = base()
+    antes.progressao = { principais: Array.from({ length: 4 }, () => [8, 8, 8, null, null, null]), auxiliares: Array.from({ length: 4 }, () => [8, 8, 8, null, null, null]) }
+    expect(resumirProposta(antes, depois).prescricao).toEqual([])
+  })
 })

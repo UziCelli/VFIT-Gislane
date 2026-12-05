@@ -53,21 +53,21 @@ const mcp = createMcpHandler(() => criarServidor(rodar, {
     const uid = props.uid
     return rodar(async (fs) => {
       if (E.EDICAO_COMPLETA !== '1') throw new ErroConector('A edição completa aguarda a publicação compatível do app e das regras.', 'ATUALIZACAO', 'configuracao', false)
-      // Nova versão de uma proposta com ajustes pedidos: só a conta dona pode respondê-la.
+      const proposta = await prepararPrescricao(fs, entrada, Date.now())
+      const id = crypto.randomUUID()
+      // Nova versão de uma proposta com ajustes pedidos: reserva atômica (mesmo aluno e ação); desfeita se a gravação falhar.
       let versao = 1
       if (entrada.respondeA) {
-        const anterior = await propostaObjeto(E, entrada.respondeA).versaoParaResponder(uid)
-        if (anterior === null) throw new ErroConector('A proposta indicada em respondeA não aguarda ajustes (ou venceu). Chame respostas_do_coach.', 'VALIDACAO', 'validacao', false)
-        versao = anterior + 1
+        const reserva = await propostaObjeto(E, entrada.respondeA).reservarResposta(uid, proposta.alunoId, proposta.acao, id)
+        if (!reserva.ok) throw new ErroConector(reserva.erro, 'VALIDACAO', 'validacao', false)
+        versao = reserva.versao
       }
-      const proposta = { ...(await prepararPrescricao(fs, entrada, Date.now())), ...(versao > 1 && { versao }) }
-      const id = crypto.randomUUID()
+      const nova = { ...proposta, ...(versao > 1 && { versao }) }
       // O RPC só aceita objetos simples; a leitura REST pode conter timestamps como instâncias Ts.
       let expira: number
-      try { expira = await propostaObjeto(E, id).guardar(id, uid, structuredClone(proposta), Date.now()) }
-      catch (e) { if (e instanceof ErroConector) throw e; throw new ErroConector('Não foi possível armazenar a proposta. Nenhum treino foi alterado. Confira os limites e os bindings de PROPOSTAS na Cloudflare.', 'ARMAZENAMENTO', 'armazenamento') }
+      try { expira = await propostaObjeto(E, id).guardar(id, uid, structuredClone(nova), Date.now()) }
+      catch (e) { if (entrada.respondeA) await propostaObjeto(E, entrada.respondeA).desfazerReserva(uid, id).catch(() => {}); if (e instanceof ErroConector) throw e; throw new ErroConector('Não foi possível armazenar a proposta. Nenhum treino foi alterado. Confira os limites e os bindings de PROPOSTAS na Cloudflare.', 'ARMAZENAMENTO', 'armazenamento') }
       // O índice é só conveniência para o app mostrar a proposta sozinho; se falhar, o link continua valendo.
-      if (entrada.respondeA) await propostaObjeto(E, entrada.respondeA).substituir(uid, id).catch(() => {})
       try { await indiceDoCoach(E, uid).indexar(uid, { id, nome: proposta.nome, alunoNome: proposta.alunoNome, acao: proposta.acao, resumo: proposta.resumo, expira }, Date.now()) } catch { /* link continua válido */ }
       return { id, resumo: proposta.resumo, url: `${E.APP_URL}/#/confirmar-treino-mcp?id=${id}`, expiraEm: new Date(expira).toISOString(), mensagem: 'A proposta já aparece sozinha no app do coach (aviso na tela). Ele confere e salva lá; o link é só uma alternativa.' }
     }, uid)

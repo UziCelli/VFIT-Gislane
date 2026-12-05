@@ -122,12 +122,13 @@ export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Conte
     for (const e of saiu) mudancas.push({ tipo: 'saiu', nome: e.nome, treino: e.treino, motivo: motivoDe(e.slotId, e.nome, ['remover'], false) })
     for (const e of entrou) { mudancas.push({ tipo: 'entrou', nome: e.nome, treino: e.treino, motivo: motivoDe(e.slotId, e.nome, ['adicionar', 'substituir'], true) }); marcas.set(e.slotId, 'novo') }
 
-    const picoAntes = analisarProgressao(antesVol ?? []).pico
+    // As duas prescrições são descritas nas mesmas semanas (S1 e o pico da proposta, limitado às semanas do antes).
+    const semanaCmp = Math.min(pico, antes.semanas - 1)
     const ma = metodosPorSlot(antes), md = metodosPorSlot(dados)
     for (const e of d.values()) {
       const antigo = a.get(e.slotId)
       if (!antigo || antigo.nome !== e.nome) continue
-      const x = prescricaoDe(antes, e.slotId, picoAntes), y = prescricaoDe(dados, e.slotId, pico)
+      const x = prescricaoDe(antes, e.slotId, semanaCmp), y = prescricaoDe(dados, e.slotId, semanaCmp)
       if (x !== y) prescricao.push({ nome: e.nome, treino: e.treino, antes: x, depois: y })
       const sa = ma.get(e.slotId) ?? new Set<string>(), sd = md.get(e.slotId) ?? new Set<string>()
       const novos = [...sd].filter((n) => !sa.has(n)), removidos = [...sa].filter((n) => !sd.has(n))

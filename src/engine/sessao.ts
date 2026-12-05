@@ -1,5 +1,5 @@
 import { isometrico, linhaIsometrica, LIMITE_ISOMETRIA_S } from './isometria'
-import { blocosClusterset, miniSeries, PAUSA_CIRCUITO_S, PAUSA_CLUSTER_S, PAUSA_REST_PAUSE_S, REPS_MINI_SERIE } from './metodo'
+import { blocosClusterset, miniSeries, porBlocoClusterset, PAUSA_CIRCUITO_S, PAUSA_CLUSTER_S, PAUSA_REST_PAUSE_S, REPS_MINI_SERIE } from './metodo'
 import type { AplicacaoMetodo, ExercicioPrescrito, Meso, PolimentoExercicio, Sessao, SlotSessao } from './tipos'
 
 // MAX da planilha: campos vazios valem 0 e MAX de nada é 0.
@@ -141,7 +141,7 @@ export function prescreverSessao(meso: Meso, semana: number, treino: number): Se
       const cobrem = linhas.filter((m) => cobre(m, k, n))
       const pad = max(cobrem, (m) => m.repsPadrao)
       // Clusterset: o alvo é o total da série (blocos × reps por bloco), não as reps de um bloco.
-      const cluster = max(cobrem, (m) => (m.metodo === 'Clusterset' && m.repsPorBloco ? blocosClusterset(m) * m.repsPorBloco : 0))
+      const cluster = max(cobrem, (m) => (m.metodo === 'Clusterset' && m.repsPorBloco ? blocosClusterset(m) * porBlocoClusterset(m, iso) : 0))
       reps.push(cluster > 0 ? cluster : pad > 0 ? pad : base(k))
       cargaSugerida.push(null)
     }

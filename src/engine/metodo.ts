@@ -1,5 +1,6 @@
 // Regras de cada método avançado que não dependem de tela: campos válidos, texto da mecânica e carga do drop.
 import { kgAnotado, sugestaoNoAparelho, type Aparelho, type MaquinaTreino } from './aparelho'
+import { LIMITE_ISOMETRIA_S } from './isometria'
 import { arredondarKg } from './rm'
 import type { AplicacaoMetodo } from './tipos'
 
@@ -32,6 +33,10 @@ export const REDUCAO_DROP_PCT = 20
 export const REPS_MINI_SERIE = 3 // só para o tempo estimado, quando a mini-série não tem reps definidas
 
 export const blocosClusterset = (m: AplicacaoMetodo) => m.blocos ?? 3
+// Reps (ou segundos) por bloco que valem: no isométrico, o total da série não passa de LIMITE_ISOMETRIA_S.
+// Mesma conta no alvo (prescreverSessao) e no texto, para o aluno não ver duas instruções diferentes.
+export const porBlocoClusterset = (m: AplicacaoMetodo, iso: boolean) =>
+  m.repsPorBloco ? (iso ? Math.max(1, Math.min(m.repsPorBloco, Math.floor(LIMITE_ISOMETRIA_S / blocosClusterset(m)))) : m.repsPorBloco) : 0
 // `blocos` do Rest-pause = série principal + mini-séries (legado: blocos 2 = 1 mini-série).
 export const miniSeries = (m: AplicacaoMetodo) => Math.max(1, (m.blocos ?? 3) - 1)
 
@@ -42,7 +47,8 @@ export function mecanicaMetodo(m: AplicacaoMetodo, iso: boolean): string {
     case 'Clusterset': {
       const b = blocosClusterset(m)
       const pausa = `${m.pausaInternaS ?? PAUSA_CLUSTER_S} s entre blocos`
-      return m.repsPorBloco ? `${b} × ${m.repsPorBloco} ${un} · ${pausa}` : `em ${b} blocos · ${pausa}`
+      const rp = porBlocoClusterset(m, iso)
+      return rp ? `${b} × ${rp} ${un} · ${pausa}` : `em ${b} blocos · ${pausa}`
     }
     case 'Rest-pause': {
       const k = miniSeries(m)

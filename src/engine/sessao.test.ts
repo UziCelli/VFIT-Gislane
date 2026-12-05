@@ -149,6 +149,7 @@ describe('prescreverSessao — escopo e reps (AvRep)', () => {
   it('Clusterset isométrico: o total é limitado a LIMITE_ISOMETRIA_S', () => {
     const iso: Meso = { ...base, divisao: [[slot('A', 'Afundo Isométrico'), slot('B'), slot('C')], base.divisao[1]], metodos: [met({ metodo: 'Clusterset', blocos: 3, repsPorBloco: 40 })] }
     expect(ex1(iso).reps.every((r) => r === LIMITE_ISOMETRIA_S)).toBe(true)
+    expect(ex1({ ...iso, metodos: [met({ metodo: 'Clusterset', blocos: 7, repsPorBloco: 40 })] }).reps.every((r) => r === 56)).toBe(true) // 7 × 8 s: o mesmo que o texto
   })
 
   it('várias linhas no mesmo exercício combinam com MAX só entre as que cobrem a série', () => {

@@ -10,6 +10,9 @@ describe('mecanicaMetodo', () => {
     expect(mecanicaMetodo(met({ metodo: 'Clusterset', blocos: 3, repsPorBloco: 4, pausaInternaS: 30 }), false)).toBe('3 × 4 reps · 30 s entre blocos')
     expect(mecanicaMetodo(met({ metodo: 'Clusterset', blocos: 3, repsPorBloco: 20, pausaInternaS: 30 }), true)).toBe('3 × 20 s · 30 s entre blocos')
   })
+  it('Clusterset isométrico acima do limite: o texto mostra os segundos que valem (total ≤ 60 s)', () => {
+    expect(mecanicaMetodo(met({ metodo: 'Clusterset', blocos: 3, repsPorBloco: 40, pausaInternaS: 30 }), true)).toBe('3 × 20 s · 30 s entre blocos')
+  })
   it('Clusterset sem reps por bloco', () => {
     expect(mecanicaMetodo(met({ metodo: 'Clusterset', blocos: 3, pausaInternaS: 30 }), false)).toBe('em 3 blocos · 30 s entre blocos')
   })

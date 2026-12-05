@@ -28,7 +28,7 @@ const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
 type Ex = { slotId: string; nome: string; treino: number }
 const exercicios = (m: Meso): Ex[] => m.divisao.flatMap((slots, t) => slots.map((s) => ({ slotId: s.slotId, nome: s.nome, treino: t + 1 })))
 
-type Semana = { sr: string; pausa: number; lados: boolean; maquina: string; resto: string }
+type Semana = { sr: string; pausa: number; propria: number | null; lados: boolean; maquina: string; resto: string }
 
 // Prescrição resolvida do exercício numa semana (o que o motor produz): séries × reps ("3×10", "3×10/8/8";
 // isometria em segundos), pausa efetiva, lados, máquina e o resto (etapas, rótulo, polimento) numa assinatura.
@@ -40,7 +40,7 @@ function semanaDe(m: Meso, semana: number, slotId: string): Semana | null {
     const iguais = reps.every((r) => r === reps[0])
     return {
       sr: reps.length ? `${reps.length}×${iguais ? reps[0] : reps.join('/')}${isometrico(ex.slot) ? ' s' : ''}` : 'sem séries',
-      pausa: ex.pausaS, lados: !!ex.slot.doisLados, maquina: estavel(ex.slot.maquina ?? null),
+      pausa: ex.pausaS, propria: ex.slot.pausaS ?? null, lados: !!ex.slot.doisLados, maquina: estavel(ex.slot.maquina ?? null),
       resto: estavel({ reps: ex.reps, repsBase: ex.repsBase, rotulo: ex.rotulo, drops: ex.drops, polimento: ex.polimento, folga: ex.folgaPolimento }),
     }
   }
@@ -51,7 +51,8 @@ function diferencas(x: Semana | null, y: Semana | null) {
   if (!x || !y) return x === y ? [] : ['prescrição ajustada']
   const d: string[] = []
   if (x.sr !== y.sr) d.push(`${x.sr} → ${y.sr}`)
-  if (x.pausa !== y.pausa) d.push(`pausa ${x.pausa} s → ${y.pausa} s`)
+  // Só a pausa própria do exercício; a mudança da pausa global já aparece na configuração.
+  if (x.propria !== y.propria) d.push(`pausa ${x.pausa} s → ${y.pausa} s`)
   if (x.lados !== y.lados) d.push(y.lados ? 'agora dos dois lados' : 'não é mais dos dois lados')
   if (x.maquina !== y.maquina) d.push(y.maquina === 'null' ? 'máquina removida' : x.maquina === 'null' ? 'máquina definida' : 'máquina trocada')
   if (!d.length && x.resto !== y.resto) d.push('prescrição ajustada')

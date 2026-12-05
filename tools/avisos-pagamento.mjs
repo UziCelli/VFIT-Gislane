@@ -1,6 +1,8 @@
 // Avisos do robô diário, mandados ao Worker (push/). Roda no workflow "Avisos de mensalidade".
 // MODO=mensalidade (padrão): quem vence em 3 dias ou hoje. MODO=lembrete: lembrete do treino do dia (seg a sáb);
 // com AGENDAR=1 o lembrete é entregue ao Worker para disparar nas próximas 6h47 (sem isso, sai na hora).
+// Nessa mesma rodada agendada saem também as tarefas do aluno (anamnese e pesquisa às 10h12, cardio às 19h02 do dia do lembrete).
+// MODO=tarefas (manual): calcula as tarefas de hoje e manda na hora, manhã e noite juntas.
 // Só contagens no log: nunca nome, e-mail ou uid. Sem dependência nova: o JWT é assinado com node:crypto.
 // Uso local: PROJETO=forca--app GOOGLE_APPLICATION_CREDENTIALS=sa.json node avisos-pagamento.mjs
 import { appendFileSync, readFileSync } from 'node:fs'
@@ -143,6 +145,62 @@ export function agruparPorHorario(avisos, iniciosPorAluno, diaChave) {
   return { padrao, faixas }
 }
 
+// Tarefas do aluno (push): anamnese, pesquisa e cardio. Mesmo público do lembrete: aluno ativo, em dia e do app.
+// Hash estável do uid espalha os alunos pelos dias sem guardar nada: a cada `periodo` dias, cada aluno cai 1 vez.
+const hashUid = (uid) => [...String(uid)].reduce((s, c, i) => (s + c.charCodeAt(0) * (i + 1)) % 1_000_003, 0)
+export const vezDoAluno = (uid, dia, periodo) => (dia + hashUid(uid)) % periodo === 0
+
+// Horários fixos das tarefas no dia `diaChave` (AAAA-MM-DD, Brasília).
+// Nunca em minuto múltiplo de 5: as faixas do "antes do treino" (agruparPorHorario) usam esses minutos, e o 1º lote
+// de um horário (inicio: true) troca TUDO o que estava guardado para ele (apagaria o lembrete do treino).
+export const horariosTarefas = (diaChave) => ({ manha: Date.parse(`${diaChave}T10:12:00-03:00`), noite: Date.parse(`${diaChave}T19:02:00-03:00`) })
+
+const DIA_ISO = /^\d{4}-\d{2}-\d{2}$/
+// Espelha precisaAtualizar (src/lib/anamnese.ts) e fimISO/RELATORIO_DIAS (src/lib/relatorio.ts): fim = início + 7*semanas - 1.
+// mesos: [{ alunoId, inicio, semanas }]; anamneses: [{ alunoId, em }]; feedbacks: [{ alunoId, em }]; cardios: [{ alunoId, dia }].
+// `quando` = ms de referência do dia (Brasília). Devolve { manha, noite } com avisos { uid, tipo }.
+export function quaisTarefas({ alunos, mesos, anamneses, feedbacks, cardios }, quando) {
+  const chave = diaBrasilia(quando)
+  const hoje = numeroDoDia(chave)
+  const porAluno = (lista) => {
+    const m = new Map()
+    for (const x of lista) m.set(x.alunoId, [...(m.get(x.alunoId) ?? []), x])
+    return m
+  }
+  const anamPor = porAluno(anamneses)
+  const mesosPor = porAluno(mesos)
+  const feedPor = porAluno(feedbacks)
+  const cardioPor = porAluno(cardios)
+  const manha = []
+  const noite = []
+  for (const a of alunos) {
+    if (a.papel !== 'aluno' || a.status !== 'ativo' || a.presencial) continue
+    const pago = emMillis(a.pagoAte)
+    if (!Number.isFinite(pago) || pago <= quando) continue
+    // Anamnese: primeira, ou ciclo terminado há até 30 dias com a última resposta antes dos 7 dias finais. A cada 3 dias.
+    const docs = anamPor.get(a.uid) ?? []
+    let anamnese = false
+    if (vezDoAluno(a.uid, hoje, 3)) {
+      if (!docs.length) anamnese = true
+      else {
+        const ultima = Math.max(...docs.map((d) => numeroDoDia(diaBrasilia(emMillis(d.em) ?? quando))))
+        anamnese = (mesosPor.get(a.uid) ?? []).some((m) => {
+          if (typeof m.inicio !== 'string' || !DIA_ISO.test(m.inicio) || !(m.semanas > 0)) return false
+          const fim = numeroDoDia(m.inicio) + 7 * m.semanas - 1
+          return hoje > fim && hoje - fim <= 30 && ultima < fim - 7
+        })
+      }
+    }
+    if (anamnese) manha.push({ uid: a.uid, tipo: 'anamnese' })
+    // Pesquisa: 1 vez a cada 30 dias, pula quem enviou com nome nos últimos 30 dias e quem já recebe a anamnese hoje.
+    else if (vezDoAluno(a.uid, hoje, 30) && !(feedPor.get(a.uid) ?? []).some((f) => (emMillis(f.em) ?? 0) >= quando - 30 * 86400_000)) manha.push({ uid: a.uid, tipo: 'pesquisa' })
+    // Cardio: registrou nos 14 dias anteriores e ainda não hoje.
+    const dias = (cardioPor.get(a.uid) ?? []).filter((c) => typeof c.dia === 'string' && DIA_ISO.test(c.dia)).map((c) => numeroDoDia(c.dia))
+    if (dias.some((d) => d >= hoje - 14 && d <= hoje - 1) && !dias.includes(hoje)) noite.push({ uid: a.uid, tipo: 'cardio-hoje' })
+  }
+  return { manha, noite }
+}
+
 const base64url = (buf) => Buffer.from(buf).toString('base64url')
 
 export function assinarJwt(sa, agoraSeg) {
@@ -168,15 +226,16 @@ async function executar() {
   const db = getFirestore()
   const agora = Date.now()
   const lembrete = process.env.MODO === 'lembrete'
+  const tarefas = process.env.MODO === 'tarefas'
   const snap = await db.collection('usuarios').select('papel', 'status', 'pagoAte', 'presencial', 'mensalidade', 'pagamentoInformadoEm').get()
   const alunos = snap.docs.map((d) => ({ uid: d.id, papel: d.get('papel'), status: d.get('status'), pagoAte: d.get('pagoAte'), presencial: d.get('presencial'), mensalidade: d.get('mensalidade'), pagamentoInformadoEm: d.get('pagamentoInformadoEm') }))
   // Lembrete agendado (AGENDAR=1): calcula para as próximas 6h47 e o Worker guarda até lá.
   const quando = lembrete && process.env.AGENDAR === '1' ? proximoLembrete(agora) : undefined
-  let avisos
+  let avisos = []
   const iniciosPorAluno = new Map()
   let faixas = new Map()
+  const mesos = lembrete || tarefas ? (await db.collection('mesos').select('alunoId', 'inicio', 'semanas', 'frequencia', 'dias').get()).docs.map((d) => ({ id: d.id, ...d.data() })) : []
   if (lembrete) {
-    const mesos = (await db.collection('mesos').select('alunoId', 'inicio', 'semanas', 'frequencia', 'dias').get()).docs.map((d) => ({ id: d.id, ...d.data() }))
     // Mexidos nos últimos 28 dias (filtro de um campo só, sem índice composto): os 8 últimos dias contam os treinos da
     // semana do meso; os 28 dão o horário habitual (inicioEm) do aviso "antes do treino".
     const recentes = (await db.collection('registros').where('atualizadoEm', '>=', new Date(agora - 28 * 86400_000)).select('alunoId', 'mesoId', 'semana', 'realizado', 'realizadoEm', 'inicioEm', 'atualizadoEm').get()).docs.map((d) => d.data())
@@ -197,7 +256,7 @@ async function executar() {
         avisos.push(...lista.map((a) => ({ uid: a.uid, tipo: 'treino-hoje' })))
       }
     }
-  } else avisos = quaisAvisar(alunos, agora)
+  } else if (!tarefas) avisos = quaisAvisar(alunos, agora)
   const conta = (t) => avisos.filter((a) => a.tipo === t).length
   const [tres, atrasados] = [conta('vence-3d'), avisos.filter((a) => a.tipo.startsWith('atraso')).length]
 
@@ -225,10 +284,36 @@ async function executar() {
     enviados += await mandar(lista, hora)
     naFaixa += lista.length
   }
+  // Tarefas do aluno (só campos sem saúde). Agendado: depois do lembrete, nos horários fixos do dia do lembrete; manual: na hora.
+  let resumoTarefas = ''
+  if (tarefas || quando) {
+    const ref = quando ?? agora
+    const dia = diaBrasilia(ref)
+    const dados = {
+      alunos,
+      mesos,
+      anamneses: (await db.collection('anamneses').select('alunoId', 'em').get()).docs.map((d) => d.data()),
+      feedbacks: (await db.collection('feedbacks').where('em', '>=', new Date(agora - 31 * 86400_000)).select('alunoId', 'em').get()).docs.map((d) => d.data()),
+      cardios: (await db.collection('cardios').where('dia', '>=', diaBrasilia(ref - 15 * 86400_000)).select('alunoId', 'dia').get()).docs.map((d) => d.data()),
+    }
+    const { manha, noite } = quaisTarefas(dados, ref)
+    const h = horariosTarefas(dia)
+    let pulados = 0
+    let enviadosTarefas = 0
+    for (const [lista, hora] of [[manha, h.manha], [noite, h.noite]]) {
+      if (quando && (hora < agora + 2 * 60_000 || hora > agora + 35 * 3600_000)) {
+        pulados++
+        continue
+      }
+      enviadosTarefas += await mandar(lista, quando ? hora : undefined)
+    }
+    const conta2 = (t) => manha.concat(noite).filter((a) => a.tipo === t).length
+    resumoTarefas = `\n## Tarefas do aluno (${marca})\n\n- Anamnese: ${conta2('anamnese')}\n- Pesquisa: ${conta2('pesquisa')}\n- Cardio: ${conta2('cardio-hoje')}\n- ${quando ? 'Agendados' : 'Enviados'}: ${enviadosTarefas}${pulados ? ` (${pulados} fora da janela, pulados)` : ''}\n`
+  }
 
-  const saida = lembrete
+  const saida = tarefas ? resumoTarefas : (lembrete
     ? `## Lembrete do treino do dia (${marca})\n\n- Alunos a lembrar: ${avisos.length + naFaixa} (${naFaixa} no horário habitual, ${faixas.size} faixas)\n- ${quando ? `Agendados para ${new Date(quando).toLocaleString('pt-BR', { timeZone: FUSO })}` : 'Enviados'}: ${enviados}\n`
-    : `## Avisos de mensalidade (${marca})\n\n- Vencem em 3 dias: ${tres}\n- Vencem hoje: ${conta('vence-hoje')}\n- Em atraso (1, 3 ou 6 dias): ${atrasados}\n- Enviados: ${enviados}\n`
+    : `## Avisos de mensalidade (${marca})\n\n- Vencem em 3 dias: ${tres}\n- Vencem hoje: ${conta('vence-hoje')}\n- Em atraso (1, 3 ou 6 dias): ${atrasados}\n- Enviados: ${enviados}\n`) + resumoTarefas
   console.log(saida)
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, saida)
 }

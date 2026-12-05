@@ -44,9 +44,13 @@ export const uidOk = (u: unknown): u is string => typeof u === 'string' && /^[A-
 export const nomeDO = (projeto: Projeto, uid: string): string => (projeto === 'forca--app' ? uid : `${projeto}:${uid}`)
 
 const TIPOS_MENSALIDADE = ['vence-3d', 'vence-hoje', 'atraso-1', 'atraso-3', 'atraso-6'] as const
-const TIPOS_AVISO = [...TIPOS_MENSALIDADE, 'treino-hoje', 'antes-treino'] as const
+const TIPOS_AVISO = [...TIPOS_MENSALIDADE, 'treino-hoje', 'antes-treino', 'anamnese', 'pesquisa', 'cardio-hoje'] as const
 // `valor` (R$) e `venc` (AAAA-MM-DD) são opcionais e só valem nos avisos de mensalidade: entram no texto do aviso.
 export type Aviso = { uid: string; tipo: (typeof TIPOS_AVISO)[number]; valor?: number; venc?: string }
+// Item interno do lote do check-in (nunca vem da rota pública): o Worker mesmo agenda ao receber o "concluiu".
+export type ItemCheckin = { uid: string; tipo: 'checkin'; mesoId: string; semana: number; treino: number; desde: number }
+export type ItemAgenda = Aviso | ItemCheckin
+export const ehTarefa = (t: ItemAgenda['tipo']): boolean => ['anamnese', 'pesquisa', 'cardio-hoje', 'checkin'].includes(t)
 const ehMensalidade = (t: Aviso['tipo']): boolean => TIPOS_MENSALIDADE.some((x) => x === t)
 
 // Corpo de /aviso-pagamento: projeto da lista, no máximo 20 avisos (limite de 50 subpedidos do plano grátis), só os tipos do contrato.
@@ -108,12 +112,17 @@ export function passoAgenda(chaves: string[], agora: number): { disparar?: strin
   return { disparar, descartar, alarme: resto[0] ? Math.max(resto[0].quando, agora + 1000) : undefined }
 }
 
+// Avisos de tarefa que o aluno já cumpriu não saem: cardio hoje (desde o início do dia) e check-in (até 4 h antes de `desde`).
+export const CHECKIN_JANELA = 4 * 3600_000
+export const pularTarefa = (tipo: ItemAgenda['tipo'], m: { cardioEm?: number; checkinEm?: number }, agora: number, desde = agora): boolean =>
+  tipo === 'cardio-hoje' ? (m.cardioEm ?? 0) >= inicioDoDiaBrasilia(agora) : tipo === 'checkin' ? (m.checkinEm ?? 0) >= desde - CHECKIN_JANELA : false
+
 // Meia-noite de Brasília (UTC-3, sem horário de verão) do dia de `agora`, em ms.
 export const inicioDoDiaBrasilia = (agora: number): number => Math.floor((agora - 3 * 3600_000) / 86400_000) * 86400_000 + 3 * 3600_000
 
 // Tipos de aviso que a pessoa liga/desliga em Conta (o descanso tem chave própria no aparelho).
 // Aluno recebe: treino, mensalidade, pagamento-confirmado, lembrete, recado, orientacao. Coach recebe: iniciou, concluiu, comentou, cardio, checkin, pagou, remarcou, avaliacao, desmarcou, reposicao, video.
-export const TIPOS = ['treino', 'mensalidade', 'pagamento-confirmado', 'lembrete', 'recado', 'concluiu', 'comentou', 'pagou', 'video', 'orientacao', 'iniciou', 'cardio', 'checkin', 'remarcou', 'avaliacao', 'desmarcou', 'reposicao'] as const
+export const TIPOS = ['treino', 'mensalidade', 'pagamento-confirmado', 'lembrete', 'tarefas', 'recado', 'concluiu', 'comentou', 'pagou', 'video', 'orientacao', 'iniciou', 'cardio', 'checkin', 'remarcou', 'avaliacao', 'desmarcou', 'reposicao'] as const
 export type Tipo = (typeof TIPOS)[number]
 export const TIPOS_COACH = ['iniciou', 'concluiu', 'comentou', 'cardio', 'checkin', 'pagou', 'remarcou', 'avaliacao', 'desmarcou', 'reposicao'] as const
 export type TipoCoach = (typeof TIPOS_COACH)[number]
@@ -174,6 +183,9 @@ export function validarRecado(c: unknown): { alunoIds: string[]; texto: string }
 
 // Nome do aluno no aviso ao coach: vem do perfil no Firestore, nunca do corpo do pedido.
 export const nomeLimpo = (n: unknown): string => (typeof n === 'string' && umaLinha(n).slice(0, 60)) || 'Um aluno'
+
+// Agenda só do check-in pendente: separada da '__agenda' para o `limparDia` do robô nunca apagar estes lotes.
+export const nomeTarefas = (projeto: Projeto): string => `__tarefas:${projeto}`
 
 // Instância que guarda os uids dos coaches do projeto ('__' na frente: nunca colide com uid).
 export const nomeCoaches = (projeto: Projeto): string => `__coaches:${projeto}`

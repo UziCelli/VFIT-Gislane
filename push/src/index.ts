@@ -3,9 +3,9 @@ import { atenderIA, MAX_CORPO_IA, ROTAS_IA, type AcaoIA, type ResultadoIA } from
 import { DurableObject } from 'cloudflare:workers'
 import { acessoComCache, appCheckOk, ehCoach, lerPermissao, podeAvisarPagamento, podeAvisarTreino, quemAvisaCoach, registrarAgendamento, type CacheAcesso } from './acesso'
 import { cors } from './cors'
-import { DESCANSO, DO_ALUNO, mensagemRobo, ORIENTACAO, pagamentoConfirmado, recado, TREINO, VIDEO_COACH, type Mensagem } from './mensagens'
+import { checkinPendente, DESCANSO, DO_ALUNO, mensagemRobo, ORIENTACAO, pagamentoConfirmado, recado, TREINO, VIDEO_COACH, type Mensagem } from './mensagens'
 import { chaveDaConta, chaveDoGoogle, verificarAviso, verificarIdToken, type Projeto } from './jwt'
-import { alvosDe, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, chavesDoDia, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarDetalhe, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, type Aviso, type Inscricao, type Tipo, type TipoCoach } from './validar'
+import { alvosDe, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, nomeTarefas, ehTarefa, pularTarefa, chavesDoDia, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarDetalhe, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, type Aviso, type Inscricao, type ItemAgenda, type Tipo, type TipoCoach } from './validar'
 import { enviarPush, gerarParVapid, type ParVapid } from './webpush'
 import { assinar, conferir, faixa, faltando, idOk, LINK_MS, limitarFaixa, lerMidia, marcarPronto, nomeMidia, ORFAO_MS, PARTE, partesDe, podeApagar, RETENCAO_DIAS, retomar, tamanhoParte, TETO_TOTAL, validarInicio, type Meta } from './midia'
 
@@ -136,9 +136,25 @@ export class Descanso extends DurableObject<Env> {
     await this.ctx.storage.put('concluiuEm', Date.now())
   }
 
-  // Só na instância '__agenda:<projeto>': guarda um lote de avisos para disparar em `quando` (alarme pontual).
+  // Marcas do aluno (cardio registrado, check-in respondido): evitam avisar tarefa já feita.
+  async marcar(chave: 'cardioEm' | 'checkinEm') {
+    await this.ctx.storage.put(chave, Date.now())
+  }
+
+  async checkinRecente(): Promise<boolean> {
+    return ((await this.ctx.storage.get<number>('checkinEm')) ?? 0) >= Date.now() - 4 * 3600_000
+  }
+
+  // Aviso de tarefa: pula se o aluno já fez (cardio hoje, check-in) e respeita a chave "tarefas" de Conta.
+  async avisarTarefa(item: ItemAgenda): Promise<boolean | 'limite'> {
+    const m = await this.ctx.storage.get<number>(['cardioEm', 'checkinEm'])
+    if (pularTarefa(item.tipo, { cardioEm: m.get('cardioEm'), checkinEm: m.get('checkinEm') }, Date.now(), item.tipo === 'checkin' ? item.desde : undefined)) return false
+    return this.avisar(item.tipo === 'checkin' ? checkinPendente(item) : mensagemRobo(item)[0], 'tarefas', false)
+  }
+
+  // Só nas instâncias '__agenda:<projeto>' e '__tarefas:<projeto>': guarda um lote de avisos para disparar em `quando` (alarme pontual).
   // `limpar` = 1º lote de um envio novo: troca o que estava guardado para essa mesma hora.
-  async agendarAvisos(projeto: Projeto, quando: number, avisos: Aviso[], limpar: boolean, limparDia?: string) {
+  async agendarAvisos(projeto: Projeto, quando: number, avisos: ItemAgenda[], limpar: boolean, limparDia?: string) {
     const prefixo = prefixoAgenda(quando)
     // Rodada nova do robô para esse dia: apaga os lotes pendentes dele (aluno que saiu da lista não recebe de uma rodada antiga).
     if (limparDia) await this.ctx.storage.delete(chavesDoDia([...(await this.ctx.storage.list({ prefix: 'ag:' })).keys()], limparDia))
@@ -152,17 +168,18 @@ export class Descanso extends DurableObject<Env> {
   // Um lote (até 20 avisos) por alarme, para caber nos 50 subpedidos do plano grátis; o resto fica para o alarme seguinte.
   private async dispararAgenda(chaves: string[]) {
     const { disparar, descartar, alarme } = passoAgenda(chaves, Date.now())
-    const lote = disparar ? await this.ctx.storage.get<{ projeto: Projeto; avisos: Aviso[] }>(disparar) : undefined
+    const lote = disparar ? await this.ctx.storage.get<{ projeto: Projeto; avisos: ItemAgenda[] }>(disparar) : undefined
     // Apaga antes de enviar: se o alarme falhar e repetir, ninguém recebe duas vezes.
     await this.ctx.storage.delete([...descartar, ...(disparar ? [disparar] : [])])
     if (alarme) await this.ctx.storage.setAlarm(alarme)
     if (!lote) return
     await Promise.all(
-      lote.avisos.map((a) =>
-        this.env.DESCANSO.get(this.env.DESCANSO.idFromName(nomeDO(lote.projeto, a.uid)))
-          .avisar(...mensagemRobo(a), false)
-          .catch(() => false),
-      ),
+      lote.avisos.map((a) => {
+        const alvo = this.env.DESCANSO.get(this.env.DESCANSO.idFromName(nomeDO(lote.projeto, a.uid)))
+        // Tarefas passam por avisarTarefa (pula o que já foi feito); o resto segue como antes.
+        const r = ehTarefa(a.tipo) || a.tipo === 'checkin' ? alvo.avisarTarefa(a) : alvo.avisar(...mensagemRobo(a), false)
+        return r.catch(() => false)
+      }),
     )
   }
 
@@ -476,6 +493,13 @@ export default {
         if (quem === 403) return json({ erro: 'sem permissão' }, 403)
         if (quem === 503) return json({ erro: 'não foi possível verificar o acesso' }, 503)
         if (tipo === 'concluiu') await meu.marcarConcluiu()
+        if (tipo === 'cardio' || tipo === 'checkin') await meu.marcar(tipo === 'cardio' ? 'cardioEm' : 'checkinEm')
+        // Concluiu sem check-in recente: agenda o lembrete do check-in para daqui a 30 min (instância própria, sem limparDia).
+        const det = validarDetalhe(corpo)
+        if (tipo === 'concluiu' && det?.mesoId && !(await meu.checkinRecente()) && (await meu.passar('tarefa:checkin', 1, DEZ_MIN))) {
+          const agoraMs = Date.now()
+          await env.DESCANSO.get(env.DESCANSO.idFromName(nomeTarefas(projeto))).agendarAvisos(projeto, agoraMs + 30 * 60_000, [{ uid, tipo: 'checkin', mesoId: det.mesoId, semana: det.semana, treino: det.treino, desde: agoraMs }], false)
+        }
         if (!(await meu.passar(`coach:${tipo}`, 1, DEZ_MIN))) return json({ erro: 'aviso já enviado há pouco' }, 429, { 'Retry-After': '600' })
         const lista = (await coaches(projeto).coaches()).filter((c) => c !== uid)
         await Promise.all(lista.map((c) => aluno(projeto, c).avisar(DO_ALUNO[tipo](quem.nome, uid, validarDetalhe(corpo)), tipo, false).catch(() => false)))

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { b64u } from './b64'
-import { alvosDe, comAparelho, endpointOk, semAparelho, validarEsquecer, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeDO, passoAgenda, prefixoAgenda, uidOk, validarAvisos, chavesDoDia, validarDesligados, validarRecado, tipoCoachOk, nomeLimpo, nomeCoaches, validarFimEm, validarInscricao, validarDetalhe } from './validar'
+import { alvosDe, comAparelho, endpointOk, semAparelho, validarEsquecer, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeTarefas, pularTarefa, nomeDO, passoAgenda, prefixoAgenda, uidOk, validarAvisos, chavesDoDia, validarDesligados, validarRecado, tipoCoachOk, nomeLimpo, nomeCoaches, validarFimEm, validarInscricao, validarDetalhe } from './validar'
 
 const p256dh = b64u(new Uint8Array([4, ...new Array(64).fill(7)]))
 const auth = b64u(new Uint8Array(16).fill(9))
@@ -286,5 +286,33 @@ describe('validarDetalhe', () => {
   })
   it('ignora ausente, texto, fora da faixa ou só um dos dois', () => {
     for (const c of [null, {}, { treino: 2 }, { treino: '2', semana: 3 }, { treino: 0, semana: 1 }, { treino: 1, semana: 100 }, { treino: 1.5, semana: 1 }]) expect(validarDetalhe(c)).toBeUndefined()
+  })
+})
+
+describe('tarefas do aluno', () => {
+  it('avisos de tarefa são aceitos, mas sem extras', () => {
+    for (const tipo of ['anamnese', 'pesquisa', 'cardio-hoje']) {
+      expect(validarAvisos({ projeto: 'forca--app', avisos: [{ uid: 'u1', tipo }] })?.avisos).toEqual([{ uid: 'u1', tipo }])
+      expect(validarAvisos({ projeto: 'forca--app', avisos: [{ uid: 'u1', tipo, valor: 10 }] })).toBeNull()
+      expect(validarAvisos({ projeto: 'forca--app', avisos: [{ uid: 'u1', tipo, venc: '2026-10-10' }] })).toBeNull()
+    }
+  })
+  it('checkin não entra pela rota pública; tarefas é chave que o aluno desliga', () => {
+    expect(validarAvisos({ projeto: 'forca--app', avisos: [{ uid: 'u1', tipo: 'checkin' }] })).toBeNull()
+    expect(validarDesligados(['tarefas'])).toEqual(['tarefas'])
+  })
+  it('agenda do check-in tem nome próprio e não vira uid', () => {
+    expect(nomeTarefas('forca--app')).toBe('__tarefas:forca--app')
+    expect(nomeTarefas('forca--app')).not.toBe(nomeAgenda('forca--app'))
+    expect(uidOk(nomeTarefas('forca--app'))).toBe(false)
+  })
+  it('pula tarefa já feita', () => {
+    const agora = Date.parse('2026-12-05T15:00:00-03:00')
+    const hoje = Date.parse('2026-12-05T09:00:00-03:00')
+    expect(pularTarefa('cardio-hoje', { cardioEm: hoje }, agora)).toBe(true)
+    expect(pularTarefa('cardio-hoje', { cardioEm: hoje - 86400_000 }, agora)).toBe(false)
+    expect(pularTarefa('checkin', { checkinEm: agora - 3 * 3600_000 }, agora, agora)).toBe(true)
+    expect(pularTarefa('checkin', { checkinEm: agora - 5 * 3600_000 }, agora, agora)).toBe(false)
+    expect(pularTarefa('anamnese', { cardioEm: agora, checkinEm: agora }, agora)).toBe(false)
   })
 })

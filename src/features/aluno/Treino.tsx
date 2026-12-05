@@ -37,7 +37,7 @@ import { modelosPorExercicio } from '../../lib/rmPessoal'
 import { cargaVolta, comVolta, semanaAbreEm, semanaDeVolta, travado as travadoAgenda } from '../../lib/agenda'
 import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../lib/notas'
 import { IcCadeado, IcCheck, IcInfo, IcLapis, IcLixeira, IcMais, IcPausa, IcPlay, IcReiniciar, IcSino, IcSinoMudo, IcVoltar } from '../../icones'
-import { ir, voltar } from '../../rota'
+import { ir, trocarRota, useConsulta, voltar } from '../../rota'
 import { versaoAjustes } from '../../data/catalogo'
 import { Botao, classesBotao, cascata, Centro, item, Modal, Painel, sobe, useDepoisDaEntrada, useMontou, mexe } from '../../ui'
 import { BrilhoBorda } from '../../vidro'
@@ -836,7 +836,7 @@ function ConfirmarCancelar({ series, cancelar, fechar }: { series: number; cance
 export default function Treino({ uid, mesoId, semana, treino, base = '', coach }: { uid: string; mesoId: string; semana: number; treino: number; base?: string; coach?: boolean }) {
   const { dados: dadosBrutos, carregando } = useDoc<MesoSalvo>(doc(db, 'mesos', mesoId))
   const dados = useMemo(() => (dadosBrutos && mesoDocUsavel(dadosBrutos) ? dadosBrutos : null), [dadosBrutos]) // doc malformado = treino não encontrado
-  const { dados: docsRegistros, pendente, carregando: carregandoReg } = useLista<RegistroFlag>(
+  const { dados: docsRegistros, pendente, carregando: carregandoReg, cache: cacheReg } = useLista<RegistroFlag>(
     query(collection(db, 'registros'), where('alunoId', '==', uid), where('mesoId', '==', mesoId)),
   )
   const { dados: notas } = useDoc<NotasDoc>(doc(db, 'notas', uid))
@@ -932,6 +932,20 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   useEffect(() => {
     if (verResumo) paginaTreino.current?.querySelectorAll<HTMLMediaElement>('video, audio').forEach((v) => v.pause())
   }, [verResumo])
+  // Toque no aviso do check-in ('?checkin=1'): abre o resumo (onde está o check-in) e limpa o endereço.
+  const checkinAviso = useConsulta().get('checkin') === '1'
+  const [forcarCheckin, setForcarCheckin] = useState(0) // nº de toques no aviso: cada um remonta o check-in (desfaz um "Pular" na tela aberta)
+  useEffect(() => {
+    if (!checkinAviso || carregandoReg) return
+    const concluido = docsRegistros.some((r) => r.semana === semana && r.treino === treino && r.realizado)
+    // Só do cache (ex.: concluiu em outro aparelho): espera o servidor antes de desistir do link.
+    if (!concluido && cacheReg) return
+    if (concluido) {
+      setForcarCheckin((n) => n + 1)
+      setVerResumo(true)
+    }
+    trocarRota(location.hash.slice(1).split('?')[0])
+  }, [checkinAviso, carregandoReg, cacheReg, docsRegistros, semana, treino])
   const [fimLocal, setFimLocal] = useState<number | null>(null) // hora do "Concluir", até o servidor confirmar
   const [confirmarCancelar, setConfirmarCancelar] = useState(false) // confirmação do próprio app (não o confirm() do navegador)
   const [confirmarFim, setConfirmarFim] = useState(false) // 2º toque no "Concluir": aluno pediu, concluía sem querer
@@ -1138,7 +1152,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
         voltar={sair}
         verTreino={() => setVerResumo(false)}
         // Check-in só para treino concluído há pouco (até 12 h): resumo de treino antigo não pergunta (a hora gravada seria a de agora).
-        checkin={fimMs == null || Date.now() - fimMs > 12 * 3600_000 ? undefined : dadosCheckin}
+        checkin={fimMs == null || Date.now() - fimMs > 12 * 3600_000 ? undefined : { ...dadosCheckin, forcar: forcarCheckin }}
       />}
     <div ref={paginaTreino} className="treino-pagina min-h-lvh" hidden={verResumo} inert={verResumo}>
     <main className="mx-auto max-w-md px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-4">

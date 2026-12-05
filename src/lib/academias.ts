@@ -81,6 +81,9 @@ export function planoDeMaquinas(meso: Meso, academiaId: string, maquinas: readon
     if (somenteSemMaquina && atual) return s
     const id = idDoExercicio(s.nome)
     const opcoes = id ? daAcademia.filter((m) => m.exercicios.includes(id)) : []
+    // "Sem máquina" escolhido de propósito (chave presente e vazia, 2+ opções): tira a máquina de todos os slots do exercício.
+    // Chave ausente = ainda não decidiu.
+    if (!somenteSemMaquina && id && opcoes.length > 1 && id in escolhas && !escolhas[id]) return resto
     // Escolha explícita do coach vale para todos os slots do exercício, inclusive os que já têm máquina da academia.
     if (atual && refsDaAcademia.has(atual.ref) && !opcoes.some((m) => m.id === escolhas[id!])) return s
     // Máquina cadastrada sem academia (só `local` texto) pode estar na academia certa: só sai se 1 máquina da academia a substitui.

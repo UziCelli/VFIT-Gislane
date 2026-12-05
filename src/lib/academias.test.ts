@@ -108,6 +108,16 @@ describe('planoDeMaquinas', () => {
     expect(planoDeMaquinas(m, A, todas, { 'leg-press-45': 'lega2' }, true).meso.divisao[0][1].maquina?.ref).toBe(LEG_A1.ref)
   })
 
+  it('escolher e voltar para "Sem máquina" (valor vazio explícito) tira de todos os slots; chave ausente mantém', () => {
+    const m = meso()
+    const a = planoDeMaquinas(m, A, todas, { 'leg-press-45': 'lega2' }).meso
+    expect([a.divisao[0][1], a.divisao[1][0], a.adicoes!['3-2'][0]].map((x) => x.maquina?.ref)).toEqual([LEG_A2.ref, LEG_A2.ref, LEG_A2.ref])
+    const b = planoDeMaquinas(a, A, todas, { 'leg-press-45': '' })
+    expect([b.meso.divisao[0][1], b.meso.divisao[1][0], b.meso.adicoes!['3-2'][0]].map((x) => x.maquina)).toEqual([undefined, undefined, undefined])
+    expect(planoDeMaquinas(a, A, todas).meso.divisao[0][1].maquina?.ref).toBe(LEG_A2.ref) // sem chave: mantém
+    expect(planoDeMaquinas(a, A, todas, { 'leg-press-45': '' }, true).meso.divisao[0][1].maquina?.ref).toBe(LEG_A2.ref) // agente: não mexe
+  })
+
   it('somenteSemMaquina: preenche só slot sem máquina com 1 opção; não remove nem resolve 2+', () => {
     const r = planoDeMaquinas(meso(), A, todas, {}, true)
     expect(r.meso.divisao[0][0].maquina?.ref).toBe(EXT_B.ref) // já tinha (de outra academia): intocada

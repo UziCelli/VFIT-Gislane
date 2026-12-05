@@ -62,7 +62,8 @@ export interface PlanoDeMaquinas {
 // Ajusta as máquinas do treino à academia do aluno (divisão, trocas e adições):
 // - máquina atual já é da academia: mantém; 1 máquina da academia serve ao exercício: associa; 2+: `escolher`
 //   (resolvido por `escolhas`: exercicioId → id da máquina; sem escolha, o slot fica sem máquina);
-// - nenhuma serve: tira a máquina (que não é da academia) e mantém o exercício. Entra em `semMaquina` só se o
+// - máquina atual de cadastro sem academia: mantém, a menos que exista exatamente 1 da academia para o exercício;
+// - nenhuma serve: tira a máquina (que não é de outra academia) e mantém o exercício. Entra em `semMaquina` só se o
 //   exercício tinha máquina ou consta em alguma máquina cadastrada (peso do corpo e afins não poluem a lista).
 // `somenteSemMaquina`: só preenche slots sem máquina (1 máquina da academia); não remove nada e não lista `semMaquina`.
 // Máquina sem `ref` (cadastro antigo) não vai para o treino (paraSlot): não conta como opção.
@@ -81,6 +82,8 @@ export function planoDeMaquinas(meso: Meso, academiaId: string, maquinas: readon
     if (atual && refsDaAcademia.has(atual.ref)) return s
     const id = idDoExercicio(s.nome)
     const opcoes = id ? daAcademia.filter((m) => m.exercicios.includes(id)) : []
+    // Máquina cadastrada sem academia (só `local` texto) pode estar na academia certa: só sai se 1 máquina da academia a substitui.
+    if (atual && opcoes.length !== 1 && maquinas.some((m) => m.ref === atual.ref && !m.academiaId)) return s
     const escolhida = opcoes.length === 1 ? opcoes[0] : opcoes.find((m) => m.id === escolhas[id!])
     if (escolhida) {
       associadas.set(id!, { exercicioId: id!, exercicio: s.nome, maquina: escolhida.rotuloAluno || escolhida.nome })

@@ -79,6 +79,18 @@ describe('planoDeMaquinas', () => {
     expect(r.meso.divisao[0][0].maquina).toBeUndefined()
   })
 
+  it('máquina atual sem academia (cadastro antigo): mantém, salvo 1 máquina da academia para o exercício', () => {
+    const antiga = maq('antiga', undefined, ['leg-press-45', 'supino-reto-barra'])
+    const m = meso()
+    m.divisao[0][1] = { slotId: 's2', nome: LEG, maquina: paraSlot(antiga)! } // 2 na academia: mantém
+    m.divisao[0][2] = { slotId: 's3', nome: SUP, maquina: paraSlot(antiga)! } // 0 na academia: mantém
+    m.divisao[0][0] = { slotId: 's1', nome: EXT, maquina: paraSlot(maq('antiga2', undefined, ['cadeira-extensora-tradicional']))! } // 1: troca
+    const r = planoDeMaquinas(m, A, [...todas, antiga, maq('antiga2', undefined, ['cadeira-extensora-tradicional'])])
+    expect(r.meso.divisao[0][1].maquina?.ref).toBe(antiga.ref)
+    expect(r.meso.divisao[0][2].maquina?.ref).toBe(antiga.ref)
+    expect(r.meso.divisao[0][0].maquina?.ref).toBe(EXT_A.ref)
+  })
+
   it('somenteSemMaquina: preenche só slot sem máquina com 1 opção; não remove nem resolve 2+', () => {
     const r = planoDeMaquinas(meso(), A, todas, {}, true)
     expect(r.meso.divisao[0][0].maquina?.ref).toBe(EXT_B.ref) // já tinha (de outra academia): intocada

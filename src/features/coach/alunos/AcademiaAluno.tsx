@@ -92,6 +92,9 @@ function AplicarAcademia({ a, academia, onFechar, onErro }: { a: Aluno; academia
           {itens.length > 0 && !resumo.associadas.length && !resumo.escolher.length && !resumo.semMaquina.length && (
             <p className="text-sm text-slate-400">Nada muda nas máquinas.</p>
           )}
+          {maquinas.lista.some((m) => !m.academiaId) && (
+            <p className="text-xs text-slate-400">Há máquinas sem academia. Use "Criar academias a partir dos locais" em Máquinas para associar todas.</p>
+          )}
           {semConfirmar && <p className="text-xs text-amber-300">Sem internet. Conecte-se para aplicar ao treino.</p>}
         </>
       )}

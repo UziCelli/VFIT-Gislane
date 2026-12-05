@@ -9,6 +9,7 @@ export type ResultadoProposta = { status: 'proposta'; proposta: PropostaPrescric
 type Registro = { id: string; uid: string; expira: number; resultado: ResultadoProposta; tentativa?: PropostaPrescricao; tentativaEm?: number }
 // Resumo curto de cada proposta do coach (nunca o treino inteiro), para o app listar o que aguarda.
 export type ItemIndice = { id: string; nome: string; alunoNome: string; acao: string; resumo: string; expira: number }
+export const MENSAGEM_DESCARTADA = 'Descartada pelo coach no app.'
 const LIMITE_INDICE = 20
 // Sem comprovante depois deste prazo, o commit perdido não existe mais: a proposta não foi salva.
 const PRAZO_COMPROVANTE_MS = 10 * 60 * 1000
@@ -155,6 +156,19 @@ export class PropostaTreino extends DurableObject {
         await tx.put('registro', registro)
         await tx.setAlarm(agora + RETENCAO_MS)
       })
+      return registro.resultado
+    })
+  }
+
+  // Só proposta ainda não enviada ao Firestore pode ser descartada; resultado_pendente pode já ter sido salvo.
+  async descartar(uid: string, _agora: number): Promise<ResultadoProposta | null> {
+    return this.serializar(async () => {
+      const agora = Date.now()
+      const registro = await this.registro(uid, agora)
+      if (!registro) return null
+      if (registro.resultado.status !== 'proposta' || registro.tentativa) return registro.resultado
+      registro.resultado = { status: 'recusada', mensagem: MENSAGEM_DESCARTADA }
+      await this.persistir(registro, agora)
       return registro.resultado
     })
   }

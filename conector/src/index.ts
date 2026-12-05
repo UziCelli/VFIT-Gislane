@@ -138,7 +138,8 @@ const loginHandler = {
         return json({ erro: e instanceof ErroConector ? e.message : 'Não foi possível listar as propostas. Tente novamente.' }, 503, origem)
       }
     }
-    if ((url.pathname === '/prescricao' && request.method === 'GET') || (url.pathname === '/prescricao/confirmar' && request.method === 'POST')) {
+    if ((url.pathname === '/prescricao' && request.method === 'GET') || (url.pathname === '/prescricao/confirmar' && request.method === 'POST') || (url.pathname === '/prescricao/descartar' && request.method === 'POST')) {
+      const descartando = url.pathname === '/prescricao/descartar'
       const confirmando = request.method === 'POST'
       const corpo = confirmando ? await lerCorpoJson(request, 8192) : null
       if (corpo?.status) return json({ erro: 'Pedido inválido.' }, corpo.status, origem)
@@ -151,8 +152,14 @@ const loginHandler = {
       try {
         const appCheck = await tokenAppCheck({ projeto: env.PROJETO, apiKey: env.FIREBASE_API_KEY, appId: env.FIREBASE_APP_ID, debugToken: env.APPCHECK_DEBUG_TOKEN, buscar: fetch, agora })
         const perfil = await new Firestore(env.PROJETO, idToken, fetch, appCheck).doc(`usuarios/${quem.uid}`)
-        if (perfil?.dados.papel !== 'coach') return json({ erro: 'Só o coach pode confirmar um treino.' }, 403, origem)
+        if (perfil?.dados.papel !== 'coach') return json({ erro: descartando ? 'Só o coach pode descartar uma proposta.' : 'Só o coach pode confirmar um treino.' }, 403, origem)
         const obj = propostaObjeto(env, id)
+        if (descartando) {
+          const descartada = await obj.descartar(quem.uid, agora)
+          if (!descartada) return json({ erro: 'Proposta não encontrada.' }, 404, origem)
+          if (descartada.status === 'recusada') await indiceDoCoach(env, quem.uid).tirarDoIndice(quem.uid, [id]).catch(() => {})
+          return json(descartada, 200, origem)
+        }
         const resultado = confirmando ? await obj.confirmar(quem.uid, idToken, env.PROJETO, appCheck, agora) : await obj.ler(quem.uid, agora)
         if (!resultado) return json({ erro: 'Proposta não encontrada.' }, 404, origem)
         return json(resultado, 200, origem)

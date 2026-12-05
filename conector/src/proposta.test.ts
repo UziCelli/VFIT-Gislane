@@ -180,3 +180,29 @@ describe('propostas pendentes', () => {
     expect(mapa.size).toBe(0)
   })
 })
+
+describe('descartar proposta', () => {
+  beforeEach(() => { vi.clearAllMocks(); vi.spyOn(Date, 'now').mockReturnValue(1001) })
+  afterEach(() => vi.restoreAllMocks())
+  it('descarta só do dono, é idempotente e impede salvar', async () => {
+    const { instancia } = criar()
+    await instancia.guardar('id', 'coach', proposta, 1000)
+    expect(await instancia.descartar('outro', 1001)).toBeNull()
+    const r = await instancia.descartar('coach', 1001)
+    expect(r).toMatchObject({ status: 'recusada', mensagem: expect.stringContaining('Descartada pelo coach') })
+    expect(await instancia.descartar('coach', 1001)).toEqual(r)
+    expect(await instancia.confirmar('coach', 'token', 'projeto', undefined, 1001)).toEqual(r)
+    expect(salvarPrescricao).not.toHaveBeenCalled()
+  })
+  it('não descarta resultado pendente nem proposta salva', async () => {
+    const { instancia } = criar()
+    await instancia.guardar('a', 'coach', proposta, 1000)
+    vi.mocked(salvarPrescricao).mockImplementationOnce(falhaNoCommit(new Error('rede')) as never)
+    await instancia.confirmar('coach', 'token', 'projeto', undefined, 1001)
+    expect(await instancia.descartar('coach', 1001)).toEqual({ status: 'resultado_pendente' })
+    const b = criar().instancia
+    await b.guardar('b', 'coach', proposta, 1000)
+    await b.confirmar('coach', 'token', 'projeto', undefined, 1001)
+    expect(await b.descartar('coach', 1001)).toEqual({ status: 'salva', resultado: { mesoId: 'meso' } })
+  })
+})

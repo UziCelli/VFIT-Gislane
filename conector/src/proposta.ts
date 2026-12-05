@@ -1,11 +1,16 @@
 import { DurableObject } from 'cloudflare:workers'
+import { z } from 'zod'
 import { proximoMesoId } from '../../src/lib/proximoMesoId'
 import { ErroConector, ErroPrescricaoRecusada, Firestore } from './firestore'
 import { salvarPrescricao, type PropostaPrescricao } from './prescricao'
 
 const VALIDADE_MS = 24 * 60 * 60 * 1000
 const RETENCAO_MS = 24 * 60 * 60 * 1000
-export type ResultadoProposta = { status: 'proposta'; proposta: PropostaPrescricao } | { status: 'expirada' } | { status: 'resultado_pendente' } | { status: 'recusada'; mensagem: string } | { status: 'salva'; resultado: { mesoId: string } }
+const VALIDADE_AJUSTES_MS = 72 * 60 * 60 * 1000
+// Pedido de ajustes do coach: texto geral e/ou comentários por exercício.
+export const respostaSchema = z.object({ geral: z.string().trim().max(1000), porExercicio: z.array(z.object({ slotId: z.string().min(1).max(128), nome: z.string().trim().min(1).max(120), texto: z.string().trim().min(1).max(300) })).max(30) }).refine((r) => r.geral !== '' || r.porExercicio.length > 0, 'Escreva um pedido de ajuste.')
+export type RespostaCoach = z.infer<typeof respostaSchema> & { em: string }
+export type ResultadoProposta = { status: 'proposta'; proposta: PropostaPrescricao } | { status: 'expirada' } | { status: 'resultado_pendente' } | { status: 'recusada'; mensagem: string } | { status: 'salva'; resultado: { mesoId: string } } | { status: 'ajustes_pedidos'; proposta: PropostaPrescricao; resposta: RespostaCoach } | { status: 'substituida'; por: string }
 type Registro = { id: string; uid: string; expira: number; resultado: ResultadoProposta; tentativa?: PropostaPrescricao; tentativaEm?: number }
 // Resumo curto de cada proposta do coach (nunca o treino inteiro), para o app listar o que aguarda.
 export type ItemIndice = { id: string; nome: string; alunoNome: string; acao: string; resumo: string; expira: number }
@@ -67,7 +72,7 @@ export class PropostaTreino extends DurableObject {
   private async registro(uid: string, agora: number): Promise<Registro | null> {
     const registro = await this.ctx.storage.get<Registro>('registro')
     if (!registro || registro.uid !== uid) return null
-    if (registro.resultado.status === 'proposta' && agora >= registro.expira) {
+    if ((registro.resultado.status === 'proposta' || registro.resultado.status === 'ajustes_pedidos') && agora >= registro.expira) {
       registro.resultado = { status: 'expirada' }
       await this.ctx.storage.transaction(async (tx) => {
         await tx.put('registro', registro)
@@ -107,7 +112,7 @@ export class PropostaTreino extends DurableObject {
       const registro = await this.registro(uid, agora)
       if (!registro) return null
       if (somenteConsulta && registro.resultado.status === 'proposta') return registro.resultado
-      if (registro.resultado.status === 'salva' || registro.resultado.status === 'expirada' || registro.resultado.status === 'recusada') return registro.resultado
+      if (registro.resultado.status === 'salva' || registro.resultado.status === 'expirada' || registro.resultado.status === 'recusada' || registro.resultado.status === 'ajustes_pedidos' || registro.resultado.status === 'substituida') return registro.resultado
       const fs = new Firestore(projeto, idToken, fetch, appCheck)
       if (registro.resultado.status === 'resultado_pendente') {
         // Depois de uma resposta perdida só consultamos o marcador, nunca repetimos a escrita.
@@ -166,10 +171,45 @@ export class PropostaTreino extends DurableObject {
       const agora = Date.now()
       const registro = await this.registro(uid, agora)
       if (!registro) return null
-      if (registro.resultado.status !== 'proposta' || registro.tentativa) return registro.resultado
+      if ((registro.resultado.status !== 'proposta' && registro.resultado.status !== 'ajustes_pedidos') || registro.tentativa) return registro.resultado
       registro.resultado = { status: 'recusada', mensagem: MENSAGEM_DESCARTADA }
       await this.persistir(registro, agora)
       return registro.resultado
+    })
+  }
+
+  // O coach pede ajustes: a proposta fica à espera da nova versão do agente (prazo renovado para 72 h).
+  async responder(uid: string, resposta: z.infer<typeof respostaSchema>): Promise<ResultadoProposta | null> {
+    return this.serializar(async () => {
+      const agora = Date.now()
+      const registro = await this.registro(uid, agora)
+      if (!registro) return null
+      if (registro.resultado.status !== 'proposta' || registro.tentativa) return registro.resultado
+      registro.expira = agora + VALIDADE_AJUSTES_MS
+      registro.resultado = { status: 'ajustes_pedidos', proposta: registro.resultado.proposta, resposta: { ...resposta, em: new Date(agora).toISOString() } }
+      await this.ctx.storage.transaction(async (tx) => {
+        await tx.put('registro', registro)
+        await tx.setAlarm(registro.expira)
+      })
+      return registro.resultado
+    })
+  }
+
+  // Versão desta proposta se ela aguarda ajustes (para a nova versão ser a seguinte); null se não puder ser respondida.
+  async versaoParaResponder(uid: string): Promise<number | null> {
+    return this.serializar(async () => {
+      const r = (await this.registro(uid, Date.now()))?.resultado
+      return r?.status === 'ajustes_pedidos' ? r.proposta.versao ?? 1 : null
+    })
+  }
+
+  async substituir(uid: string, por: string): Promise<void> {
+    await this.serializar(async () => {
+      const agora = Date.now()
+      const registro = await this.registro(uid, agora)
+      if (registro?.resultado.status !== 'ajustes_pedidos') return
+      registro.resultado = { status: 'substituida', por }
+      await this.persistir(registro, agora)
     })
   }
 
@@ -189,7 +229,7 @@ export class PropostaTreino extends DurableObject {
         })
         return
       }
-      if (registro.resultado.status === 'proposta') {
+      if (registro.resultado.status === 'proposta' || registro.resultado.status === 'ajustes_pedidos') {
         registro.resultado = { status: 'expirada' }
         await this.ctx.storage.transaction(async (tx) => {
           await tx.put('registro', registro)

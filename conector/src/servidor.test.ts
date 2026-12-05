@@ -51,6 +51,7 @@ describe('lista de ferramentas MCP', () => {
     const servidor = criarServidor(async () => resposta, {
       preparar: async () => { chamadas.push('preparar'); return resposta },
       consultar: async (id) => { chamadas.push(id); return resposta },
+      respostas: async () => { chamadas.push('respostas'); return resposta },
     })
     const cliente = new Client({ name: 'teste', version: '1.0.0' })
     const [c, s] = InMemoryTransport.createLinkedPair()
@@ -62,7 +63,7 @@ describe('lista de ferramentas MCP', () => {
       expect(preparar.description).toContain('confirmar no app')
       expect(preparar.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false })
       expect(tools.find((f) => f.name === 'consultar_proposta')?.annotations?.readOnlyHint).toBe(true)
-      await cliente.callTool({ name: 'preparar_treino', arguments: { acao: 'criar', alunoId: 'aluno' } })
+      await cliente.callTool({ name: 'preparar_treino', arguments: { objetivo: 'Teste', acao: 'criar', alunoId: 'aluno' } })
       const id = '123e4567-e89b-42d3-a456-426614174000'
       await cliente.callTool({ name: 'consultar_proposta', arguments: { id } })
       expect(chamadas).toEqual(['preparar', id])

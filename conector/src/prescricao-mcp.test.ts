@@ -35,13 +35,13 @@ async function chamada(m: Meso) {
     const proposta = await prepararPrescricao(fs, entrada, Date.now())
     propostaGravada = true
     return proposta
-  }), consultar: async () => ({ content: [{ type: 'text', text: '' }] }) })
+  }), consultar: async () => ({ content: [{ type: 'text', text: '' }] }), respostas: async () => ({ content: [{ type: 'text', text: '' }] }) })
   const cliente = new Client({ name: 'teste', version: '1' })
   const [c, s] = InMemoryTransport.createLinkedPair()
   await servidor.connect(s)
   await cliente.connect(c)
   try {
-    const resposta = await cliente.callTool({ name: 'preparar_treino', arguments: { acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', removerSlotIds: ['id0'] } })
+    const resposta = await cliente.callTool({ name: 'preparar_treino', arguments: { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', removerSlotIds: ['id0'] } })
     return { resposta, propostaGravada }
   } finally { await cliente.close(); await servidor.close() }
 }

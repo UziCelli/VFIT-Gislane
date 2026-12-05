@@ -205,4 +205,30 @@ describe('descartar proposta', () => {
     await b.confirmar('coach', 'token', 'projeto', undefined, 1001)
     expect(await b.descartar('coach', 1001)).toEqual({ status: 'salva', resultado: { mesoId: 'meso' } })
   })
+
+  it('pedido de ajustes renova o prazo, bloqueia confirmar e permite descartar', async () => {
+    const { instancia } = criar()
+    await instancia.guardar('id', 'coach', { ...proposta, versao: 1 }, 1000)
+    expect(await instancia.responder('outro', { geral: 'x', porExercicio: [] })).toBeNull()
+    const r = await instancia.responder('coach', { geral: 'Menos volume', porExercicio: [{ slotId: 's1', nome: 'Supino', texto: 'Trocar' }] })
+    expect(r).toMatchObject({ status: 'ajustes_pedidos', resposta: { geral: 'Menos volume' } })
+    expect(await instancia.versaoParaResponder('coach')).toBe(1)
+    expect(await instancia.confirmar('coach', 'token', 'projeto', undefined, 1001)).toMatchObject({ status: 'ajustes_pedidos' })
+    expect(salvarPrescricao).not.toHaveBeenCalled()
+    // 72 h depois de responder (1001), ainda vale; passado o prazo, expira.
+    vi.mocked(Date.now).mockReturnValue(1001 + 72 * 3600_000 - 1)
+    expect((await instancia.ler('coach', 0))?.status).toBe('ajustes_pedidos')
+    vi.mocked(Date.now).mockReturnValue(1001 + 72 * 3600_000)
+    expect(await instancia.ler('coach', 0)).toEqual({ status: 'expirada' })
+  })
+  it('descarta proposta com ajustes pedidos e marca a anterior como substituída', async () => {
+    const a = criar(), b = criar()
+    for (const x of [a, b]) { await x.instancia.guardar('id', 'coach', proposta, 1000); await x.instancia.responder('coach', { geral: 'ok', porExercicio: [] }) }
+    expect(await a.instancia.descartar('coach', 0)).toMatchObject({ status: 'recusada' })
+    await b.instancia.substituir('outro', 'nova')
+    expect((await b.instancia.ler('coach', 0))?.status).toBe('ajustes_pedidos')
+    await b.instancia.substituir('coach', 'nova')
+    expect(await b.instancia.ler('coach', 0)).toEqual({ status: 'substituida', por: 'nova' })
+    expect(await b.instancia.versaoParaResponder('coach')).toBeNull()
+  })
 })

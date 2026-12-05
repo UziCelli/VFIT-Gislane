@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest'
+import { mesoPadrao } from '../features/coach/meso/mesoPadrao'
+import type { Meso } from '../engine/tipos'
+import { academiasDosLocais, juntarResumos, locaisSemAcademia, maquinaUnica, planoDeMaquinas, validarAcademia } from './academias'
+import { paraSlot, validarMaquina, type EntradaMaquina, type Maquina } from './maquinas'
+
+const EXT = 'Cadeira Extensora Tradicional'
+const LEG = 'Leg Press 45'
+const SUP = 'Supino Reto Barra'
+const maq = (id: string, academiaId: string | undefined, exercicios: string[], extra: Partial<Maquina> = {}): Maquina => ({
+  id, ref: `mq-${id.padEnd(20, 'x')}`, nome: `Máq ${id}`, local: academiaId ?? 'Condomínio', academiaId, tipo: 'maquina', unidade: 'nivel', niveis: 10, porLado: false, exercicios, ...extra,
+}) as Maquina
+const A = 'a-centro'
+const B = 'a-bairro'
+const EXT_A = maq('exta', A, ['cadeira-extensora-tradicional'])
+const EXT_B = maq('extb', B, ['cadeira-extensora-tradicional'])
+const LEG_A1 = maq('lega1', A, ['leg-press-45'])
+const LEG_A2 = maq('lega2', A, ['leg-press-45'])
+const SUP_B = maq('supb', B, ['supino-reto-barra'])
+const todas = [EXT_A, EXT_B, LEG_A1, LEG_A2, SUP_B]
+
+const meso = (): Meso => ({
+  ...mesoPadrao(),
+  divisao: [
+    [{ slotId: 's1', nome: EXT, maquina: paraSlot(EXT_B)! }, { slotId: 's2', nome: LEG }, { slotId: 's3', nome: SUP, maquina: paraSlot(SUP_B)! }, { slotId: 's4', nome: 'Prancha' }],
+    [{ slotId: 's5', nome: LEG }],
+    [],
+  ],
+  trocas: { '2-1-1': { slotId: 's6', nome: EXT } },
+  adicoes: { '3-2': [{ slotId: 's7', nome: LEG }] },
+})
+
+describe('planoDeMaquinas', () => {
+  it('1 máquina: associa (divisão, troca); a de outra academia sai', () => {
+    const r = planoDeMaquinas(meso(), A, todas)
+    expect(r.meso.divisao[0][0].maquina?.ref).toBe(EXT_A.ref)
+    expect(r.meso.trocas!['2-1-1'].maquina?.ref).toBe(EXT_A.ref)
+    expect(r.associadas).toEqual([{ exercicioId: 'cadeira-extensora-tradicional', exercicio: EXT, maquina: EXT_A.nome }])
+  })
+
+  it('2+ máquinas: pede escolha (um item por exercício) e deixa o slot sem máquina até escolher', () => {
+    const r = planoDeMaquinas(meso(), A, todas)
+    expect(r.escolher).toHaveLength(1)
+    expect(r.escolher[0]).toMatchObject({ exercicioId: 'leg-press-45', exercicio: LEG })
+    expect(r.escolher[0].opcoes.map((m) => m.id)).toEqual(['lega1', 'lega2'])
+    expect(r.meso.divisao[0][1].maquina).toBeUndefined()
+  })
+
+  it('escolha vale para todos os slots do mesmo exercício (divisão, outro treino e adição)', () => {
+    const r = planoDeMaquinas(meso(), A, todas, { 'leg-press-45': 'lega2' })
+    expect(r.escolher).toEqual([])
+    expect(r.meso.divisao[0][1].maquina?.ref).toBe(LEG_A2.ref)
+    expect(r.meso.divisao[1][0].maquina?.ref).toBe(LEG_A2.ref)
+    expect(r.meso.adicoes!['3-2'][0].maquina?.ref).toBe(LEG_A2.ref)
+  })
+
+  it('0 máquinas: tira a de outra academia, mantém o exercício e lista; sem máquina em lugar nenhum não lista', () => {
+    const r = planoDeMaquinas(meso(), A, todas)
+    expect(r.meso.divisao[0][2]).toEqual({ slotId: 's3', nome: SUP })
+    expect(r.semMaquina).toEqual([SUP])
+    expect(r.semMaquina).not.toContain('Prancha')
+  })
+
+  it('máquina atual já da academia: mantém (mesmo objeto)', () => {
+    const m = meso()
+    m.divisao[0][0] = { slotId: 's1', nome: EXT, maquina: paraSlot(EXT_A)! }
+    const r = planoDeMaquinas(m, A, todas)
+    expect(r.meso.divisao[0][0]).toBe(m.divisao[0][0])
+    expect(r.associadas).toEqual([{ exercicioId: 'cadeira-extensora-tradicional', exercicio: EXT, maquina: EXT_A.nome }]) // só a troca da semana 2
+  })
+
+  it('não muda o meso original nem outros campos; máquina sem ref não é opção', () => {
+    const m = meso()
+    const antes = JSON.stringify(m)
+    const r = planoDeMaquinas(m, A, [maq('antiga', A, ['cadeira-extensora-tradicional'], { ref: undefined })])
+    expect(JSON.stringify(m)).toBe(antes)
+    expect(r.associadas).toEqual([])
+    expect(r.meso.frequencia).toBe(m.frequencia)
+    expect(r.meso.divisao[0][0].maquina).toBeUndefined()
+  })
+
+  it('juntarResumos: um item por exercício entre vários mesos', () => {
+    const r = planoDeMaquinas(meso(), A, todas)
+    const j = juntarResumos([r, r])
+    expect(j.associadas).toHaveLength(1)
+    expect(j.escolher).toHaveLength(1)
+    expect(j.semMaquina).toEqual([SUP])
+  })
+})
+
+describe('maquinaUnica', () => {
+  it('só com exatamente 1 máquina da academia', () => {
+    expect(maquinaUnica(todas, A, EXT)?.ref).toBe(EXT_A.ref)
+    expect(maquinaUnica(todas, A, LEG)).toBeNull()
+    expect(maquinaUnica(todas, A, SUP)).toBeNull()
+    expect(maquinaUnica(todas, undefined, EXT)).toBeNull()
+    expect(maquinaUnica(todas, A, 'Texto livre')).toBeNull()
+  })
+})
+
+describe('academias', () => {
+  it('validarAcademia: nome obrigatório, limite, duplicata (sem acento/caixa) e obs enxuta', () => {
+    const ex = [{ id: 'a-1', nome: 'Academia Centro' }]
+    expect(validarAcademia({ nome: '  ' }, [])).toHaveProperty('erro')
+    expect(validarAcademia({ nome: 'x'.repeat(61) }, [])).toHaveProperty('erro')
+    expect(validarAcademia({ nome: 'academia  CENTRO' }, ex)).toHaveProperty('erro')
+    expect(validarAcademia({ nome: 'Academia Centro' }, ex, 'a-1')).toHaveProperty('id', 'a-1') // editar a própria
+    const r = validarAcademia({ nome: ' Bairro ', obs: '  Rua A ' }, ex, undefined, () => 'a-novo')
+    expect(r).toEqual({ id: 'a-novo', dados: { nome: 'Bairro', obs: 'Rua A' } })
+  })
+
+  it('locais antigos: um grupo por local distinto; reaproveita academia de mesmo nome', () => {
+    const l = [
+      maq('1', undefined, [], { local: 'Condomínio X' }), maq('2', undefined, [], { local: ' condominio  x ' }),
+      maq('3', undefined, [], { local: 'Academia Y' }), maq('4', A, [], { local: 'Já tem' }),
+    ]
+    expect(locaisSemAcademia(l).map((g) => [g.local, g.maquinas.length])).toEqual([['Condomínio X', 2], ['Academia Y', 1]])
+    let n = 0
+    const g = academiasDosLocais(l, [{ id: 'a-y', nome: 'academia y' }], () => `a-n${++n}`)
+    expect(g.map((x) => [x.id, 'dados' in x, x.maquinas.length])).toEqual([['a-n1', true, 2], ['a-y', false, 1]])
+  })
+
+  it('validarMaquina com academiaId: grava o campo; duplicata considera a academia; id ruim é recusado', () => {
+    const e: EntradaMaquina = { nome: 'Extensora', local: 'Centro', academiaId: A, tipo: 'maquina', unidade: 'nivel', niveis: 10, porLado: false, exercicios: [] }
+    const r = validarMaquina(e, [], 'G')
+    expect(r).toHaveProperty('dados.academiaId', A)
+    expect(validarMaquina({ ...e, academiaId: 'centro' }, [], 'G')).toHaveProperty('erro')
+    // Mesma máquina em outra academia, ainda que com o mesmo texto de local: permitida; na mesma academia: duplicata.
+    const existente = maq('x', A, [], { nome: 'Extensora', local: 'Centro' })
+    expect(validarMaquina({ ...e, academiaId: B }, [existente], 'G')).not.toHaveProperty('erro')
+    expect(validarMaquina(e, [existente], 'G')).toHaveProperty('erro')
+    // Sem academia, vale o local antigo.
+    expect(validarMaquina({ ...e, academiaId: undefined }, [maq('y', undefined, [], { nome: 'Extensora', local: 'Centro' })], 'G')).toHaveProperty('erro')
+  })
+})

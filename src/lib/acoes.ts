@@ -67,6 +67,7 @@ import { inicioDoProximo } from './fimMeso'
 import { proximoMesoId } from './proximoMesoId'
 import { VERSAO_PRIVACIDADE } from './privacidade'
 import { problemaSenha } from './senha'
+import { novaRef } from './maquinas'
 import { avisarCoach, avisarPagamentoConfirmado, desinscreverAvisos } from './push'
 import { totalLados } from './lados'
 import marca from '@marca/marca.json'
@@ -953,3 +954,21 @@ export const garantirRefMaquina = (id: string, nova: string) =>
     return nova
   })
 export const apagarMaquina = (id: string) => deleteDoc(doc(db, 'maquinas', id))
+
+// Academias (academias/{id}, só coach): dados de validarAcademia em academias.ts.
+export const gravarAcademia = (id: string, dados: Record<string, unknown>) => setDoc(doc(db, 'academias', id), { ...dados, em: serverTimestamp() })
+export const apagarAcademia = (id: string) => deleteDoc(doc(db, 'academias', id))
+// Ação explícita do coach: uma academia por local antigo e `academiaId` nas máquinas dele. Cadastro sem `ref` ganha uma
+// (as regras exigem `ref` em toda gravação de máquina). `dados` ausente = academia que já existe. Um lote só: ou tudo, ou nada.
+export function criarAcademiasDosLocais(grupos: { id: string; dados?: Record<string, unknown>; maquinas: { id: string; ref?: string }[] }[]) {
+  const lote = writeBatch(db)
+  for (const g of grupos) {
+    if (g.dados) lote.set(doc(db, 'academias', g.id), { ...g.dados, em: serverTimestamp() })
+    for (const m of g.maquinas) lote.update(doc(db, 'maquinas', m.id), { academiaId: g.id, ...(m.ref ? {} : { ref: novaRef() }), em: serverTimestamp() })
+  }
+  return lote.commit()
+}
+
+// Academia do aluno (null = sem academia). As máquinas dos treinos são aplicadas à parte (salvarMeso).
+export const atribuirAcademia = (uid: string, academiaId: string | null) =>
+  updateDoc(doc(db, 'usuarios', uid), { academiaId: academiaId ?? deleteField() })

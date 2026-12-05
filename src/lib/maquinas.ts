@@ -26,13 +26,15 @@ export const TIPOS_MAQUINA: readonly { id: TipoMaquina; rotulo: string; apoio: s
 export const LIMITES = { nome: 60, local: 60, rotulo: 40, obs: 200, exercicios: 40, niveis: 40, kg: 500, incremento: 50 } as const
 
 // `ref` falta só em cadastro antigo ainda não lido pelo coach; `rotuloAluno` = como o aluno vê (vazio = o nome).
-export type Maquina = Aparelho & { exercicios: string[]; ref?: string; rotuloAluno?: string }
+// `academiaId` = academias/{id} (src/lib/academias.ts); sem ele vale o `local` texto livre (cadastro antigo).
+export type Maquina = Aparelho & { exercicios: string[]; ref?: string; rotuloAluno?: string; academiaId?: string }
 export type DocMaquina = Omit<Maquina, 'id'> & { por?: string }
 
 // O que a tela entrega (números já lidos; vazio = undefined).
 export interface EntradaMaquina {
   nome: string
   local: string
+  academiaId?: string
   tipo: TipoMaquina
   fabricante?: string
   modelo?: string
@@ -92,12 +94,14 @@ export function validarMaquina(e: EntradaMaquina, existentes: readonly Maquina[]
   if (local.length > LIMITES.local) return { erro: `Use até ${LIMITES.local} letras no local.` } as const
   if (!TIPOS_MAQUINA.some((t) => t.id === e.tipo)) return { erro: 'Escolha o tipo da máquina.' } as const
   const outras = existentes.filter((m) => m.id !== idAtual)
-  const dup = outras.find((m) => chave(m.nome) === chave(nome) && chave(m.local) === chave(local))
+  if (e.academiaId && !/^a-[a-z0-9-]{1,78}$/.test(e.academiaId)) return { erro: 'Escolha a academia.' } as const
+  // Com academia, a duplicata é nome + academia; senão, nome + local (texto antigo).
+  const dup = outras.find((m) => chave(m.nome) === chave(nome) && (e.academiaId && m.academiaId ? m.academiaId === e.academiaId : chave(m.local) === chave(local)))
   if (dup) return { erro: `Já existe: ${dup.nome} em ${dup.local}.` } as const
   const exercicios = [...new Set(e.exercicios)]
   if (exercicios.length > LIMITES.exercicios) return { erro: `Até ${LIMITES.exercicios} exercícios por máquina.` } as const
 
-  const dados: Record<string, unknown> = { nome, local, tipo: e.tipo, unidade: e.unidade, porLado: e.porLado, exercicios }
+  const dados: Record<string, unknown> = { nome, local, ...(e.academiaId ? { academiaId: e.academiaId } : {}), tipo: e.tipo, unidade: e.unidade, porLado: e.porLado, exercicios }
   const opcional = (k: string, v: string | undefined, max: number) => {
     const t = limpar(v).slice(0, max)
     if (t) dados[k] = t
@@ -148,7 +152,7 @@ export const deDoc = (d: DocMaquina & { id: string }): Maquina => {
 // De volta para o formulário (editar). Pilha com placas desiguais (não veio desta tela): topo + 1ª placa, com aviso.
 export function paraEntrada(m: Maquina): EntradaMaquina & { pilhaIrregular: boolean } {
   const base = {
-    nome: m.nome, local: m.local, tipo: m.tipo as TipoMaquina, fabricante: m.fabricante, modelo: m.modelo, unidade: m.unidade,
+    nome: m.nome, local: m.local, academiaId: m.academiaId, tipo: m.tipo as TipoMaquina, fabricante: m.fabricante, modelo: m.modelo, unidade: m.unidade,
     polia: m.polia, porLado: !!m.porLado, obs: m.obs, rotuloAluno: m.rotuloAluno, exercicios: m.exercicios,
   }
   if (m.unidade === 'kg') return { ...base, incremento: m.incremento, minimo: m.minimo, maximo: m.maximo, complementos: m.complementos, pilhaIrregular: false }

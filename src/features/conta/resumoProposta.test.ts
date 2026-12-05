@@ -134,4 +134,15 @@ describe('resumirProposta', () => {
     expect(r.configuracao).toEqual(['Pausa: 120 s → 90 s'])
     expect(r.generico).toBe(true)
   })
+  it('sessão presencial preservada na prévia não vira mudança; sem ela (prop.dados) viraria', () => {
+    const sessoes = { '2-1': { semana: 2, treino: 1, exercicios: [{ slotId: 'sup', nome: 'Supino Reto Barra', repsRegistradas: [12, 12, 12] }, { slotId: 'rem', nome: 'Remada Curvada Barra' }], metodos: [] } }
+    const antes = { ...base(), sessoes }
+    const previa = { ...base(), sessoes }
+    const r = resumirProposta(antes, previa, { acao: 'editar' })
+    expect(r.prescricao).toEqual([])
+    expect(r.generico).toBe(false)
+    expect(r.mudancas).toEqual([])
+    // O resumo deve receber a prévia: sem as sessões (só `dados`) a S2 pareceria cair de 3×12 para o plano.
+    expect(resumirProposta(antes, base(), { acao: 'editar' }).prescricao.length).toBeGreaterThan(0)
+  })
 })

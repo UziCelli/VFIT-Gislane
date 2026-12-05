@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import catalogo from '../data/exercicios.json'
-import { contarVideos, dadosVideo, filtrarVideos, fonteDemo, idDoCatalogo, linhasVideos, linkValido } from './videos'
+import { contarVideos, dadosVideo, filtrarVideos, fonteDemo, idDoCatalogo, idDoVideo, linhasVideos, linkValido } from './videos'
 
 const cat = [
   { grupo: 'Peito', exercicios: [{ id: 'supino-reto-barra', nome: 'Supino Reto Barra' }, { id: 'crucifixo-halter', nome: 'Crucifixo Halter' }] },
@@ -36,6 +36,25 @@ describe('linhasVideos', () => {
     expect(ids.length).toBe(catalogo.reduce((s, g) => s + g.exercicios.length, 0) - 2)
     expect(ids).not.toContain('remada-isometrica')
     expect(linhasVideos([{ id: 'remada-isometrica', status: 'gravado', por: 'x' } as never]).map((x) => x.id)).toContain('remada-isometrica')
+  })
+})
+
+describe('exercícios do coach', () => {
+  const p = [{ id: 'p-supino-x', nome: 'Supino X', grupo: 'Peito' }, { id: 'p-outro', nome: 'Outro' }]
+  it('entram no grupo deles; sem grupo vão para Meus exercícios; aceitam vídeo', () => {
+    const l = linhasVideos([{ id: 'p-outro', status: 'gravado' }], cat, p)
+    expect(l.map((x) => [x.id, x.grupo, x.status])).toEqual([
+      ['supino-reto-barra', 'Peito', 'gravar'],
+      ['crucifixo-halter', 'Peito', 'gravar'],
+      ['p-supino-x', 'Peito', 'gravar'],
+      ['remada-curvada', 'Costas', 'gravar'],
+      ['p-outro', 'Meus exercícios', 'gravado'],
+    ])
+  })
+  it('idDoVideo: catálogo, senão id derivado do nome', () => {
+    const e = catalogo[0].exercicios[0]
+    expect(idDoVideo(e.nome)).toBe(e.id)
+    expect(idDoVideo('Supino X')).toBe('p-supino-x')
   })
 })
 

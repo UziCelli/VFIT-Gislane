@@ -1,5 +1,6 @@
 import { collection } from 'firebase/firestore'
 import { useMemo, useState } from 'react'
+import { useExerciciosProprios } from '../catalogo/useProprios'
 import { IcPlay } from '../../icones'
 import { gravarVideo } from '../../lib/acoes'
 import { db } from '../../lib/firebase'
@@ -66,7 +67,8 @@ export default function Videos({ nome }: { nome: string }) {
   const [aberto, setAberto] = useState<string | null>(null)
   const [limite, setLimite] = useState(PASSO)
   const [msg, setMsg] = useState('')
-  const linhas = useMemo(() => linhasVideos(r.dados), [r.dados])
+  const { lista: proprios } = useExerciciosProprios()
+  const linhas = useMemo(() => linhasVideos(r.dados, undefined, proprios), [r.dados, proprios])
   const n = contarVideos(linhas)
   const lista = filtrarVideos(linhas, filtro, busca)
   const gravados = n.gravado + n.noAr

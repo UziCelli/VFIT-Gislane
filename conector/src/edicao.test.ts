@@ -60,7 +60,7 @@ describe('edição completa pelo MCP', () => {
     m.adicoes = aplicarAdicao(m, 1, 1, 2, { slotId: 'a', nome: 'Supino Reto Barra' })
     m.adicoes = aplicarAdicao(m, 1, 1, 2, { slotId: 'b', nome: 'Remada Curvada com Barra' })
     m = { ...m, ...removerGrupo(m, { tipo: 'adicao', t: 1, p: 0, slot: { slotId: 'a', nome: 'Supino Reto Barra' }, de: 2, ate: 2 }) }
-    expect(entradaPrescricaoSchema.safeParse({ acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', meso: m }).success).toBe(true)
+    expect(entradaPrescricaoSchema.safeParse({ objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', meso: m }).success).toBe(true)
   })
   it('adiciona com referências locais, prescreve e combina método no mesmo lote', () => {
     const r = aplicarAlteracoes(mesoPadrao(), [
@@ -80,7 +80,7 @@ describe('edição completa pelo MCP', () => {
     expect(m).toEqual(antes)
   })
   it('recusa séries vazias no meio da prescrição', () => {
-    expect(entradaPrescricaoSchema.safeParse({ acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', alteracoes: [{ tipo: 'prescricao', slotId: 'sup', semanas: [1], reps: [10, null, 20] }] }).success).toBe(false)
+    expect(entradaPrescricaoSchema.safeParse({ objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', alteracoes: [{ tipo: 'prescricao', slotId: 'sup', semanas: [1], reps: [10, null, 20] }] }).success).toBe(false)
   })
   it('reordena e substitui sem reaproveitar a identidade nem perder a progressão', () => {
     const base = { ...mesoPadrao(), divisao: [[{ slotId: 'a', nome: 'Supino Reto Barra' }, { slotId: 'b', nome: 'Remada Curvada com Barra' }], [], []], progressaoExercicio: { a: [[12], [12], [12], [12]] } }

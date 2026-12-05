@@ -13,13 +13,13 @@ const banco = () => ({ doc: vi.fn(async (p: string): Promise<Doc | null> => p ==
 describe('prescrições do conector', () => {
   it('recusa antecipar o próximo ciclo por operação e aceita adiar sem sobreposição', async () => {
     const fs = banco()
-    await expect(prepararPrescricao(fs as unknown as Firestore, { acao: 'proximo', alunoId: 'aluno', alteracoes: [{ tipo: 'configurar', inicio: '2026-11-15' }] }, agora)).rejects.toThrow('após o ciclo atual')
-    const p = await prepararPrescricao(fs as unknown as Firestore, { acao: 'proximo', alunoId: 'aluno', alteracoes: [{ tipo: 'configurar', inicio: '2026-12-01' }] }, agora)
+    await expect(prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'proximo', alunoId: 'aluno', alteracoes: [{ tipo: 'configurar', inicio: '2026-11-15' }] }, agora)).rejects.toThrow('após o ciclo atual')
+    const p = await prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'proximo', alunoId: 'aluno', alteracoes: [{ tipo: 'configurar', inicio: '2026-12-01' }] }, agora)
     expect(p.dados.inicio).toBe('2026-12-01')
   })
   it('prepara próximo com data do app e grava no ID compartilhado com condição de versão', async () => {
     const fs = banco()
-    const p = await prepararPrescricao(fs as unknown as Firestore, { acao: 'proximo', alunoId: 'aluno' }, agora)
+    const p = await prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'proximo', alunoId: 'aluno' }, agora)
     expect(p.dados.inicio).toBe('2026-11-29')
     const id = await proximoMesoId('ciclo')
     expect(await salvarPrescricao(fs as unknown as Firestore, p, 'abc', agora)).toEqual({ mesoId: id })
@@ -28,28 +28,47 @@ describe('prescrições do conector', () => {
   it('edição protege divisão e não envia sessões ou alunoId', async () => {
     const fs = banco()
     const m = { ...mesoPadrao(), inicio: '2026-11-01', pausaS: 45 }
-    const p = await prepararPrescricao(fs as unknown as Firestore, { acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', meso: m }, agora)
+    const p = await prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', meso: m }, agora)
     await salvarPrescricao(fs as unknown as Firestore, p, 'alteracao', agora)
     const dados = fs.gravarMeso.mock.calls[0][1] as Record<string, unknown>
     expect(dados).not.toHaveProperty('alunoId')
     expect(dados).not.toHaveProperty('sessoes')
     expect(fs.gravarMeso.mock.calls[0][2]).toBe(documento.updateTime)
-    await expect(prepararPrescricao(fs as unknown as Firestore, { acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', meso: { ...m, inicio: '2026-11-02' } }, agora)).rejects.toThrow('offline')
+    await expect(prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', meso: { ...m, inicio: '2026-11-02' } }, agora)).rejects.toThrow('offline')
   })
   it('recusa dados inesperados e retorna resultado idempotente', async () => {
     expect(entradaPrescricaoSchema.safeParse({ acao: 'criar', alunoId: 'aluno', cargas: {} }).success).toBe(false)
     const fs = banco()
-    const p = await prepararPrescricao(fs as unknown as Firestore, { acao: 'criar', alunoId: 'aluno' }, agora)
+    const p = await prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'criar', alunoId: 'aluno' }, agora)
     fs.doc.mockImplementation(async (path) => path === 'mesos/mcp_abc' ? { id: 'mcp_abc', dados: { mcpOperacao: 'abc' } } : null)
     expect(await salvarPrescricao(fs as unknown as Firestore, p, 'abc', agora)).toEqual({ mesoId: 'mcp_abc' })
     expect(fs.gravarMeso).not.toHaveBeenCalled()
   })
 })
 
+describe('contexto da proposta', () => {
+  it('exige objetivo e limita textos', () => {
+    expect(entradaPrescricaoSchema.safeParse({ acao: 'criar', alunoId: 'aluno' }).success).toBe(false)
+    expect(entradaPrescricaoSchema.safeParse({ objetivo: 'x'.repeat(301), acao: 'criar', alunoId: 'aluno' }).success).toBe(false)
+    expect(entradaPrescricaoSchema.safeParse({ objetivo: 'ok', destaques: Array(6).fill('a'), acao: 'criar', alunoId: 'aluno' }).success).toBe(false)
+    expect(entradaPrescricaoSchema.safeParse({ objetivo: 'ok', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', alteracoes: [{ tipo: 'remover', slotId: 'a', motivo: 'x'.repeat(201) }] }).success).toBe(false)
+  })
+  it('guarda objetivo, destaques e só as alterações com motivo; próximo guarda o meso de origem em antes', async () => {
+    const fs = banco()
+    const m = { ...mesoPadrao(), inicio: '2026-11-01', divisao: [[{ slotId: 'sup', nome: 'Supino Reto Barra' }, { slotId: 'rem', nome: 'Remada Curvada Barra' }], [], []] }
+    documento.dados = { alunoId: 'aluno', nome: 'Ciclo 1', ...mesoParaDoc(m) }
+    const p = await prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Mais volume de peito', destaques: ['Mais séries'], acao: 'proximo', alunoId: 'aluno', alteracoes: [{ tipo: 'remover', slotId: 'sup', motivo: 'Dor no ombro' }, { tipo: 'configurar', pausaS: 90 }] }, agora)
+    expect(p.objetivo).toBe('Mais volume de peito')
+    expect(p.destaques).toEqual(['Mais séries'])
+    expect(p.alteracoes).toEqual([{ tipo: 'remover', slotId: 'sup', nome: 'Supino Reto Barra', motivo: 'Dor no ombro' }])
+    expect(p.antes).toMatchObject({ nome: 'Ciclo 1', inicio: '2026-11-01' })
+  })
+})
+
 describe('identidade das cargas', () => {
   const base = { ...mesoPadrao(), divisao: [[{ slotId: 'sup', nome: 'Supino Reto Barra' }, { slotId: 'rem', nome: 'Remada Curvada Barra' }], [], []] }
   it('recusa IDs repetidos em troca ou adição e nomes diferentes para o mesmo ID', () => {
-    const entrada = (meso: typeof base) => JSON.stringify(entradaPrescricaoSchema.safeParse({ acao: 'criar', alunoId: 'aluno', meso }))
+    const entrada = (meso: typeof base) => JSON.stringify(entradaPrescricaoSchema.safeParse({ objetivo: 'Teste', acao: 'criar', alunoId: 'aluno', meso }))
     expect(entrada({ ...base, trocas: { '1-1-2': { slotId: 'sup', nome: 'Supino Reto Barra' } } })).toContain('slotId')
     expect(entrada({ ...base, adicoes: { '1-1': [{ slotId: 'sup', nome: 'Supino Reto Barra' }] } })).toContain('slotId')
     expect(entrada({ ...base, trocas: { '1-1-1': { slotId: 'sup', nome: 'Remada Curvada Barra' } } })).toContain('slotId')
@@ -60,7 +79,7 @@ describe('identidade das cargas', () => {
     const atual = { ...mesoPadrao(), inicio: '2026-11-01' }
     const d = { ...documento, dados: { ...documento.dados, ...mesoParaDoc(atual), prescricoesAnteriores: { '1-1': [{ versao: 1, sessao: prescreverSessao(antigo, 1, 1), metodos: [] }] } } }
     fs.doc.mockImplementation(async (p) => p === 'usuarios/aluno' ? { id: 'aluno', dados: { papel: 'aluno' } } : p === 'mesos/ciclo' ? d : null)
-    await expect(prepararPrescricao(fs as unknown as Firestore, { acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', meso: { ...atual, divisao: [[{ slotId: 'arquivado', nome: 'Supino Reto Barra' }], [], []] } }, agora)).rejects.toThrow('identidade nova')
+    await expect(prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', meso: { ...atual, divisao: [[{ slotId: 'arquivado', nome: 'Supino Reto Barra' }], [], []] } }, agora)).rejects.toThrow('identidade nova')
   })
   it('aceita agenda explícita equivalente aos dias livres para uma sessão registrada', async () => {
     const fs = banco()
@@ -68,29 +87,29 @@ describe('identidade das cargas', () => {
     const d = { ...documento, dados: { ...documento.dados, ...mesoParaDoc(m) } }
     fs.doc.mockImplementation(async (p) => p === 'usuarios/aluno' ? { id: 'aluno', dados: { papel: 'aluno' } } : p === 'mesos/ciclo' ? d : null)
     fs.lote.mockImplementation(async (caminhos) => caminhos.map((caminho) => ({ caminho, doc: caminho === 'registros/ciclo_s01_t1' ? { id: 'ciclo_s01_t1', updateTime: documento.updateTime, dados: { alunoId: 'aluno', mesoId: 'ciclo', semana: 1, treino: 1 } } : null })))
-    await expect(prepararPrescricao(fs as unknown as Firestore, { acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', alteracoes: [{ tipo: 'configurar', dias: [0, 2, 4] }] }, agora)).resolves.toBeDefined()
+    await expect(prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', alteracoes: [{ tipo: 'configurar', dias: [0, 2, 4] }] }, agora)).resolves.toBeDefined()
   })
 })
 
 describe('preparação de cópias', () => {
   it('aceita mesociclo vazio padrão e exercício legado não catalogado em cópia', async () => {
     const fs = banco()
-    const novo = await prepararPrescricao(fs as unknown as Firestore, { acao: 'criar', alunoId: 'aluno' }, agora)
+    const novo = await prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'criar', alunoId: 'aluno' }, agora)
     expect(novo.dados.divisao).toEqual({ t1: [], t2: [], t3: [] })
     const legado = { ...documento, dados: { ...documento.dados, ...mesoParaDoc({ ...mesoPadrao(), inicio: '2026-11-01', divisao: [[{ slotId: 'legado', nome: 'Exercício legado próprio' }], [], []] }) } }
     fs.consulta.mockResolvedValue([legado])
-    const proximo = await prepararPrescricao(fs as unknown as Firestore, { acao: 'proximo', alunoId: 'aluno' }, agora)
+    const proximo = await prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'proximo', alunoId: 'aluno' }, agora)
     expect(proximo.dados.divisao).toEqual({ t1: [{ slotId: 'legado', nome: 'Exercício legado próprio' }], t2: [], t3: [] })
   })
 })
 
 describe('métodos em exercícios adicionados', () => {
   const base = { ...mesoPadrao(), inicio: '2026-11-01', divisao: [[{ slotId: 'um', nome: 'Supino Reto Barra' }, { slotId: 'dois', nome: 'Remada Curvada Barra' }], [], []], adicoes: { '1-1': [{ slotId: 'tres', nome: 'Exercício legado próprio' }] }, metodos: [{ ativo: true, semana: 1, treino: 1, exercicio: 3, metodo: 'Dropset' as const, escopo: 'Todas as séries' as const }] }
-  const valida = (meso: typeof base) => entradaPrescricaoSchema.safeParse({ acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', meso })
+  const valida = (meso: typeof base) => entradaPrescricaoSchema.safeParse({ objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', meso })
   it('aceita método em adição da sessão e recusa posição ou semana sem adição', () => {
     expect(valida(base).success).toBe(true)
     const grupo = [{ ...base.metodos[0], metodo: 'Biset' as const, grupo: 1 }, { ...base.metodos[0], metodo: 'Biset' as const, grupo: 1, exercicio: 2 }]
-    expect(entradaPrescricaoSchema.safeParse({ acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', meso: { ...base, metodos: grupo } }).success).toBe(true)
+    expect(entradaPrescricaoSchema.safeParse({ objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', meso: { ...base, metodos: grupo } }).success).toBe(true)
     expect(valida({ ...base, metodos: [{ ...base.metodos[0], exercicio: 4 }] }).success).toBe(false)
     expect(valida({ ...base, metodos: [{ ...base.metodos[0], semana: 2 }] }).success).toBe(false)
     expect(valida({ ...base, adicoes: { '1-1': [{ slotId: 'um', nome: 'Supino Reto Barra' }] } }).success).toBe(false)
@@ -100,8 +119,8 @@ describe('métodos em exercícios adicionados', () => {
     const existente = { ...documento, dados: { ...documento.dados, ...mesoParaDoc(base) } }
     fs.consulta.mockResolvedValue([existente])
     fs.doc.mockImplementation(async (p) => p === 'usuarios/aluno' ? { id: 'aluno', dados: { papel: 'aluno' } } : p === 'mesos/ciclo' ? existente : null)
-    expect((await prepararPrescricao(fs as unknown as Firestore, { acao: 'proximo', alunoId: 'aluno' }, agora)).dados.metodos).toEqual(base.metodos)
-    expect((await prepararPrescricao(fs as unknown as Firestore, { acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', nome: 'Renomeado' }, agora)).nome).toBe('Renomeado')
+    expect((await prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'proximo', alunoId: 'aluno' }, agora)).dados.metodos).toEqual(base.metodos)
+    expect((await prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', nome: 'Renomeado' }, agora)).nome).toBe('Renomeado')
   })
 })
 
@@ -126,7 +145,7 @@ describe('remoção de exercícios por ID', () => {
   }
   it('remove nos treinos certos, remapeia métodos e trocas e conserva a progressão de sessões presenciais', async () => {
     const { fs, meso } = montar()
-    const p = await prepararPrescricao(fs as unknown as Firestore, { acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', removerSlotIds: ['face1', 'face5'] }, agora)
+    const p = await prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', removerSlotIds: ['face1', 'face5'] }, agora)
     expect(p.remocoes).toEqual([{ slotId: 'face1', nome: 'Facepull', treino: 1, posicao: 1 }, { slotId: 'face5', nome: 'Facepull', treino: 5, posicao: 1 }])
     expect(p.resumo).toContain('− Facepull (treino 1); − Facepull (treino 5)')
     expect(p.diferencas).toEqual([{ tipo: 'retirado', nome: 'Facepull', treino: 1 }, { tipo: 'retirado', nome: 'Facepull', treino: 5 }])
@@ -145,7 +164,7 @@ describe('remoção de exercícios por ID', () => {
   })
   it('recusa IDs repetidos, antigos ou combinados com outro mesociclo', async () => {
     const { fs, meso } = montar()
-    const entrada = { acao: 'editar' as const, alunoId: 'aluno', mesoId: 'ciclo' }
+    const entrada = { objetivo: 'Teste', acao: 'editar' as const, alunoId: 'aluno', mesoId: 'ciclo' }
     expect(entradaPrescricaoSchema.safeParse({ ...entrada, removerSlotIds: ['face1', 'face1'] }).success).toBe(false)
     expect(entradaPrescricaoSchema.safeParse({ ...entrada, removerSlotIds: ['face1'], meso }).success).toBe(false)
     expect(entradaPrescricaoSchema.safeParse({ acao: 'criar', alunoId: 'aluno', removerSlotIds: ['face1'] }).success).toBe(false)
@@ -163,7 +182,7 @@ describe('cópia da prescrição enviada pelo aluno', () => {
     const slot = sessao.exercicios[0].slot
     const falsa = JSON.stringify({ versao: 1, metodos: [], sessao: { ...sessao, exercicios: sessao.exercicios.map((x, i) => i === 0 ? { ...x, slot: { ...slot, nome: 'Outro Exercício' } } : x) } })
     fs.lote.mockImplementation(async (caminhos: string[]) => caminhos.map((caminho) => ({ caminho, doc: caminho === 'registros/ciclo_s01_t1' ? { id: 'ciclo_s01_t1', updateTime: '2026-11-15T02:00:00Z', dados: { mesoId: 'ciclo', alunoId: 'aluno', semana: 1, treino: 1, prescricaoRegistrada: falsa } } : null })))
-    const p = await prepararPrescricao(fs as unknown as Firestore, { acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', nome: 'Renomeado' }, agora)
+    const p = await prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', nome: 'Renomeado' }, agora)
     expect(JSON.stringify(p.dados.prescricoesRegistradas)).not.toContain('Outro Exercício')
     expect(p.condicoes).toContainEqual({ caminho: 'usuarios/aluno', existe: true })
     expect(p.condicoes?.some((c) => c.caminho.startsWith('usuarios/') && c.updateTime)).toBe(false)
@@ -177,7 +196,7 @@ describe('cópia da prescrição enviada pelo aluno', () => {
     const d = { ...documento, dados: { ...documento.dados, ...mesoParaDoc(meso), prescricoesRegistradas: { '1-1': vazia } } }
     fs.doc.mockImplementation(async (p) => p === 'usuarios/aluno' ? { id: 'aluno', updateTime: '2026-11-15T01:00:00Z', dados: { papel: 'aluno' } } : p === 'mesos/ciclo' ? d : null)
     fs.lote.mockImplementation(async (caminhos: string[]) => caminhos.map((caminho) => ({ caminho, doc: caminho === 'registros/ciclo_s01_t1' ? { id: 'ciclo_s01_t1', updateTime: '2026-11-15T02:00:00Z', dados: { mesoId: 'ciclo', alunoId: 'aluno', semana: 1, treino: 1, prescricaoRegistrada: JSON.stringify(vazia) } } : null })))
-    const p = await prepararPrescricao(fs as unknown as Firestore, { acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', nome: 'Renomeado' }, agora)
+    const p = await prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', nome: 'Renomeado' }, agora)
     const copia = (p.dados.prescricoesRegistradas as Record<string, { sessao: { exercicios: { n: number }[] } }> | undefined)?.['1-1']
     expect(copia === undefined || copia.sessao.exercicios.some((e) => e.n > 0)).toBe(true)
   })

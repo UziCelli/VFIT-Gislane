@@ -8,7 +8,7 @@ import { catalogoExercicios, listarAlunos, verAluno, verMesos } from './ferramen
 
 type Rodar = (leitura: Parameters<typeof executar>[1]) => ReturnType<typeof executar>
 
-export function criarServidor(rodar: Rodar, propostas?: { preparar: (entrada: EntradaPrescricao) => Promise<Resposta>; consultar: (id: string) => Promise<Resposta> }, diagnostico: () => unknown = () => undefined, verificar?: () => Promise<Resposta>) {
+export function criarServidor(rodar: Rodar, propostas?: { preparar: (entrada: EntradaPrescricao) => Promise<Resposta>; consultar: (id: string) => Promise<Resposta>; respostas: () => Promise<Resposta> }, diagnostico: () => unknown = () => undefined, verificar?: () => Promise<Resposta>) {
   const s = new McpServer({ name: 'vfit-conector', version: '2.0.0' }, { instructions: 'Consulte verificar_conexao e ver_mesos antes de editar. Identifique exercícios por slotId; prefira alteracoes para pedidos pontuais. Cada lote é integral e requer confirmação no app. Sessões registradas e ajustes presenciais são preservados. Uma proposta não é um treino salvo. Em resultado pendente, consulte antes de preparar outra proposta.' })
   const annotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: true }
   const alunoId = z.string().describe('id do aluno (vem de listar_alunos)')
@@ -32,13 +32,16 @@ export function criarServidor(rodar: Rodar, propostas?: { preparar: (entrada: En
   if (propostas) {
     s.registerTool('preparar_treino', {
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-      description: 'Prepara criação, próximo ciclo ou edição por alteracoes: adicionar, substituir, remover, mover, prescricao, metodo e configurar. Use slotId e versao de ver_mesos; novos exercícios podem usar referencia local no lote. Não combine alteracoes com meso ou removerSlotIds. Sessões registradas e presenciais são preservadas. Nenhum treino é salvo até o coach revisar e confirmar no app.',
+      description: 'Prepara criação, próximo ciclo ou edição por alteracoes: adicionar, substituir, remover, mover, prescricao, metodo e configurar. Use slotId e versao de ver_mesos; novos exercícios podem usar referencia local no lote. Não combine alteracoes com meso ou removerSlotIds. Sessões registradas e presenciais são preservadas. Nenhum treino é salvo até o coach revisar e confirmar no app. Sempre preencha objetivo (o que o treino busca e por quê); use destaques (até 5 decisões), motivo em cada alteração e motivos (criar/proximo: slotId ou nome do exercício -> motivo). Se o coach disser que respondeu/pediu ajustes, chame respostas_do_coach e prepare a nova versão com respondeA igual ao id da proposta respondida.',
       inputSchema: entradaPrescricaoSchema,
     }, (entrada) => propostas.preparar(entrada))
     s.registerTool('consultar_proposta', {
-      annotations, description: 'Consulta o estado de uma proposta criada por esta conta.',
+      annotations, description: 'Consulta o estado de uma proposta criada por esta conta (inclui o pedido de ajustes do coach, quando houver).',
       inputSchema: z.object({ id: z.string().uuid() }).strict(),
     }, ({ id }) => propostas.consultar(id))
+    s.registerTool('respostas_do_coach', {
+      annotations, description: 'Lista as propostas desta conta em que o coach pediu ajustes (id, aluno, nome e o pedido geral e por exercício). Chame quando o coach disser que respondeu; depois prepare a nova versão com preparar_treino e respondeA.',
+    }, () => propostas.respostas())
   }
   return s
 }

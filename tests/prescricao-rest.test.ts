@@ -41,9 +41,9 @@ describe('gravação REST com regras reais', () => {
   it('exige MFA, preserva sessão e carga, e recusa versão antiga e duplicação', async () => {
     const fs = firestore()
     await expect(firestore(false).doc('mesos/origem')).rejects.toThrow()
-    const proposta = await prepararPrescricao(fs, { acao: 'editar', alunoId: 'aluno', mesoId: 'origem', nome: 'Atualizado' }, agora)
+    const proposta = await prepararPrescricao(fs, { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'origem', nome: 'Atualizado' }, agora)
     expect(proposta.alunoNome).toBe('Ana')
-    const antiga = await prepararPrescricao(fs, { acao: 'editar', alunoId: 'aluno', mesoId: 'origem', nome: 'Antigo' }, agora)
+    const antiga = await prepararPrescricao(fs, { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'origem', nome: 'Antigo' }, agora)
     await salvarPrescricao(fs, proposta, 'edicao1', agora, 'coach')
     await expect(salvarPrescricao(fs, antiga, 'edicao2', agora)).rejects.toThrow('mudou')
     const modificado = await fs.doc('mesos/origem')
@@ -54,8 +54,8 @@ describe('gravação REST com regras reais', () => {
       const snap = await getDoc(doc(ctx.firestore() as unknown as SDK, 'registros', 'origem_s01_t1'))
       expect(snap.data()?.cargas).toEqual({ sup: { s1: 40 } })
     })
-    const primeiro = await prepararPrescricao(fs, { acao: 'proximo', alunoId: 'aluno' }, agora)
-    const segundo = await prepararPrescricao(fs, { acao: 'proximo', alunoId: 'aluno' }, agora)
+    const primeiro = await prepararPrescricao(fs, { objetivo: 'Teste', acao: 'proximo', alunoId: 'aluno' }, agora)
+    const segundo = await prepararPrescricao(fs, { objetivo: 'Teste', acao: 'proximo', alunoId: 'aluno' }, agora)
     const proximoId = await proximoMesoId('origem')
     expect(await salvarPrescricao(fs, primeiro, 'prox1', agora)).toEqual({ mesoId: proximoId })
     await expect(salvarPrescricao(fs, segundo, 'prox2', agora)).rejects.toThrow()
@@ -76,7 +76,7 @@ describe('gravação REST com regras reais', () => {
       ])
     })
     const fs = firestore()
-    const entrada = { acao: 'editar' as const, alunoId: 'aluno', mesoId: 'remocao', removerSlotIds: ['face1', 'face5'] }
+    const entrada = { objetivo: 'Teste', acao: 'editar' as const, alunoId: 'aluno', mesoId: 'remocao', removerSlotIds: ['face1', 'face5'] }
     const p = await prepararPrescricao(fs, entrada, agora)
     const antiga = await prepararPrescricao(fs, entrada, agora)
     expect(p.previaDados?.sessoes).toEqual(sessoes)
@@ -100,7 +100,7 @@ describe('gravação REST com regras reais', () => {
       await setDoc(doc(db, 'mesos', 'historico'), { alunoId: 'aluno', nome: 'Histórico', ...mesoParaDoc(m) })
       await setDoc(doc(db, 'registros', 'historico_s01_t1'), { alunoId: 'aluno', mesoId: 'historico', semana: 1, treino: 1, cargas: { face: { s1: 0 } }, reps: { face: { s1: 12 } } })
     })
-    const entrada = { acao: 'editar' as const, alunoId: 'aluno', mesoId: 'historico', alteracoes: [{ tipo: 'remover' as const, slotId: 'face' }] }
+    const entrada = { objetivo: 'Teste', acao: 'editar' as const, alunoId: 'aluno', mesoId: 'historico', alteracoes: [{ tipo: 'remover' as const, slotId: 'face' }] }
     const p = await prepararPrescricao(fs, entrada, agora)
     expect(prescreverSessao(docParaMeso(p.dados as MesoDoc), 1, 1)).toEqual(prescreverSessao(m, 1, 1))
     expect(prescreverSessao(docParaMeso(p.dados as MesoDoc), 2, 1)?.exercicios.map((x) => x.slot.slotId)).toEqual(['sup'])

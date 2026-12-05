@@ -4,7 +4,9 @@ import { auth } from './firebase'
 export const CONECTOR_URL = import.meta.env.VITE_CONECTOR_URL as string | undefined
 const EVENTO = 'vfit:propostas-mcp'
 
-export type PropostaPendente = { id: string; nome: string; alunoNome: string; acao: string; resumo: string; expiraEm: string; status: 'proposta' | 'resultado_pendente' }
+export type PropostaPendente = { id: string; nome: string; alunoNome: string; acao: string; resumo: string; expiraEm: string; status: 'proposta' | 'resultado_pendente' | 'ajustes_pedidos'; objetivo?: string; versao?: number }
+export type ComentarioExercicio = { slotId: string; nome: string; texto: string }
+export type RespostaCoach = { geral: string; porExercicio: ComentarioExercicio[]; em: string }
 
 // Propostas que o assistente (Claude, ChatGPT…) preparou e o coach ainda não salvou.
 export async function buscarPendentes(base: string, token: string, buscar: typeof fetch = fetch): Promise<PropostaPendente[]> {
@@ -24,6 +26,17 @@ export async function descartarProposta(id: string): Promise<{ status: string; m
   const r = await fetch(`${CONECTOR_URL}/prescricao/descartar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, idToken }) })
   const resposta = await r.json() as { status: string; mensagem?: string; erro?: string }
   if (!r.ok) throw new Error(resposta.erro || 'Não foi possível descartar a proposta.')
+  atualizarPropostasMcp()
+  return resposta
+}
+
+// Pede ajustes ao assistente: ele lê o pedido e prepara uma nova versão da proposta.
+export async function responderProposta(id: string, geral: string, porExercicio: ComentarioExercicio[]): Promise<{ status: string; resposta?: RespostaCoach; mensagem?: string }> {
+  if (!CONECTOR_URL || !auth.currentUser) throw new Error('Entre novamente para pedir ajustes.')
+  const idToken = await auth.currentUser.getIdToken(true)
+  const r = await fetch(`${CONECTOR_URL}/prescricao/responder`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, idToken, geral, porExercicio }) })
+  const resposta = await r.json() as { status: string; resposta?: RespostaCoach; mensagem?: string; erro?: string }
+  if (!r.ok) throw new Error(resposta.erro || 'Não foi possível enviar o pedido.')
   atualizarPropostasMcp()
   return resposta
 }

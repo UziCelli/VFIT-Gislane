@@ -166,7 +166,7 @@ describe('ver_mesos', () => {
   it('prescrição completa usa exatamente o formato aceito por preparar_treino', async () => {
     const [r] = await verMesos(banco({ ...dados, mesos: { m1 } }).fs, 'al1', 'm1', HOJE, true)
     expect(Array.isArray(r.prescricao?.divisao)).toBe(true)
-    expect(entradaPrescricaoSchema.safeParse({ acao: 'editar', alunoId: 'al1', mesoId: 'm1', meso: r.prescricao }).success).toBe(true)
+    expect(entradaPrescricaoSchema.safeParse({ objetivo: 'Teste', acao: 'editar', alunoId: 'al1', mesoId: 'm1', meso: r.prescricao }).success).toBe(true)
     expect(r.prescricao).not.toHaveProperty('sessoes')
   })
 })

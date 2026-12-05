@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pendentesDoCoach } from './pendentes'
+import { pendentesDoCoach, respostasDoCoach } from './pendentes'
 import type { ItemIndice } from './proposta'
 import type { ResultadoProposta } from './proposta'
 
@@ -25,5 +25,11 @@ describe('propostas pendentes do coach', () => {
     const { visiveis, descartar } = await pendentesDoCoach([item('a'), item('b')], async (id) => { if (id === 'a') throw new Error('x'); return proposta })
     expect(visiveis.map((v) => v.id)).toEqual(['b'])
     expect(descartar).toEqual([])
+  })
+  it('inclui propostas com ajustes pedidos e expõe objetivo e versão', async () => {
+    const aj = { status: 'ajustes_pedidos', proposta: { objetivo: 'Força', versao: 2 }, resposta: { geral: 'g', porExercicio: [], em: 'x' } } as unknown as ResultadoProposta
+    const { visiveis } = await pendentesDoCoach([item('a')], async () => aj)
+    expect(visiveis[0]).toMatchObject({ status: 'ajustes_pedidos', objetivo: 'Força', versao: 2 })
+    expect(await respostasDoCoach([item('a'), item('b')], async (id) => (id === 'a' ? aj : proposta))).toEqual([{ id: 'a', alunoNome: 'Ana', nome: 'Treino a', resposta: { geral: 'g', porExercicio: [], em: 'x' } }])
   })
 })

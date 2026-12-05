@@ -1,0 +1,155 @@
+// Resumo de uma proposta do assistente para o coach decidir rápido: o que muda, progressão e séries por músculo.
+// Função pura: compara o meso atual (antes) com o proposto (dados). Sem `antes` (criar), só descreve a proposta.
+import { analisarProgressao, isometrico, metodosDaSessao, prescreverSessao, type Meso } from '../../engine'
+import { anatomiaDo, MUSCULOS } from '../../lib/anatomia'
+import { resumo } from '../coach/meso/resumoVolume'
+
+export type AlteracaoMotivo = { tipo: string; slotId?: string; nome?: string; motivo: string }
+export type Contexto = { alteracoes?: AlteracaoMotivo[]; motivos?: Record<string, string> }
+export type Mudanca = { tipo: 'entrou' | 'saiu' | 'trocou'; nome: string; de?: string; treino: number; motivo?: string }
+export type DiffPrescricao = { nome: string; treino: number; antes: string; depois: string }
+export type DiffMetodos = { nome: string; treino: number; novos: string[]; removidos: string[] }
+export type Grupo = { musculo: string; antes: number | null; depois: number }
+export type TreinoDia = { treino: number; letra: string; exercicios: { slotId: string; nome: string; marca?: 'novo' | 'trocado' }[] }
+export type ResumoProposta = {
+  mudancas: Mudanca[]
+  prescricao: DiffPrescricao[]
+  metodos: DiffMetodos[]
+  configuracao: string[]
+  progressao: { antes: number[] | null; depois: number[]; frase: string }
+  semanaGrupos: number
+  grupos: Grupo[]
+  treinos: TreinoDia[]
+}
+
+export const letraTreino = (treino: number) => String.fromCharCode(64 + treino)
+const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
+
+type Ex = { slotId: string; nome: string; treino: number }
+const exercicios = (m: Meso): Ex[] => m.divisao.flatMap((slots, t) => slots.map((s) => ({ slotId: s.slotId, nome: s.nome, treino: t + 1 })))
+
+// Séries × reps de um exercício numa semana: "3×10" ou "3×10/8/8" se variar; isometria em segundos.
+function descricaoSemana(m: Meso, semana: number, slotId: string) {
+  for (let t = 1; t <= m.frequencia; t++) {
+    const ex = prescreverSessao(m, semana, t)?.exercicios.find((e) => e.slot.slotId === slotId)
+    if (!ex) continue
+    const reps = ex.reps.slice(0, ex.n)
+    if (!reps.length) return 'sem séries'
+    const iguais = reps.every((r) => r === reps[0])
+    return `${reps.length}×${iguais ? reps[0] : reps.join('/')}${isometrico(ex.slot) ? ' s' : ''}`
+  }
+  return '—'
+}
+
+const prescricaoDe = (m: Meso, slotId: string, pico: number) => {
+  const a = descricaoSemana(m, 1, slotId)
+  const b = pico > 0 ? descricaoSemana(m, pico + 1, slotId) : null
+  return b && b !== a ? `S1 ${a} · S${pico + 1} ${b}` : a
+}
+
+// Métodos ativos de cada exercício (qualquer semana).
+function metodosPorSlot(m: Meso) {
+  const mapa = new Map<string, Set<string>>()
+  for (let w = 1; w <= m.semanas; w++) for (let t = 1; t <= m.frequencia; t++) {
+    const sessao = prescreverSessao(m, w, t)
+    if (!sessao) continue
+    for (const x of metodosDaSessao(m, w, t).filter((y) => y.ativo)) {
+      const slotId = sessao.exercicios.find((e) => e.pos === x.exercicio)?.slot.slotId
+      if (slotId) mapa.set(slotId, (mapa.get(slotId) ?? new Set()).add(x.metodo))
+    }
+  }
+  return mapa
+}
+
+function seriesPorMusculo(m: Meso, semana: number) {
+  const total = new Map<string, number>()
+  for (let t = 1; t <= m.frequencia; t++) for (const ex of prescreverSessao(m, semana, t)?.exercicios ?? []) {
+    for (const id of anatomiaDo(ex.slot.nome)?.principais ?? []) total.set(id, (total.get(id) ?? 0) + ex.n)
+  }
+  return total
+}
+
+function frase(v: number[]) {
+  const a = analisarProgressao(v)
+  if (v.length < 2) return 'Uma semana só.'
+  const partes = [a.pico === 0 ? 'Volume não sobe' : `Sobe até a semana ${a.pico + 1}`]
+  const alivio = v.findIndex((x, i) => i > a.pico && x < v[a.pico])
+  if (alivio > 0) partes.push(`alívio na ${alivio + 1}`)
+  return partes.join(', ')
+}
+
+function configuracao(antes: Meso, m: Meso) {
+  const dias = (x: Meso) => (x.dias?.length ? x.dias.map((d) => DIAS[d]).join(', ') : 'livres')
+  const campos: [string, string, string][] = [
+    ['Semanas', String(antes.semanas), String(m.semanas)],
+    ['Treinos por semana', String(antes.frequencia), String(m.frequencia)],
+    ['Dias', dias(antes), dias(m)],
+    ['Pausa', `${antes.pausaS} s`, `${m.pausaS} s`],
+    ['Pausa dos principais', antes.pausaPrincipaisS != null ? `${antes.pausaPrincipaisS} s` : '—', m.pausaPrincipaisS != null ? `${m.pausaPrincipaisS} s` : '—'],
+  ]
+  return campos.filter(([, a, b]) => a !== b).map(([n, a, b]) => `${n}: ${a} → ${b}`)
+}
+
+export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Contexto = {}): ResumoProposta {
+  const depoisVol = resumo(dados).map((x) => x.mov)
+  const antesVol = antes ? resumo(antes).map((x) => x.mov) : null
+  const pico = analisarProgressao(depoisVol).pico
+  const motivoDe = (slotId: string, nome: string, tipos: string[], porNome: boolean) =>
+    ctx.alteracoes?.find((a) => tipos.includes(a.tipo) && (porNome ? a.nome === nome : a.slotId === slotId))?.motivo ?? ctx.motivos?.[slotId] ?? ctx.motivos?.[nome]
+
+  const mudancas: Mudanca[] = []
+  const prescricao: DiffPrescricao[] = []
+  const metodos: DiffMetodos[] = []
+  const marcas = new Map<string, 'novo' | 'trocado'>()
+  if (antes) {
+    const a = new Map(exercicios(antes).map((e) => [e.slotId, e])), d = new Map(exercicios(dados).map((e) => [e.slotId, e]))
+    const saiu = [...a.values()].filter((e) => !d.has(e.slotId))
+    const entrou = [...d.values()].filter((e) => !a.has(e.slotId))
+    // Mesmo slotId com outro nome, ou substituição (o servidor gera slotId novo): é troca.
+    for (const e of d.values()) {
+      const antigo = a.get(e.slotId)
+      if (antigo && antigo.nome !== e.nome) { mudancas.push({ tipo: 'trocou', nome: e.nome, de: antigo.nome, treino: e.treino, motivo: motivoDe(e.slotId, e.nome, ['substituir'], false) }); marcas.set(e.slotId, 'trocado') }
+    }
+    for (const nova of [...entrou]) {
+      const alt = ctx.alteracoes?.find((x) => x.tipo === 'substituir' && x.nome === nova.nome && saiu.some((s) => s.slotId === x.slotId))
+      const velho = alt && saiu.find((s) => s.slotId === alt.slotId)
+      if (!alt || !velho) continue
+      mudancas.push({ tipo: 'trocou', nome: nova.nome, de: velho.nome, treino: nova.treino, motivo: alt.motivo })
+      marcas.set(nova.slotId, 'trocado')
+      saiu.splice(saiu.indexOf(velho), 1)
+      entrou.splice(entrou.indexOf(nova), 1)
+    }
+    for (const e of saiu) mudancas.push({ tipo: 'saiu', nome: e.nome, treino: e.treino, motivo: motivoDe(e.slotId, e.nome, ['remover'], false) })
+    for (const e of entrou) { mudancas.push({ tipo: 'entrou', nome: e.nome, treino: e.treino, motivo: motivoDe(e.slotId, e.nome, ['adicionar', 'substituir'], true) }); marcas.set(e.slotId, 'novo') }
+
+    const picoAntes = analisarProgressao(antesVol ?? []).pico
+    const ma = metodosPorSlot(antes), md = metodosPorSlot(dados)
+    for (const e of d.values()) {
+      const antigo = a.get(e.slotId)
+      if (!antigo || antigo.nome !== e.nome) continue
+      const x = prescricaoDe(antes, e.slotId, picoAntes), y = prescricaoDe(dados, e.slotId, pico)
+      if (x !== y) prescricao.push({ nome: e.nome, treino: e.treino, antes: x, depois: y })
+      const sa = ma.get(e.slotId) ?? new Set<string>(), sd = md.get(e.slotId) ?? new Set<string>()
+      const novos = [...sd].filter((n) => !sa.has(n)), removidos = [...sa].filter((n) => !sd.has(n))
+      if (novos.length || removidos.length) metodos.push({ nome: e.nome, treino: e.treino, novos, removidos })
+    }
+  }
+
+  const ga = antes ? seriesPorMusculo(antes, Math.min(pico + 1, antes.semanas)) : null
+  const gd = seriesPorMusculo(dados, pico + 1)
+  const grupos = [...new Set([...gd.keys(), ...(ga?.keys() ?? [])])]
+    .map((id) => ({ musculo: MUSCULOS[id as keyof typeof MUSCULOS] ?? id, antes: ga ? (ga.get(id) ?? 0) : null, depois: gd.get(id) ?? 0 }))
+    .sort((x, y) => Math.abs(y.depois - (y.antes ?? 0)) - Math.abs(x.depois - (x.antes ?? 0)) || y.depois - x.depois)
+    .slice(0, 8)
+
+  const fraseDepois = frase(depoisVol)
+  const picoAntes = antesVol && analisarProgressao(antesVol).pico
+  return {
+    mudancas, prescricao, metodos,
+    configuracao: antes ? configuracao(antes, dados) : [],
+    progressao: { antes: antesVol, depois: depoisVol, frase: antesVol && picoAntes !== pico ? `${fraseDepois} (antes: até a semana ${picoAntes! + 1})` : fraseDepois },
+    semanaGrupos: pico + 1,
+    grupos,
+    treinos: dados.divisao.map((slots, t) => ({ treino: t + 1, letra: letraTreino(t + 1), exercicios: slots.map((s) => ({ slotId: s.slotId, nome: s.nome, ...(marcas.has(s.slotId) && { marca: marcas.get(s.slotId) }) })) })),
+  }
+}

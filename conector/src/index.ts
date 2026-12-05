@@ -7,8 +7,8 @@ import { chaveDoGoogle, verificarIdToken } from '../../push/src/jwt'
 import { tokenAppCheck } from './appcheck'
 import { ErroConector, Firestore } from './firestore'
 import { prepararPrescricao, type EntradaPrescricao } from './prescricao'
-import { PropostaTreino } from './proposta'
-import { pendentesDoCoach } from './pendentes'
+import { PropostaTreino, respostaSchema, type ResultadoProposta } from './proposta'
+import { pendentesDoCoach, respostasDoCoach } from './pendentes'
 export { PropostaTreino } from './proposta'
 import { executar } from './execucao'
 import { criarServidor } from './servidor'
@@ -53,13 +53,21 @@ const mcp = createMcpHandler(() => criarServidor(rodar, {
     const uid = props.uid
     return rodar(async (fs) => {
       if (E.EDICAO_COMPLETA !== '1') throw new ErroConector('A edição completa aguarda a publicação compatível do app e das regras.', 'ATUALIZACAO', 'configuracao', false)
-      const proposta = await prepararPrescricao(fs, entrada, Date.now())
+      // Nova versão de uma proposta com ajustes pedidos: só a conta dona pode respondê-la.
+      let versao = 1
+      if (entrada.respondeA) {
+        const anterior = await propostaObjeto(E, entrada.respondeA).versaoParaResponder(uid)
+        if (anterior === null) throw new ErroConector('A proposta indicada em respondeA não aguarda ajustes (ou venceu). Chame respostas_do_coach.', 'VALIDACAO', 'validacao', false)
+        versao = anterior + 1
+      }
+      const proposta = { ...(await prepararPrescricao(fs, entrada, Date.now())), ...(versao > 1 && { versao }) }
       const id = crypto.randomUUID()
       // O RPC só aceita objetos simples; a leitura REST pode conter timestamps como instâncias Ts.
       let expira: number
       try { expira = await propostaObjeto(E, id).guardar(id, uid, structuredClone(proposta), Date.now()) }
       catch (e) { if (e instanceof ErroConector) throw e; throw new ErroConector('Não foi possível armazenar a proposta. Nenhum treino foi alterado. Confira os limites e os bindings de PROPOSTAS na Cloudflare.', 'ARMAZENAMENTO', 'armazenamento') }
       // O índice é só conveniência para o app mostrar a proposta sozinho; se falhar, o link continua valendo.
+      if (entrada.respondeA) await propostaObjeto(E, entrada.respondeA).substituir(uid, id).catch(() => {})
       try { await indiceDoCoach(E, uid).indexar(uid, { id, nome: proposta.nome, alunoNome: proposta.alunoNome, acao: proposta.acao, resumo: proposta.resumo, expira }, Date.now()) } catch { /* link continua válido */ }
       return { id, resumo: proposta.resumo, url: `${E.APP_URL}/#/confirmar-treino-mcp?id=${id}`, expiraEm: new Date(expira).toISOString(), mensagem: 'A proposta já aparece sozinha no app do coach (aviso na tela). Ele confere e salva lá; o link é só uma alternativa.' }
     }, uid)
@@ -70,9 +78,15 @@ const mcp = createMcpHandler(() => criarServidor(rodar, {
     if (!idValido(id)) return { isError: true as const, content: [{ type: 'text' as const, text: 'Proposta inválida.' }] }
     const uid = props.uid
     return rodar(async (_fs, token, appCheck) => {
-      const resultado = await propostaObjeto(E, id).consultar(uid, token, E.PROJETO, appCheck, Date.now())
-      return resultado ? { status: resultado.status, ...(resultado.status === 'salva' && { resultado: resultado.resultado }), ...(resultado.status === 'recusada' && { mensagem: resultado.mensagem }) } : { status: 'não encontrada' }
+      const resultado = (await propostaObjeto(E, id).consultar(uid, token, E.PROJETO, appCheck, Date.now())) as ResultadoProposta | null
+      return resultado ? { status: resultado.status, ...(resultado.status === 'salva' && { resultado: resultado.resultado }), ...(resultado.status === 'recusada' && { mensagem: resultado.mensagem }), ...(resultado.status === 'ajustes_pedidos' && { resposta: resultado.resposta }), ...(resultado.status === 'substituida' && { substituidaPor: resultado.por }) } : { status: 'não encontrada' }
     }, props.uid)
+  },
+  respostas: async () => {
+    const props = getMcpAuthContext()?.props
+    if (!statusDeConexao(props).podePrepararTreinos || typeof props?.uid !== 'string') return negado()
+    const uid = props.uid
+    return rodar(async () => ({ respostas: await respostasDoCoach(await indiceDoCoach(E, uid).indice(uid), (id) => propostaObjeto(E, id).ler(uid, Date.now())) }), uid)
   },
 }, () => getMcpAuthContext()?.props, async () => {
   const props = getMcpAuthContext()?.props
@@ -138,10 +152,11 @@ const loginHandler = {
         return json({ erro: e instanceof ErroConector ? e.message : 'Não foi possível listar as propostas. Tente novamente.' }, 503, origem)
       }
     }
-    if ((url.pathname === '/prescricao' && request.method === 'GET') || (url.pathname === '/prescricao/confirmar' && request.method === 'POST') || (url.pathname === '/prescricao/descartar' && request.method === 'POST')) {
+    if ((url.pathname === '/prescricao' && request.method === 'GET') || (url.pathname === '/prescricao/confirmar' && request.method === 'POST') || (url.pathname === '/prescricao/descartar' && request.method === 'POST') || (url.pathname === '/prescricao/responder' && request.method === 'POST')) {
       const descartando = url.pathname === '/prescricao/descartar'
+      const respondendo = url.pathname === '/prescricao/responder'
       const confirmando = request.method === 'POST'
-      const corpo = confirmando ? await lerCorpoJson(request, 8192) : null
+      const corpo = confirmando ? await lerCorpoJson(request, respondendo ? 32_768 : 8192) : null
       if (corpo?.status) return json({ erro: 'Pedido inválido.' }, corpo.status, origem)
       const campos = (corpo?.corpo ?? {}) as Record<string, unknown>
       const id = confirmando ? campos.id : url.searchParams.get('id')
@@ -149,11 +164,19 @@ const loginHandler = {
       if (!idValido(id) || typeof idToken !== 'string' || idToken.length > 4096) return json({ erro: 'Pedido inválido.' }, 400, origem)
       const quem = await verificarIdToken(idToken, (kid) => chaveDoGoogle(kid), Math.floor(agora / 1000), true)
       if (!quem || quem.projeto !== env.PROJETO) return json({ erro: 'Entre novamente com o código de 2 etapas.' }, 403, origem)
+      const resposta = respondendo ? respostaSchema.safeParse(campos) : null
+      if (resposta && !resposta.success) return json({ erro: 'Escreva um pedido de ajuste (até 1000 caracteres, no máximo 30 comentários).' }, 400, origem)
       try {
         const appCheck = await tokenAppCheck({ projeto: env.PROJETO, apiKey: env.FIREBASE_API_KEY, appId: env.FIREBASE_APP_ID, debugToken: env.APPCHECK_DEBUG_TOKEN, buscar: fetch, agora })
         const perfil = await new Firestore(env.PROJETO, idToken, fetch, appCheck).doc(`usuarios/${quem.uid}`)
-        if (perfil?.dados.papel !== 'coach') return json({ erro: descartando ? 'Só o coach pode descartar uma proposta.' : 'Só o coach pode confirmar um treino.' }, 403, origem)
+        if (perfil?.dados.papel !== 'coach') return json({ erro: respondendo ? 'Só o coach pode pedir ajustes.' : descartando ? 'Só o coach pode descartar uma proposta.' : 'Só o coach pode confirmar um treino.' }, 403, origem)
         const obj = propostaObjeto(env, id)
+        if (resposta?.success) {
+          const respondida = (await obj.responder(quem.uid, resposta.data)) as ResultadoProposta | null
+          if (!respondida) return json({ erro: 'Proposta não encontrada.' }, 404, origem)
+          if (respondida.status === 'ajustes_pedidos') await indiceDoCoach(env, quem.uid).indexar(quem.uid, { id, nome: respondida.proposta.nome, alunoNome: respondida.proposta.alunoNome, acao: respondida.proposta.acao, resumo: respondida.proposta.resumo, expira: agora + 72 * 60 * 60 * 1000 }, agora).catch(() => {})
+          return json(respondida, 200, origem)
+        }
         if (descartando) {
           const descartada = await obj.descartar(quem.uid, agora)
           if (!descartada) return json({ erro: 'Proposta não encontrada.' }, 404, origem)

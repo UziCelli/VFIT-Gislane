@@ -64,8 +64,9 @@ export interface PlanoDeMaquinas {
 //   (resolvido por `escolhas`: exercicioId → id da máquina; sem escolha, o slot fica sem máquina);
 // - nenhuma serve: tira a máquina (que não é da academia) e mantém o exercício. Entra em `semMaquina` só se o
 //   exercício tinha máquina ou consta em alguma máquina cadastrada (peso do corpo e afins não poluem a lista).
+// `somenteSemMaquina`: só preenche slots sem máquina (1 máquina da academia); não remove nada e não lista `semMaquina`.
 // Máquina sem `ref` (cadastro antigo) não vai para o treino (paraSlot): não conta como opção.
-export function planoDeMaquinas(meso: Meso, academiaId: string, maquinas: readonly Maquina[], escolhas: Readonly<Record<string, string>> = {}): PlanoDeMaquinas {
+export function planoDeMaquinas(meso: Meso, academiaId: string, maquinas: readonly Maquina[], escolhas: Readonly<Record<string, string>> = {}, somenteSemMaquina = false): PlanoDeMaquinas {
   const daAcademia = maquinas.filter((m) => m.academiaId === academiaId && m.ref)
   const refsDaAcademia = new Set(daAcademia.map((m) => m.ref))
   const comAlgumaMaquina = new Set(maquinas.flatMap((m) => m.exercicios))
@@ -75,6 +76,8 @@ export function planoDeMaquinas(meso: Meso, academiaId: string, maquinas: readon
 
   const ajustar = (s: Slot): Slot => {
     const { maquina: atual, ...resto } = s
+    // Proposta do agente: só completa slot sem máquina; nunca troca nem remove.
+    if (somenteSemMaquina && atual) return s
     if (atual && refsDaAcademia.has(atual.ref)) return s
     const id = idDoExercicio(s.nome)
     const opcoes = id ? daAcademia.filter((m) => m.exercicios.includes(id)) : []
@@ -84,7 +87,7 @@ export function planoDeMaquinas(meso: Meso, academiaId: string, maquinas: readon
       return { ...resto, maquina: paraSlot(escolhida)! }
     }
     if (opcoes.length) escolher.set(id!, { exercicioId: id!, exercicio: s.nome, opcoes })
-    else if (atual || (id && comAlgumaMaquina.has(id))) sem.add(s.nome)
+    else if (!somenteSemMaquina && (atual || (id && comAlgumaMaquina.has(id)))) sem.add(s.nome)
     return resto
   }
 

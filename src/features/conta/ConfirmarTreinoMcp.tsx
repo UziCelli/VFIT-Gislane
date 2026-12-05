@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { auth } from '../../lib/firebase'
 import { Aviso, Botao, Cartao, campoBase, classesBotao, Folha, Pagina } from '../../ui'
 import { docParaMeso, type MesoDoc } from '../../lib/conversores'
+import { associarMaquinasDaProposta } from '../../lib/acoes'
 import { ir } from '../../rota'
 import { PreviaTreinoMcp } from './PreviaTreinoMcp'
 import { atualizarPropostasMcp, CONECTOR_URL as BASE, descartarProposta, responderProposta, type PropostaPendente, type RespostaCoach } from '../../lib/propostasMcp'
@@ -75,6 +76,7 @@ function ConferirProposta({ id }: { id: string }) {
   const [comentarios, setComentarios] = useState<Comentarios>({})
   const [pedindo, setPedindo] = useState(false)
   const [geral, setGeral] = useState('')
+  const [aviso, setAviso] = useState('')
   useEffect(() => {
     let ativo = true
     async function carregar() {
@@ -109,6 +111,13 @@ function ConferirProposta({ id }: { id: string }) {
       if (!r.ok) throw new Error(resposta.erro || 'Não foi possível salvar o treino.')
       setDados(resposta)
       atualizarPropostasMcp()
+      // Máquinas da academia do aluno: etapa à parte; falha nunca desfaz nem bloqueia o treino já salvo.
+      if (resposta.status === 'salva' && resposta.resultado) {
+        try {
+          const { pendentes } = await associarMaquinasDaProposta(resposta.resultado.mesoId)
+          if (pendentes) setAviso(`${pendentes} ${pendentes === 1 ? 'exercício com mais de uma máquina' : 'exercícios com mais de uma máquina'} na academia: escolha no editor.`)
+        } catch { setAviso('Treino salvo. Não deu para associar as máquinas da academia; confira no editor.') }
+      }
       if (editar && resposta.status === 'salva' && resposta.resultado) ir('/meso/' + resposta.resultado.mesoId)
     } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível salvar o treino.') }
     finally { setOcupado(false) }
@@ -186,6 +195,7 @@ function ConferirProposta({ id }: { id: string }) {
             </>}
             {dados?.status === 'resultado_pendente' && <><Aviso>Não foi possível confirmar se o treino foi salvo. Confira no app antes de preparar outra proposta.</Aviso><Botao className="w-full" disabled={ocupado} carregando={ocupado} onClick={() => void salvar()}>Consultar resultado</Botao></>}
             {dados?.status === 'salva' && <><p className="text-sm font-semibold text-emerald-300">Treino salvo no app.</p>
+              {aviso && <p className="text-xs text-slate-300">{aviso}</p>}
               {dados.resultado && <a href={`#/meso/${dados.resultado.mesoId}`} className={classesBotao('secundario', 'md', 'inline-flex w-full items-center justify-center')}>Editar treino</a>}
               <a href="#/" className={classesBotao('fantasma', 'md', 'inline-flex w-full items-center justify-center')}>Voltar ao início</a></>}
           </div>

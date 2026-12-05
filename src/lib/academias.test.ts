@@ -79,6 +79,16 @@ describe('planoDeMaquinas', () => {
     expect(r.meso.divisao[0][0].maquina).toBeUndefined()
   })
 
+  it('somenteSemMaquina: preenche só slot sem máquina com 1 opção; não remove nem resolve 2+', () => {
+    const r = planoDeMaquinas(meso(), A, todas, {}, true)
+    expect(r.meso.divisao[0][0].maquina?.ref).toBe(EXT_B.ref) // já tinha (de outra academia): intocada
+    expect(r.meso.divisao[0][2].maquina?.ref).toBe(SUP_B.ref)
+    expect(r.meso.trocas!['2-1-1'].maquina?.ref).toBe(EXT_A.ref) // sem máquina, 1 opção
+    expect(r.meso.divisao[0][1].maquina).toBeUndefined()
+    expect(r.escolher.map((x) => x.exercicioId)).toEqual(['leg-press-45'])
+    expect(r.semMaquina).toEqual([])
+  })
+
   it('juntarResumos: um item por exercício entre vários mesos', () => {
     const r = planoDeMaquinas(meso(), A, todas)
     const j = juntarResumos([r, r])

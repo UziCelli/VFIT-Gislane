@@ -20,6 +20,8 @@ function AplicarAcademia({ a, academia, onFechar, onErro }: { a: Aluno; academia
   const maquinas = useMaquinas()
   const [escolhas, setEscolhas] = useState<Record<string, string>>({})
   const carregando = mesos.carregando || maquinas.carregando
+  // Erro de leitura devolve lista vazia: sem esta trava, "nenhuma máquina na academia" removeria as associações do treino.
+  const falhou = !!(mesos.erro || maquinas.erro)
   const alvos = useMemo(() => {
     const hoje = new Date()
     const atual = mesoAtual(mesos.dados, hoje)?.doc
@@ -27,11 +29,11 @@ function AplicarAcademia({ a, academia, onFechar, onErro }: { a: Aluno; academia
     return [...new Map([...(atual ? [atual] : []), ...futuros].map((d) => [d.id, d])).values()]
   }, [mesos.dados])
   const itens = useMemo(
-    () => alvos.map((d) => {
+    () => (falhou ? [] : alvos).map((d) => {
       const original = docParaMesoSeguro(d)!
       return { d, original, r: planoDeMaquinas(original, academia.id, maquinas.lista, escolhas) }
     }),
-    [alvos, academia.id, maquinas.lista, escolhas],
+    [alvos, falhou, academia.id, maquinas.lista, escolhas],
   )
   const resumo = juntarResumos(itens.map((i) => i.r))
   const semConfirmar = mesos.cache || maquinas.cache
@@ -47,7 +49,9 @@ function AplicarAcademia({ a, academia, onFechar, onErro }: { a: Aluno; academia
 
   return (
     <Folha titulo={`Aplicar ${academia.nome}`} onFechar={onFechar}>
-      {carregando ? (
+      {falhou ? (
+        <p className="text-sm text-red-300">Não foi possível carregar máquinas/treinos. Tente de novo.</p>
+      ) : carregando ? (
         <p className="text-sm text-slate-400">Carregando…</p>
       ) : (
         <>
@@ -99,7 +103,7 @@ function AplicarAcademia({ a, academia, onFechar, onErro }: { a: Aluno; academia
         </>
       )}
       <div className="flex gap-2">
-        <Botao tipo="primario" onClick={aplicar} disabled={carregando || semConfirmar}>Aplicar</Botao>
+        <Botao tipo="primario" onClick={aplicar} disabled={carregando || falhou || semConfirmar}>Aplicar</Botao>
         <Botao tipo="fantasma" onClick={() => (gravarAcademia(), onFechar())}>Agora não</Botao>
       </div>
     </Folha>

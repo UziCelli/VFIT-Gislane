@@ -6,11 +6,11 @@ import { resumo } from '../coach/meso/resumoVolume'
 
 export type AlteracaoMotivo = { tipo: string; slotId?: string; nome?: string; motivo: string }
 export type Contexto = { acao?: string; alteracoes?: AlteracaoMotivo[]; motivos?: Record<string, string> }
-export type Mudanca = { tipo: 'entrou' | 'saiu' | 'trocou' | 'moveu'; nome: string; de?: string; detalhe?: string; treino: number; motivo?: string }
+export type Mudanca = { tipo: 'entrou' | 'saiu' | 'trocou' | 'moveu'; nome: string; de?: string; detalhe?: string; semanas?: string; treino: number; motivo?: string }
 export type DiffPrescricao = { nome: string; treino: number; texto: string }
 export type DiffMetodos = { nome: string; treino: number; texto: string }
 export type Grupo = { musculo: string; antes: number | null; depois: number }
-export type TreinoDia = { treino: number; letra: string; exercicios: { slotId: string; nome: string; marca?: 'novo' | 'trocado' }[] }
+export type TreinoDia = { treino: number; letra: string; exercicios: { slotId: string; nome: string; marca?: string }[] }
 export type ResumoProposta = {
   mudancas: Mudanca[]
   generico: boolean // há diferença nos dados que nenhuma categoria descreveu
@@ -164,8 +164,21 @@ function ordemComum(a: string[], b: string[]) {
   return fica
 }
 
+const semanasTxt = (ws: number[]) => `S${faixas(ws)}`
+
+// Adições por semana (editor): slotId -> nome, treino e semanas em que o exercício extra existe.
+function adicoesDe(m: Meso) {
+  const mapa = new Map<string, { nome: string; treino: number; semanas: number[] }>()
+  for (const [k, slots] of Object.entries(m.adicoes ?? {})) {
+    const [w, t] = k.split('-').map(Number)
+    for (const x of slots) { const e = mapa.get(x.slotId) ?? { nome: x.nome, treino: t, semanas: [] }; e.semanas.push(w); mapa.set(x.slotId, e) }
+  }
+  for (const e of mapa.values()) e.semanas.sort((x, y) => x - y)
+  return mapa
+}
+
 // Dados relevantes do meso numa forma comparável (sem a data de início, que no próximo ciclo sempre muda).
-const relevantes = (m: Meso) => estavel({ divisao: m.divisao, trocas: m.trocas ?? {}, adicoes: m.adicoes ?? {}, progressao: m.progressao, progressaoExercicio: m.progressaoExercicio ?? {}, metodos: m.metodos, polimentos: m.polimentos ?? {}, semanas: m.semanas, frequencia: m.frequencia, dias: m.dias ?? [], pausaS: m.pausaS, pausaPrincipaisS: m.pausaPrincipaisS ?? null, progressaoPct: m.progressaoPct ?? null, limiteReps: m.limiteReps ?? null, tempoLimiteMin: m.tempoLimiteMin ?? null })
+const relevantes = (parte: Partial<Record<string, unknown>>) => estavel(Object.fromEntries(Object.entries(parte).map(([k, v]) => [k, v ?? null])))
 
 export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Contexto = {}): ResumoProposta {
   const depoisVol = resumo(dados).map((x) => x.mov)
@@ -178,6 +191,7 @@ export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Conte
   const prescricao: DiffPrescricao[] = []
   const metodos: DiffMetodos[] = []
   const marcas = new Map<string, 'novo' | 'trocado'>()
+  let nDivisao = 0, nAdicoes = 0, nTrocas = 0
   if (antes) {
     const a = new Map(exercicios(antes).map((e) => [e.slotId, e])), d = new Map(exercicios(dados).map((e) => [e.slotId, e]))
     const saiu = [...a.values()].filter((e) => !d.has(e.slotId))
@@ -214,6 +228,34 @@ export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Conte
       if (velho && velho.t !== novo.t) mudancas.push({ tipo: 'moveu', nome: d.get(slotId)!.nome, treino: novo.t, detalhe: `Treino ${letraTreino(velho.t)} → Treino ${letraTreino(novo.t)}`, motivo: motivoMover(slotId) })
     }
 
+    nDivisao = mudancas.length
+
+    // Adições só de algumas semanas: entrou/saiu com as semanas, agrupadas em faixas.
+    const aa = adicoesDe(antes), ad = adicoesDe(dados)
+    for (const id of new Set([...aa.keys(), ...ad.keys()])) {
+      const x = aa.get(id), y = ad.get(id)
+      const novas = (y?.semanas ?? []).filter((w) => !x?.semanas.includes(w)), tiradas = (x?.semanas ?? []).filter((w) => !y?.semanas.includes(w))
+      const nome = (y ?? x)!.nome, treino = (y ?? x)!.treino
+      if (novas.length) mudancas.push({ tipo: 'entrou', nome, treino, semanas: semanasTxt(novas), motivo: motivoDe(id, nome, ['adicionar'], true) })
+      if (tiradas.length) mudancas.push({ tipo: 'saiu', nome, treino, semanas: semanasTxt(tiradas), motivo: motivoDe(id, nome, ['remover'], false) })
+    }
+    nAdicoes = mudancas.length - nDivisao
+
+    // Trocas por semana e posição: nova/alterada -> "A → B (S3)"; desfeita -> volta ao original.
+    const grupos = new Map<string, Mudanca & { ws: number[] }>()
+    const juntar = (chave: string, m: Mudanca, w: number) => { const g = grupos.get(chave) ?? { ...m, ws: [] }; g.ws.push(w); grupos.set(chave, g) }
+    const chaves = new Set([...Object.keys(antes.trocas ?? {}), ...Object.keys(dados.trocas ?? {})])
+    for (const k of [...chaves].sort((x, y) => Number(x.split('-')[0]) - Number(y.split('-')[0]))) {
+      const [w, t, p] = k.split('-').map(Number)
+      const x = antes.trocas?.[k], y = dados.trocas?.[k]
+      if (x && y && x.slotId === y.slotId && x.nome === y.nome) continue
+      const original = dados.divisao[t - 1]?.[p - 1]?.nome ?? antes.divisao[t - 1]?.[p - 1]?.nome ?? '—'
+      if (y) juntar(`n${t}-${p}-${y.slotId}`, { tipo: 'trocou', nome: y.nome, de: original, treino: t, motivo: motivoDe(y.slotId, y.nome, ['substituir'], true) }, w)
+      else if (x) juntar(`d${t}-${p}-${x.slotId}`, { tipo: 'trocou', nome: original, de: x.nome, detalhe: 'volta ao original', treino: t }, w)
+    }
+    for (const { ws, ...m } of grupos.values()) mudancas.push({ ...m, semanas: semanasTxt(ws) })
+    nTrocas = grupos.size
+
     const ma = metodosPorSlot(antes), md = metodosPorSlot(dados)
     for (const e of d.values()) {
       const antigo = a.get(e.slotId)
@@ -233,7 +275,18 @@ export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Conte
     .slice(0, 8)
 
   const config = antes ? configuracao(antes, dados, ctx.acao === 'editar') : []
-  const generico = !!antes && !mudancas.length && !prescricao.length && !metodos.length && !config.length && relevantes(antes) !== relevantes(dados)
+  // Rede de segurança por área: diferença em dados que nenhuma categoria descreveu, mesmo com outras áreas cobertas.
+  const redimensionou = !!antes && (antes.semanas !== dados.semanas || antes.frequencia !== dados.frequencia)
+  const generico = !!antes && [
+    [relevantes({ divisao: antes.divisao }) !== relevantes({ divisao: dados.divisao }), nDivisao > 0 || prescricao.length > 0 || redimensionou],
+    [relevantes({ trocas: antes.trocas }) !== relevantes({ trocas: dados.trocas }), nTrocas > 0],
+    [relevantes({ adicoes: antes.adicoes }) !== relevantes({ adicoes: dados.adicoes }), nAdicoes > 0],
+    [relevantes({ progressao: antes.progressao, progressaoExercicio: antes.progressaoExercicio }) !== relevantes({ progressao: dados.progressao, progressaoExercicio: dados.progressaoExercicio }), prescricao.length > 0 || redimensionou],
+    [relevantes({ metodos: antes.metodos }) !== relevantes({ metodos: dados.metodos }), metodos.length > 0 || redimensionou],
+    [relevantes({ polimentos: antes.polimentos }) !== relevantes({ polimentos: dados.polimentos }), prescricao.length > 0 || redimensionou],
+    [relevantes({ semanas: antes.semanas, frequencia: antes.frequencia, dias: antes.dias, pausaS: antes.pausaS, pausaPrincipaisS: antes.pausaPrincipaisS }) !== relevantes({ semanas: dados.semanas, frequencia: dados.frequencia, dias: dados.dias, pausaS: dados.pausaS, pausaPrincipaisS: dados.pausaPrincipaisS }), config.length > 0],
+    [relevantes({ progressaoPct: antes.progressaoPct, limiteReps: antes.limiteReps, tempoLimiteMin: antes.tempoLimiteMin }) !== relevantes({ progressaoPct: dados.progressaoPct, limiteReps: dados.limiteReps, tempoLimiteMin: dados.tempoLimiteMin }), false],
+  ].some(([difere, coberta]) => difere && !coberta)
   const fraseDepois = frase(depoisVol)
   const picoAntes = antesVol && analisarProgressao(antesVol).pico
   return {
@@ -242,6 +295,6 @@ export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Conte
     progressao: { antes: antesVol, depois: depoisVol, frase: antesVol && picoAntes !== pico ? `${fraseDepois} (antes: até a semana ${picoAntes! + 1})` : fraseDepois },
     semanaGrupos: pico + 1,
     grupos,
-    treinos: dados.divisao.map((slots, t) => ({ treino: t + 1, letra: letraTreino(t + 1), exercicios: slots.map((s) => ({ slotId: s.slotId, nome: s.nome, ...(marcas.has(s.slotId) && { marca: marcas.get(s.slotId) }) })) })),
+    treinos: dados.divisao.map((slots, t) => ({ treino: t + 1, letra: letraTreino(t + 1), exercicios: [...slots.map((s) => ({ slotId: s.slotId, nome: s.nome, ...(marcas.has(s.slotId) && { marca: marcas.get(s.slotId) }) })), ...[...adicoesDe(dados)].filter(([, x]) => x.treino === t + 1).map(([slotId, x]) => ({ slotId, nome: x.nome, marca: `só ${semanasTxt(x.semanas)}` }))] })),
   }
 }

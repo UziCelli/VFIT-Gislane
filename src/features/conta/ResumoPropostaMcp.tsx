@@ -23,13 +23,19 @@ function Cartaozinho({ marca, titulo, apoio }: { marca: keyof typeof MARCADOR; t
   </li>
 }
 
+const tituloMudanca = (m: ResumoProposta['mudancas'][number]) => {
+  if (m.tipo === 'moveu') return `${m.nome}: ${m.detalhe}`
+  if (m.tipo === 'trocou') return `${m.de} → ${m.nome}${m.detalhe ? ` (${m.detalhe})` : ''}${m.semanas ? ` · ${m.semanas}` : ''}`
+  return m.semanas ? `${m.nome} — só ${m.semanas}` : m.nome
+}
+
 // Só o que mudou em relação ao treino atual; o motivo do assistente fica em texto menor.
 export function OQueMudou({ r }: { r: ResumoProposta }) {
   const vazio = !r.mudancas.length && !r.prescricao.length && !r.metodos.length && !r.configuracao.length && !r.generico
   return <section className="space-y-2">
     <h3 className="text-base font-bold">O que mudou</h3>
     {vazio ? <p className="text-sm text-slate-300">Nenhuma mudança nos exercícios.</p> : <ul className="space-y-2">
-      {r.mudancas.map((m, i) => <Cartaozinho key={`m${i}`} marca={m.tipo} titulo={m.tipo === 'trocou' ? `${m.de} → ${m.nome}` : m.tipo === 'moveu' ? `${m.nome}: ${m.detalhe}` : m.nome} apoio={[`Treino ${letraTreino(m.treino)}`, m.motivo].filter(Boolean).join(' · ')} />)}
+      {r.mudancas.map((m, i) => <Cartaozinho key={`m${i}`} marca={m.tipo} titulo={tituloMudanca(m)} apoio={[`Treino ${letraTreino(m.treino)}`, m.motivo].filter(Boolean).join(' · ')} />)}
       {r.prescricao.map((p, i) => <Cartaozinho key={`p${i}`} marca="ajusta" titulo={`${p.nome}: ${p.texto}`} apoio={`Treino ${letraTreino(p.treino)}`} />)}
       {r.metodos.map((x, i) => <Cartaozinho key={`t${i}`} marca="ajusta" titulo={`${x.nome}: ${x.texto}`} apoio={`Treino ${letraTreino(x.treino)} · método`} />)}
       {r.generico && <Cartaozinho marca="ajusta" titulo="Outras alterações — veja semana a semana" />}

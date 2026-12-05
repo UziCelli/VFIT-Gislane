@@ -107,4 +107,31 @@ describe('resumirProposta', () => {
     expect(proximo.configuracao).toEqual([])
     expect(proximo.generico).toBe(false)
   })
+  it('adição só numa semana e pausa global aparecem; Treino por dia marca "só S2"', () => {
+    const depois = base()
+    depois.adicoes = { '2-1': [{ slotId: 'ad', nome: 'Remada Baixa' }] }
+    depois.pausaS = 90
+    const r = resumirProposta(base(), depois, { alteracoes: [{ tipo: 'adicionar', nome: 'Remada Baixa', motivo: 'Volume de costas' }] })
+    expect(r.mudancas).toEqual([{ tipo: 'entrou', nome: 'Remada Baixa', treino: 1, semanas: 'S2', motivo: 'Volume de costas' }])
+    expect(r.configuracao).toEqual(['Pausa: 120 s → 90 s'])
+    expect(r.treinos[0].exercicios.at(-1)).toEqual({ slotId: 'ad', nome: 'Remada Baixa', marca: 'só S2' })
+    expect(r.generico).toBe(false)
+    const volta = resumirProposta(depois, base())
+    expect(volta.mudancas).toEqual([{ tipo: 'saiu', nome: 'Remada Baixa', treino: 1, semanas: 'S2' }])
+  })
+  it('trocas por semana agrupam semanas seguidas e desfeitas voltam ao original', () => {
+    const depois = base()
+    depois.trocas = { '3-1-1': { slotId: 'cru', nome: 'Crucifixo Reto Halter' }, '4-1-1': { slotId: 'cru', nome: 'Crucifixo Reto Halter' } }
+    const r = resumirProposta(base(), depois)
+    expect(r.mudancas).toEqual([{ tipo: 'trocou', nome: 'Crucifixo Reto Halter', de: 'Supino Reto Barra', treino: 1, semanas: 'S3–4' }])
+    expect(resumirProposta(depois, base()).mudancas).toEqual([{ tipo: 'trocou', nome: 'Supino Reto Barra', de: 'Crucifixo Reto Halter', detalhe: 'volta ao original', treino: 1, semanas: 'S3–4' }])
+  })
+  it('área não coberta liga o item genérico mesmo com outra área coberta', () => {
+    const depois = base()
+    depois.pausaS = 90
+    depois.limiteReps = 30
+    const r = resumirProposta(base(), depois)
+    expect(r.configuracao).toEqual(['Pausa: 120 s → 90 s'])
+    expect(r.generico).toBe(true)
+  })
 })

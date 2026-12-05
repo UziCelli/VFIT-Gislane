@@ -13,6 +13,8 @@ A autorização OAuth v2 existente continua válida. Concessões antigas de leit
 - `verificar_conexao`: renova e verifica o login, identidade/MFA, App Check, papel do coach e leitura do armazenamento de propostas. Não retorna UID nem credenciais. `build` identifica o commit publicado.
 - `ver_mesos(alunoId, mesoId?, incluirPrescricao?)`: resumo por semana, IDs e origem dos exercícios (`divisao`, `troca`, `adicao`, `presencial`, `registrada`). `incluirPrescricao=true` exige `mesoId` e acrescenta configuração completa e `versao`.
 - `preparar_treino`: `acao` é `criar`, `proximo` ou `editar`; edição exige `mesoId`. `versao` opcional deve ser copiada da consulta para recusar uma base desatualizada.
+- `preparar_treino` exige `objetivo` (o que o treino busca e por quê); aceita `destaques` (até 5), `motivos` (criar/próximo: slotId ou nome → motivo), `motivo` em cada alteração e `respondeA` (id de uma proposta em `ajustes_pedidos`: a nova guarda `versao` = anterior + 1 e a anterior vira `substituida`). `proximo` também guarda `antes` (meso de origem).
+- `respostas_do_coach`: propostas da conta em `ajustes_pedidos` com o pedido do coach (geral e por exercício).
 - `consultar_proposta(id)`: estado privado da proposta; reconcilia gravação pendente pelo comprovante, sem repetir a escrita.
 
 Prefira `alteracoes` para pedidos pontuais. Não combine esse campo com `meso` ou `removerSlotIds`.
@@ -48,6 +50,7 @@ O app do coach mostra sozinho as propostas aguardando: aviso no topo de qualquer
 - **Índice por coach:** ao preparar, o Worker grava um resumo (id, aluno, nome, ação, prazo; nunca o treino) na instância `__indice:<uid>` da própria classe `PropostaTreino` (sem nova migração). Máximo de 20; um alarme próprio apaga os resumos vencidos há mais de 24 h (mesmo se o coach parar de usar o conector). Falha ao indexar não falha a proposta: o link continua valendo.
 - **`GET /prescricao/pendentes`:** mesmo login do coach com 2 etapas e App Check das demais rotas `/prescricao`. Devolve `{ propostas: [{ id, nome, alunoNome, acao, resumo, expiraEm, status }] }` só com `proposta` e `resultado_pendente`, na ordem de criação (mais nova primeiro). Salva, recusada, vencida ou inexistente saem da lista e do índice.
 - **`POST /prescricao/descartar`** (`{ id, idToken }`, mesmas checagens do confirmar): o coach apaga uma proposta ainda não salva. Vira `recusada` com a mensagem "Descartada pelo coach no app." (o assistente vê isso em `consultar_proposta`) e sai da lista. `resultado_pendente` e `salva` não são descartadas: voltam como estão.
+- **`POST /prescricao/responder`** (`{ id, idToken, geral, porExercicio }`, mesmas checagens): o coach pede ajustes. Estado `ajustes_pedidos` (não pode ser confirmada, pode ser descartada), prazo renovado para 72 h. `/prescricao/pendentes` também lista esse estado, com `objetivo` e `versao`.
 - **Atualização:** sem consulta periódica (poupa Worker, Firestore e App Check). O app consulta ao abrir, ao voltar para ele depois de 30 s ou mais, ao recuperar a internet, após salvar e no botão **Verificar agora** (tela Treinos do assistente, atalho no Início). Aviso automático na hora exigiria notificação push ou marcador em tempo real no Firestore (fora de escopo).
 - **Decisões:** lista geral (todos os alunos), só pendentes (sem histórico). O Worker é único (`APP_URL` fixo), então a lista não é separada por marca.
 

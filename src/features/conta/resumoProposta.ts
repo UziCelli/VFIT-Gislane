@@ -5,7 +5,7 @@ import { anatomiaDo, MUSCULOS } from '../../lib/anatomia'
 import { resumo } from '../coach/meso/resumoVolume'
 
 export type AlteracaoMotivo = { tipo: string; slotId?: string; nome?: string; motivo: string }
-export type Contexto = { alteracoes?: AlteracaoMotivo[]; motivos?: Record<string, string> }
+export type Contexto = { acao?: string; alteracoes?: AlteracaoMotivo[]; motivos?: Record<string, string> }
 export type Mudanca = { tipo: 'entrou' | 'saiu' | 'trocou' | 'moveu'; nome: string; de?: string; detalhe?: string; treino: number; motivo?: string }
 export type DiffPrescricao = { nome: string; treino: number; texto: string }
 export type DiffMetodos = { nome: string; treino: number; texto: string }
@@ -137,9 +137,13 @@ function frase(v: number[]) {
   return partes.join(', ')
 }
 
-function configuracao(antes: Meso, m: Meso) {
+const dataBR = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/')
+
+// No próximo ciclo o início sempre difere do atual; só em edição ele é uma mudança.
+function configuracao(antes: Meso, m: Meso, comInicio: boolean) {
   const dias = (x: Meso) => (x.dias?.length ? x.dias.map((d) => DIAS[d]).join(', ') : 'livres')
   const campos: [string, string, string][] = [
+    ...(comInicio ? [['Início', dataBR(antes.inicio), dataBR(m.inicio)] as [string, string, string]] : []),
     ['Semanas', String(antes.semanas), String(m.semanas)],
     ['Treinos por semana', String(antes.frequencia), String(m.frequencia)],
     ['Dias', dias(antes), dias(m)],
@@ -228,7 +232,7 @@ export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Conte
     .sort((x, y) => Math.abs(y.depois - (y.antes ?? 0)) - Math.abs(x.depois - (x.antes ?? 0)) || y.depois - x.depois)
     .slice(0, 8)
 
-  const config = antes ? configuracao(antes, dados) : []
+  const config = antes ? configuracao(antes, dados, ctx.acao === 'editar') : []
   const generico = !!antes && !mudancas.length && !prescricao.length && !metodos.length && !config.length && relevantes(antes) !== relevantes(dados)
   const fraseDepois = frase(depoisVol)
   const picoAntes = antesVol && analisarProgressao(antesVol).pico

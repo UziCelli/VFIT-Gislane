@@ -100,4 +100,11 @@ describe('resumirProposta', () => {
     expect(igual.generico).toBe(false)
     expect([igual.mudancas, igual.prescricao, igual.metodos, igual.configuracao].every((x) => x.length === 0)).toBe(true)
   })
+  it('início: em edição aparece na configuração; no próximo ciclo é ignorado', () => {
+    const depois = { ...base(), inicio: '2026-12-01' }
+    expect(resumirProposta(base(), depois, { acao: 'editar' }).configuracao).toEqual(['Início: 01/11/2026 → 01/12/2026'])
+    const proximo = resumirProposta(base(), depois, { acao: 'proximo' })
+    expect(proximo.configuracao).toEqual([])
+    expect(proximo.generico).toBe(false)
+  })
 })

@@ -133,7 +133,7 @@ function ConferirProposta({ id }: { id: string }) {
     finally { setOcupado(false) }
   }
   const prop = dados?.proposta
-  const resumo = useMemo(() => prop && resumirProposta(prop.antes ? docParaMeso(prop.antes) : undefined, docParaMeso(prop.dados), { alteracoes: prop.alteracoes, motivos: prop.motivos }), [prop])
+  const resumo = useMemo(() => prop && resumirProposta(prop.antes ? docParaMeso(prop.antes) : undefined, docParaMeso(prop.dados), { acao: prop.acao, alteracoes: prop.alteracoes, motivos: prop.motivos }), [prop])
   const temAvisos = (prop?.avisos?.length ?? 0) > 0
   const ajustes = dados?.status === 'ajustes_pedidos'
   const descartada = dados?.status === 'recusada' && !!dados.mensagem?.startsWith('Descartada pelo coach')

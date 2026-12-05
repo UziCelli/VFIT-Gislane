@@ -66,7 +66,7 @@ function ListaPropostas({ pendentes, verificando }: { pendentes: PropostaPendent
 // O link só identifica a proposta; o servidor exige o login do coach que a criou.
 export default function ConfirmarTreinoMcp({ id, pendentes = [], verificando = false }: { id: string | null; pendentes?: PropostaPendente[]; verificando?: boolean }) {
   if (!id) return <ListaPropostas pendentes={pendentes} verificando={verificando} />
-  return <ConferirProposta id={id} />
+  return <ConferirProposta key={id} id={id} />
 }
 
 function ConferirProposta({ id }: { id: string }) {

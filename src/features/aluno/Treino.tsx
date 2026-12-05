@@ -3,7 +3,7 @@ import { collection, doc, query, where } from 'firebase/firestore'
 import { AnimatePresence, animate, m, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
 import { contagem, elastico, saida, suave } from '../../movimento'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
-import { cargaDoDrop, copiaVazia, isometrico, mecanicasDoExercicio, metricasSessao, metodosDaSessao, prescreverSessao, type Cargas, type ExercicioPrescrito, type Meso, type Metodo } from '../../engine'
+import { cargaDoDrop, copiaVazia, serieDoDrop, isometrico, mecanicasDoExercicio, metricasSessao, metodosDaSessao, prescreverSessao, type Cargas, type ExercicioPrescrito, type Meso, type Metodo } from '../../engine'
 import { COR_METODO, METODOS, metodoDoRotulo } from '../../data/metodos'
 import { limparTreino, marcarTreino } from '../../lib/inatividade'
 import { mmss, useContagemDescanso, useDescanso, type ContagemDescanso } from '../../lib/descanso'
@@ -525,6 +525,7 @@ type PropsCartao = {
   maquinaOculta: boolean // treino antigo sem cópia: máquina do dia desconhecida (#261)
   grupo: { metodo: Metodo; letra: string; ordem: number; total: number } | null
   mecanicas: { metodo: Metodo; texto: string }[] // o que fazer em cada método ativo deste exercício
+  reducoesDrop: (number | undefined)[] // redução (%) de cada etapa do drop, alinhada a e.drops
   colunasCargas: (number | null)[]
   colunasReps: (number | null)[]
   colunasLados: (number | null)[]
@@ -585,7 +586,7 @@ function LinhaPesoCorpo({ ligado, corpo, pesoKg, frac, vemLigado, desabilitada, 
 // Cartão de um exercício. Só redesenha quando os dados DELE mudam (#237): anotar a carga de um exercício não refaz os
 // outros nove. Tudo que aparece na tela vem por prop (comparada por valor); o que só vale no toque vem de `vivo`.
 const CartaoExercicio = memo(function CartaoExercicio({
-  e, maquinaOculta, grupo, mecanicas, colunasCargas, colunasReps, colunasLados, anterior, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
+  e, maquinaOculta, grupo, mecanicas, reducoesDrop, colunasCargas, colunasReps, colunasLados, anterior, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
   meso, mesoId, uid, semana, treino, som, contagem, rodando, isoAtivo, notaTexto, notaEm, notaOutras, fisio, rir, dropsAbertos, pesoKg, demo, videos, vivo,
 }: PropsCartao) {
   const t = useTextosVoz()
@@ -705,8 +706,9 @@ const CartaoExercicio = memo(function CartaoExercicio({
           const antE = dropStage ? anterior?.drops[k - e.n] : anterior?.series[k]
           const antD = dropStage ? anterior?.dir?.drops[k - e.n] : anterior?.dir?.series[k]
           // Carga do drop: carga anotada na série × (1 − redução)^etapa, no aparelho do exercício (cada lado, se por lado).
-          const drop = dropStage ? e.drops[k - e.n] : undefined
-          const doDrop = (v: number | null | undefined) => (drop && v != null ? cargaDoDrop(v, drop.etapa, drop.reducao, e.slot.maquina) : null)
+          // Cópia antiga com carga do drop congelada (cargaSugerida) mantém a carga prescrita naquele dia.
+          const drop = dropStage && e.cargaSugerida[k] == null ? e.drops[k - e.n] : undefined
+          const doDrop = (v: number | null | undefined) => (drop && v != null ? cargaDoDrop(v, drop.etapa, reducoesDrop[k - e.n], e.slot.maquina) : null)
           const cargaSerie = drop && colunasCargas[drop.serie - 1] != null ? colunasCargas[drop.serie - 1]! : null
           const celSerie = drop && dois && cargaSerie != null ? celula(drop.serie - 1) : null
           const dropE = !drop ? null : dois ? doDrop(celSerie?.esq) : doDrop(cargaSerie != null ? Math.max(0, Math.round((cargaSerie - corpo) * 100) / 100) : null)
@@ -1207,6 +1209,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               e={e}
               maquinaOculta={maquinaOculta}
               mecanicas={mecanicasDoExercicio(metodosDia, e.pos, isometrico(e.slot))}
+              // Cópias anteriores a `drops[].reducao`: a redução vem da linha Dropset da série, gravada junto na cópia.
+              reducoesDrop={e.drops.map((d) => d.reducao ?? metodosDia.find((m) => m.ativo && m.metodo === 'Dropset' && m.exercicio === e.pos && m.reducaoCarga != null && serieDoDrop(m, e.n) === d.serie)?.reducaoCarga)}
               grupo={gk ? { metodo: gk.split('|')[0] as Metodo, letra: String.fromCharCode(65 + ordemGrupos.indexOf(gk)), ordem: membros.indexOf(e), total: membros.length } : null}
               colunasCargas={cs[slot] ?? SEM}
               colunasReps={rs[slot] ?? SEM}

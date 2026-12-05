@@ -117,13 +117,15 @@ describe('salvarLinha', () => {
 
   describe('Biset, Triset, Superset, Circuito', () => {
     const b = { metodo: 'Biset' as const, escopo: 'Todas as séries' as const, serie: undefined }
-    const bis = (p: Partial<Parameters<typeof salvarLinha>[1]> = {}) => linha({ metodo: 'Biset', modelo: [m({ ...b, pausaInternaS: 15 })], parceiros: [3], ...p })
+    const bis = (p: Partial<Parameters<typeof salvarLinha>[1]> = {}) => linha({ metodo: 'Biset', modelo: [m({ ...b, pausaInternaS: 15, blocos: 1, cargaEtapa: [10] })], parceiros: [3], ...p })
 
     it('grava todos os membros com o próximo número de grupo da semana', () => {
       const existente = [m({ ...b, exercicio: 5, grupo: 1 }), m({ ...b, exercicio: 6, grupo: 1 })]
       const r = salvarLinha(existente, bis())
       const novos = r.filter((x) => x.exercicio === 2 || x.exercicio === 3)
-      expect(novos.map((x) => [x.semana, x.exercicio, x.grupo, x.pausaInternaS])).toEqual([[1, 2, 2, 15], [1, 3, 2, 15], [2, 2, 1, 15], [2, 3, 1, 15]])
+      expect(novos.map((x) => [x.semana, x.exercicio, x.grupo])).toEqual([[1, 2, 2], [1, 3, 2], [2, 2, 1], [2, 3, 1]])
+      // Biset: pausa, blocos e carga das etapas não valem e não são gravados
+      expect(novos.every((x) => x.pausaInternaS === undefined && x.blocos === undefined && x.cargaEtapa === undefined)).toBe(true)
     })
 
     it('trocar o parceiro desfaz o grupo antigo; grupo que tinha o parceiro novo também sai', () => {

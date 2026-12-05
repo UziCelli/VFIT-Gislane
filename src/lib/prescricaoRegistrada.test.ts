@@ -15,7 +15,7 @@ it('valida o número de séries-base e continua lendo cópias antigas sem esse c
 })
 
 it('remover método no presencial restaura a base congelada, mesmo após mudança do plano', () => {
-  const base = { ...mesoPadrao(), divisao: [[{ slotId: 'sup', nome: 'Supino Reto Barra' }], [], []], progressaoExercicio: { sup: Array.from({ length: 4 }, () => [12, 12, 12]) }, metodos: [{ ativo: true, semana: 1, treino: 1, exercicio: 1, metodo: 'Clusterset' as const, escopo: 'Todas as séries' as const, repsPorBloco: 4 }] }
+  const base = { ...mesoPadrao(), divisao: [[{ slotId: 'sup', nome: 'Supino Reto Barra' }], [], []], progressaoExercicio: { sup: Array.from({ length: 4 }, () => [12, 12, 12]) }, metodos: [{ ativo: true, semana: 1, treino: 1, exercicio: 1, metodo: 'Clusterset' as const, escopo: 'Todas as séries' as const, blocos: 1, repsPorBloco: 4 }] }
   const sessao = prescreverSessao(base, 1, 1)!
   expect(sessao.exercicios[0].reps).toEqual([4, 4, 4])
   const texto = JSON.stringify({ versao: 1, sessao, metodos: base.metodos })

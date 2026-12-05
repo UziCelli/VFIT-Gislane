@@ -132,8 +132,8 @@ describe('adicionarMetodo / removerMetodo', () => {
   it('dropset e rest-pause vão na última série, com os padrões do editor', () => {
     const s = adicionarMetodo(adicionarMetodo(limpo(), 1, 'Dropset', 3), 2, 'Rest-pause', 3)
     expect(s.metodos).toEqual([
-      { ativo: true, semana: 1, treino: 1, exercicio: 1, metodo: 'Dropset', escopo: 'Série específica', serie: 3, pausaInternaS: 10, blocos: 1, etapas: 1, reducaoCarga: 20 },
-      { ativo: true, semana: 1, treino: 1, exercicio: 2, metodo: 'Rest-pause', escopo: 'Série específica', serie: 3, pausaInternaS: 20, blocos: 2 },
+      { ativo: true, semana: 1, treino: 1, exercicio: 1, metodo: 'Dropset', escopo: 'Série específica', serie: 3, etapas: 1, reducaoCarga: 20 },
+      { ativo: true, semana: 1, treino: 1, exercicio: 2, metodo: 'Rest-pause', escopo: 'Série específica', serie: 3, pausaInternaS: 20, blocos: 3 },
     ])
     expect(prescreverSessao(editado(s), 1, 1)!.exercicios[0].reps).toHaveLength(4) // 3 séries + 1 etapa do drop
   })
@@ -198,8 +198,8 @@ describe('alternarSerieDropset (drop em várias séries)', () => {
   it('liga a S1 além da S3, copiando etapas e redução; o motor faz um drop por série', () => {
     const s = alternarSerieDropset(comDrop(), 1, 1, 3)
     expect(series(s)).toEqual([3, 1])
-    expect(s.metodos[1]).toMatchObject({ escopo: 'Série específica', serie: 1, etapas: 1, reducaoCarga: 20, pausaInternaS: 10 })
-    expect(prescreverSessao(editado(s), 1, 1)!.exercicios[0].drops).toEqual([{ serie: 1, etapa: 1 }, { serie: 3, etapa: 1 }])
+    expect(s.metodos[1]).toMatchObject({ escopo: 'Série específica', serie: 1, etapas: 1, reducaoCarga: 20 })
+    expect(prescreverSessao(editado(s), 1, 1)!.exercicios[0].drops).toEqual([{ serie: 1, etapa: 1, reducao: 20 }, { serie: 3, etapa: 1, reducao: 20 }])
   })
 
   it('desliga uma série, mas nunca a última que sobrou', () => {

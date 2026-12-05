@@ -1,4 +1,4 @@
-import { isometrico } from '../../../engine'
+import { isometrico, mecanicaMetodo } from '../../../engine'
 import { useMemo, useState } from 'react'
 import { posicoesAdicionadas } from './util'
 import { emGrupo, linhasDoExercicio, METODOS, padraoMetodo, removerLinha, salvarLinha, semanasTexto, serieDoDrop, alternarSerieDropset, seriesDoExercicio, seriesTexto, totalCerto } from '../../../engine'
@@ -154,16 +154,6 @@ function FolhaMetodo({ meso, treino, aberta, nome, semanasDoExercicio, outros, o
                     ),
                   )}
                 </div>
-                <div className="text-sm text-slate-300">Etapas</div>
-                <div className="flex flex-wrap gap-1.5">{[1, 2, 3].map((e) => chip(etapas === e, String(e), () => todos({ etapas: e })))}</div>
-                <div className="flex flex-wrap gap-2">
-                  {Array.from({ length: etapas }, (_, i) => i + 1).map((e) => (
-                    <div key={e} className="flex flex-wrap gap-2">
-                      <CampoNum rotulo={`Carga etapa ${e} (kg)`} valor={m0.cargaEtapa?.[e - 1] ?? null} onChange={(v) => { const a = lista(m0.cargaEtapa); a[e - 1] = v ?? null; todos({ cargaEtapa: a }) }} />
-                      <CampoNum rotulo={`${iso ? 'Segundos' : 'Reps'} etapa ${e}`} valor={m0.repsEtapa?.[e - 1] ?? null} onChange={(v) => { const a = lista(m0.repsEtapa); a[e - 1] = v ?? null; todos({ repsEtapa: a }) }} />
-                    </div>
-                  ))}
-                </div>
               </>
             ) : (
               <div className="flex flex-wrap gap-1.5">
@@ -189,28 +179,51 @@ function FolhaMetodo({ meso, treino, aberta, nome, semanasDoExercicio, outros, o
             </section>
           )}
           <section className="space-y-2">
+            <div className="text-sm font-semibold text-slate-300">Como fica</div>
+            {metodo === 'Dropset' && (
+              <>
+                <div className="text-sm text-slate-300">Etapas</div>
+                <div className="flex flex-wrap gap-1.5">{[1, 2, 3].map((e) => chip(etapas === e, String(e), () => todos({ etapas: e })))}</div>
+              </>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {metodo === 'Dropset' && (
+                <>
+                  <CampoNum rotulo="Redução por drop (%)" valor={m0.reducaoCarga ?? null} onChange={(v) => todos({ reducaoCarga: v })} />
+                  {Array.from({ length: etapas }, (_, i) => i + 1).map((e) => (
+                    <CampoNum key={e} rotulo={`${iso ? 'Segundos' : 'Reps'} etapa ${e}`} valor={m0.repsEtapa?.[e - 1] ?? null} onChange={(v) => { const a = lista(m0.repsEtapa); a[e - 1] = v ?? null; todos({ repsEtapa: a }) }} />
+                  ))}
+                </>
+              )}
+              {metodo === 'Clusterset' && (
+                <>
+                  <CampoNum rotulo="Blocos" valor={m0.blocos ?? null} onChange={(v) => todos({ blocos: v })} />
+                  <CampoNum rotulo={iso ? 'Segundos por bloco' : 'Reps por bloco'} valor={m0.repsPorBloco ?? null} onChange={(v) => todos({ repsPorBloco: v })} />
+                  <CampoNum rotulo="Pausa entre blocos (s)" valor={m0.pausaInternaS ?? null} onChange={(v) => todos({ pausaInternaS: v })} />
+                </>
+              )}
+              {metodo === 'Rest-pause' && (
+                <>
+                  {/* `blocos` = série principal + mini-séries */}
+                  <CampoNum rotulo="Mini-séries" valor={m0.blocos != null ? m0.blocos - 1 : null} onChange={(v) => todos({ blocos: v != null ? v + 1 : undefined })} />
+                  <CampoNum rotulo="Pausa (s)" valor={m0.pausaInternaS ?? null} onChange={(v) => todos({ pausaInternaS: v })} />
+                  <CampoNum rotulo={iso ? 'Segundos por mini-série (opcional)' : 'Reps por mini-série (opcional)'} valor={m0.repsPorBloco ?? null} onChange={(v) => todos({ repsPorBloco: v })} />
+                </>
+              )}
+              {metodo === 'Circuito' && <CampoNum rotulo="Pausa entre exercícios (s)" valor={m0.pausaInternaS ?? null} onChange={(v) => todos({ pausaInternaS: v })} />}
+            </div>
+            <p className={`text-sm ${COR_METODO[metodo].texto}`}>Aluno vê: {mecanicaMetodo(m0, iso)}</p>
+          </section>
+          <section className="space-y-2">
             <Botao aria-expanded={mais} className="w-full" onClick={() => setMais(!mais)}>Mais ajustes</Botao>
             <Painel aberto={mais} className="space-y-3">
               <label className="flex min-h-11 items-center gap-2 text-sm">
                 <input type="checkbox" checked={m0.ativo} onChange={(e) => todos({ ativo: e.target.checked })} />
                 Ligado
               </label>
-              <div className="flex flex-wrap gap-2">
-                <CampoNum rotulo="Pausa interna (s)" valor={m0.pausaInternaS ?? null} onChange={(v) => todos({ pausaInternaS: v })} />
-                {metodo === 'Clusterset' && (
-                  <>
-                    <CampoNum rotulo="Blocos" valor={m0.blocos ?? null} onChange={(v) => todos({ blocos: v })} />
-                    <CampoNum rotulo={iso ? 'Segundos por bloco' : 'Reps por bloco'} valor={m0.repsPorBloco ?? null} onChange={(v) => todos({ repsPorBloco: v })} />
-                  </>
-                )}
-                {metodo === 'Rest-pause' && (
-                  <>
-                    <CampoNum rotulo="Blocos" valor={m0.blocos ?? null} onChange={(v) => todos({ blocos: v })} />
-                    <CampoNum rotulo="Adicional" valor={m0.adicional ?? null} onChange={(v) => todos({ adicional: v })} />
-                  </>
-                )}
+              {emGrupo(metodo) && (
                 <CampoNum rotulo={iso ? 'Segundos padrão (opcional)' : 'Reps padrão (opcional)'} valor={m0.repsPadrao ?? null} onChange={(v) => todos({ repsPadrao: v })} />
-              </div>
+              )}
             </Painel>
           </section>
         </>

@@ -88,8 +88,6 @@ export function aplicarSugestao(
       exercicio,
       metodo,
       escopo: 'Todas as séries' as const,
-      pausaInternaS: 15,
-      blocos: 1,
       grupo,
     })),
   )

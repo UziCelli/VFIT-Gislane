@@ -1,6 +1,7 @@
 // Aba Métodos do editor do meso: junta as semanas iguais de um exercício numa "linha" e grava a linha
 // substituindo as semanas dela (nunca duplica). Funções puras sobre meso.metodos (uma entrada por semana).
 import { serieDoDrop } from './editarSessao'
+import { limparMetodo } from './metodo'
 import { linhaPrescrita } from './sessao'
 import type { AplicacaoMetodo, Meso, Metodo } from './tipos'
 
@@ -78,13 +79,13 @@ export function salvarLinha(metodos: AplicacaoMetodo[], l: LinhaSalva, semanasAn
     for (const w of unicos(l.semanas)) {
       if (seq) {
         const grupo = Math.max(0, ...resto.filter((m) => m.treino === treino && m.metodo === metodo && m.semana === w).map((m) => m.grupo ?? 0)) + 1
-        for (const p of membros) novas.push({ ...limpa(l.modelo[0]), semana: w, treino, exercicio: p, metodo, grupo })
+        for (const p of membros) novas.push(limparMetodo({ ...limpa(l.modelo[0]), semana: w, treino, exercicio: p, metodo, grupo }))
       } else {
         const vistos = new Set<string>()
         for (const e of l.modelo.map(limpa)) {
           if (vistos.has(assinatura(e))) continue
           vistos.add(assinatura(e))
-          novas.push({ ...e, semana: w, treino, exercicio: pos, metodo })
+          novas.push(limparMetodo({ ...e, semana: w, treino, exercicio: pos, metodo }))
         }
       }
     }

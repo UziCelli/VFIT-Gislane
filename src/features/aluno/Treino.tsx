@@ -3,7 +3,7 @@ import { collection, doc, query, where } from 'firebase/firestore'
 import { AnimatePresence, animate, m, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
 import { contagem, elastico, saida, suave } from '../../movimento'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
-import { copiaVazia, isometrico, metricasSessao, metodosDaSessao, prescreverSessao, type Cargas, type ExercicioPrescrito, type Meso, type Metodo } from '../../engine'
+import { cargaDoDrop, copiaVazia, mecanicaMetodo, serieDoDrop, isometrico, mecanicasDoExercicio, metricasSessao, metodosDaSessao, prescreverSessao, type Cargas, type ExercicioPrescrito, type Meso, type Metodo } from '../../engine'
 import { COR_METODO, METODOS, metodoDoRotulo } from '../../data/metodos'
 import { limparTreino, marcarTreino } from '../../lib/inatividade'
 import { mmss, useContagemDescanso, useDescanso, type ContagemDescanso } from '../../lib/descanso'
@@ -17,6 +17,7 @@ import BotaoSinal from '../fisio/BotaoSinal'
 import { useOrientacoes } from '../fisio/useOrientacoes'
 import { metodoFisio, metodoLiberavel, orientacoesDoExercicio, type OrientacaoFisio } from '../../lib/fisio'
 import IconeMetodo from '../metodos/IconeMetodo'
+import MecanicaMetodos from '../metodos/MecanicaMetodos'
 import AvisoNotificacoes from './AvisoNotificacoes'
 import FimTreino from './FimTreino'
 import { cancelarTreino, marcarInicio, marcarRealizado, reabrirTreino, registrarCarga, registrarCargaLados, registrarPc, registrarReps, salvarNota, salvarPeso } from '../../lib/acoes'
@@ -110,7 +111,7 @@ function Novidades() {
 
 const METODOS_SEQUENCIA = /Biset|Triset|Superset|Circuito/
 // Explicação de um método (toque no selo): sempre abre.
-function ExplicacaoMetodo({ metodo, fechar }: { metodo: Metodo; fechar: () => void }) {
+function ExplicacaoMetodo({ metodo, texto, fechar }: { metodo: Metodo; texto?: string; fechar: () => void }) {
   const t = METODOS[metodo]
   return (
     <Modal rotulo={`Como fazer ${metodo}`}>
@@ -118,6 +119,7 @@ function ExplicacaoMetodo({ metodo, fechar }: { metodo: Metodo; fechar: () => vo
         <IconeMetodo metodo={metodo} tamanho={48} />
         <h2 className="text-lg font-bold text-slate-100">{metodo}</h2>
       </div>
+      {texto && <p className={`mb-3 text-sm font-semibold ${COR_METODO[metodo].texto}`}>Neste treino: {texto}</p>}
       <h3 className="mb-1 text-sm font-semibold">Como fazer</h3>
       <ol className="mb-3 list-decimal space-y-1 pl-5 text-sm text-slate-300">
         {t.comoFazer.map((c) => (
@@ -513,7 +515,7 @@ type Vivo = {
   setPcLocal: Dispatch<SetStateAction<Record<string, number>>>
   setEdAberto: Dispatch<SetStateAction<Record<string, boolean>>>
   setDropsAbertos: Dispatch<SetStateAction<Record<string, boolean>>>
-  setExplicar: (m: Metodo) => void
+  setExplicar: (m: Metodo, texto?: string) => void
   setFisioId: (id: string) => void
 }
 
@@ -522,6 +524,9 @@ type PropsCartao = {
   e: ExercicioPrescrito
   maquinaOculta: boolean // treino antigo sem cópia: máquina do dia desconhecida (#261)
   grupo: { metodo: Metodo; letra: string; ordem: number; total: number } | null
+  mecanicas: { metodo: Metodo; texto: string }[] // o que fazer em cada método ativo deste exercício
+  reducoesDrop: (number | undefined)[] // redução (%) de cada etapa do drop, alinhada a e.drops
+  mecanicasSelos: string[] // mecânica de cada selo, na ordem de e.rotulo (uma linha de método por selo)
   colunasCargas: (number | null)[]
   colunasReps: (number | null)[]
   colunasLados: (number | null)[]
@@ -582,7 +587,7 @@ function LinhaPesoCorpo({ ligado, corpo, pesoKg, frac, vemLigado, desabilitada, 
 // Cartão de um exercício. Só redesenha quando os dados DELE mudam (#237): anotar a carga de um exercício não refaz os
 // outros nove. Tudo que aparece na tela vem por prop (comparada por valor); o que só vale no toque vem de `vivo`.
 const CartaoExercicio = memo(function CartaoExercicio({
-  e, maquinaOculta, grupo, colunasCargas, colunasReps, colunasLados, anterior, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
+  e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, colunasCargas, colunasReps, colunasLados, anterior, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
   meso, mesoId, uid, semana, treino, som, contagem, rodando, isoAtivo, notaTexto, notaEm, notaOutras, fisio, rir, dropsAbertos, pesoKg, demo, videos, vivo,
 }: PropsCartao) {
   const t = useTextosVoz()
@@ -640,7 +645,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 <button
                   key={`${ip}-${parte}`}
                   disabled={!mt}
-                  onClick={() => mt && vivo.current.setExplicar(mt)}
+                  onClick={() => mt && vivo.current.setExplicar(mt, mecanicasSelos[ip] ?? mecanicas.find((x) => x.metodo === mt)?.texto)}
                   className={`inline-flex min-h-11 max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${mt ? COR_METODO[mt].selo : 'bg-slate-700 text-slate-100 ring-slate-500'}`}
                 >
                   {mt && <IconeMetodo metodo={mt} tamanho={20} />}
@@ -665,6 +670,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
               </>
             )}
           </div>
+          <MecanicaMetodos itens={mecanicas} />
         </div>
       </div>
       {pol && <SeloPolimento mudancas={pol} discreto={discretoPol} />}
@@ -700,16 +706,24 @@ const CartaoExercicio = memo(function CartaoExercicio({
           const pv = (n: number) => fmt(volta ? cargaVolta(n) : n)
           const antE = dropStage ? anterior?.drops[k - e.n] : anterior?.series[k]
           const antD = dropStage ? anterior?.dir?.drops[k - e.n] : anterior?.dir?.series[k]
+          // Carga do drop: carga anotada na série × (1 − redução)^etapa, no aparelho do exercício (cada lado, se por lado).
+          // Cópia antiga com carga do drop congelada (cargaSugerida) mantém a carga prescrita naquele dia.
+          const drop = dropStage && e.cargaSugerida[k] == null ? e.drops[k - e.n] : undefined
+          const doDrop = (v: number | null | undefined) => (drop && v != null ? cargaDoDrop(v, drop.etapa, reducoesDrop[k - e.n], e.slot.maquina) : null)
+          const cargaSerie = drop && colunasCargas[drop.serie - 1] != null ? colunasCargas[drop.serie - 1]! : null
+          const celSerie = drop && dois && cargaSerie != null ? celula(drop.serie - 1) : null
+          const dropE = !drop ? null : dois ? doDrop(celSerie?.esq) : doDrop(cargaSerie != null ? Math.max(0, Math.round((cargaSerie - corpo) * 100) / 100) : null)
+          const dropD = dois ? doDrop(celSerie?.dir) : null
           const placeholderKg = dropStage
-            ? (e.cargaSugerida[k] ?? (antE != null ? pv(antE) : null))
+            ? (dropE != null ? (dois && dropD != null && dropD !== dropE && !ed ? `${fmt(dropE)}/${fmt(dropD)}` : fmt(dropE)) : (e.cargaSugerida[k] ?? (antE != null ? pv(antE) : null))) // cargaSugerida: só cópias antigas
             : antE != null
               ? dois && antD != null && antD !== antE && !ed ? `${pv(antE)}/${pv(antD)}` : pv(antE)
               : null
-          const placeholderD = antD != null ? pv(antD) : null
+          const placeholderD = dropD != null ? fmt(dropD) : antD != null ? pv(antD) : null
           // "Confere?": referência numérica do número cinza (a mesma que o aluno vê), para pedir confirmação de carga bem diferente.
           const refNum = (n: number | null | undefined) => (n == null ? null : volta ? cargaVolta(n) : n)
-          const referenciaE = dropStage && e.cargaSugerida[k] != null ? e.cargaSugerida[k] : refNum(antE)
-          const referenciaD = refNum(antD)
+          const referenciaE = dropE ?? (dropStage && e.cargaSugerida[k] != null ? e.cargaSugerida[k] : refNum(antE))
+          const referenciaD = dropD ?? refNum(antD)
           // Uma faixa colorida por método que cobre esta série (etapas do drop = Dropset).
           const cores = [...new Set(partes.filter(({ p, mt }) => mt && (dropStage ? mt === 'Dropset' : seriesDoRotulo(p, e.n).includes(k + 1))).map(({ mt }) => mt!))]
           // Efeitos comuns a toda carga gravada (total já com o corpo).
@@ -868,7 +882,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const pedirAnamnese = !coach && an.travar // coach/presencial nunca trava
   const descanso = useDescanso()
   const semInternet = useSemInternet()
-  const [explicar, setExplicar] = useState<Metodo | null>(null)
+  const [explicar, setExplicar] = useState<{ metodo: Metodo; texto?: string } | null>(null)
   // Chavinha do drop de cada série (`${slotId}-${serie}`). Sem escolha: aberto se o drop já tem algo anotado.
   const [edAberto, setEdAberto] = useState<Record<string, boolean>>({}) // "lados diferentes" aberto, por exercício
   const [dropsAbertos, setDropsAbertos] = useState<Record<string, boolean>>({})
@@ -1104,6 +1118,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     const l = metodosDaSessao(meso, semana, treino).find((x) => x.ativo && x.exercicio === pos && x.grupo != null && METODOS_SEQUENCIA.test(x.metodo))
     return l ? `${l.metodo}|${l.grupo}` : null
   }
+  const metodosDia = metodosDaSessao(meso, semana, treino)
   const chavesBrutas = sessao.exercicios.map((e) => grupoDe(e.pos))
   const chaves = chavesBrutas.map((c) => (chavesBrutas.filter((x) => x === c).length >= 2 ? c : null)) // grupo de 1 só exercício não é grupo
   const ordemGrupos = [...new Set(chaves.filter(Boolean))]
@@ -1134,7 +1149,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     setPcLocal,
     setEdAberto,
     setDropsAbertos,
-    setExplicar,
+    setExplicar: (metodo, texto) => setExplicar({ metodo, texto }),
     setFisioId,
   }
   // O resumo entra por cima e a tela do treino fica montada e escondida (`hidden`): trocar a árvore inteira
@@ -1179,7 +1194,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
       {coach && an.travar && <p role="status" className="mb-3 text-sm text-amber-300">{t.anamnesePendente} <a href={`#/aluno/${uid}/anamnese`} className="font-semibold underline">Ver anamnese</a></p>}
       <AnimatePresence custom={festa?.n}>{festa && <FestaRecorde key={festa.n} festa={festa} quieto={quieto} fechar={fecharFesta} />}</AnimatePresence>
       <NotaMetodos metodos={notaInicial} />
-      <AnimatePresence>{explicar && <ExplicacaoMetodo metodo={explicar} fechar={() => setExplicar(null)} />}</AnimatePresence>
+      <AnimatePresence>{explicar && <ExplicacaoMetodo metodo={explicar.metodo} texto={explicar.texto} fechar={() => setExplicar(null)} />}</AnimatePresence>
       <AnimatePresence>{fisioAberto && metodoFisio(fisioAberto.metodoId) && (
         <Modal rotulo={`Físio ${fisioAberto.metodoId}`} aoFechar={() => setFisioId(null)}>
           <BotaoSinal id={fisioAberto.id} sinalRelatado={fisioAberto.sinalRelatado} pendente={orient.pendente}>{(interrompida) => <>
@@ -1208,6 +1223,11 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               versaoAjustes={versaoAjustes()}
               e={e}
               maquinaOculta={maquinaOculta}
+              mecanicas={mecanicasDoExercicio(metodosDia, e.pos, isometrico(e.slot))}
+              // Mesma lista e ordem que geraram e.rotulo: o selo "Dropset [S3]" explica a regra da S3, não a da S1.
+              mecanicasSelos={((ls) => (ls.length === (e.rotulo ? e.rotulo.split('; ').length : 0) ? ls.map((m) => mecanicaMetodo(m, isometrico(e.slot))) : []))(metodosDia.filter((m) => m.ativo && m.exercicio === e.pos))}
+              // Cópias anteriores a `drops[].reducao`: a redução vem da linha Dropset da série, gravada junto na cópia.
+              reducoesDrop={e.drops.map((d) => d.reducao ?? metodosDia.find((m) => m.ativo && m.metodo === 'Dropset' && m.exercicio === e.pos && m.reducaoCarga != null && serieDoDrop(m, e.n) === d.serie)?.reducaoCarga)}
               grupo={gk ? { metodo: gk.split('|')[0] as Metodo, letra: String.fromCharCode(65 + ordemGrupos.indexOf(gk)), ordem: membros.indexOf(e), total: membros.length } : null}
               colunasCargas={cs[slot] ?? SEM}
               colunasReps={rs[slot] ?? SEM}

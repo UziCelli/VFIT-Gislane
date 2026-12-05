@@ -1,17 +1,18 @@
-import { isometrico, metodosDaSessao, prescreverSessao, type AplicacaoMetodo } from '../../engine'
+import { isometrico, limparMetodo, metodosDaSessao, prescreverSessao, type AplicacaoMetodo } from '../../engine'
 import { docParaMeso, type MesoDoc } from '../../lib/conversores'
 import { fimISO } from '../../lib/relatorio'
 
 const data = (s: string) => s.slice(0, 10).split('-').reverse().join('/')
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado']
 
-function detalheMetodo(m: AplicacaoMetodo) {
+// Só os campos que valem para o método (limparMetodo): dado legado fica de fora.
+function detalheMetodo(bruto: AplicacaoMetodo) {
+  const m = limparMetodo(bruto)
   return [m.metodo, m.escopo, m.serie != null && `série ${m.serie}`, m.grupo != null && `grupo ${m.grupo}`,
     m.reducaoCarga != null && `redução de carga ${m.reducaoCarga}%`, m.pausaInternaS != null && `pausa interna ${m.pausaInternaS} s`,
     m.blocos != null && `${m.blocos} blocos`, m.repsPorBloco != null && `${m.repsPorBloco} reps por bloco`,
-    m.adicional != null && `${m.adicional} reps adicionais`, m.etapas != null && `${m.etapas} etapas`,
-    m.repsPadrao != null && `${m.repsPadrao} reps padrão`, m.repsEtapa?.length && `reps por etapa: ${m.repsEtapa.map((v) => v ?? '—').join(', ')}`,
-    m.cargaEtapa?.length && `carga por etapa: ${m.cargaEtapa.map((v) => v == null ? '—' : `${v} kg`).join(', ')}`].filter(Boolean).join(' · ')
+    m.etapas != null && `${m.etapas} etapas`, m.repsPadrao != null && `${m.repsPadrao} reps padrão`,
+    m.repsEtapa?.length && `reps por etapa: ${m.repsEtapa.map((v) => v ?? '—').join(', ')}`].filter(Boolean).join(' · ')
 }
 
 export function PreviaTreinoMcp({ dados }: { dados: MesoDoc }) {

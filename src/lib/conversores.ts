@@ -5,7 +5,7 @@ import { problemasAparelho } from '../engine/aparelho'
 // O Firestore proíbe array dentro de array. Por isso, no documento:
 //   divisao:    Slot[][]            -> { t1: Slot[], t2: Slot[], … }       (t = treino, 1-based)
 //   progressao: (number|null)[][]   -> { principais: { w1: […], w2: […] }, auxiliares: { w1: … } } (w = semana)
-// Array dentro de mapa dentro de array (metodos[].cargaEtapa) é permitido e fica como está.
+// Array dentro de mapa dentro de array (metodos[].repsEtapa, e o legado cargaEtapa) é permitido e fica como está.
 type Linhas<T> = Record<string, T[]>
 //   progressao.padrao (opcional): igual a principais/auxiliares -> { w1: […], w2: … }
 //   progressaoExercicio: Record<slotId, (number|null)[][]> -> { [slotId]: { w1: […], w2: … } }

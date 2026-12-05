@@ -1,5 +1,6 @@
 export * from './tipos'
 export { isometrico, LIMITE_ISOMETRIA_S, linhaIsometrica, progressaoIsometrica } from './isometria'
+export { cargaDoDrop, limparMetodo, mecanicaMetodo, mecanicasDoExercicio } from './metodo'
 export { copiaDoDia, copiaVazia, prescreverSessao, linhaPrescrita, metodosDaSessao, slotsDaSessao } from './sessao'
 export { adicionarExercicio, adicionarMetodo, alternarSerieDropset, ESCOPOS, escoposPara, iniciarEdicao, mudarSeries, padraoMetodo, removerExercicio, removerMetodo, serieDoDrop, trocarExercicio, trocarMaquina } from './editarSessao'
 export { ajustarSeries, analisarProgressao, fracaoPolimento, limiteDe, personalizadosIgnorados, polimento, preencherSemanas, progressaoAutomatica, reduzirVolume, tempoPorSemana } from './volume'

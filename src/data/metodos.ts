@@ -3,9 +3,9 @@ import type { Metodo } from '../engine'
 // Fonte única dos textos dos métodos (selo, nota e guia leem daqui).
 export const METODOS: Record<Metodo, { oQueE: string; comoFazer: string[]; dica?: string }> = {
   Dropset: {
-    oQueE: 'Continuar o exercício depois do cansaço, com menos peso.',
-    comoFazer: ['Faça a série.', 'Sem descansar, tire uns 20–30% do peso e faça as reps do D1.', 'Anote a carga do D1.'],
-    dica: 'Deixe o peso menor separado antes de começar.',
+    oQueE: 'Continuar a série com menos peso, sem descansar.',
+    comoFazer: ['Faça a série normal.', 'Sem descansar, tire o peso indicado.', 'Faça as reps do D1 e anote a carga.'],
+    dica: 'O app sugere a carga do drop a partir da carga que você fez.',
   },
   Biset: {
     oQueE: '2 exercícios seguidos, sem descanso entre eles.',
@@ -26,12 +26,13 @@ export const METODOS: Record<Metodo, { oQueE: string; comoFazer: string[]; dica?
     comoFazer: ['Uma série de cada exercício, com pausa curta entre eles.', 'O descanso normal vem no fim da volta.'],
   },
   'Rest-pause': {
-    oQueE: 'Uma série "esticada" com mini-pausas.',
-    comoFazer: ['Vá até perto da falha.', 'Pare uns 20 s com o mesmo peso e faça mais algumas reps.', 'Repita se o treino pedir.'],
+    oQueE: 'Uma série esticada: vá perto da falha, pause pouco e continue.',
+    comoFazer: ['Vá até perto da falha.', 'Pare por poucos segundos, com o mesmo peso.', 'Faça mais uma mini-série.', 'Repita até acabar as mini-séries.'],
   },
   Clusterset: {
-    oQueE: 'A série dividida em blocos pequenos.',
-    comoFazer: ['Faça poucas reps e pare uns 30 s.', 'Faça mais um bloco com o mesmo peso.', 'Os blocos juntos contam como uma série.'],
+    oQueE: 'Uma série dividida em blocos, com pausas planejadas.',
+    comoFazer: ['Faça um bloco, bem longe da falha.', 'Pare no tempo indicado, com o mesmo peso.', 'Faça o próximo bloco.', 'Anote o total de reps da série.'],
+    dica: 'Pare cedo: a pausa vem antes de cansar.',
   },
 }
 

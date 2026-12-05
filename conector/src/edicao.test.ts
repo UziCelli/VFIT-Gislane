@@ -7,7 +7,7 @@ import { linhaPrescrita, prescreverSessao } from '../../src/engine/sessao'
 
 describe('edição completa pelo MCP', () => {
   it('preserva contagens do método numa troca semanal cujo exercício não foi substituído', () => {
-    const base = { ...mesoPadrao(), divisao: [[{ slotId: 'sup', nome: 'Supino Reto Barra' }], [], []], trocas: { '1-1-1': { slotId: 'rem', nome: 'Remada Curvada com Barra' } }, metodos: [{ ativo: true, semana: 1, treino: 1, exercicio: 1, metodo: 'Clusterset' as const, escopo: 'Todas as séries' as const, repsPorBloco: 4 }] }
+    const base = { ...mesoPadrao(), divisao: [[{ slotId: 'sup', nome: 'Supino Reto Barra' }], [], []], trocas: { '1-1-1': { slotId: 'rem', nome: 'Remada Curvada com Barra' } }, metodos: [{ ativo: true, semana: 1, treino: 1, exercicio: 1, metodo: 'Clusterset' as const, escopo: 'Todas as séries' as const, blocos: 1, repsPorBloco: 4 }] }
     const r = aplicarAlteracoes(base, [{ tipo: 'substituir', slotId: 'sup', nome: 'Prancha Frontal Isométrica (cotovelos)' }])
     expect(r.metodos).toEqual(base.metodos)
     expect(prescreverSessao(r, 1, 1)!.exercicios[0]).toMatchObject({ slot: { slotId: 'rem' }, reps: [4, 4, 4] })

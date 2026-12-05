@@ -2,6 +2,7 @@
 // nova, gravada em `meso.sessoes[`${semana}-${treino}`]`. Cargas nunca são apagadas: ficam no slotId antigo.
 import { copiaDoDia, metodosDaSessao, slotsDaSessao } from './sessao'
 import { isometrico } from './isometria'
+import { limparMetodo } from './metodo'
 import type { MaquinaTreino } from './aparelho'
 import type { AplicacaoMetodo, Escopo, Meso, Metodo, SessaoEditada } from './tipos'
 
@@ -26,15 +27,15 @@ export function padraoMetodo(metodo: Metodo, semana: number, treino: number, exe
   const base = { ativo: true, semana, treino, exercicio, metodo }
   switch (metodo) {
     case 'Dropset':
-      return { ...base, escopo: 'Série específica', serie: n || 1, pausaInternaS: 10, blocos: 1, etapas: 1, reducaoCarga: 20 }
+      return limparMetodo({ ...base, escopo: 'Série específica', serie: n || 1, etapas: 1, reducaoCarga: 20 })
     case 'Rest-pause':
-      return { ...base, escopo: 'Série específica', serie: n || 1, pausaInternaS: 20, blocos: 2 }
+      return limparMetodo({ ...base, escopo: 'Série específica', serie: n || 1, pausaInternaS: 20, blocos: 3 }) // 2 mini-séries
     case 'Clusterset':
-      return { ...base, escopo: 'Todas as séries', pausaInternaS: 30, blocos: 3 }
+      return limparMetodo({ ...base, escopo: 'Todas as séries', pausaInternaS: 30, blocos: 3 })
     case 'Circuito':
-      return { ...base, escopo: 'Todas as séries', pausaInternaS: 20, blocos: 3, grupo: 1 }
+      return limparMetodo({ ...base, escopo: 'Todas as séries', pausaInternaS: 20, grupo: 1 })
     default: // Biset, Triset, Superset
-      return { ...base, escopo: 'Todas as séries', pausaInternaS: 15, blocos: 1, grupo: 1 }
+      return limparMetodo({ ...base, escopo: 'Todas as séries', grupo: 1 })
   }
 }
 

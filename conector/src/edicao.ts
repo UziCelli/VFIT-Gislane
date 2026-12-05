@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { EXERCICIOS, nomesConhecidos } from '../../src/data/catalogo'
-import { METODOS, emGrupo, isometrico, linhaIsometrica, linhaPrescrita, migrarProgressao, padraoMetodo, progressaoIsometrica, salvarLinha, totalCerto, type Meso } from '../../src/engine'
+import { METODOS, emGrupo, isometrico, limparMetodo, linhaIsometrica, linhaPrescrita, migrarProgressao, padraoMetodo, progressaoIsometrica, salvarLinha, totalCerto, type Meso } from '../../src/engine'
 import { moverExercicio, removerExercicio, redimensionar } from '../../src/features/coach/meso/util'
 import { idSchema as id, nomeSchema as nome, metodoSchema, repsSchema } from '../../src/lib/prescricaoSchema'
 import { ErroConector } from './firestore'
@@ -95,7 +95,7 @@ export function aplicarAlteracoes(base: Meso, alteracoes: Alteracao[]): Meso {
         m.metodos = m.metodos.map((metodo) => {
           if (metodo.treino !== t + 1 || metodo.exercicio !== p + 1 || m.trocas?.[`${metodo.semana}-${t + 1}-${p + 1}`]) return metodo
           const { repsPadrao: _padrao, repsPorBloco: _bloco, repsEtapa: _etapa, adicional: _adicional, ...semContagens } = metodo
-          return semContagens
+          return limparMetodo(semContagens)
         })
       }
     }

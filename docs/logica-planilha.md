@@ -35,19 +35,20 @@ Escopos: `Todas as séries, Série específica, Primeiras 2|3|4 séries, Última
 **Várias linhas no mesmo exercício:** cada campo numérico é combinado com **MAX** entre as linhas que casam (é o que o `FILTER`+`MAX` da planilha faz). Só linhas `ativo` da mesma `semana`+`treino`+`exercicio`.
 
 Padrões sugeridos ao criar um método (aba "Avaliador e Referências"):
-| Método | Exercícios | Redução carga | Pausa interna | Blocos | Séries padrão |
-|---|---|---|---|---|---|
-| Dropset | 1 | 20% | 10 s | 1 | Última série |
-| Biset | 2 | — | 15 s | 1 | Todas |
-| Triset | 3 | — | 15 s | 1 | Todas |
-| Superset | 4 (mínimo) **[DECIDIDO pelo Victor]** | — | 15 s | 1 | Todas |
-| Circuito | 4 | — | 20 s | 3 | Todas |
-| Rest-pause | 1 | — | 20 s | 2 | Última série |
-| Clusterset | 1 | — | 30 s | 3 | Todas |
+[MUDADO NO APP] Cada método usa só alguns campos (`limparMetodo`, `src/engine/metodo.ts`, aplicada ao gravar pelo editor, conector e importador de planilha; dado já salvo não é reescrito e o schema ainda aceita os campos antigos, que o motor ignora). `adicional` e `cargaEtapa` não valem em nenhum método.
+| Método | Exercícios | Campos que valem | Padrões do app | Séries padrão |
+|---|---|---|---|---|
+| Dropset | 1 | `etapas`, `reducaoCarga` (%), `repsEtapa` | 1 etapa, 20% | Última série |
+| Biset | 2 | `repsPadrao` | — | Todas |
+| Triset | 3 | `repsPadrao` | — | Todas |
+| Superset | 4 (mínimo) **[DECIDIDO pelo Victor]** | `repsPadrao` | — | Todas |
+| Circuito | 4 | `pausaInternaS` (entre exercícios), `repsPadrao` | 20 s | Todas |
+| Rest-pause | 1 | `blocos` (série + mini-séries; blocos−1 = mini-séries), `pausaInternaS`, `repsPorBloco` (reps por mini-série, vazio = máximo) | blocos 3, 20 s | Última série |
+| Clusterset | 1 | `blocos`, `repsPorBloco`, `pausaInternaS` | 3 blocos, 30 s | Todas |
 
 ## 5. Reps de cada série — `AvRep(base, n, semana, treino, ex, pos)`
-- **Série normal (`pos ≤ n`)**: linhas que casam **e cobrem `pos`** → `pad = MAX(repsPadrao)`, `bloco = MAX(repsPorBloco)`.
-  Resultado: `pad > 0 ? pad : bloco > 0 ? bloco : base(pos)`.
+- **Série normal (`pos ≤ n`)**: linhas que casam **e cobrem `pos`** → `pad = MAX(repsPadrao)`; `cluster = MAX(blocos × repsPorBloco)` só nas linhas Clusterset com os dois campos.
+  Resultado: `cluster > 0 ? cluster : pad > 0 ? pad : base(pos)`. [MUDADO NO APP] O alvo do Clusterset é o total da série (isométrico: limitado a `LIMITE_ISOMETRIA_S`), não as reps de um bloco.
 - **Etapa extra de dropset (`pos > n`)** — [MUDADO NO APP, 04/11/2026: drop de cada série]: cada linha Dropset
   pendura as etapas numa série `s`: "Série específica" → `min(serie, n)`; outros escopos → a última série que o
   escopo cobre (Todas/Últimas = `n`, Primeiras k = `k`). Linhas com o mesmo `s` se juntam; para cada `s`, em ordem:
@@ -57,8 +58,8 @@ Padrões sugeridos ao criar um método (aba "Avaliador e Referências"):
 - As etapas do dropset continuam gravadas como colunas depois da última série (cargas antigas não mudam de lugar);
   a tela do aluno mostra cada bloco logo abaixo da sua série, numa chavinha "Drop da Sx".
 
-## 6. Carga sugerida das etapas do dropset — `AvCarga`
-Para `pos > n` e `1 ≤ passo ≤ et`: `cargaEtapa[passo]` da **primeira** linha Dropset daquela série (0 = vazio). Para `pos ≤ n` a carga é a registrada pelo aluno. (Na aba 3x a função não é usada nas células — no app ela vira a **sugestão** mostrada ao aluno.)
+## 6. Carga das etapas do dropset — `AvCarga`
+[MUDADO NO APP] `cargaEtapa` não é mais usado (`cargaSugerida` vem sempre `null`). A carga da etapa `j` do drop da série `s` é calculada na tela do aluno por `cargaDoDrop`: carga anotada na série `s` × `(1 − r)^j`, com `r` = `reducaoCarga` da linha Dropset daquela série (padrão 20%; vai em `drops[].reducao`). Aparelho em nível: converte com `kgAnotado`; arredonda com `sugestaoNoAparelho` (exercício com `maquina`) ou `arredondarKg`; por lado, cada lado. Sem carga anotada na série: o número cinza é o da vez anterior. Para `pos ≤ n` a carga é a registrada pelo aluno.
 
 ## 7. Rótulo — `AvRotulo(semana, treino, ex)`
 Linhas ativas que casam, na ordem da tabela, unidas por `"; "`: `metodo + sufixo`.
@@ -75,11 +76,12 @@ tempo = 10 + ( Σ reps de todas as colunas da sessão
 - `nExercicios` = posições preenchidas. A planilha usa `paresBiset = INT(nº de linhas Biset ativas da semana+treino / 2)` (bloco "EXTRAS"); o app troca por `economizados` (abaixo).
 - As reps entram como segundos (≈1 s por rep) — manter.
 - **[APP]** `pausaS` na fórmula = pausa média dos exercícios da sessão; a de cada exercício é a do slot, senão `pausaPrincipaisS` nas posições 1–2, senão a `pausaS` do meso (devolvida em `ExercicioPrescrito.pausaS`).
-- `extraMetodos` (`AvTempo`) = soma por linha ativa da semana+treino, com `p = pausaInternaS`, `b = blocos`, `rp = repsPadrao > 0 ? repsPadrao : repsPorBloco`, `ad = adicional`, `et = etapas`:
-  - Clusterset: `rp·(b−1) + p·(b−1)` se `b > 1`, senão 0. **[CORRIGIDO]** a planilha testa `"Cluster"`, nome que não existe na lista, e cai na regra genérica.
-  - Dropset: `p · et`
-  - Rest-pause: `ad + p · (b > 1 ? b−1 : 1)`
-  - Demais: `ad + p · (b > 1 ? b−1 : 0)`
+- `extraMetodos` (`AvTempo`) = soma por linha ativa da semana+treino, com `p = pausaInternaS`, `b = blocos`, `et = etapas`. [MUDADO NO APP] não usa mais `adicional` nem `cargaEtapa`:
+  - Clusterset: `p·(b−1)` (as reps já entram no total da série, §5). **[CORRIGIDO]** a planilha testa `"Cluster"`, nome que não existe na lista, e cai na regra genérica.
+  - Dropset: `10 s · et` (constante: troca de carga sem descanso).
+  - Rest-pause: `k = max(1, b−1)` mini-séries; `p·k + k·(repsPorBloco || 3 s)`.
+  - Circuito: `p·(exercícios do grupo − 1)`, uma vez por grupo.
+  - Biset, Triset, Superset: 0.
 - `economizados` **[DECIDIDO pelo Victor]** — exercícios do mesmo grupo dividem uma pausa só (Biset, Superset, Triset e Circuito):
   - Considera só linhas ativas da semana+treino com método ∈ {Biset, Superset, Triset, Circuito}, contando **posições distintas** (a mesma posição listada duas vezes conta uma).
   - Linhas com `grupo`: agrupa por (método, grupo); cada grupo economiza `posições − 1`.

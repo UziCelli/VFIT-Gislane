@@ -36,6 +36,13 @@ function AplicarAcademia({ a, academia, onFechar, onErro }: { a: Aluno; academia
     [alvos, falhou, academia.id, maquinas.lista, escolhas],
   )
   const resumo = juntarResumos(itens.map((i) => i.r))
+  // Exercícios com 2+ opções vêm do plano sem escolhas: continuam na lista (com a escolha atual e "Sem máquina") depois de escolher.
+  const pendentes = useMemo(
+    () => juntarResumos((falhou ? [] : alvos).map((d) => planoDeMaquinas(docParaMesoSeguro(d)!, academia.id, maquinas.lista))).escolher,
+    [alvos, falhou, academia.id, maquinas.lista],
+  )
+  const idsPendentes = new Set(pendentes.map((x) => x.exercicioId))
+  const associadas = resumo.associadas.filter((x) => !idsPendentes.has(x.exercicioId))
   const semConfirmar = mesos.cache || maquinas.cache
 
   const gravarAcademia = () => atribuirAcademia(a.id, academia.id).catch(onErro)
@@ -58,19 +65,19 @@ function AplicarAcademia({ a, academia, onFechar, onErro }: { a: Aluno; academia
           <p className="text-xs text-slate-400">
             {itens.length ? `Vale para o treino atual e os próximos (${itens.length}).` : 'Este aluno ainda não tem treino: só a academia é salva.'}
           </p>
-          {resumo.associadas.length > 0 && (
+          {associadas.length > 0 && (
             <div>
-              <p className="text-sm font-semibold">Máquinas associadas · {resumo.associadas.length}</p>
+              <p className="text-sm font-semibold">Máquinas associadas · {associadas.length}</p>
               <ul className="mt-1 space-y-0.5 text-xs text-slate-400">
-                {resumo.associadas.map((x) => <li key={x.exercicioId}>{x.exercicio} · {x.maquina}</li>)}
+                {associadas.map((x) => <li key={x.exercicioId}>{x.exercicio} · {x.maquina}</li>)}
               </ul>
             </div>
           )}
-          {resumo.escolher.length > 0 && (
+          {pendentes.length > 0 && (
             <div>
               <p className="text-sm font-semibold">Escolha a máquina</p>
               <div className="mt-1 space-y-2">
-                {resumo.escolher.map((x) => (
+                {pendentes.map((x) => (
                   <label key={x.exercicioId} className="flex flex-col gap-1 text-xs text-slate-400">
                     {x.exercicio}
                     <select
@@ -93,7 +100,7 @@ function AplicarAcademia({ a, academia, onFechar, onErro }: { a: Aluno; academia
               <p className="mt-1 text-xs text-slate-400">{resumo.semMaquina.join(' · ')}</p>
             </div>
           )}
-          {itens.length > 0 && !resumo.associadas.length && !resumo.escolher.length && !resumo.semMaquina.length && (
+          {itens.length > 0 && !associadas.length && !pendentes.length && !resumo.semMaquina.length && (
             <p className="text-sm text-slate-400">Nada muda nas máquinas.</p>
           )}
           {maquinas.lista.some((m) => !m.academiaId) && (

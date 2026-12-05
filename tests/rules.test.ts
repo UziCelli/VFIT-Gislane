@@ -2378,6 +2378,15 @@ describe('maquinas', () => {
     await assertFails(updateDoc(maq('coach', 'm-academia-antiga'), { ref: REF_B, em: serverTimestamp() }));
   });
 
+  it('academiaId: id a-… válido; outro formato, vazio ou número é recusado', async () => {
+    await assertSucceeds(setDoc(maq('coach'), nivel({ academiaId: 'a-centro' })));
+    await assertSucceeds(updateDoc(maq('coach'), { academiaId: 'a-outra', em: serverTimestamp() }));
+    await assertFails(setDoc(maq('coach'), nivel({ academiaId: 'centro' })));
+    await assertFails(setDoc(maq('coach'), nivel({ academiaId: '' })));
+    await assertFails(setDoc(maq('coach'), nivel({ academiaId: 'a-' })));
+    await assertFails(setDoc(maq('coach'), nivel({ academiaId: 5 })));
+  });
+
   it('coach sem 2º fator, aluno e anônimo: nada', async () => {
     await env.withSecurityRulesDisabled((ctx) =>
       setDoc(doc(ctx.firestore() as unknown as Firestore, 'maquinas', 'm-academia-cadeira-extensora'), { ...nivel(), em: Timestamp.now() }),
@@ -2392,6 +2401,59 @@ describe('maquinas', () => {
       await assertFails(setDoc(maq(uid), nivel({ niveis: 3 })));
       await assertFails(deleteDoc(maq(uid)));
     }
+  });
+});
+
+// Academias do coach (academias/{id}) e o vínculo do aluno (usuarios.academiaId).
+describe('academias', () => {
+  const acad = (uid: string | undefined, id = 'a-centro') => doc(db(uid), 'academias', id);
+  const dados = (extra: object = {}) => ({ nome: 'Academia Centro', em: serverTimestamp(), ...extra });
+
+  it('coach cria, lê, lista, edita e apaga', async () => {
+    await assertSucceeds(setDoc(acad('coach'), dados({ obs: 'Rua A, 10' })));
+    await assertSucceeds(getDoc(acad('coach')));
+    await assertSucceeds(getDocs(collection(db('coach'), 'academias')));
+    await assertSucceeds(setDoc(acad('coach'), dados({ nome: 'Centro' })));
+    await assertSucceeds(deleteDoc(acad('coach')));
+  });
+
+  it('coach: nega id, nome, obs, campo extra e hora', async () => {
+    await assertFails(setDoc(acad('coach', 'centro'), dados()));
+    await assertFails(setDoc(acad('coach'), dados({ nome: '' })));
+    await assertFails(setDoc(acad('coach'), dados({ nome: 'x'.repeat(61) })));
+    await assertFails(setDoc(acad('coach'), dados({ obs: '' })));
+    await assertFails(setDoc(acad('coach'), dados({ obs: 'x'.repeat(141) })));
+    await assertFails(setDoc(acad('coach'), dados({ alunoId: 'ana' })));
+    await assertFails(setDoc(acad('coach'), dados({ em: passado })));
+  });
+
+  it('aluno, coach sem 2º fator e anônimo: nada', async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore() as unknown as Firestore, 'academias', 'a-centro'), { nome: 'Centro', em: Timestamp.now() }),
+    );
+    const semFator = contexto('coach', SEM_FATOR).firestore() as unknown as Firestore;
+    await assertFails(getDoc(doc(semFator, 'academias', 'a-centro')));
+    await assertFails(setDoc(doc(semFator, 'academias', 'a-outra'), dados()));
+    for (const uid of ['ana', undefined]) {
+      await assertFails(getDoc(acad(uid)));
+      await assertFails(getDocs(collection(db(uid), 'academias')));
+      await assertFails(setDoc(acad(uid, 'a-outra'), dados()));
+      await assertFails(setDoc(acad(uid), dados({ nome: 'X' })));
+      await assertFails(deleteDoc(acad(uid)));
+    }
+  });
+
+  it('academiaId no perfil: só o coach grava (id válido); o aluno não altera nem apaga', async () => {
+    await assertFails(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { academiaId: 'a-centro' }));
+    await assertFails(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { nome: 'Ana', academiaId: 'a-centro' }));
+    const ana = doc(db('coach'), 'usuarios', 'ana');
+    await assertSucceeds(updateDoc(ana, { academiaId: 'a-centro' }));
+    await assertFails(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { academiaId: 'a-outra' }));
+    await assertFails(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { academiaId: deleteField() }));
+    await assertSucceeds(updateDoc(doc(db('ana'), 'usuarios', 'ana'), { nome: 'Ana Maria' })); // o resto continua igual
+    await assertFails(updateDoc(ana, { academiaId: 'centro' }));
+    await assertFails(updateDoc(ana, { academiaId: 5 }));
+    await assertSucceeds(updateDoc(ana, { academiaId: deleteField() }));
   });
 });
 

@@ -93,6 +93,29 @@ describe('ver_aluno', () => {
     expect(r.dores[0]).toMatchObject({ exercicio: 'Supino', local: 'ombro', intensidade: 4, em: '2026-11-10T10:00:00.000Z' })
     expect(r.checkins[0]).toMatchObject({ sono: 3, semana: 2, treino: 1, dor24h: null })
   })
+  it('aluno com academia: devolve o nome e as máquinas dela com os exercícios (sem local nem identidade)', async () => {
+    const com = {
+      ...completo,
+      usuarios: { ...completo.usuarios, al1: { ...completo.usuarios.al1, academiaId: 'a-centro' } },
+      academias: { 'a-centro': { nome: 'Academia Centro' }, 'a-outra': { nome: 'Outra' } },
+      maquinas: {
+        'm-1': { nome: 'Extensora', academiaId: 'a-centro', local: 'Academia Centro', ref: 'mq-aaaaaaaaaaaaaaaaaaaa', exercicios: ['cadeira-extensora-tradicional', 'p-meu-exercicio'] },
+        'm-2': { nome: 'Leg Press', academiaId: 'a-outra', exercicios: ['leg-press-45'] },
+      },
+      exerciciosProprios: { 'p-meu-exercicio': { base: 'Meu Exercício', grupo: 'Pernas', equipamento: 'maquina', sufixo: false, lateralidade: 'bilateral', modo: [], carga: 'total' } },
+    }
+    const r = await verAluno(banco(com).fs, 'al1')
+    expect(r.academia).toEqual({ nome: 'Academia Centro' })
+    expect(r.maquinasDisponiveis).toHaveLength(1)
+    expect(r.maquinasDisponiveis![0].nome).toBe('Extensora')
+    expect(r.maquinasDisponiveis![0].exercicios[0]).toMatch(/Extensora/)
+    expect(JSON.stringify(r.maquinasDisponiveis)).not.toMatch(/mq-|local|Leg Press/)
+  })
+  it('aluno sem academia não traz os campos de academia', async () => {
+    const r = await verAluno(banco(completo).fs, 'al1')
+    expect(r).not.toHaveProperty('academia')
+    expect(r).not.toHaveProperty('maquinasDisponiveis')
+  })
   it('aluno sem nada devolve vazios', async () => {
     const r = await verAluno(banco(dados).fs, 'al2')
     expect(r).toMatchObject({ anamnese: null, ultimaAvaliacao: null, notasDoAluno: {}, dores: [], checkins: [] })

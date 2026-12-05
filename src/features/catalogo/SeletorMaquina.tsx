@@ -11,9 +11,11 @@ const ATUAL = '__atual'
 // ligadas ao exercício no catálogo; sem nenhuma (e sem máquina escolhida), não aparece. Grava a projeção (paraSlot):
 // o local aparece aqui, para o coach escolher, mas não vai para o treino. Cadastro antigo sem `ref` ganha a dele
 // neste momento (escolha explícita do coach), com internet; sem ela, nada muda e aparece o aviso.
-export default function SeletorMaquina({ nome, atual, maquinas, mudar, rotulo = 'Máquina', className = '' }: {
-  nome: string; atual?: MaquinaTreino; maquinas: readonly Maquina[]; mudar: (m: MaquinaTreino | null) => void; rotulo?: string; className?: string
+// `academiaId` (a do aluno do treino): mostra só as máquinas dela, com "Ver todas" para as outras.
+export default function SeletorMaquina({ nome, atual, maquinas, mudar, rotulo = 'Máquina', className = '', academiaId }: {
+  nome: string; atual?: MaquinaTreino; maquinas: readonly Maquina[]; mudar: (m: MaquinaTreino | null) => void; rotulo?: string; className?: string; academiaId?: string
 }) {
+  const [verTodas, setVerTodas] = useState(false)
   const [aviso, setAviso] = useState('')
   // Enquanto a ref de um cadastro antigo é gravada, o seletor fica travado; e só a última escolha vale (vez).
   const [ocupado, setOcupado] = useState(false)
@@ -23,8 +25,10 @@ export default function SeletorMaquina({ nome, atual, maquinas, mudar, rotulo = 
   const ultimoMudar = useRef(mudar)
   ultimoMudar.current = mudar
   useEffect(() => () => { ++vez.current; setOcupado(false) }, [nome])
-  const ligadas = maquinasDoExercicio(maquinas, nome)
-  if (!ligadas.length && !atual) return null
+  const todasLigadas = maquinasDoExercicio(maquinas, nome)
+  if (!todasLigadas.length && !atual) return null
+  const filtrar = !!academiaId && !verTodas
+  const ligadas = filtrar ? todasLigadas.filter((m) => m.academiaId === academiaId) : todasLigadas
   const noCatalogo = daCopia(maquinas, atual)
   const desatualizada = !!atual && !!noCatalogo && !mesmaEscala(atual, noCatalogo)
   const usar = async (m: Maquina) => {
@@ -63,6 +67,11 @@ export default function SeletorMaquina({ nome, atual, maquinas, mudar, rotulo = 
           {ligadas.map((m) => <option key={m.id} value={m.id}>{textoCatalogo(m)}</option>)}
         </select>
       </label>
+      {filtrar && ligadas.length < todasLigadas.length && (
+        <button type="button" onClick={() => setVerTodas(true)} className="min-h-11 self-start text-xs font-semibold text-slate-300">
+          {ligadas.length ? 'Ver todas as academias' : 'Nenhuma na academia do aluno · Ver todas'}
+        </button>
+      )}
       {aviso && <p role="alert" className="text-xs text-red-300">{aviso}</p>}
       {desatualizada && (
         <button type="button" disabled={ocupado} onClick={() => void usar(noCatalogo!)} className="min-h-11 self-start text-xs font-semibold text-amber-300">

@@ -93,6 +93,10 @@ service cloud.firestore {
     function planoIdValido(v) {
       return v is string && v.size() >= 1 && v.size() <= 64;
     }
+    // academias/{id}: 'a-' + letras/números (id sorteado pelo app). Não confere se existe: o coach é o único a gravar.
+    function academiaIdValido(v) {
+      return v is string && v.matches('a-[a-z0-9-]{1,78}');
+    }
 
     // Pacote de aulas no perfil (fase 5a): pacoteDesde = instante a partir do qual as aulas contam; pacoteFeitas = aulas já
     // consumidas antes dele (inteiro 0..200). Só o coach grava (o update do aluno é hasOnly).
@@ -113,6 +117,7 @@ service cloud.firestore {
         && (request.auth.uid == uid || request.resource.data.papel == 'aluno')
         && (!('mensalidade' in request.resource.data) || mensalidadeValida(request.resource.data.mensalidade))
         && (!('planoId' in request.resource.data) || planoIdValido(request.resource.data.planoId))
+        && (!('academiaId' in request.resource.data) || academiaIdValido(request.resource.data.academiaId))
         && (!('pacoteDesde' in request.resource.data) || pacoteDesdeValido(request.resource.data.pacoteDesde))
         && (!('pacoteFeitas' in request.resource.data) || pacoteFeitasValido(request.resource.data.pacoteFeitas));
       allow delete: if isCoach();
@@ -584,12 +589,13 @@ service cloud.firestore {
     }
     function maquinaValida(d) {
       return d.keys().hasOnly(['nome', 'local', 'tipo', 'fabricante', 'modelo', 'unidade', 'incremento', 'minimo', 'maximo',
-          'complementos', 'niveis', 'kgNivel', 'polia', 'porLado', 'obs', 'rotuloAluno', 'ref', 'exercicios', 'por', 'em'])
+          'complementos', 'niveis', 'kgNivel', 'polia', 'porLado', 'obs', 'rotuloAluno', 'ref', 'academiaId', 'exercicios', 'por', 'em'])
         && d.keys().hasAll(['nome', 'local', 'tipo', 'unidade', 'porLado', 'exercicios', 'por', 'em'])
         && textoAte(d.nome, 2, 60) && textoAte(d.local, 1, 60)
         && d.tipo in ['maquina', 'articulada', 'polia', 'duasPolias']
         && opcionalTexto(d, 'fabricante', 40) && opcionalTexto(d, 'modelo', 40) && opcionalTexto(d, 'obs', 200)
         && opcionalTexto(d, 'rotuloAluno', 40)
+        && (!('academiaId' in d) || academiaIdValido(d.academiaId))
         && d.ref is string && d.ref.matches('mq-[a-z0-9]{20}')
         && (!('polia' in d) || (d.polia in ['1:1', '2:1'] && d.tipo in ['polia', 'duasPolias']))
         && (maquinaKg(d) || maquinaNivel(d))
@@ -840,6 +846,19 @@ service cloud.firestore {
       allow create: if isCoach() && id.matches('m-[a-z0-9-]{1,78}') && maquinaValida(request.resource.data);
       allow update: if isCoach() && maquinaValida(request.resource.data)
         && (!('ref' in resource.data) || request.resource.data.ref == resource.data.ref);
+    }
+
+    // Academias do coach: academias/{id} = { nome (1..60), obs? (≤140), em }. Só o coach com 2º fator lê e grava; o aluno
+    // não lê (o treino recebe só a projeção da máquina). `maquinas.academiaId` e `usuarios.academiaId` apontam para cá.
+    function academiaValida(d) {
+      return d.keys().hasOnly(['nome', 'obs', 'em']) && d.keys().hasAll(['nome', 'em'])
+        && textoAte(d.nome, 1, 60) && opcionalTexto(d, 'obs', 140)
+        && d.em == request.time;
+    }
+    match /academias/{id} {
+      allow read, delete: if isCoach();
+      allow create: if isCoach() && id.matches('a-[a-z0-9-]{1,78}') && academiaValida(request.resource.data);
+      allow update: if isCoach() && academiaValida(request.resource.data);
     }
 
     // Vídeos privados do treino (#253): midias/{id}. O arquivo fica no Worker (push/, docs/plano-videos.md); aqui só o

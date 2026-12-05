@@ -4,6 +4,7 @@
 import catalogo from '../data/exercicios.json'
 import { norm } from './busca'
 import { exercicioPorId, resolverExercicio } from '../data/catalogo'
+import { idDoProprio } from './catalogoProprio'
 
 export type StatusVideo = 'gravar' | 'gravado' | 'no-ar'
 export const STATUS_VIDEO: { id: StatusVideo; rotulo: string }[] = [
@@ -28,8 +29,17 @@ type Catalogo = { grupo: string; exercicios: { id: string; nome: string }[] }[]
 
 // Uma linha por exercício do catálogo, na ordem do catálogo. Documento de exercício que saiu do catálogo é ignorado.
 // Status desconhecido (gravação de versão futura) conta como "A gravar", mas mantém link e nota.
-export function linhasVideos(docs: DocVideo[], cat: Catalogo = catalogo): LinhaVideo[] {
+export function linhasVideos(docs: DocVideo[], cat: Catalogo = catalogo, proprios: readonly { id: string; nome: string; grupo?: string }[] = []): LinhaVideo[] {
   const porId = new Map(docs.map((d) => [d.id, d]))
+  // Exercícios cadastrados pelo coach entram no grupo deles (sem grupo, em "Meus exercícios").
+  const grupos = [...cat.map((g) => ({ grupo: g.grupo, exercicios: [...g.exercicios] }))]
+  for (const p of proprios) {
+    const nomeGrupo = p.grupo || 'Meus exercícios'
+    let g = grupos.find((x) => x.grupo === nomeGrupo)
+    if (!g) grupos.push((g = { grupo: nomeGrupo, exercicios: [] }))
+    g.exercicios.push({ id: p.id, nome: p.nome })
+  }
+  cat = grupos
   // Excluído do catálogo (oculto) só aparece se já tem vídeo registrado.
   return cat.flatMap((g) =>
     g.exercicios.filter((e) => !exercicioPorId(e.id)?.oculto || porId.has(e.id)).map((e) => {
@@ -69,6 +79,8 @@ export function dadosVideo(status: StatusVideo, link: string, nota: string, por:
 
 // Id do catálogo pelo nome do exercício no treino (antigo, gerado ou apelido); fora do catálogo = undefined (sem demonstração).
 export const idDoCatalogo = (nome: string) => resolverExercicio(nome)?.id
+// Id do vídeo: catálogo, ou o id derivado do nome para exercício do coach (o aluno não lê exerciciosProprios).
+export const idDoVideo = (nome: string) => idDoCatalogo(nome) ?? idDoProprio(nome)
 
 // youtu.be/ID, youtube.com/watch?v=ID, /shorts/ID, /embed/ID, /live/ID (com ou sem www./m.).
 const RE_YT = /^https:\/\/(?:(?:www\.|m\.)?youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[?&#/][^\s]*)?$/

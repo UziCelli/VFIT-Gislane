@@ -45,7 +45,8 @@ export default function EditorMeso({ id }: { id: string }) {
   const mesoDoc = useDoc<MesoSalvo>(ref)
   const semInternet = useSemInternet()
   const alunoRef = useMemo(() => (mesoDoc.dados?.alunoId ? doc(db, 'usuarios', mesoDoc.dados.alunoId) : null), [mesoDoc.dados?.alunoId])
-  const nomeAluno = useDoc<Usuario>(alunoRef).dados?.nome?.trim().split(/\s+/)[0] ?? 'aluno'
+  const alunoDoc = useDoc<Usuario>(alunoRef).dados
+  const nomeAluno = alunoDoc?.nome?.trim().split(/\s+/)[0] ?? 'aluno'
   const registrosQ = useMemo(() => query(collection(db, 'registros'), where('mesoId', '==', id)), [id])
   const registrosDocs = useLista<RegistroDoc>(registrosQ)
   const registros = useMemo(() => docsParaRegistros(registrosDocs.dados), [registrosDocs.dados])
@@ -349,7 +350,7 @@ export default function EditorMeso({ id }: { id: string }) {
         </div>
       )}
 
-      {aba === 'divisao' && <TabDivisao meso={meso} registros={registros} onAtualizar={atualizar} />}
+      {aba === 'divisao' && <TabDivisao meso={meso} registros={registros} onAtualizar={atualizar} academiaId={alunoDoc?.academiaId} />}
       {aba === 'progressao' && <TabProgressao mesoId={id} alunoId={alunoId} meso={meso} onAtualizar={atualizar} proposta={proposta} registros={registrosDocs.dados} historicoPronto={!registrosDocs.carregando && !registrosDocs.erro && !registrosDocs.cache} />}
       {aba === 'metodos' && <TabMetodos meso={meso} onAtualizar={atualizar} />}
         </m.div>

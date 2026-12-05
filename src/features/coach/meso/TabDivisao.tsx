@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import type { Meso, Registros, Slot } from '../../../engine'
 import { Aviso, Botao, campoBase, Cartao, Msg } from '../../../ui'
 import CampoExercicio from './CampoExercicio'
+import { maquinaUnica } from '../../../lib/academias'
 import SeletorMaquina from '../../catalogo/SeletorMaquina'
 import { useMaquinas } from '../../catalogo/useMaquinas'
 import type { MaquinaTreino } from '../../../engine/aparelho'
@@ -14,10 +15,12 @@ export default function TabDivisao({
   meso,
   registros,
   onAtualizar,
+  academiaId,
 }: {
   meso: Meso
   registros: Registros
   onAtualizar: (patch: Partial<Meso>) => void
+  academiaId?: string // academia do aluno: máquinas dela primeiro; com 1 só servindo ao exercício, associa sozinho
 }) {
   const maquinas = useMaquinas().lista
   const [aviso, setAviso] = useState<string | null>(null)
@@ -43,6 +46,12 @@ export default function TabDivisao({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [foco])
 
+  // Exercício novo na posição: com exatamente 1 máquina da academia do aluno que o atenda, já vem com ela.
+  const comMaquinaUnica = (s: Slot): Slot => {
+    const m = maquinaUnica(maquinas, academiaId, s.nome)
+    return m ? { ...s, maquina: m } : s
+  }
+
   function commit(t: number, p: number, nomeBruto: string) {
     const arr = meso.divisao[t - 1] ?? []
     const nome = nomeBruto.trim()
@@ -52,7 +61,7 @@ export default function TabDivisao({
     if (p === arr.length + 1) {
       if (!nome) return
       const divisao = [...meso.divisao]
-      divisao[t - 1] = [...arr, { slotId: crypto.randomUUID(), nome, ...ladosDoCadastro(nome) }]
+      divisao[t - 1] = [...arr, comMaquinaUnica({ slotId: crypto.randomUUID(), nome, ...ladosDoCadastro(nome) })]
       onAtualizar({ divisao, progressaoExercicio: comProgressaoIsometrica(meso, divisao) })
       return
     }
@@ -66,7 +75,9 @@ export default function TabDivisao({
 
     if (nome === atual.nome) return
 
-    const { divisao, trocas, preservou, progressaoExercicio } = trocarExercicio(meso, registros, t, p, nome)
+    const r = trocarExercicio(meso, registros, t, p, nome)
+    const { trocas, preservou, progressaoExercicio } = r
+    const divisao = r.divisao.map((tr, i) => (i === t - 1 ? tr.map((x, j) => (j === p - 1 ? comMaquinaUnica(x) : x)) : tr))
     onAtualizar({ divisao, trocas, progressaoExercicio })
     if (preservou) {
       setAviso(
@@ -283,7 +294,7 @@ export default function TabDivisao({
                     className={`${campoBase} w-20 shrink-0 px-2 py-2 text-center outline-none focus:border-marca-500`}
                   />
                 )}
-                {slot && <SeletorMaquina nome={slot.nome} atual={slot.maquina} maquinas={maquinas} mudar={(m) => mudarMaquina(t, p, m)} className="basis-full pl-[3.5rem]" />}
+                {slot && <SeletorMaquina nome={slot.nome} atual={slot.maquina} maquinas={maquinas} academiaId={academiaId} mudar={(m) => mudarMaquina(t, p, m)} className="basis-full pl-[3.5rem]" />}
                 {slot && (
                   <div className="flex basis-full items-center justify-between gap-2 pl-[3.5rem]">
                     <label className="flex min-h-11 items-center gap-2 text-xs text-slate-400">

@@ -1,6 +1,6 @@
 // Resumo de uma proposta do assistente para o coach decidir rápido: o que muda, progressão e séries por músculo.
 // Função pura: compara o meso atual (antes) com o proposto (dados). Sem `antes` (criar), só descreve a proposta.
-import { analisarProgressao, isometrico, metodosDaSessao, prescreverSessao, type Meso } from '../../engine'
+import { analisarProgressao, isometrico, limparMetodo, metodosDaSessao, prescreverSessao, type Meso } from '../../engine'
 import { anatomiaDo, MUSCULOS } from '../../lib/anatomia'
 import { resumo } from '../coach/meso/resumoVolume'
 
@@ -8,7 +8,7 @@ export type AlteracaoMotivo = { tipo: string; slotId?: string; nome?: string; mo
 export type Contexto = { alteracoes?: AlteracaoMotivo[]; motivos?: Record<string, string> }
 export type Mudanca = { tipo: 'entrou' | 'saiu' | 'trocou'; nome: string; de?: string; treino: number; motivo?: string }
 export type DiffPrescricao = { nome: string; treino: number; texto: string }
-export type DiffMetodos = { nome: string; treino: number; novos: string[]; removidos: string[] }
+export type DiffMetodos = { nome: string; treino: number; texto: string }
 export type Grupo = { musculo: string; antes: number | null; depois: number }
 export type TreinoDia = { treino: number; letra: string; exercicios: { slotId: string; nome: string; marca?: 'novo' | 'trocado' }[] }
 export type ResumoProposta = {
@@ -51,18 +51,50 @@ function mudancasDePrescricao(antes: Meso, dados: Meso, slotId: string) {
   return dif.length > 2 ? `${dif.slice(0, 2).join(' · ')} e mais ${dif.length - 2}` : dif.join(' · ')
 }
 
-// Métodos ativos de cada exercício (qualquer semana).
+// Assinatura estável (chaves ordenadas) de uma aplicação de método, sem a posição (semana, treino, exercício).
+const estavel = (v: unknown): string => Array.isArray(v) ? `[${v.map(estavel).join(',')}]` : v && typeof v === 'object' ? `{${Object.entries(v).filter(([, x]) => x !== undefined).sort(([x], [y]) => x.localeCompare(y)).map(([k, x]) => `${k}:${estavel(x)}`).join(',')}}` : JSON.stringify(v)
+
+// Por exercício e semana: método ativo -> assinatura completa (escopo, série e todos os parâmetros).
 function metodosPorSlot(m: Meso) {
-  const mapa = new Map<string, Set<string>>()
+  const mapa = new Map<string, Map<number, Map<string, string>>>()
   for (let w = 1; w <= m.semanas; w++) for (let t = 1; t <= m.frequencia; t++) {
     const sessao = prescreverSessao(m, w, t)
     if (!sessao) continue
     for (const x of metodosDaSessao(m, w, t).filter((y) => y.ativo)) {
       const slotId = sessao.exercicios.find((e) => e.pos === x.exercicio)?.slot.slotId
-      if (slotId) mapa.set(slotId, (mapa.get(slotId) ?? new Set()).add(x.metodo))
+      if (!slotId) continue
+      const { semana: _s, treino: _t, exercicio: _e, ativo: _a, ...resto } = limparMetodo(x)
+      const semanas = mapa.get(slotId) ?? new Map<number, Map<string, string>>()
+      const doMetodo = semanas.get(w) ?? new Map<string, string>()
+      doMetodo.set(x.metodo, `${doMetodo.get(x.metodo) ?? ''}${estavel(resto)}`)
+      semanas.set(w, doMetodo)
+      mapa.set(slotId, semanas)
     }
   }
   return mapa
+}
+
+const faixas = (ws: number[]) => ws.reduce<number[][]>((acc, w) => (acc.length && acc[acc.length - 1][1] === w - 1 ? (acc[acc.length - 1][1] = w, acc) : [...acc, [w, w]]), []).map(([i, f]) => (i === f ? `${i}` : `${i}–${f}`)).join(', ')
+
+// Texto curto do que mudou nos métodos de um exercício; vazio se nada mudou.
+function mudancasDeMetodos(ma: Map<number, Map<string, string>> | undefined, md: Map<number, Map<string, string>> | undefined, semanas: number) {
+  const nomes = new Set([...(ma?.values() ?? []), ...(md?.values() ?? [])].flatMap((x) => [...x.keys()]))
+  const partes: string[] = []
+  for (const nome of nomes) {
+    const entrou: number[] = [], saiu: number[] = [], mudou: number[] = []
+    for (let w = 1; w <= semanas; w++) {
+      const x = ma?.get(w)?.get(nome), y = md?.get(w)?.get(nome)
+      if (x === y) continue
+      if (x === undefined) entrou.push(w)
+      else if (y === undefined) saiu.push(w)
+      else mudou.push(w)
+    }
+    const todas = [...entrou, ...saiu, ...mudou].sort((x, y) => x - y)
+    if (!todas.length) continue
+    const naoTinha = ![...(ma?.values() ?? [])].some((x) => x.has(nome)), naoTem = ![...(md?.values() ?? [])].some((x) => x.has(nome))
+    partes.push(naoTinha ? `+ ${nome}` : naoTem ? `− ${nome}` : !saiu.length && !mudou.length ? `${nome} agora nas semanas ${faixas(entrou)}` : !entrou.length && !mudou.length ? `${nome} sai das semanas ${faixas(saiu)}` : `${nome} ajustado nas semanas ${faixas(todas)}`)
+  }
+  return partes.join(' · ')
 }
 
 function seriesPorMusculo(m: Meso, semana: number) {
@@ -132,9 +164,8 @@ export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Conte
       if (!antigo || antigo.nome !== e.nome) continue
       const texto = mudancasDePrescricao(antes, dados, e.slotId)
       if (texto) prescricao.push({ nome: e.nome, treino: e.treino, texto })
-      const sa = ma.get(e.slotId) ?? new Set<string>(), sd = md.get(e.slotId) ?? new Set<string>()
-      const novos = [...sd].filter((n) => !sa.has(n)), removidos = [...sa].filter((n) => !sd.has(n))
-      if (novos.length || removidos.length) metodos.push({ nome: e.nome, treino: e.treino, novos, removidos })
+      const textoMetodos = mudancasDeMetodos(ma.get(e.slotId), md.get(e.slotId), Math.max(antes.semanas, dados.semanas))
+      if (textoMetodos) metodos.push({ nome: e.nome, treino: e.treino, texto: textoMetodos })
     }
   }
 

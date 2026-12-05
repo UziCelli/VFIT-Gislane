@@ -29,7 +29,7 @@ export function OQueMudou({ r }: { r: ResumoProposta }) {
     {vazio ? <p className="text-sm text-slate-300">Nenhuma mudança nos exercícios.</p> : <ul className="space-y-2">
       {r.mudancas.map((m, i) => <Cartaozinho key={`m${i}`} marca={m.tipo} titulo={m.tipo === 'trocou' ? `${m.de} → ${m.nome}` : m.nome} apoio={[`Treino ${letraTreino(m.treino)}`, m.motivo].filter(Boolean).join(' · ')} />)}
       {r.prescricao.map((p, i) => <Cartaozinho key={`p${i}`} marca="ajusta" titulo={`${p.nome}: ${p.texto}`} apoio={`Treino ${letraTreino(p.treino)}`} />)}
-      {r.metodos.map((x, i) => <Cartaozinho key={`t${i}`} marca="ajusta" titulo={`${x.nome}: ${[...x.novos.map((n) => `+ ${n}`), ...x.removidos.map((n) => `− ${n}`)].join(' · ')}`} apoio={`Treino ${letraTreino(x.treino)} · método`} />)}
+      {r.metodos.map((x, i) => <Cartaozinho key={`t${i}`} marca="ajusta" titulo={`${x.nome}: ${x.texto}`} apoio={`Treino ${letraTreino(x.treino)} · método`} />)}
       {r.configuracao.map((c, i) => <Cartaozinho key={`c${i}`} marca="ajusta" titulo={c} />)}
     </ul>}
   </section>

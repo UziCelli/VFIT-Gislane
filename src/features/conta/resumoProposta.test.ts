@@ -58,4 +58,15 @@ describe('resumirProposta', () => {
     depois.progressaoExercicio = { sup: Array.from({ length: 4 }, (_, w) => (w === 1 ? [12, 12, 12, null, null, null] : [8, 8, 8, null, null, null])) }
     expect(resumirProposta(antes, depois).prescricao).toEqual([{ nome: 'Supino Reto Barra', treino: 1, texto: 'S2: 3×8 → 3×12' }])
   })
+  it('método: muda só um parâmetro, o escopo ou as semanas', () => {
+    const met = (semana: number, extra: object = {}) => ({ ativo: true, semana, treino: 1, exercicio: 1, metodo: 'Rest-pause' as const, escopo: 'Série específica' as const, serie: 3, pausaInternaS: 10, ...extra })
+    const com = (metodos: ReturnType<typeof met>[]) => ({ ...base(), metodos }) as Meso
+    const antes = com([met(2), met(3), met(4)])
+    expect(resumirProposta(antes, antes).metodos).toEqual([])
+    expect(resumirProposta(antes, com([met(2, { pausaInternaS: 60 }), met(3, { pausaInternaS: 60 }), met(4, { pausaInternaS: 60 })])).metodos).toEqual([{ nome: 'Supino Reto Barra', treino: 1, texto: 'Rest-pause ajustado nas semanas 2–4' }])
+    expect(resumirProposta(antes, com([met(2), met(3), met(4, { serie: 2 })])).metodos[0].texto).toBe('Rest-pause ajustado nas semanas 4')
+    expect(resumirProposta(antes, com([met(2), met(3)])).metodos[0].texto).toBe('Rest-pause sai das semanas 4')
+    expect(resumirProposta(antes, com([met(2), met(3), met(4), met(1)])).metodos[0].texto).toBe('Rest-pause agora nas semanas 1')
+    expect(resumirProposta(antes, com([])).metodos[0].texto).toBe('− Rest-pause')
+  })
 })

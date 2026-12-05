@@ -167,6 +167,7 @@ function ConferirProposta({ id }: { id: string }) {
           {prop.acao !== 'criar' && <OQueMudou r={resumo} />}
           {prop.acao !== 'criar' && <div className="space-y-1 text-xs text-slate-300">
             {temAvisos ? prop.avisos!.map((aviso, i) => <p key={i}>{aviso}</p>) : <p>As cargas já registradas não serão apagadas.</p>}
+            {resumo.mudancas.some((m) => m.tipo === 'saiu') && <p>Uma sessão presencial ajustada pode manter o exercício retirado.</p>}
             {!!prop.sessoesPreservadas?.length && <p>Sessões com registros preservadas (semana-treino): {prop.sessoesPreservadas.join(', ')}. As alterações valem para as demais sessões planejadas.</p>}
           </div>}
           <Progressao r={resumo} />

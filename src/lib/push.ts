@@ -119,6 +119,7 @@ export const AVISOS_ALUNO = [
   ['recado', 'Avisos do coach'],
   ['mensalidade', 'Vencimento da mensalidade'],
   ['pagamento-confirmado', 'Pagamento confirmado'],
+  ['tarefas', 'Lembretes de tarefas (anamnese, opinião, cardio e check-in)'],
 ] as const
 export const AVISOS_COACH = [
   ['iniciou', 'Aluno começou o treino'],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DO_ALUNO, mensagemRobo, pagamentoConfirmado, TREINO } from './mensagens'
+import { checkinPendente, DO_ALUNO, mensagemRobo, pagamentoConfirmado, TREINO } from './mensagens'
 import { TIPOS_COACH, type Aviso } from './validar'
 
 describe('mensagemRobo', () => {
@@ -21,6 +21,20 @@ describe('mensagemRobo', () => {
     expect(TREINO.url).toBe('/#/treino')
     expect(mensagemRobo(a('treino-hoje'))[0].url).toBe('/#/treino')
     expect(mensagemRobo(a('antes-treino'))[0].url).toBe('/#/treino')
+  })
+})
+
+describe('tarefas do aluno', () => {
+  const a = (tipo: Aviso['tipo']): Aviso => ({ uid: 'u1', tipo })
+  it('anamnese, pesquisa e cardio: tipo tarefas, tag tarefa e destino certo', () => {
+    expect(mensagemRobo(a('anamnese'))).toEqual([{ title: 'Sua anamnese está pendente', body: 'Leva 3 minutos e ajuda seu coach a cuidar de você.', tag: 'tarefa', url: '/#/anamnese' }, 'tarefas'])
+    expect(mensagemRobo(a('pesquisa'))[0]).toMatchObject({ title: 'Sua opinião ajuda o app', url: '/#/feedback', tag: 'tarefa' })
+    expect(mensagemRobo(a('cardio-hoje'))[0]).toMatchObject({ title: 'Fez cardio hoje?', url: '/#/', tag: 'tarefa' })
+    expect(mensagemRobo(a('cardio-hoje'))[1]).toBe('tarefas')
+  })
+  it('check-in pendente abre o treino com ?checkin=1 (meso codificado); sem dado, o treino', () => {
+    expect(checkinPendente({ mesoId: 'm 1', semana: 2, treino: 3 })).toEqual({ title: 'Falta o check-in do treino', body: 'Leva 1 minuto e ajuda seu coach a ajustar seu treino.', tag: 'tarefa', url: '/#/treino/m%201/2/3?checkin=1' })
+    expect(checkinPendente().url).toBe('/#/treino')
   })
 })
 

@@ -5,6 +5,8 @@ name: Avisos de mensalidade
 # - Lembrete do treino do dia (seg a sáb, 6h47 de Brasília): o agendador do GitHub atrasa de 5 a 10 horas neste
 #   repositório, então o robô roda 3 vezes por dia só para ENTREGAR a lista ao Worker (push/), que guarda e dispara
 #   pontualmente às 6h47. Cada rodada troca a lista da anterior. A mensalidade continua saindo quando o robô roda.
+# - Tarefas do aluno (push de anamnese, pesquisa e cardio): saem na mesma rodada agendada, às 10h12 e 19h02 do dia do
+#   lembrete. Manual com modo "tarefas": calcula as de hoje e manda na hora.
 # O log só tem contagens: nunca nome, e-mail ou uid.
 on:
   schedule:
@@ -28,6 +30,7 @@ on:
         options:
           - mensalidade
           - lembrete
+          - tarefas
 
 concurrency:
   group: repository-workflows
@@ -76,7 +79,7 @@ jobs:
         env:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           PROJETO: ${{ matrix.projeto }}
-          MODO: ${{ ((github.event_name == 'schedule' && github.event.schedule != '47 11 * * *') || inputs.modo == 'lembrete') && 'lembrete' || 'mensalidade' }}
+          MODO: ${{ ((github.event_name == 'schedule' && github.event.schedule != '47 11 * * *') || inputs.modo == 'lembrete') && 'lembrete' || inputs.modo == 'tarefas' && 'tarefas' || 'mensalidade' }}
           # Agendado: o Worker guarda até as 6h47. Manual (teste): sai na hora.
           AGENDAR: ${{ github.event_name == 'schedule' && '1' || '' }}
         run: |

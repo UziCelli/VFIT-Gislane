@@ -29,7 +29,7 @@ async function avisarNoAparelho(titulo: string) {
 // (servidor ou localStorage). Enviar mostra o andamento; Pular grava só o localStorage. Pular no início não cala
 // o lembrete do fim (chave própria); pular no lembrete ou no fim encerra. Rótulos diferentes de "Pular" durante o treino
 // (o "Pular" do descanso fica na mesma tela).
-export default function CheckinFim({ uid, exercicios, sessao, slots, momento = 'fim' }: { uid: string; exercicios: string[]; sessao: SessaoCheckin; slots: Record<string, string>; momento?: MomentoCheckin }) {
+export default function CheckinFim({ uid, exercicios, sessao, slots, momento = 'fim', forcar = false }: { uid: string; exercicios: string[]; sessao: SessaoCheckin; slots: Record<string, string>; momento?: MomentoCheckin; forcar?: boolean }) {
   const voz = useVoz()
   const t = textosVoz(voz) // presencial: o coach pergunta e marca pelo aluno
   const id = registroId(sessao.mesoId, sessao.semana, sessao.treino)
@@ -49,7 +49,7 @@ export default function CheckinFim({ uid, exercicios, sessao, slots, momento = '
   const offline = useSemInternet()
   const lido = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
   const respondido = lista.todos.some((c) => c.id === id)
-  const escondido = estado === 'pulado' || (estado === 'form' && (lista.carregando || !!lido(chave) || !!lido(chavePulo) || respondido))
+  const escondido = estado === 'pulado' || (estado === 'form' && (lista.carregando || (!forcar && (!!lido(chave) || !!lido(chavePulo))) || respondido))
   // Lembrete: uma notificação por sessão, só no aparelho do aluno (no presencial o coach está do lado).
   useEffect(() => {
     if (momento !== 'lembrete' || escondido || voz.coach || lido(`${chave}-aviso`)) return

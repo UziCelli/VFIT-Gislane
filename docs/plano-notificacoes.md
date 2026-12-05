@@ -159,3 +159,28 @@ Pedido do Victor: saber pelo push tudo de importante que o aluno faz no app.
 - `useRota` agora devolve só o caminho; a consulta fica em `useConsulta` (`src/rota.ts`). Assim `/#/?pagar=1` ainda é o Início.
 - O `uid` na URL passa por `uidOk` (letras, números, `_`, `-`) e por `encodeURIComponent`.
 - **Texto do coach com treino:** `/avisar-coach` aceita `treino` e `semana` (inteiros de 1 a 99; os dois ou nenhum, senão ignora). Textos: "Ana concluiu o Treino 2 · S3.", "Ana começou o Treino 2 · S3.", "Ana escreveu uma anotação no Treino 2 · S3.". Sem os números, o texto antigo. Mensagens em `push/src/mensagens.ts`.
+
+---
+
+# 5ª parte (05/12/2026): tarefas do aluno
+
+Pedido do Victor: push para o aluno fazer as tarefas do app. Público: aluno `ativo`, em dia, sem presencial. Uma chave em Conta desliga as 4: "Lembretes de tarefas" (tipo `tarefas`, tag `tarefa`). Nenhum dado de saúde no texto, nenhuma regra nova do Firestore, nenhum segredo novo.
+
+| Tarefa | Quem recebe | Quando | Abre |
+|---|---|---|---|
+| Anamnese (`anamnese`) | Nunca respondeu, ou ciclo terminou há até 30 dias e a última resposta é de antes dos 7 dias finais (igual a `precisaAtualizar`) | 10h12, a cada 3 dias até responder | `/#/anamnese` |
+| Pesquisa (`pesquisa`) | 1 vez a cada 30 dias; pula quem enviou "Sua opinião" com nome nos últimos 30 dias e quem recebe a anamnese no dia | 10h12 | `/#/feedback` |
+| Cardio (`cardio-hoje`) | Registrou cardio nos 14 dias anteriores e ainda não registrou hoje | 19h02 | `/#/` (cartão do cardio) |
+| Check-in | Concluiu um treino sem check-in nas 4 h anteriores | ~30 min depois de concluir | `/#/treino/<mesoId>/<semana>/<treino>?checkin=1` (resumo com o check-in, mesmo se pulado) |
+
+- **Dia do aluno sem guardar nada:** `vezDoAluno(uid, dia, período)` (hash do uid) escolhe em qual dos 3 (anamnese) ou 30 dias (pesquisa) o aluno recebe.
+- **Robô** (`tools/avisos-pagamento.mjs`, `quaisTarefas`): nas rodadas agendadas do lembrete, depois dele, entrega ao Worker a lista do mesmo dia (`quando` = 10h12 e 19h02; nunca minuto múltiplo de 5, para não trocar os lotes das faixas do "antes do treino"). Lê só `anamneses.alunoId/em`, `feedbacks.alunoId/em` e `cardios.alunoId/dia`. Teste manual: workflow "Avisos de mensalidade", `modo: tarefas` (envia na hora).
+- **Worker:** `/aviso-pagamento` aceita `anamnese`, `pesquisa` e `cardio-hoje` (sem `valor`/`venc`). `/avisar-coach` grava `cardioEm` e `checkinEm` na instância do aluno; no disparo, o cardio é pulado se `cardioEm` é de hoje (Brasília).
+- **Check-in:** no `concluiu` (com `mesoId`), o Worker agenda o aviso para +30 min na instância `__tarefas:<projeto>` (separada da `__agenda`, para o `limparDia` do robô não apagar). No disparo, pula se `checkinEm` >= conclusão − 4 h. No máximo 1 por aluno a cada 10 min.
+- **LGPD:** `esquecer` já apaga `cardioEm`/`checkinEm` (`deleteAll`). O lote do check-in guarda o uid por ~30 min.
+
+## Limites
+- A lista do robô sai na véspera: quem responde a anamnese de manhã antes das 10h12 ainda pode receber 1 aviso.
+- Quem envia a pesquisa **anônima** continua recebendo 1 vez por mês (não há como saber quem foi).
+- Sem internet ao registrar cardio ou check-in, o aviso pode chegar mesmo assim.
+- O 1º aviso de anamnese pode levar até 3 dias.

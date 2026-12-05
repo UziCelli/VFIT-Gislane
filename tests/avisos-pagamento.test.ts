@@ -3,7 +3,7 @@ import { generateKeyPairSync, verify } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 // O módulo é .mjs sem tipos (roda também no workflow, sem TypeScript).
 // @ts-expect-error sem declaração de tipos
-import { assinarJwt, proximoLembrete, quaisAvisar, quaisLembrar } from '../tools/avisos-pagamento.mjs'
+import { assinarJwt, horariosTarefas, proximoLembrete, quaisAvisar, quaisLembrar, quaisTarefas, vezDoAluno } from '../tools/avisos-pagamento.mjs'
 
 // Brasília = UTC-3 (sem horário de verão desde 2019).
 const brasilia = (dia: string, hora = '12:00') => Date.parse(`${dia}T${hora}:00-03:00`)
@@ -205,5 +205,95 @@ describe('proximoLembrete', () => {
     const segNoite = brasilia('2026-10-12', '21:00')
     expect(quaisLembrar([aluno('a', brasilia('2026-10-12', '23:59'))], m, [], proximoLembrete(segNoite))).toEqual([])
     expect(quaisLembrar([aluno('a', brasilia('2026-10-13', '23:59'))], m, [], proximoLembrete(segNoite))).toHaveLength(1)
+  })
+})
+
+describe('vezDoAluno', () => {
+  it('em 30 dias seguidos cada aluno cai 1 vez no período 30 e 10 vezes no período 3', () => {
+    for (const uid of ['a', 'bruna', 'uid-123', 'Zk9xQ2LmP0aB']) {
+      const dias = Array.from({ length: 30 }, (_, i) => 20800 + i)
+      expect(dias.filter((d) => vezDoAluno(uid, d, 30))).toHaveLength(1)
+      expect(dias.filter((d) => vezDoAluno(uid, d, 3))).toHaveLength(10)
+    }
+  })
+})
+
+describe('horariosTarefas', () => {
+  it('manhã 10h12 e noite 19h02 de Brasília do dia', () => {
+    expect(horariosTarefas('2026-12-06')).toEqual({ manha: brasilia('2026-12-06', '10:12'), noite: brasilia('2026-12-06', '19:02') })
+  })
+  it('nunca cai numa faixa do antes-do-treino (minuto múltiplo de 5), que seria trocada pelo lote das tarefas', () => {
+    for (const ms of Object.values(horariosTarefas('2026-12-06')) as number[]) expect((ms / 60_000) % 5).not.toBe(0)
+  })
+})
+
+describe('quaisTarefas', () => {
+  const quando = brasilia('2026-12-06', '06:47')
+  const hoje = Date.UTC(2026, 11, 6) / 86400_000
+  // Acha um uid cuja vez (período 3 e 30) cai hoje, ou não.
+  const achar = (periodo: number, cai: boolean, outro?: number) => {
+    for (let i = 0; i < 5000; i++) {
+      const uid = `u${i}`
+      if (vezDoAluno(uid, hoje, periodo) === cai && (outro == null || vezDoAluno(uid, hoje, outro) === false)) return uid
+    }
+    throw new Error('sem uid')
+  }
+  const vazio = { mesos: [], anamneses: [], feedbacks: [], cardios: [] }
+  const ativo = (uid: string, extra: Record<string, unknown> = {}) => aluno(uid, brasilia('2026-12-30'), extra)
+  const rodar = (alunos: unknown[], dados: Record<string, unknown> = {}) => quaisTarefas({ alunos, ...vazio, ...dados } as never, quando)
+
+  it('anamnese: primeira, só no dia da vez do aluno', () => {
+    const vez = achar(3, true, 30)
+    const fora = achar(3, false)
+    expect(rodar([ativo(vez)]).manha).toEqual([{ uid: vez, tipo: 'anamnese' }])
+    expect(rodar([ativo(fora)]).manha).toEqual([])
+  })
+
+  it('anamnese: ciclo terminado há <= 30 dias com resposta antes de fim - 7', () => {
+    const uid = achar(3, true, 30)
+    // início 2026-10-26, 4 semanas: fim = 2026-11-22 (terminou há 14 dias)
+    const meso = { alunoId: uid, inicio: '2026-10-26', semanas: 4 }
+    const antiga = { alunoId: uid, em: new Date(brasilia('2026-11-10')) }
+    const recente = { alunoId: uid, em: new Date(brasilia('2026-11-20')) }
+    expect(rodar([ativo(uid)], { mesos: [meso], anamneses: [antiga] }).manha).toEqual([{ uid, tipo: 'anamnese' }])
+    // em dia: respondeu nos 7 dias finais
+    expect(rodar([ativo(uid)], { mesos: [meso], anamneses: [recente] }).manha).toEqual([])
+    // sem ciclo terminado
+    expect(rodar([ativo(uid)], { mesos: [{ ...meso, semanas: 12 }], anamneses: [antiga] }).manha).toEqual([])
+    // ciclo terminado há mais de 30 dias (fim = 2026-11-05, hoje - fim = 31)
+    expect(rodar([ativo(uid)], { mesos: [{ ...meso, inicio: '2026-10-09' }], anamneses: [{ alunoId: uid, em: new Date(brasilia('2026-09-01')) }] }).manha).toEqual([])
+    // exatamente 30 dias (fim = 2026-11-06)
+    expect(rodar([ativo(uid)], { mesos: [{ ...meso, inicio: '2026-10-10' }], anamneses: [{ alunoId: uid, em: new Date(brasilia('2026-09-01')) }] }).manha).toEqual([{ uid, tipo: 'anamnese' }])
+  })
+
+  it('pesquisa: no dia da vez; pula quem enviou há < 30 dias e quando a anamnese sai', () => {
+    const uid = achar(30, true)
+    const respondeu = { alunoId: uid, em: new Date(brasilia('2026-11-20')) }
+    const velho = { alunoId: uid, em: new Date(brasilia('2026-10-20')) }
+    const ana = { alunoId: uid, em: new Date(brasilia('2026-12-01')) }
+    expect(rodar([ativo(uid)], { anamneses: [ana] }).manha).toEqual([{ uid, tipo: 'pesquisa' }])
+    expect(rodar([ativo(uid)], { anamneses: [ana], feedbacks: [velho] }).manha).toEqual([{ uid, tipo: 'pesquisa' }])
+    expect(rodar([ativo(uid)], { anamneses: [ana], feedbacks: [respondeu] }).manha).toEqual([])
+    // sem anamnese (sai a primeira) e é a vez dos dois: só a anamnese
+    for (let i = 0; i < 5000; i++) {
+      const u = `x${i}`
+      if (vezDoAluno(u, hoje, 30) && vezDoAluno(u, hoje, 3)) {
+        expect(rodar([ativo(u)]).manha).toEqual([{ uid: u, tipo: 'anamnese' }])
+        break
+      }
+    }
+  })
+
+  it('cardio: registro de 14 dias atrás sim, 15 não, hoje não', () => {
+    const c = (dia: string) => [{ alunoId: 'c', dia }]
+    expect(rodar([ativo('c')], { cardios: c('2026-11-22') }).noite).toEqual([{ uid: 'c', tipo: 'cardio-hoje' }])
+    expect(rodar([ativo('c')], { cardios: c('2026-11-21') }).noite).toEqual([])
+    expect(rodar([ativo('c')], { cardios: [...c('2026-12-05'), ...c('2026-12-06')] }).noite).toEqual([])
+  })
+
+  it('deixa de fora aluno inativo, presencial ou vencido', () => {
+    const cardios = ['i', 'p', 'v'].map((alunoId) => ({ alunoId, dia: '2026-12-05' }))
+    const lista = [ativo('i', { status: 'inativo' }), ativo('p', { presencial: true }), aluno('v', brasilia('2026-12-05'))]
+    expect(rodar(lista, { cardios })).toEqual({ manha: [], noite: [] })
   })
 })

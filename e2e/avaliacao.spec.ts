@@ -53,6 +53,9 @@ async function conferirCamposEstreitos(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 })
 }
 
+// "Em breve" da avaliação; o do cartão da corrida (um botão no Início) fica de fora.
+const emBreveAvaliacao = (p: import('@playwright/test').Page) => p.getByText('Em breve').locator('xpath=self::*[not(ancestor::button)]')
+
 test('coach lança, libera e recolhe; o aluno vê a evolução', async ({ browser }) => {
   await limparEmuladores()
   await criarCoach(COACH.nome, COACH.email, COACH.senha)
@@ -112,7 +115,7 @@ test('coach lança, libera e recolhe; o aluno vê a evolução', async ({ browse
   await expect(coach.getByRole('status')).toHaveText('Liberada para o aluno.')
   await aluno.goto('/#/')
   await expect(aluno.getByRole('link', { name: /Avaliações/ })).toBeVisible()
-  await expect(aluno.getByText('Em breve')).toHaveCount(0)
+  await expect(emBreveAvaliacao(aluno)).toHaveCount(0)
   await cartao.click()
   await expect(aluno.getByRole('heading', { name: `Avaliação de ${dataBR(amanha())}` })).toBeVisible()
   await aluno.getByRole('button', { name: 'Ler o relatório escrito' }).click()
@@ -136,7 +139,7 @@ test('coach lança, libera e recolhe; o aluno vê a evolução', async ({ browse
   await coach.getByRole('button', { name: 'Recolher' }).click()
   await expect(coach.getByRole('status')).toHaveText('Avaliação recolhida: o aluno não vê mais.')
   await aluno.goto('/#/')
-  await expect(aluno.getByText('Em breve')).toHaveCount(0)
+  await expect(emBreveAvaliacao(aluno)).toHaveCount(0)
   await cartao.click()
   await expect(aluno.getByRole('heading', { name: `Avaliação de ${dataBR(hojeSaoPaulo())}` })).toBeVisible()
   await expect(aluno.getByText(/78 kg/)).toHaveCount(0)

@@ -1,7 +1,7 @@
-// Varredura: visita cada tela (coach, aluno, públicas) em 1280px e 390px e falha com erro de página,
-// console.error, rolagem horizontal ou texto "undefined"/"NaN" visível. Tira print de cada tela.
+// Varredura: visita cada tela (coach, aluno, públicas) em 1280, 440 (iPhone Pro Max) e 390 px e falha com erro de página,
+// console.error, rolagem horizontal, elemento passando da tela ou campo passando do cartão, ou texto "undefined"/"NaN" visível. Tira print de cada tela.
 import { expect, test, type Page } from '@playwright/test'
-import { criarAluno, criarAlunoArquivado, criarCoach, criarMeso, criarRegistro, hojeSaoPaulo, limparEmuladores } from './seed'
+import { criarAluno, criarAlunoArquivado, criarCoach, criarMeso, criarRegistro, gravarDoc, hojeSaoPaulo, limparEmuladores } from './seed'
 
 const COACH = { nome: 'Victor Varredura', email: 'victor.varr-e2e@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Ana Varredura', email: 'ana.varr-e2e@teste.com', senha: 'senha123' }
@@ -16,6 +16,8 @@ test.beforeAll(async () => {
   await limparEmuladores()
   await criarCoach(COACH.nome, COACH.email, COACH.senha)
   alunoId = await criarAluno(ALUNO.nome, ALUNO.email, ALUNO.senha, 80)
+  // Máquina de nome e local longos (dado real): a opção do seletor esticava o cartão da Divisão no iPhone em retrato.
+  await gravarDoc('maquinas/m-varredura', { nome: 'Supino Reto Articulado Convergente Plate Loaded', local: 'Academia Unidade Centro Shopping Norte', tipo: 'maquina', unidade: 'kg', incremento: 5, maximo: 120, porLado: false, exercicios: ['supino-reto-maquina'], por: 'Victor', em: new Date() })
   await criarAlunoArquivado('Caio Arquivado', 'caio.varr-e2e@teste.com', 'senha123')
   const w = { w1: [8, 8, 8, null, null, null], w2: [8, 8, 8, null, null, null], w3: [8, 8, 8, null, null, null] }
   mesoId = await criarMeso({
@@ -26,7 +28,7 @@ test.beforeAll(async () => {
     inicio: hojeSaoPaulo(),
     pausaS: 60,
     divisao: {
-      t1: [{ slotId: 'a', nome: 'Desenvolvimento Militar Barra' }, { slotId: 'b', nome: 'Supino Reto Barra' }],
+      t1: [{ slotId: 'a', nome: 'Desenvolvimento Militar Barra' }, { slotId: 'b', nome: 'Supino Reto Barra' }, { slotId: 'c', nome: 'Supino Reto Máquina' }, { slotId: 'd', nome: 'Crucifixo Inverso com Halter no Banco Inclinado (deitado(a))' }],
       t2: [{ slotId: 'a', nome: 'Rosca Direta Barra' }, { slotId: 'b', nome: 'Agachamento Livre Halter' }],
     },
     metodos: [
@@ -45,7 +47,7 @@ async function entrar(page: Page, email: string, senha: string, esperado: string
   await expect(page.getByText(esperado).locator('visible=true').first()).toBeVisible()
 }
 
-for (const largura of [1280, 390]) {
+for (const largura of [1280, 440, 390]) {
   test(`varredura ${largura}px`, async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: largura, height: largura > 500 ? 800 : 844 }, locale: 'pt-BR' })
     // A varredura usa somente emuladores; a API de IA é validada nos testes próprios.
@@ -68,12 +70,51 @@ for (const largura of [1280, 390]) {
     const falhas: string[] = []
     async function confere(tela: string) {
       await page.waitForTimeout(500) // deixa a transição de tela terminar
-      const r = await page.evaluate(() => ({
+      const medir = () => page.evaluate(() => ({
         sw: document.documentElement.scrollWidth,
         iw: window.innerWidth,
         ruim: (document.body.innerText.match(/\b(undefined|NaN)\b/g) ?? []).length,
+        // A Tela tem overflow-x-clip: o vazamento some em vez de rolar. Por isso a conta é por elemento visível:
+        // nada passa da borda direita da tela, e nenhum campo passa da borda do cartão (ancestral com borda) que o contém.
+        // Fica de fora o conteúdo de faixas com rolagem lateral de propósito (overflow-x auto/scroll).
+        vazando: (() => {
+          const rolaDentro = (e: Element) => {
+            for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
+              const o = getComputedStyle(a).overflowX
+              if (o === 'auto' || o === 'scroll') return true
+            }
+            return false
+          }
+          const visivel = (e: HTMLElement) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' }
+          const nome = (e: Element) => `${e.tagName.toLowerCase()} "${((e as HTMLInputElement).value || e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 30)}"`
+          const out: string[] = []
+          for (const e of document.querySelectorAll<HTMLElement>('body *')) {
+            if (!visivel(e) || rolaDentro(e) || getComputedStyle(e).position === 'fixed') continue
+            // Enfeite sem conteúdo (brilho de fundo, recortado pela Tela) não conta; texto, campo, botão e imagem contam.
+            if (!e.matches('input, select, textarea, button, img, svg') && !(e.textContent ?? '').trim()) continue
+            const r = e.getBoundingClientRect()
+            if (r.right > window.innerWidth + 1 && r.left < window.innerWidth) { out.push(`${nome(e)} passa da tela (${Math.round(r.right)} > ${window.innerWidth})`); continue }
+            if (!e.matches('input, select, textarea')) continue
+            for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
+              const cs = getComputedStyle(a)
+              if (parseFloat(cs.borderRightWidth) > 0 && parseFloat(cs.borderLeftWidth) > 0) {
+                const c = a.getBoundingClientRect()
+                if (r.right > c.right + 1) out.push(`${nome(e)} passa do cartão (${Math.round(r.right)} > ${Math.round(c.right)})`)
+                break
+              }
+            }
+          }
+          return out.slice(0, 8)
+        })(),
       }))
+      let r = await medir()
+      // Transição de entrada da tela (desliza da direita) pode estar no fim: confirma com nova medida antes de acusar.
+      if (r.vazando.length || r.sw > r.iw) {
+        await page.waitForTimeout(800)
+        r = await medir()
+      }
       if (r.sw > r.iw) falhas.push(`${tela}: rolagem horizontal (${r.sw} > ${r.iw})`)
+      for (const v of r.vazando) falhas.push(`${tela}: ${v}`)
       if (r.ruim) falhas.push(`${tela}: texto "undefined"/"NaN" visível`)
       for (const e of erros.splice(0)) falhas.push(`${tela}: ${e}`)
       await page.screenshot({ path: `test-results/prints/varredura-${tela}-${largura}.png`, fullPage: true })
@@ -127,6 +168,9 @@ for (const largura of [1280, 390]) {
     await ir(`/#/aluno/${alunoId}/presencial/treino/${mesoId}/1/2`, 'Presencial')
     await expect(page.getByRole('heading', { name: 'Treino 2' })).toBeVisible()
     await confere('coach-presencial-treino')
+    await ir(`/#/aluno/${alunoId}/presencial/treino/${mesoId}/1/1`, 'Presencial')
+    await expect(page.getByRole('heading', { name: 'Treino 1' })).toBeVisible()
+    await confere('coach-presencial-treino-maquina')
     await ir('/#/ranking', 'Ranking de evolução')
     await confere('coach-ranking')
     await ir('/#/feedbacks', 'Feedbacks')

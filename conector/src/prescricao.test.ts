@@ -47,8 +47,15 @@ describe('prescrições do conector', () => {
 })
 
 describe('contexto da proposta', () => {
-  it('exige objetivo e limita textos', () => {
-    expect(entradaPrescricaoSchema.safeParse({ acao: 'criar', alunoId: 'aluno' }).success).toBe(false)
+  it('aceita propostas de conectores antigos sem inventar um objetivo', async () => {
+    const fs = banco()
+    const entrada = entradaPrescricaoSchema.parse({ acao: 'criar', alunoId: 'aluno' })
+    const p = await prepararPrescricao(fs as unknown as Firestore, entrada, agora)
+    expect(p.objetivo).toBe('Objetivo não informado. Confira a divisão antes de salvar.')
+    expect(fs.gravarMeso).not.toHaveBeenCalled()
+  })
+  it('valida objetivo quando informado e limita textos', () => {
+    expect(entradaPrescricaoSchema.safeParse({ objetivo: ' ', acao: 'criar', alunoId: 'aluno' }).success).toBe(false)
     expect(entradaPrescricaoSchema.safeParse({ objetivo: 'x'.repeat(301), acao: 'criar', alunoId: 'aluno' }).success).toBe(false)
     expect(entradaPrescricaoSchema.safeParse({ objetivo: 'ok', destaques: Array(6).fill('a'), acao: 'criar', alunoId: 'aluno' }).success).toBe(false)
     expect(entradaPrescricaoSchema.safeParse({ objetivo: 'ok', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', alteracoes: [{ tipo: 'remover', slotId: 'a', motivo: 'x'.repeat(201) }] }).success).toBe(false)

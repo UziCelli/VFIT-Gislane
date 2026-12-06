@@ -46,6 +46,10 @@ test('coach vê selo e cartão, marca vista, anota e o aluno lê', async ({ page
     const aba = await page.getByRole('navigation', { name: 'Menu' }).locator('a').first().boundingBox()
     expect(caixa!.y + caixa!.height).toBeLessThanOrEqual(aba!.y)
   }
+  // a barra é `fixed` (não `sticky`): rolar não a move; no fim da página nada fica escondido atrás dela
+  const antes = (await page.getByRole('button', { name: 'Nova versão' }).boundingBox())!.y
+  await page.mouse.wheel(0, 4000)
+  await expect.poll(async () => (await page.getByRole('button', { name: 'Nova versão' }).boundingBox())!.y).toBe(antes)
   await page.getByRole('button', { name: 'Marcar como vista' }).click()
   await expect(page.getByRole('button', { name: 'Marcar como vista' })).toHaveCount(0)
   await expect.poll(async () => (await doAluno())[0].fields.vistaEm?.timestampValue).toBeTruthy()

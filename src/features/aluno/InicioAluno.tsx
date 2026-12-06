@@ -24,6 +24,7 @@ import { dataSP, diaCurto, mesoAtual, quando } from './mesoAtual'
 import { Botao, Centro, Modal } from '../../ui'
 import PagarPix, { dataCurta, PIX } from './PagarPix'
 import CardioHoje from './CardioHoje'
+import CorridaEmBreve, { CartaoCorrida } from './CorridaEmBreve'
 import ErroCarregar from './ErroCarregar'
 import { useRelatoriosLiberados } from '../relatorio/RelatorioAluno'
 import { useAvaliacoesLiberadas } from '../avaliacao/AvaliacaoAluno'
@@ -72,6 +73,7 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
     }
     trocarRota('/')
   }, [pagar, perfil])
+  const [corrida, setCorrida] = useState(false) // spoiler da prescrição de corrida (em breve)
   const anamnese = useAnamnese(uid)
   if (carregando || carregandoReg) return <Centro>Carregando…</Centro>
 
@@ -100,6 +102,7 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
       <RelatorioPronto relatorios={relatorios.dados} mesos={mesos} />
       <AvaliacaoPronta a={avaliacoes.dados[0]} />
       {fisio.dados.length > 0 && <a href="#/fisio" className="flex min-h-11 items-center rounded-2xl border border-marca-500/50 bg-marca-950/60 p-4 font-semibold">Físio · {fisio.dados.length} {fisio.dados.length === 1 ? 'orientação do seu coach' : 'orientações do seu coach'}</a>}
+      <CartaoCorrida abrir={() => setCorrida(true)} />
       <Quadros pagoAte={perfil?.pagoAte?.toMillis()} ultima={avaliacoes.dados[0]} aoPagar={perfil?.status === 'ativo' && perfil.pagoAte ? () => setPix(true) : undefined} />
       {plano && <CartaoDoPlano uid={uid} plano={plano} base={lerPacote(perfil)} />}
       <CartaoAvaliacao uid={uid} plano={plano} base={lerPacote(perfil)} />
@@ -111,6 +114,7 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
           <IcSeta className="size-5 text-slate-500" />
         </Quadro>
       </a>
+      <AnimatePresence>{corrida && <CorridaEmBreve fechar={() => setCorrida(false)} />}</AnimatePresence>
       <AnimatePresence>{pix && perfil && <PixPopup uid={uid} perfil={perfil} hoje={hoje} copiar={copiarPix} fechar={() => { setPix(false); setCopiarPix(false) }} />}</AnimatePresence>
     </main>
   )

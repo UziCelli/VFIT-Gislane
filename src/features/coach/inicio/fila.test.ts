@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest'
+import { filtrarFila, montarFila, type EntradaFila } from './fila'
+
+const aluno = (id: string, extra: Partial<EntradaFila['alunos'][number]> = {}) => ({ id, nome: id, status: 'ativo', ...extra })
+const base = (e: Partial<EntradaFila>): EntradaFila => ({ alunos: [], pausados: [], anamnesesNovas: [], anamnesesPendentes: [], semCiclo: [], acabando: [], pixAtivo: true, ...e })
+
+describe('fila "O que fazer agora"', () => {
+  it('ordena segurança → sem plano → ciclo acabando → Pix', () => {
+    const f = montarFila(base({
+      alunos: [aluno('Ana', { pagamentoInformadoEm: 1 }), aluno('Bia'), aluno('Caio'), aluno('Davi')],
+      acabando: [{ alunoId: 'Bia', dias: 3, texto: 'Ciclo termina em 3 dias' }],
+      semCiclo: ['Caio'],
+      anamnesesPendentes: [{ alunoId: 'Davi', motivo: 'primeira' }],
+    }))
+    expect(f.map((l) => [l.nome, l.acoes[0].texto])).toEqual([
+      ['Davi', 'Falta anamnese'], ['Caio', 'Sem treino ativo'], ['Bia', 'Ciclo termina em 3 dias'], ['Ana', 'Pix informado'],
+    ])
+  })
+  it('agrupa por aluno, sem repetir, com a ação mais urgente primeiro e link para ela', () => {
+    const f = montarFila(base({ alunos: [aluno('Ana')], semCiclo: ['Ana', 'Ana'], pausados: ['Ana'] }))
+    expect(f).toHaveLength(1)
+    expect(f[0].acoes.map((a) => a.texto)).toEqual(['Pausado por saúde', 'Sem treino ativo'])
+    expect(f[0].acoes[0].href).toBe('#/aluno/Ana/anamnese')
+  })
+  it('falta anamnese vem antes de anamnese nova sem atenção', () => {
+    const f = montarFila(base({ alunos: [aluno('Ana'), aluno('Bia')], anamnesesNovas: [{ alunoId: 'Ana', atencao: false }], anamnesesPendentes: [{ alunoId: 'Bia', motivo: 'primeira' }] }))
+    expect(f.map((l) => l.nome)).toEqual(['Bia', 'Ana'])
+  })
+  it('ciclo vencido vem antes do que ainda vai vencer; anamnese com atenção antes da comum', () => {
+    const f = montarFila(base({
+      alunos: [aluno('Ana'), aluno('Bia'), aluno('Caio'), aluno('Davi')],
+      acabando: [{ alunoId: 'Ana', dias: 5, texto: 'a' }, { alunoId: 'Bia', dias: -2, texto: 'b' }],
+      anamnesesNovas: [{ alunoId: 'Caio', atencao: false }, { alunoId: 'Davi', atencao: true }],
+    }))
+    expect(f.map((l) => l.nome)).toEqual(['Davi', 'Caio', 'Bia', 'Ana'])
+  })
+  it('ignora quem não está ativo, Pix de presencial e Pix desligado', () => {
+    const alunos = [aluno('Ana', { status: 'arquivado' }), aluno('Bia', { presencial: true, pagamentoInformadoEm: 1 }), aluno('Caio', { pagamentoInformadoEm: 1 })]
+    expect(montarFila(base({ alunos, semCiclo: ['Ana'] })).map((l) => l.nome)).toEqual(['Caio'])
+    expect(montarFila(base({ alunos, pixAtivo: false }))).toEqual([])
+  })
+  it('filtra Presencial e Online', () => {
+    const f = montarFila(base({ alunos: [aluno('Ana', { presencial: true }), aluno('Bia')], semCiclo: ['Ana', 'Bia'] }))
+    expect(filtrarFila(f, 'presencial').map((l) => l.nome)).toEqual(['Ana'])
+    expect(filtrarFila(f, 'online').map((l) => l.nome)).toEqual(['Bia'])
+    expect(filtrarFila(f, 'todos')).toHaveLength(2)
+  })
+})

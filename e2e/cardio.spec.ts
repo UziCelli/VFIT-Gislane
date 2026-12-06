@@ -28,7 +28,7 @@ test('aluno sem meso registra, edita e desfaz o cardio de hoje', async ({ page }
   await expect(page.getByText('Hoje: Esteira · 30 min')).toBeVisible()
 
   await page.getByRole('button', { name: 'Editar cardio' }).click()
-  await page.getByRole('button', { name: 'Corrida' }).click()
+  await page.getByRole('button', { name: 'Corrida', exact: true }).click()
   await page.getByLabel('Minutos (opcional)').fill('45')
   await page.getByRole('button', { name: 'Salvar cardio' }).click()
   await expect(page.getByText('Hoje: Corrida · 45 min')).toBeVisible()

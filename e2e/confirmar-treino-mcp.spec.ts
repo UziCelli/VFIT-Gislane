@@ -39,6 +39,11 @@ test('confere todas as semanas e tenta salvar novamente após falha', async ({ p
   await expect(page.getByText(/carga por etapa/)).toHaveCount(0)
   await page.getByText('Semana 2', { exact: true }).click()
   await expect(page.getByText(/S1: 10 reps/)).toBeVisible()
+  // a barra de ações é `fixed`: fica no mesmo lugar ao rolar a página (no iPhone o `sticky` tremia)
+  const salvar = page.getByRole('button', { name: 'Salvar', exact: true })
+  const y = (await salvar.boundingBox())!.y
+  await page.mouse.wheel(0, -2000)
+  await expect.poll(async () => (await salvar.boundingBox())!.y).toBe(y)
   await page.getByRole('button', { name: 'Salvar', exact: true }).click()
   await expect(page.getByText('Tente novamente.')).toBeVisible()
   await page.getByRole('button', { name: 'Salvar', exact: true }).click()

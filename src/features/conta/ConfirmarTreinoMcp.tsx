@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { auth } from '../../lib/firebase'
-import { Aviso, Botao, Cartao, campoBase, classesBotao, Folha, Pagina } from '../../ui'
+import { Aviso, BarraAcao, Botao, Cartao, campoBase, classesBotao, Folha, Pagina } from '../../ui'
 import { docParaMeso, type MesoDoc } from '../../lib/conversores'
 import { associarMaquinasDaProposta } from '../../lib/acoes'
 import { ir } from '../../rota'
@@ -180,8 +180,7 @@ function ConferirProposta({ id }: { id: string }) {
           <details className="rounded-xl border border-slate-700 p-3"><summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-slate-300">Ver semana a semana</summary><div className="mt-2"><PreviaTreinoMcp dados={prop.previaDados ?? prop.dados} /></div></details>
           {prop.antes && <details className="rounded-xl border border-slate-700 p-3"><summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-slate-300">Treino atual antes da alteração</summary><p className="my-2 text-sm text-slate-300">{prop.antes.nome}</p><PreviaTreinoMcp dados={prop.antes} /></details>}
         </>}
-        {temBarra && <div className="sticky bottom-[calc(66px+1rem+env(safe-area-inset-bottom))] mt-6 lg:bottom-2">
-          <div className="space-y-2 rounded-2xl bg-slate-950/95 p-2">
+        {temBarra && <BarraAcao className="space-y-2 lg:max-w-2xl">
             {erroNaBarra && <Aviso>{erro}</Aviso>}
             {dados?.status === 'proposta' && <>
               <Botao tipo="primario" tamanho="lg" className="w-full" disabled={ocupado} carregando={ocupado} onClick={() => void salvar()}>Salvar</Botao>
@@ -200,8 +199,7 @@ function ConferirProposta({ id }: { id: string }) {
               {aviso && <p className="text-xs text-slate-300">{aviso}</p>}
               {dados.resultado && <a href={`#/meso/${dados.resultado.mesoId}`} className={classesBotao('secundario', 'md', 'inline-flex w-full items-center justify-center')}>Editar treino</a>}
               <a href="#/" className={classesBotao('fantasma', 'md', 'inline-flex w-full items-center justify-center')}>Voltar ao início</a></>}
-          </div>
-        </div>}
+        </BarraAcao>}
       </Cartao>
       {pedindo && <Folha titulo="Pedir ajustes" onFechar={() => setPedindo(false)}>
         <label className="block space-y-1 text-sm">

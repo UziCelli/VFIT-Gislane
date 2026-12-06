@@ -4,7 +4,7 @@ import { enviarAnamnese, novaVersaoCoach } from '../../lib/acoes'
 import { registrarErro } from '../../lib/log'
 import { IcCheck } from '../../icones'
 import { ir } from '../../rota'
-import { Aviso, Botao, Centro, classesOpcao, Fixo } from '../../ui'
+import { Aviso, BarraAcao, Botao, Centro, classesOpcao, Fixo } from '../../ui'
 import { Quadro } from '../../vidro'
 import { BotaoVoltar } from '../../voltar'
 import FichaAnamnese from './FichaAnamnese'
@@ -258,23 +258,28 @@ export function Conteudo({ uid, ultima, anotacao = '', motivo, coach, demo = fal
         </div>
       )}
       {(() => {
-        const barra = (
-      <div className={coach ? 'sticky bottom-[calc(66px+1rem+env(safe-area-inset-bottom))] mt-6 rounded-2xl bg-slate-950/95 p-2 lg:bottom-2' : 'fixed inset-x-0 bottom-0 z-20 border-t border-white/10 bg-slate-950/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3'}> {/* coach: o menu dele já ocupa o rodapé */}
-        <div className="mx-auto flex max-w-md gap-2">
-          {etapa > 0 && <Botao tamanho="lg" className="flex-1" onClick={() => irPara(etapa - 1)}>Voltar</Botao>}
-          <Botao
-            tipo="primario"
-            tamanho="lg"
-            className="flex-[2]"
-            disabled={falta(etapa) || enviando}
-            onClick={() => (ultimaEtapa ? enviar(r) : irPara(etapa + 1))}
-          >
-            {ultimaEtapa ? (enviando ? 'Enviando…' : 'Enviar') : 'Próximo'}
-          </Botao>
-        </div>
-      </div>
+        const botoes = (
+          <>
+            {etapa > 0 && <Botao tamanho="lg" className="flex-1" onClick={() => irPara(etapa - 1)}>Voltar</Botao>}
+            <Botao
+              tipo="primario"
+              tamanho="lg"
+              className="flex-[2]"
+              disabled={falta(etapa) || enviando}
+              onClick={() => (ultimaEtapa ? enviar(r) : irPara(etapa + 1))}
+            >
+              {ultimaEtapa ? (enviando ? 'Enviando…' : 'Enviar') : 'Próximo'}
+            </Botao>
+          </>
         )
-        return coach ? barra : <Fixo>{barra}</Fixo>
+        // coach: o menu dele já ocupa o rodapé, então a barra flutua acima das abas
+        return coach ? <BarraAcao className="flex gap-2">{botoes}</BarraAcao> : (
+          <Fixo>
+            <div className="fixed inset-x-0 bottom-0 z-20 border-t border-white/10 bg-slate-950/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">
+              <div className="mx-auto flex max-w-md gap-2">{botoes}</div>
+            </div>
+          </Fixo>
+        )
       })()}
     </main>
   )

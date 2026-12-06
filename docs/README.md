@@ -14,6 +14,7 @@ Não ler tudo: escolha apenas o assunto da tarefa. Guias ativos são curtos; rel
 | Localizar código/relações | Busca `rg` ou consulta limitada ao Graphify existente; confirmar no código |
 | Restrições específicas de uma área | Buscar o tema em [mapa.md](mapa.md#pontos-sensíveis-leia-antes-de-auditar-ou-mexer); ler só linhas relacionadas |
 | Segurança: evidência e ações externas | [security/REMEDIATION_PLAN.md](security/REMEDIATION_PLAN.md) e relatórios relacionados |
+| Barras e botões flutuantes (front-end) | [barra-flutuante.md](barra-flutuante.md) |
 | Fórmulas do treino | [logica-planilha.md](logica-planilha.md) |
 | Conector MCP | [conector-revisao-codex.md](conector-revisao-codex.md) |
 | Operação Firebase / APK / push | [firebase-setup.md](firebase-setup.md), [apk.md](apk.md), [push.md](push.md), [vídeos](plano-videos.md) |

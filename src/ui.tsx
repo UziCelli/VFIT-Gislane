@@ -300,6 +300,32 @@ export const Fixo = ({ children }: { children: ReactNode }) => {
   )
 }
 
+// Barra da próxima ação do coach (Salvar, Nova versão…): flutua acima das abas no celular e no rodapé no computador.
+// Padrão para todo botão flutuante; ver docs/barra-flutuante.md. `fixed` no <body> (Fixo), nunca `sticky bottom`:
+// no iPhone o sticky de baixo é recalculado durante a rolagem e a barra tremia para cima e para baixo (06/12/2026).
+// O espaçador guarda o lugar da barra no fim da página; a altura vem do ResizeObserver (muda com o conteúdo, não com a rolagem).
+export const BarraAcao = ({ children, className = '' }: { children: ReactNode; className?: string }) => {
+  const barra = useRef<HTMLDivElement>(null)
+  const [altura, setAltura] = useState(0)
+  useEffect(() => {
+    const el = barra.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => setAltura(el.offsetHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return (
+    <>
+      <div aria-hidden className="mt-6" style={{ height: altura }} />
+      <Fixo>
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(66px+1rem+env(safe-area-inset-bottom))] z-30 px-4 lg:bottom-2 lg:left-64">
+          <div ref={barra} className={`pointer-events-auto mx-auto w-full max-w-md rounded-2xl bg-slate-950/95 p-2 ${className}`}>{children}</div>
+        </div>
+      </Fixo>
+    </>
+  )
+}
+
 // Painel que abre com opacidade + deslize e fecha na hora (use no lugar de `{aberto && <X/>}`).
 // Sem animar altura: altura recalcula a página a cada quadro e, sob o vidro (backdrop-filter), travava no iPhone.
 // Sem animação de saída: o que está embaixo sobe no toque; com saída, subia 0,15 s depois e o próximo toque errava o botão.

@@ -8,7 +8,7 @@ import { dataBR } from '../../lib/avaliacao'
 import { db } from '../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
-import { Aviso, Botao, campoBase, Centro } from '../../ui'
+import { Aviso, BarraAcao, Botao, campoBase, Centro } from '../../ui'
 import { BotaoVoltar } from '../../voltar'
 import { Conteudo } from './AnamneseAluno'
 import EsqueletoTreino from './EsqueletoTreino'
@@ -93,8 +93,7 @@ export default function AnamneseCoach({ uid }: { uid: string }) {
         </div>
       )}
       {erro && <div className="mt-4"><Aviso>{erro}</Aviso></div>}
-      <div className="sticky bottom-[calc(66px+1rem+env(safe-area-inset-bottom))] mt-6 lg:bottom-2"> {/* acima das abas do coach (66px) no celular */}
-        <div className="flex flex-wrap gap-2 rounded-2xl bg-slate-950/95 p-2">
+      <BarraAcao className="flex flex-wrap gap-2 lg:max-w-3xl">
           {pausado && (
             <Botao className="w-full basis-full border-amber-400/60 bg-amber-500/20 text-amber-100" onClick={() => liberarTreinoSaude(uid, pendentes.map((a) => a.id)).catch((e) => { falhou(e); setErro(`Não foi possível liberar (${codigo(e)}).`) })}>Liberar treino</Botao>
           )}
@@ -102,8 +101,7 @@ export default function AnamneseCoach({ uid }: { uid: string }) {
             <Botao className="flex-1" onClick={() => marcarAnamneseVista(atual.id).catch((e) => { falhou(e); setErro(`Não foi possível marcar como vista (${codigo(e)}).`) })}>Marcar como vista</Botao>
           )}
           <Botao tipo="primario" className="flex-1" disabled={an.carregando} onClick={() => setNovaVersao(true)}>{rotuloAcao}</Botao>
-        </div>
-      </div>
+      </BarraAcao>
     </main>
   )
 }

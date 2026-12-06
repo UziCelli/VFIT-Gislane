@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, limparEmuladores } from './seed'
+import { criarAluno, criarCoach, criarMeso, gravarDoc, hojeSaoPaulo, limparEmuladores } from './seed'
 
 // Regressão (iPhone 17 Pro Max ≈ 440 px e menores): nome de proposta, nome de exercício na Divisão e campo de data
 // da Avaliação não podem passar da tela nem ficar cortados. A Tela tem overflow-x-clip: o vazamento some em vez de
@@ -20,10 +20,13 @@ test.beforeAll(async () => {
   await limparEmuladores()
   await criarCoach('Victor', email('victor'), senha)
   alunoId = await criarAluno('Maria Aparecida dos Santos Albuquerque', email('maria'), senha)
+  // Máquina com nome e local longos: a opção do seletor dava largura mínima ao cartão do treino (print do iPhone, 06/12/2026).
+  await gravarDoc('maquinas/m-estouro', { nome: 'Supino Reto Articulado Convergente Plate Loaded', local: 'Academia Unidade Centro Shopping Norte', tipo: 'maquina', unidade: 'kg', incremento: 5, maximo: 120, porLado: false, exercicios: ['supino-reto-maquina'], por: 'Victor', em: new Date() })
   const linha = { w1: [10, 10] }
+  const outro = [{ slotId: 'z', nome: 'Agachamento Livre Halter' }]
   mesoId = await criarMeso({
-    alunoId, nome: 'Meso Estouro', frequencia: 1, semanas: 1, inicio: hojeSaoPaulo(), pausaS: 60,
-    divisao: { t1: [{ slotId: 'a', nome: NOME_LONGO }, { slotId: 'b', nome: 'Agachamento Livre Halter' }] },
+    alunoId, nome: 'Meso Estouro', frequencia: 5, semanas: 1, inicio: hojeSaoPaulo(), pausaS: 60,
+    divisao: { t1: [{ slotId: 'a', nome: NOME_LONGO }, { slotId: 'm', nome: 'Supino Reto Máquina' }, { slotId: 'b', nome: 'Agachamento Livre Halter' }], t2: outro, t3: outro, t4: outro, t5: outro },
     progressao: { principais: linha, auxiliares: linha },
   })
 })
@@ -68,7 +71,8 @@ for (const width of [320, 360, 390, 440]) {
     const campo = page.locator('[data-testid="treino-1"] [role="combobox"]').first()
     await expect(campo).toHaveValue(NOME_LONGO)
     expect(await campo.evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1)).toBe(true)
-    expect(await vazando(page, '[data-testid="treino-1"] li, [data-testid="treino-1"] li *')).toEqual([])
+    await expect(page.getByRole('combobox', { name: 'Máquina de Supino Reto Máquina' })).toBeVisible()
+    expect(await vazando(page, '[data-testid="treino-1"], [data-testid="treino-1"] li, [data-testid="treino-1"] li *')).toEqual([])
     if (width === 440) await page.getByTestId('treino-1').screenshot({ path: `${prints}/divisao-440.png` })
 
     // 3. Avaliação física: campo de data (e os demais) dentro do cartão e da tela.

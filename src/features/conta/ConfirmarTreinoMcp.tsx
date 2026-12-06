@@ -16,6 +16,7 @@ type Visualizacao = { status: string; mensagem?: string; proposta?: Vista; respo
 const ACAO = { editar: 'Alterar treino existente', proximo: 'Criar próximo treino', criar: 'Criar treino' } as const
 
 // Sem id (aberto pelo aviso do app): lista o que o assistente preparou e ainda não foi salvo.
+// Nome e objetivo vêm do assistente e podem ser longos: o link encolhe (`min-w-0`) e o texto quebra (`wrap-anywhere`), em qualquer largura.
 function ListaPropostas({ pendentes, verificando }: { pendentes: PropostaPendente[]; verificando: boolean }) {
   const [ocultos, setOcultos] = useState<string[]>([])
   const [erro, setErro] = useState('')
@@ -44,10 +45,10 @@ function ListaPropostas({ pendentes, verificando }: { pendentes: PropostaPendent
         {visiveis.length > 0 && <p className="text-xs text-slate-400">Toque em um treino para conferir e salvar.</p>}
         {visiveis.map((p) => (
           <div key={p.id} className="flex items-stretch gap-2">
-            <a href={`#${rotaDaProposta(p.id)}`} className="block min-h-11 flex-1 space-y-1 rounded-xl border border-slate-700 p-3 hover:border-slate-500">
-              <strong className="block text-base">{p.alunoNome}</strong>
-              <span className="block text-sm text-slate-300">{ACAO[p.acao as keyof typeof ACAO] ?? 'Treino'} · {p.nome}</span>
-              {p.objetivo && <span className="block truncate text-xs text-slate-400">{p.objetivo}</span>}
+            <a href={`#${rotaDaProposta(p.id)}`} className="block min-h-11 min-w-0 flex-1 space-y-1 rounded-xl border border-slate-700 p-3 hover:border-slate-500">
+              <strong className="block text-base wrap-anywhere">{p.alunoNome}</strong>
+              <span className="block text-sm text-slate-300 wrap-anywhere">{ACAO[p.acao as keyof typeof ACAO] ?? 'Treino'} · {p.nome}</span>
+              {p.objetivo && <span className="line-clamp-2 text-xs text-slate-400 wrap-anywhere">{p.objetivo}</span>}
               <span className="flex flex-wrap gap-1.5 text-xs font-semibold">
                 {p.versao && p.versao > 1 && <span className="text-slate-300">Versão {p.versao}</span>}
                 {p.status === 'ajustes_pedidos' && <span className="text-amber-300">Ajustes pedidos</span>}

@@ -41,7 +41,7 @@ export default function TabDivisao({
     }
     document
       .querySelectorAll(`[data-testid="treino-${t}"] li`)
-      [p - 1]?.querySelector<HTMLInputElement>('input[role="combobox"]')
+      [p - 1]?.querySelector<HTMLElement>('[role="combobox"]')
       ?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [foco])
@@ -236,7 +236,8 @@ export default function TabDivisao({
 
   const sel = Math.min(treinoSel, meso.frequencia)
 
-  // Cartão de um treino: usado em grade (md+) e sozinho (celular).
+  // Cartão de um treino: usado em grade (md+) e sozinho (celular). Nome do exercício quebra em linhas (multilinha) e a pausa
+  // tem largura relativa: nome longo aparece inteiro em qualquer celular, sem passar da tela.
   function cartaoTreino(t: number) {
     const arr = meso.divisao[t - 1] ?? []
     return (
@@ -280,6 +281,7 @@ export default function TabDivisao({
                   onConfirmar={(nome) => commit(t, p, nome)}
                   onAvancar={(para) => setFoco({ t, p, para })}
                   className="flex-1"
+                  multilinha
                 />
                 {slot && (
                   <input
@@ -291,7 +293,7 @@ export default function TabDivisao({
                     defaultValue={slot.pausaS ?? ''}
                     key={`${slot.slotId}-${slot.pausaS ?? ''}`}
                     onBlur={(e) => mudarPausa(t, p, e.target.value)}
-                    className={`${campoBase} w-20 shrink-0 px-2 py-2 text-center outline-none focus:border-marca-500`}
+                    className={`${campoBase} w-[clamp(3.5rem,18%,5rem)] shrink-0 px-2 py-2 text-center outline-none focus:border-marca-500`}
                   />
                 )}
                 {slot && <SeletorMaquina nome={slot.nome} atual={slot.maquina} maquinas={maquinas} academiaId={academiaId} mudar={(m) => mudarMaquina(t, p, m)} className="basis-full pl-[3.5rem]" />}

@@ -180,6 +180,23 @@ button:not(:disabled), select, summary, input[type='checkbox'] { cursor: pointer
 /* Selo do reCAPTCHA tapa botões no celular; o aviso legal fica na tela de login. */
 .grecaptcha-badge { visibility: hidden; }
 
+/* Campo de data (iPhone, 06/12/2026): o Safari do iOS desenha a data nativa com largura própria (passa do cartão em
+   telas estreitas), centraliza o texto e encolhe o campo vazio. `appearance: none` devolve o tamanho ao CSS: ocupa
+   a largura do container (relativa), nunca mais que ela, com altura mínima de toque. Em @layer base: utilitários
+   do Tailwind na própria tela continuam valendo. */
+@layer base {
+  input[type='date'] {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 2.75rem;
+  }
+  input[type='date']::-webkit-date-and-time-value {
+    margin: 0;
+    text-align: left;
+  }
+}
 input[type='date'] { color-scheme: dark; }
 input[type='date']::-webkit-calendar-picker-indicator {
   filter: invert(1);

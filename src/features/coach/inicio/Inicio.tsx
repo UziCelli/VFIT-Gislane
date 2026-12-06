@@ -14,7 +14,7 @@ import { inicioJanela, resumoCoach, type AlunoComId } from '../../../lib/resumo'
 import { ir } from '../../../rota'
 import { m } from 'motion/react'
 import { calcularAlertas, useArquivados, type Reg } from '../alertas/Alertas'
-import { Botao, Cartao, classesBotao, cascata, Contar, item, Pagina } from '../../../ui'
+import { Botao, Cartao, classesBotao, classesOpcao, cascata, Contar, item, Pagina } from '../../../ui'
 import { PIX } from '../../aluno/PagarPix'
 import { mediaTexto, useFeedbacks } from '../feedbacks/Feedbacks'
 import { resumoNotas } from '../../../lib/feedback'
@@ -26,6 +26,7 @@ import { Quadro } from '../../../vidro'
 import { useDores } from '../../fisio/useDores'
 import { useOrientacoes } from '../../fisio/useOrientacoes'
 import { prioridadesTreino } from './prioridades'
+import { filtrarFila, montarFila, type LinhaFila, type Modalidade } from './fila'
 import { CONECTOR_URL } from '../../../lib/propostasMcp'
 import { VIDEOS_PRIVADOS } from '../../../lib/midias'
 import { useFilaExecucoes } from '../../videos/Execucoes'
@@ -85,6 +86,15 @@ export default function Inicio({ nome }: { nome: string }) {
   const pausados = alunos.dados.filter((a) => nomeDe.has(a.id) && pausadoSaude(docsAnam.filter((d) => d.alunoId === a.id)))
   const pendentesAnam = anamnesesPendentes(alunos.dados.map((a) => ({ id: a.id, nome: a.nome, status: a.status, presencial: a.presencial })), docsAnam, mesosAtivos, agora)
   const avisosPix = alunos.dados.filter((a) => a.pagamentoInformadoEm && a.status === 'ativo' && !a.presencial).length
+  const fila = montarFila({
+    alunos: alunos.dados.filter((a) => nomeDe.has(a.id)),
+    pausados: pausados.map((a) => a.id),
+    anamnesesNovas: novasAnam.map((a) => ({ alunoId: a.alunoId, atencao: sinaisAtencao(a.r).length > 0 })),
+    anamnesesPendentes: pendentesAnam,
+    semCiclo: prioridades.filter((p) => p.motivos.includes('Sem mesociclo cadastrado')).map((p) => p.alunoId),
+    acabando,
+    pixAtivo: !!PIX,
+  })
   const blocos: [string, AlunoComId[], string, boolean?][] = [
     ['Aguardando aprovação', r.aguardando, 'Ninguém aguardando.'],
     ['Vencendo em 7 dias', r.vencendo, 'Ninguém vencendo.'],
@@ -104,6 +114,7 @@ export default function Inicio({ nome }: { nome: string }) {
   ]
   return (
     <Pagina titulo={<><span className="sr-only">Início</span><span className="block text-[15px] font-normal text-slate-300">{agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' })}</span>{saudacao(agora)}, {nome.split(' ')[0]}</>}>
+      <FilaAgora fila={fila} carregando={prioridadesCarregando || anamneses.carregando} erro={!!(prioridadesErro || anamneses.erro)} />
       {acabando.length > 0 && <MesosAcabando lista={acabando} qtdMesos={(alunoId) => mesos.dados.filter((d) => d.alunoId === alunoId).length} />}
       <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kpis.map(([n, rotulo, cor, esperando]) => (
@@ -378,5 +389,46 @@ function CartaoExecucoes() {
       <IcCamera className="size-5 text-marca-400" />
       <span className="flex-1 font-semibold">Execuções para analisar · <span className="font-display text-lg font-bold text-marca-300">{n}</span></span>
     </a>
+  )
+}
+
+// Topo do Início: as 3 ações mais urgentes, uma linha por aluno (fila.ts decide a ordem). O resto fica em "Ver todas";
+// os avisos detalhados continuam mais abaixo. Destaque neutro: a cor fica para os avisos de origem.
+const MODALIDADES: [Modalidade, string][] = [['todos', 'Todos'], ['presencial', 'Presencial'], ['online', 'Online']]
+function FilaAgora({ fila, carregando, erro }: { fila: LinhaFila[]; carregando: boolean; erro: boolean }) {
+  const [modo, setModo] = useState<Modalidade>('todos')
+  const [todas, setTodas] = useState(false)
+  const lista = filtrarFila(fila, modo)
+  const visiveis = todas ? lista : lista.slice(0, 3)
+  return (
+    <section className="mb-3 min-w-0 space-y-3 rounded-3xl border border-white/15 bg-white/5 p-4" aria-labelledby="fila-agora">
+      <h2 id="fila-agora" className="text-lg font-bold">O que fazer agora {!carregando && !erro && <span className="font-display font-bold text-marca-300">{lista.length}</span>}</h2>
+      {carregando ? <p className="text-sm text-slate-300">Carregando…</p>
+        : erro ? <p className="text-sm text-amber-200">Não foi possível carregar a fila. Tente de novo quando houver conexão.</p>
+        : fila.length === 0 ? <p className="text-sm text-slate-300">Tudo em dia. Nenhuma ação pendente.</p>
+        : <>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por tipo de aluno">
+            {MODALIDADES.map(([k, t]) => <button key={k} type="button" aria-pressed={modo === k} onClick={() => { setModo(k); setTodas(false) }}
+              className={classesOpcao(modo === k, 'min-h-11 rounded-full px-4 text-sm')}>{t}</button>)}
+          </div>
+          {lista.length === 0 ? <p className="text-sm text-slate-300">Nada pendente neste filtro.</p>
+            : <ol className="space-y-2">
+              {visiveis.map((l) => {
+                const [principal, ...outras] = l.acoes
+                return <li key={l.alunoId} className="min-w-0">
+                  <a href={principal.href} className="flex min-h-11 min-w-0 items-center justify-between gap-3 vidro-leve rounded-2xl p-3">
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">{l.nome}</span>
+                      <span className="block text-sm text-slate-200 wrap-anywhere">{principal.texto}</span>
+                      {outras.length > 0 && <span className="block text-xs text-slate-400 wrap-anywhere">+ {outras.map((o) => o.texto).join(' · ')}</span>}
+                    </span>
+                    <span className="shrink-0 text-sm font-semibold underline">Abrir</span>
+                  </a>
+                </li>
+              })}
+            </ol>}
+          {lista.length > 3 && <Botao className="w-full" aria-expanded={todas} onClick={() => setTodas(!todas)}>{todas ? 'Mostrar só as 3 primeiras' : `Ver todas (${lista.length})`}</Botao>}
+        </>}
+    </section>
   )
 }

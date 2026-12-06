@@ -16,6 +16,7 @@ import { useOrientacoes } from '../fisio/useOrientacoes'
 import { fmtData } from './semana/format'
 
 // Histórico do aluno para o coach: linha do tempo por meso (dores, lesões, anotações, check-in e Físio). Dado de saúde: nunca em log, push ou IA.
+// Textos vêm do aluno/coach e podem ter palavras longas sem espaço: `wrap-anywhere` quebra em vez de vazar da tela (320 px).
 const FILTROS: [FiltroTempo, string][] = [['tudo', 'Tudo'], ['dores', 'Dores'], ['lesoes', 'Lesões'], ['notas', 'Anotações'], ['fisio', 'Físio']]
 const ROTULO: Record<TipoEvento, string> = { dor: 'Dor', lesao: 'Lesão', nota: 'Anotação', comentario: 'Check-in', orientacao: 'Físio' }
 // Cor por tipo; destaque (borda) só para dor forte. Sempre com a palavra do tipo junto.
@@ -24,13 +25,13 @@ const COR: Record<TipoEvento, string> = { dor: 'text-amber-300', lesao: 'text-am
 function Linha({ e, agora }: { e: Evento; agora: number }) {
   const forte = e.gravidade === 'forte'
   const cor = forte ? 'text-rose-300' : COR[e.tipo]
-  return <li className={`rounded-lg border bg-slate-900 p-3 ${forte ? 'border-rose-500/60' : 'border-slate-800'}`}>
+  return <li className={`min-w-0 rounded-lg border bg-slate-900 p-3 ${forte ? 'border-rose-500/60' : 'border-slate-800'}`}>
     <div className="flex items-center justify-between gap-2 text-xs">
       <span className={`font-semibold uppercase tracking-wide ${cor}`}>{ROTULO[e.tipo]}{forte ? ' · forte' : e.gravidade === 'moderada' ? ' · moderada' : ''}</span>
       <span className="text-slate-400">{e.ms == null ? 'sem data' : dataDaNota(e.ms, agora).split(' · ')[0]}</span>
     </div>
-    <p className="mt-1 text-sm font-semibold">{e.titulo}</p>
-    <p className="text-sm text-slate-300">{e.detalhe}</p>
+    <p className="mt-1 text-sm font-semibold wrap-anywhere">{e.titulo}</p>
+    <p className="text-sm text-slate-300 wrap-anywhere">{e.detalhe}</p>
   </li>
 }
 
@@ -59,7 +60,7 @@ export function LinhaDoTempoAluno({ uid }: { uid: string }) {
         <p className="text-sm">{offline ? TEXTO_SEM_INTERNET : 'Nada registrado ainda.'}</p>
         <p className="text-xs text-slate-400">Aqui aparecem dores, lesões, anotações e orientações Físio, por mesociclo.</p>
       </div>
-      : <div className="space-y-4">
+      : <div className="min-w-0 space-y-4">
         <Cartao>
           <div className="grid grid-cols-3 gap-2 text-center">
             {[[resumo.dores30, 'dores em 30 dias'], [resumo.fortes, 'dores fortes'], [resumo.anotacoes, 'anotações']].map(([n, r]) => <div key={r}>
@@ -73,9 +74,9 @@ export function LinhaDoTempoAluno({ uid }: { uid: string }) {
             className={`min-h-11 rounded-full border px-4 text-sm ${filtro === k ? 'border-marca-400 bg-marca-600 font-semibold text-white' : 'border-slate-600 bg-slate-800 text-slate-300'}`}>{t}</button>)}
         </div>
         {grupos.length === 0 && <p className="text-sm text-slate-400">Nada neste filtro.</p>}
-        {grupos.map((g) => <section key={g.id} aria-label={g.rotulo} className="space-y-2">
+        {grupos.map((g) => <section key={g.id} aria-label={g.rotulo} className="min-w-0 space-y-2">
           <div>
-            <h2 className="text-base font-bold">{g.rotulo}{g.id === idAtual && <span className="ml-2 text-xs font-semibold tracking-wide text-marca-300">AGORA</span>}</h2>
+            <h2 className="text-base font-bold wrap-anywhere">{g.rotulo}{g.id === idAtual && <span className="ml-2 text-xs font-semibold tracking-wide text-marca-300">AGORA</span>}</h2>
             {g.meso && <p className="text-xs text-slate-400">{fmtData(g.meso.inicio)} → {fmtData(g.meso.fim)}</p>}
           </div>
           <ul className="space-y-2">{g.eventos.map((e) => <Linha key={e.id} e={e} agora={agora} />)}</ul>

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
 
 const COACH = { nome: 'Victor', email: 'victor.ordem@teste.com', senha: 'senha123' }
-const CAMPO = 'input[role="combobox"]'
+const CAMPO = '[role="combobox"]'
 
 test.beforeAll(async () => {
   await limparEmuladores()

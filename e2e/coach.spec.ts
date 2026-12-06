@@ -6,7 +6,7 @@ const ALUNO = { nome: 'Aluno Teste', email: 'aluno.e2e@teste.com', senha: 'senha
 
 const NOMES = ['Agachamento Livre Halter', 'Agachamento Frontal Halter', 'Agachamento Sumô Barra']
 // Só os campos de exercício: o select "Copiar de…" também tem papel combobox e roubava o nth() quando o campo seguinte ainda não existia.
-const CAMPO = 'input[role="combobox"]'
+const CAMPO = '[role="combobox"]'
 
 test.describe.configure({ mode: 'serial' })
 

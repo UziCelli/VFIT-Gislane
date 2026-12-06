@@ -50,8 +50,8 @@ test('coach importa um mesociclo da planilha', async ({ page }) => {
   await page.waitForURL(/#\/meso\//)
   const mesoId = page.url().split('/meso/')[1]
   await page.getByRole('button', { name: 'Divisão', exact: true }).click()
-  await expect(page.getByTestId('treino-1').locator('input[role="combobox"]').first()).toHaveValue('Supino')
-  await expect(page.getByTestId('treino-2').locator('input[role="combobox"]').first()).toHaveValue('Agachamento')
+  await expect(page.getByTestId('treino-1').locator('[role="combobox"]').first()).toHaveValue('Supino')
+  await expect(page.getByTestId('treino-2').locator('[role="combobox"]').first()).toHaveValue('Agachamento')
 
   await page.evaluate((id) => { location.hash = `/meso/${id}/semana/1` }, mesoId)
   await page.waitForURL(/#\/meso\/.+\/semana\/1/)

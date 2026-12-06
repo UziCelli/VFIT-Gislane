@@ -6,7 +6,7 @@ import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, lerDoc, limparEmulador
 // PRINT_CATALOGO=<pasta> salva as capturas.
 const COACH = { nome: 'Gislane', email: 'gislane.catalogo@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Bia Catálogo', email: 'bia.catalogo@teste.com', senha: 'senha123' }
-const CAMPO = 'input[role="combobox"]'
+const CAMPO = '[role="combobox"]'
 const NOVO = 'Supino Teste Pegada Neutra Halteres'
 
 test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })

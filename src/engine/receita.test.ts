@@ -104,3 +104,10 @@ describe('receita: achados da revisão', () => {
     expect(validarReceita({ ...meso(), receita: { antes: null, ops: [] } as never }).receita).toBeUndefined()
   })
 })
+
+it('alvo com chaves em outra ordem (vindo do Firestore) ainda substitui a operação', () => {
+  const alvo = { tipo: 'exercicio', slotId: 'A' } as const
+  const a = aplicarNaBase(aplicarNaBase(meso(), { ...prog, alvo }), red)
+  const volta = { ...a, receita: { ...a.receita!, ops: a.receita!.ops.map((o) => ({ ...o, alvo: o.tipo === 'prog' ? { slotId: 'A', tipo: 'exercicio' } : o.alvo })) as OpReceita[] } }
+  expect(aplicarNaBase(volta, { ...prog, alvo, pct: 5 }).receita!.ops.map((o) => o.tipo)).toEqual(['prog', 'red'])
+})

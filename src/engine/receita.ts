@@ -8,7 +8,7 @@ import { progressaoAutomatica, reduzirVolume } from './volume'
 
 // JSON com as chaves em ordem: o Firestore devolve mapas em outra ordem da gravada.
 const estavel = (v: unknown): string => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x))
-const mesmoAlvo = (a: AlvoVolume, b: AlvoVolume) => JSON.stringify(a) === JSON.stringify(b)
+const mesmoAlvo = (a: AlvoVolume, b: AlvoVolume) => estavel(a) === estavel(b)
 const faixa = (o: OpReceita) => [Math.max(2, o.de), Math.min(o.ate, 99)] as const
 const cruza = (a: OpReceita, b: OpReceita) => faixa(a)[0] <= faixa(b)[1] && faixa(b)[0] <= faixa(a)[1]
 // A nova operação substitui a anterior do mesmo tipo e alvo que mexe nas mesmas semanas.

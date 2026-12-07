@@ -1,9 +1,9 @@
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import type { PropostaFisio } from '../../fisio/propostaEditor'
 import { acimaDoLimite, fmtMin } from '../../../lib/tempo'
-import { isometrico, linhaIsometrica, progressaoIsometrica, analisarProgressao, fracaoPolimento, personalizadosIgnorados, prescreverSessao, preencherSemanas, aplicarNaBase, removerDaReceita } from '../../../engine'
+import { isometrico, linhaIsometrica, progressaoIsometrica, analisarProgressao, personalizadosIgnorados, prescreverSessao, preencherSemanas, aplicarNaBase, removerDaReceita } from '../../../engine'
 import type { AlvoVolume, Meso, TipoPolimento } from '../../../engine'
-import { planejarPolimento, removerPolimento } from '../../../engine/polimento'
+import { metasPolimento, planejarPolimento, removerPolimento } from '../../../engine/polimento'
 import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
 import { docsParaLados, docsParaRegistrosReps, docsParaRegistros, type RegistroDoc } from '../../../lib/conversores'
 import { corpoEhCarga } from '../../../lib/pesoCorporal'
@@ -109,7 +109,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
   const [folga, setFolga] = useState(0)
   const [degraus, setDegraus] = useState<0 | 1 | 2>(0)
   const [minSeries, setMinSeries] = useState(1)
-  const [minReps, setMinReps] = useState(1)
+  const [minReps, setMinReps] = useState<number | undefined>(undefined)
   const [pctManual, setPctManual] = useState<Record<number, number>>({})
   const [tipoPol, setTipoPol] = useState<TipoPolimento>('degrau')
   const [de, setDe] = useState('2')
@@ -153,8 +153,9 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
         : modo === 'red'
           ? aplicarNaBase(meso, { tipo: 'red', pct: Number(reducao) || 0, de: Math.max(+de, 2), ate: +ate, retorno: +retorno, alvo, limite: meso.limiteReps ?? 15, prog: pctSemana })
           : pol?.meso ?? meso
-    const depois = resumo(novo)
-    return { antes: resumo(meso), depois, novo, ignorados: modo === 'pol' ? 0 : personalizadosIgnorados(meso, alvo), pol: pol?.linhas ?? [], igual: JSON.stringify(novo) === JSON.stringify(meso), analise: analisarProgressao(depois.map((x) => x.mov)) }
+    const fonte = modo === 'pol' && historicoPronto ? historico.meso : undefined
+    const depois = resumo(novo, fonte)
+    return { antes: resumo(meso, fonte), depois, novo, ignorados: modo === 'pol' ? 0 : personalizadosIgnorados(meso, alvo), pol: pol?.linhas ?? [], igual: JSON.stringify(novo) === JSON.stringify(meso), analise: analisarProgressao(depois.map((x) => x.mov)) }
   }, [meso, modo, pctSemana, reducao, reducaoPol, pausas, semPol, tipoPol, de, ate, retorno, onde, treino, slotId, proposta, degraus, folga, historico, historicoPronto, hoje, pctManual, minSeries, minReps])
 
   // Chips de semana (como o seletor de séries do drop set): um clique liga/desliga.
@@ -170,14 +171,8 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
   )
   const semanasProg = Array.from({ length: meso.semanas }, (_, i) => i + 1).filter((w) => w >= Math.max(+de, 2) && w <= +ate)
 
-  // % de queda de cada semana marcada: o da curva (pct total × fração do bloco) ou o digitado.
-  const divisaoPol = [...new Set(semPol)].sort((a, b) => a - b).map((w): [number, number] => {
-    let ini = w, fim = w
-    while (semPol.includes(ini - 1)) ini--
-    while (semPol.includes(fim + 1)) fim++
-    const auto = (+reducaoPol || 0) * fracaoPolimento(tipoPol, w - ini + 1, fim - ini + 1)
-    return [w, pctManual[w] ?? Math.round(auto)]
-  })
+  // Os valores automáticos são taxas adicionais, derivadas das metas da curva.
+  const divisaoPol = metasPolimento(semPol, +reducaoPol || 0, tipoPol, pctManual)
 
   function aplicar() {
     const limite = meso.tempoLimiteMin
@@ -229,7 +224,12 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
             </label>
             <CampoNumero rotulo="% de redução na última semana" min={0} max={90} valor={+reducaoPol || 0} onConfirmar={(n) => { setReducaoPol(String(n)); setPctManual({}) }} />
             <CampoNumero rotulo="Mínimo de séries" min={1} max={6} valor={minSeries} onConfirmar={setMinSeries} />
-            <CampoNumero rotulo="Mínimo de reps por série" min={1} valor={minReps} onConfirmar={setMinReps} />
+            <label className={rot}>Ajustar reps
+              <select value={minReps === undefined ? 'nao' : 'sim'} onChange={e => setMinReps(e.target.value === 'sim' ? 1 : undefined)} className={sel}>
+                <option value="nao">Preservar reps</option><option value="sim">Definir mínimo</option>
+              </select>
+            </label>
+            {minReps !== undefined && <CampoNumero rotulo="Mínimo de reps por série" min={1} valor={minReps} onConfirmar={setMinReps} />}
             <label className={`${rot} col-span-2`}>
               Esforço (folga orientada pelo coach)
               <select value={folga} onChange={(e) => setFolga(Number(e.target.value))} className={sel}>
@@ -258,16 +258,17 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
             {semPol.length > 0 && (
               <div className={`${rot} col-span-2`}>
                 <span className="flex items-center justify-between gap-2">
-                  Divisão por semana (% de queda)
+                  Corte adicional por semana (%)
                   {Object.keys(pctManual).length > 0 && (
                     <button type="button" className="toque text-xs text-marca-300 underline" onClick={() => setPctManual({})}>voltar ao automático</button>
                   )}
                 </span>
                 <div className="grid grid-cols-3 gap-3">
-                  {divisaoPol.map(([w, v]) => (
-                    <CampoNumero key={w} rotulo={`S${w}`} min={0} max={100} valor={v} onConfirmar={(n) => setPctManual({ ...pctManual, [w]: n })} />
+                  {divisaoPol.map(({ semana: w, adicional, acumulado }) => (
+                    <CampoNumero key={w} rotulo={`S${w} · meta acumulada ${fmt(acumulado)}%`} min={0} max={100} valor={Math.round(adicional * 10) / 10} onConfirmar={(n) => setPctManual({ ...pctManual, [w]: n })} />
                   ))}
                 </div>
+                <span className="text-xs text-slate-400">Cada corte incide sobre a meta restante. Com ajustes manuais, a meta final pode mudar.</span>
               </div>
             )}
           </>
@@ -320,10 +321,18 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
       {modo === 'pol' && previa.pol.length > 0 && (
         <ul className="mt-3 space-y-2 text-sm">
           {previa.pol.map(p => <li key={p.semana}>
-            <strong>S{p.semana}:</strong> {p.plano} → {p.aplicado} séries no alvo · semana estimada {fmtMin(p.tempoAntes)} → {fmtMin(p.tempoDepois)}.
+            <strong>S{p.semana}:</strong> meta de redução {fmt(p.metaPct)}% (não é a queda realizada) · {p.plano} → {p.aplicado} séries no alvo · semana estimada {fmtMin(p.tempoAntes)} → {fmtMin(p.tempoDepois)}.
             {' '}{p.metaKg == null ? 'Base: plano, sem histórico completo comparável em kg.' : `Base: ${p.base.map(w => `S${w}`).join(', ')} (registros completos). Meta ≈ ${fmt(p.metaKg)} kg; estimativa ≈ ${fmt(p.previstoKg!)} kg após o degrau (estimativa pela média e pelo tipo de aparelho), em ${p.medidos} exercício(s) com histórico em kg; os demais seguem a base do plano.`}
+            {p.metaKg != null && ` Diferença prevista da meta: ${fmt(p.previstoKg! - p.metaKg)} kg.`}
+            {p.unidades.map(u => <span key={u.nome}> {u.nome}: base {fmt(u.base)}, meta {fmt(u.meta)}, previsto {fmt(u.previsto)} · redução prevista {fmt(u.base ? (1 - u.previsto / u.base) * 100 : 0)}% · diferença {fmt(u.previsto - u.meta)} · cobertura {u.cobertura}/{u.total} exercícios selecionados.</span>)}
+            {p.tempos.map(t => <span key={t.treino}> T{t.treino}: plano {fmtMin(t.plano)}, referência S{p.semanaReferencia} {fmtMin(t.referencia)}, previsto {fmtMin(t.previsto)}.{t.previsto >= t.plano && ' Não encurtou frente ao plano.'}{t.previsto >= t.referencia && ' Não encurtou frente à referência.'}</span>)}
+            {p.aumentos.length > 0 && <span className="text-amber-200"> Previsão aumentou em relação à semana anterior ({p.aumentos.join(', ')}); os limites impediram evitar o aumento.</span>}
+            {p.dropsProtegidos > 0 && ` ${p.dropsProtegidos} etapa(s) de dropset em itens preservados incluída(s) nos movimentos.`}
             {p.semIntensificadores > 0 && ` ${p.semIntensificadores} exercício(s) sem dropset/rest-pause nesta sessão.`}
-            {p.ignorados > 0 && ` ${p.ignorados} item(ns) intacto(s), fora do polimento: histórico, sessão editada ou método não compatível.`}
+            {p.metaPct > 0 && p.tempoDepois >= p.tempoAntes && <span className="text-amber-200"> A semana não ficou mais curta que o plano futuro.</span>}
+            {p.metaPct > 0 && p.tempoReferencia > 0 && p.tempoDepois >= p.tempoReferencia && <span className="text-amber-200"> Não ficou mais curta que a S{p.semanaReferencia} ({fmtMin(p.tempoReferencia)}).</span>}
+            {p.semSeries.length > 0 && <span className="text-amber-200"> Sem séries na prescrição original da semana: {p.semSeries.join('; ')}.</span>}
+            {p.ignorados > 0 && ` ${p.ignorados} item(ns) intacto(s), fora do polimento: histórico, sessão editada ou método não compatível. Sua redução não é transferida aos demais; isso pode limitar o resultado semanal.`}
           </li>)}
         </ul>
       )}

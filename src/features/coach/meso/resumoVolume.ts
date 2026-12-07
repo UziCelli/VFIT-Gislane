@@ -7,7 +7,8 @@ export type Previa = { mov: number; tempo: number }[]
 
 // Movimentos (reps prescritas, com o polimento já aplicado) e tempo (maior treino) de cada semana.
 // Isometria fica de fora: é segundo, não repetição.
-export function resumo(meso: Meso): Previa {
+export function resumo(meso: Meso, historico?: Meso): Previa {
+  if (historico) meso = { ...meso, prescricoesRegistradas: historico.prescricoesRegistradas ?? meso.prescricoesRegistradas, sessoes: historico.sessoes ?? meso.sessoes }
   const tempos = tempoPorSemana(meso)
   return tempos.map((tempo, i) => ({
     tempo,

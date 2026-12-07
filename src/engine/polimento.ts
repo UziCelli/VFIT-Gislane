@@ -26,7 +26,8 @@ export function metasPolimento(semanas: number[], pct: number, tipo: TipoPolimen
     const anteriorAuto = k === 1 ? 1 : 1 - pct / 100 * fracaoPolimento(tipo, k - 1, n)
     const atualAuto = 1 - pct / 100 * fracaoPolimento(tipo, k, n)
     const auto = anteriorAuto > 0 ? 100 * (1 - atualAuto / anteriorAuto) : 0
-    const adicional = Math.min(100, Math.max(0, manuais[w] ?? auto))
+    const manual = manuais[w]
+    const adicional = Math.min(100, Math.max(0, Number.isFinite(manual) ? manual : auto))
     restante *= 1 - adicional / 100
     return { semana: w, adicional, acumulado: 100 * (1 - restante) }
   })
@@ -62,10 +63,10 @@ const alvoInclui = (m: Meso, a: AlvoVolume, t: number, slotId: string) =>
   a.tipo === 'todos' || (a.tipo === 'treino' ? a.treino === t : a.tipo === 'exercicios' ? a.slotIds.includes(slotId) : 'slotId' in a ? a.slotId === slotId : m.divisao[a.treino - 1]?.[a.pos - 1]?.slotId === slotId && a.treino === t)
 const selecionado = (m: Meso, a: AlvoVolume, t: number, e: ExercicioPrescrito) => alvoInclui(m, a, t, e.slot.slotId)
 
-const estruturaComparavel = (a: ExercicioPrescrito, b: ExercicioPrescrito) =>
-  a.slot.slotId === b.slot.slotId && a.slot.nome === b.slot.nome && a.slot.doisLados === b.slot.doisLados && isometrico(a.slot) === isometrico(b.slot)
-const comparavel = (a: ExercicioPrescrito, b: ExercicioPrescrito) =>
-  estruturaComparavel(a, b) && a.slot.maquina?.ref === b.slot.maquina?.ref && a.slot.maquina?.unidade === b.slot.maquina?.unidade
+const estruturaComparavel = (a: ExercicioPrescrito, b: ExercicioPrescrito, lados?: Historico['doisLados']) =>
+  a.slot.slotId === b.slot.slotId && a.slot.nome === b.slot.nome && (lados?.(a) ?? !!a.slot.doisLados) === (lados?.(b) ?? !!b.slot.doisLados) && isometrico(a.slot) === isometrico(b.slot)
+const comparavel = (a: ExercicioPrescrito, b: ExercicioPrescrito, lados?: Historico['doisLados']) =>
+  estruturaComparavel(a, b, lados) && a.slot.maquina?.ref === b.slot.maquina?.ref && a.slot.maquina?.unidade === b.slot.maquina?.unidade
 const cargaElegivel = (e: ExercicioPrescrito, h: Historico) => !isometrico(e.slot) && e.slot.maquina?.unidade !== 'nivel' && !h.semKgNoPlano?.(e)
 
 const comum = (e: ExercicioPrescrito) => e.n > 0 && !e.rotulo && !e.drops.length
@@ -95,6 +96,9 @@ export function removerPolimento(meso: Meso, h: Pick<Historico, 'protegidos'>, h
 }
 
 export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, degraus, folga, historico: h, hoje, pctPorSemana, minSeries, minReps }: Opcoes) {
+  if (!Number.isFinite(pct) || pct < 0 || pct > 100) return { meso: original, linhas: [] }
+  minSeries = minSeries != null && Number.isFinite(minSeries) ? Math.max(1, Math.floor(minSeries)) : 1
+  minReps = minReps != null && Number.isFinite(minReps) ? Math.max(1, Math.floor(minReps)) : undefined
   const marcas0 = [...new Set(semanas)].filter(w => Number.isInteger(w) && w >= 2 && w <= original.semanas)
   const meso = removerPolimento(original, h, hoje, marcas0, alvo)
   const marcas = [...new Set(semanas)].filter(w => Number.isInteger(w) && w >= 2 && w <= meso.semanas).sort((a,b) => a-b)
@@ -108,7 +112,7 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
   if (!marcas.length || !(pct >= 0 && pct <= 100)) return { meso, linhas }
   // Nada a aplicar: as semanas marcadas voltam ao normal (só no alvo e fora do que está congelado).
   if (!pct && !manual && !folga && !degraus) return { meso: removerPolimento(meso, h, hoje, [], alvo), linhas }
-  let anterior: { semana: number; itens: Map<string, { e: ExercicioPrescrito; grupo: string; reps: number[]; peso: number[] }> } | undefined
+  let anterior: { semana: number; itens: Map<string, { e: ExercicioPrescrito; grupo: string; reps: number[]; peso: number[]; kg: number[] }> } | undefined
   for (const w of marcas) {
     let inicio = w
     while (marcas.includes(inicio - 1)) inicio--
@@ -128,12 +132,12 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
       return efetiva.exercicios.filter(e => selecionado(meso,alvo,t,e)).map(e => {
         const ativos = metodos.filter(m => m.exercicio === e.pos)
         const esforco = !isometrico(e.slot) && (!!folga || (degraus > 0 && cargaElegivel(e, h)))
-        const viraReta = esforco && podeSuspenderIntensificadores(ativos)
+        const viraReta = !congelado && !meso.sessoes?.[k] && esforco && podeSuspenderIntensificadores(ativos)
         return {
           t, k, e, esforco, viraReta,
           podeMudar: !congelado && !meso.sessoes?.[k],
-          inc: e.n > 0 && (comum(e) || viraReta) && !congelado && !meso.sessoes?.[k],
-          ref: refSessao?.exercicios.find(x => estruturaComparavel(x,e) && x.n > 0),
+          inc: e.n > 0 && e.reps.every(Number.isFinite) && (comum(e) || viraReta) && !congelado && !meso.sessoes?.[k],
+          ref: refSessao?.exercicios.find(x => estruturaComparavel(x,e,h.doisLados) && x.n > 0),
         }
       })
     })
@@ -143,7 +147,6 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
       if (Object.keys(resto).length) polimentos[a.k] = resto
       else delete polimentos[a.k]
     }
-    const trataveis = alvos.filter(a => a.inc)
     const nComparavel = (a: typeof alvos[number]) => queda && a.inc && a.ref ? Math.min(a.e.n, a.ref.n) : a.e.n
     const candidatas = alvos.filter(a => a.e.n > 0 && (comum(a.e) || a.viraReta) && cargaElegivel(a.e, h))
     // Cada exercício tem sua própria cobertura; uma sessão legada não prova a máquina usada.
@@ -155,7 +158,7 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
         const copia = h.meso.prescricoesRegistradas?.[k]
         const confiavel = copia ? !copia.referenciaHistorica : copia === null && !!h.meso.sessoes?.[k]
         if (!confiavel || !sessao || marcas.includes(b) || fimSemana(sessao.inicioSemana) >= hoje || !h.completos.has(k) || meso.polimentos?.[k] || h.meso.historicoIncerto?.includes(k)) continue
-        const e = sessao.exercicios.find(x => comparavel(x, a.e) && comum(x) && x.polimento == null)
+        const e = sessao.exercicios.find(x => comparavel(x, a.e, h.doisLados) && comum(x) && x.polimento == null)
         if (!e || e.n < nComparavel(a) || h.semKg?.(k, e) || metodosDaSessao(h.meso, b, a.t).some(m => m.ativo && m.exercicio === e.pos)) continue
         const kg = (h.cargas[k]?.[e.slot.slotId] ?? []).slice(0, e.n)
         const reps = (h.reps[k]?.[e.slot.slotId] ?? []).slice(0, e.n)
@@ -163,10 +166,10 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
       }
       amostrasPorExercicio.set(a, amostras)
     }
-    const base = [...new Set([...amostrasPorExercicio.values()].flatMap(xs => xs.map(x => x.w)))].sort((a, b) => b - a)
     // A retirada é decidida no conjunto da semana, por unidade comparável.
     // A falta de carga nunca mistura kg com movimentos ou segundos.
-    const itens = alvos.filter(a => a.e.n > 0).map(a => {
+    const acumulados: Record<string, { base: number; volume: number; previsto: number }> = {}
+    const itens = alvos.filter(a => a.e.n > 0 && a.e.reps.every(Number.isFinite) && (!a.ref || a.ref.reps.every(Number.isFinite))).map(a => {
       const atual = !a.inc ? a.e.reps : a.viraReta ? a.e.repsBase ?? movimentos(a.e) : movimentos(a.e)
       const refReps = a.ref ? (!a.inc ? a.ref.reps : a.ref.repsBase ?? movimentos(a.ref)) : atual
       const reps = a.inc ? atual.slice(0, nComparavel(a)) : [...atual]
@@ -185,12 +188,12 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
         })) / amostras.length
       })
       const anteriorItem = anterior?.semana === w - 1 ? anterior.itens.get(`${a.t}:${a.e.slot.slotId}`) : undefined
-      const comparacao = anteriorItem && anteriorItem.grupo === grupo && comparavel(anteriorItem.e, a.e) ? anteriorItem : undefined
+      const comparacao = anteriorItem && anteriorItem.grupo === grupo && comparavel(anteriorItem.e, a.e, h.doisLados) ? anteriorItem : undefined
       // Reutilizar a prescrição anterior é uma alternativa válida quando a faixa foi escolhida.
-      if (a.inc && comparacao && minReps !== undefined && grupo !== 'segundos' && comparacao.reps.length <= reps.length && comparacao.reps.length >= Math.min(reps.length, Math.max(1, minSeries ?? 1)) && comparacao.reps.every((v,i) => v <= reps[i] && v >= Math.min(minReps, reps[i]))) {
+      if (a.inc && comparacao && minReps !== undefined && grupo !== 'segundos' && referencia * fator >= soma(comparacao.reps.map((v,i) => v * comparacao.kg[i])) - 1e-8 && comparacao.reps.length <= reps.length && comparacao.reps.length >= Math.min(reps.length, Math.max(1, minSeries ?? 1)) && comparacao.reps.every((v,i) => v <= reps[i] && v >= Math.min(minReps, reps[i]))) {
         reps.splice(0, reps.length, ...comparacao.reps)
       }
-      if (a.inc && comparacao) {
+      if (a.inc && comparacao && !(minReps !== undefined && grupo !== 'segundos' && referencia * fator < soma(comparacao.reps.map((v,i) => v * comparacao.kg[i])) - 1e-8)) {
         const limite = soma(comparacao.reps.map((v,i) => v * comparacao.peso[i]))
         const piso = Math.min(reps.length, Math.max(1, minSeries ?? 1))
         let volume = soma(reps.map((v,i) => v * peso[i]))
@@ -209,7 +212,16 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
         }
       }
       return { a, atual, refReps, reps, kg, peso, amostras, referencia, grupo, comparacao }
+    }).filter(x => {
+      const volume = soma(x.reps.map((r, i) => r * x.kg[i]))
+      const previsto = soma(x.reps.map((r, i) => r * x.peso[i]))
+      const anterior = acumulados[x.grupo] ?? { base: 0, volume: 0, previsto: 0 }
+      const proximo = { base: anterior.base + x.referencia, volume: anterior.volume + volume, previsto: anterior.previsto + previsto }
+      if (!Object.values(proximo).every(v => Number.isFinite(v) && v >= 0 && v <= Number.MAX_VALUE / 4) || !x.reps.every((r, i) => r >= 0 && x.kg[i] >= 0 && x.peso[i] >= 0 && Number.isFinite(r * x.kg[i]) && Number.isFinite(r * x.peso[i]))) return false
+      acumulados[x.grupo] = proximo
+      return true
     })
+    const base = [...new Set(itens.flatMap(x => x.amostras.map(a => a.w)))].sort((a,b) => b-a)
     const aumentos: string[] = []
     for (const grupo of ['kg', 'movimentos', 'segundos']) {
       const itensGrupo = itens.filter(x => x.grupo === grupo)
@@ -225,8 +237,10 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
         }
         return prescreverSessao({ ...normalEfetivo, polimentos: mapa }, w, treino)?.tempoMin ?? 0
       }
+      // Só o treino alterado invalida seu custo estimado nas rodadas seguintes.
+      const cacheTempo = new Map<number, { base: number; formas: Map<string, number> }>()
       // Distribui pelo desvio relativo de cada exercício, sem priorizar a posição.
-      for (;;) {
+      for (; queda > 0;) {
         const antes = volume()
         const opcoes = itensGrupo.flatMap(x => {
           if (!x.a.inc) return []
@@ -242,13 +256,31 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
           const retiradas = x.atual.length - x.reps.length
           const mesmaCategoria = treino.filter(y => (y.a.e.pos <= 2) === (x.a.e.pos <= 2))
           const cortesCategoria = soma(mesmaCategoria.map(y => y.atual.length - y.reps.length)) / mesmaCategoria.length
-          const economia = tempoSimulado(x.a.t) - tempoSimulado(x.a.t, x)
-          return [{ x, erro: Math.abs(depois - alvoGrupo), excessoTreino: baseTreino ? atualTreino / baseTreino : 0, retiradas, cortesCategoria, economia }]
-        }).sort((a, b) => a.erro - b.erro || b.excessoTreino - a.excessoTreino || b.economia - a.economia || a.cortesCategoria - b.cortesCategoria || a.retiradas - b.retiradas || Number(b.x.a.e.pos > 2) - Number(a.x.a.e.pos > 2))
+          return [{ x, erro: Math.abs(depois - alvoGrupo), excessoTreino: baseTreino ? atualTreino / baseTreino : 0, retiradas, cortesCategoria }]
+        }).sort((a, b) => a.erro - b.erro || b.excessoTreino - a.excessoTreino)
         if (!opcoes.length) break
-        opcoes[0].x.reps.pop()
+        const melhor = opcoes[0]
+        const empatadas = opcoes.filter(o => Math.abs(o.erro - melhor.erro) < 1e-8 && Math.abs(o.excessoTreino - melhor.excessoTreino) < 1e-8)
+        if (empatadas.length > 1) {
+          // No estimador, mesma série e última rep alteram igualmente a soma e o máximo.
+          const economia = (o: typeof melhor) => {
+            const treino = o.x.a.t
+            let cache = cacheTempo.get(treino)
+            if (!cache) {
+              cache = { base: tempoSimulado(treino), formas: new Map() }
+              cacheTempo.set(treino, cache)
+            }
+            const forma = `${o.x.reps.length}:${o.x.reps[o.x.reps.length - 1]}`
+            if (!cache.formas.has(forma)) cache.formas.set(forma, cache.base - tempoSimulado(treino, o.x))
+            return cache.formas.get(forma)!
+          }
+          const economias = new Map(empatadas.map(o => [o, economia(o)]))
+          empatadas.sort((a, b) => economias.get(b)! - economias.get(a)! || a.cortesCategoria - b.cortesCategoria || a.retiradas - b.retiradas || Number(b.x.a.e.pos > 2) - Number(a.x.a.e.pos > 2))
+        }
+        empatadas[0].x.reps.pop()
+        cacheTempo.delete(empatadas[0].x.a.t)
       }
-      if (minReps !== undefined && grupo !== 'segundos') {
+      if (queda > 0 && minReps !== undefined && grupo !== 'segundos') {
         while (volume() > alvoGrupo + 1e-8) {
           const antes = volume()
           const opcoes = itensGrupo.filter(x => x.a.inc).flatMap(x => x.reps.map((r, i) => ({ x, i, r, erro: Math.abs(antes - x.kg[i] - alvoGrupo) })).filter(y => y.r > Math.min(minReps, y.x.atual[y.i]) && y.erro < Math.abs(antes - alvoGrupo) - 1e-8))
@@ -260,12 +292,33 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
       for (const x of itensGrupo) {
         const ant = x.comparacao
         if (!ant) continue
-        const atual = soma(x.reps.map((r,i) => r * x.peso[i]))
         const limite = soma(ant.reps.map((r,i) => r * ant.peso[i]))
+        let atual = soma(x.reps.map((r,i) => r * x.peso[i]))
+        if (queda > 0 && x.a.inc && atual > limite + 1e-8) {
+          const reutilizavel = minReps !== undefined && grupo !== 'segundos' && ant.reps.length <= x.reps.length && ant.reps.length >= Math.min(x.reps.length, minSeries) && ant.reps.every((r,i) => r <= x.reps[i] && r >= Math.min(minReps, x.atual[i])) && soma(ant.reps.map((r,i) => r * x.peso[i])) <= limite + 1e-8
+          if (reutilizavel) x.reps.splice(0, x.reps.length, ...ant.reps)
+          else {
+            const piso = Math.min(x.reps.length, minSeries)
+            while (atual > limite + 1e-8) {
+              const ultimo = x.reps.length - 1
+              const podeCortar = x.reps.length > piso
+              const aposCorte = podeCortar ? atual - x.reps[ultimo] * x.peso[ultimo] : -Infinity
+              if (podeCortar && (aposCorte >= limite - 1e-8 || minReps === undefined || grupo === 'segundos')) x.reps.pop()
+              else if (minReps !== undefined && grupo !== 'segundos') {
+                const opcoes = x.reps.map((r,i) => ({r,i})).filter(o => o.r > Math.min(minReps, x.atual[o.i]))
+                  .sort((a,b) => Math.abs(atual - x.peso[a.i] - limite) - Math.abs(atual - x.peso[b.i] - limite))
+                if (!opcoes.length || Math.abs(atual - x.peso[opcoes[0].i] - limite) >= Math.abs(atual - limite) - 1e-8) break
+                x.reps[opcoes[0].i]--
+              } else break
+              atual = soma(x.reps.map((r,i) => r * x.peso[i]))
+            }
+          }
+          atual = soma(x.reps.map((r,i) => r * x.peso[i]))
+        }
         if (atual > limite + 1e-8 && !aumentos.includes(grupo)) aumentos.push(grupo)
       }
     }
-    anterior = { semana: w, itens: new Map(itens.map(x => [`${x.a.t}:${x.a.e.slot.slotId}`, { e: x.a.e, grupo: x.grupo, reps: [...x.reps], peso: [...x.peso] }])) }
+    anterior = { semana: w, itens: new Map(itens.map(x => [`${x.a.t}:${x.a.e.slot.slotId}`, { e: x.a.e, grupo: x.grupo, reps: [...(queda ? x.reps : x.atual)], peso: [...x.peso], kg: [...x.kg] }])) }
     let plano = 0, aplicado = 0, metaKg = 0, previstoKg = 0
     for (const item of itens) {
       const { a, atual, kg, amostras, referencia } = item
@@ -313,7 +366,7 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
       return [{ nome, base, meta: base * fator, previsto: nome === 'kg' ? previstoKg : soma(grupo.map(x => soma(queda ? x.reps : x.atual))), cobertura: grupo.length, total: alvos.length }]
     })
     const semSeries = alvos.filter(a => a.podeMudar && a.e.n === 0).map(a => `T${a.t}: ${a.e.slot.nome}`)
-    linhas.push({ semana:w, metaPct:queda, semanaReferencia:ref, tempoReferencia, semSeries, dropsProtegidos: alvos.filter(a => !a.inc).reduce((s,a) => s + a.e.drops.length, 0), plano, aplicado, metaKg:base.length ? metaKg : null, previstoKg:base.length ? previstoKg : null, base, ignorados:alvos.length-trataveis.length, semIntensificadores:trataveis.filter(a => a.viraReta).length, medidos:itens.filter(x => x.amostras.length > 0).length, tempoAntes:somaTempo(normalEfetivo), tempoDepois:somaTempo(previstos), tempos, aumentos, unidades })
+    linhas.push({ semana:w, metaPct:queda, semanaReferencia:ref, tempoReferencia, semSeries, dropsProtegidos: alvos.filter(a => !a.inc).reduce((s,a) => s + a.e.drops.length, 0), plano, aplicado, metaKg:base.length ? metaKg : null, previstoKg:base.length ? previstoKg : null, base, ignorados:alvos.length-itens.filter(x => x.a.inc).length, semIntensificadores:itens.filter(x => x.a.inc && x.a.viraReta).length, medidos:itens.filter(x => x.amostras.length > 0).length, tempoAntes:somaTempo(normalEfetivo), tempoDepois:somaTempo(previstos), tempos, aumentos, unidades })
   }
   return { meso: meso.polimentos || Object.keys(polimentos).length ? { ...meso, polimentos } : meso, linhas }
 }

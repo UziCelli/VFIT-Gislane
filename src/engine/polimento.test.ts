@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import * as sessaoModulo from './sessao'
 import { metasPolimento, planejarPolimento, removerPolimento, seriesPolimento } from './polimento'
 import { metodosDaSessao, prescreverSessao } from './sessao'
 import { cargaPolimento } from './degrauPolimento'
@@ -422,4 +423,61 @@ it('avisa aumento sobre a carga após o degrau quando o piso impede retirar sér
   expect(r.linhas[0].previstoKg).toBe(1425)
   expect(r.linhas[1].previstoKg).toBe(1567.5)
   expect(r.linhas[1].aumentos).toEqual(['kg'])
+})
+
+describe('terceira revisão', () => {
+  it('dropset protegido com folga não contamina kg nem corta o treino editável', () => {
+    const metodo={ativo:true,semana:3,treino:2,exercicio:1,metodo:'Dropset' as const,escopo:'Todas as séries' as const,etapas:2,repsEtapa:[8,8]}
+    const m:Meso={...base,frequencia:2,dias:[1,4],divisao:[[{slotId:'a',nome:'A'}],[{slotId:'b',nome:'B'}]],metodos:[metodo]}
+    const op={pct:7,semanas:[3],alvo:{tipo:'todos'} as const,tipo:'degrau' as const,degraus:0 as const,folga:2,hoje:'2026-10-15',historico:{meso:comCopia(m),completos:new Set(['2-1','2-2']),protegidos:new Set(['3-2']),cargas:{'2-1':{a:[50,50,50,50]},'2-2':{b:[50,50,50,50]}},reps:{'2-1':{a:l},'2-2':{b:l}}}}
+    const r=planejarPolimento(m,op)
+    expect(prescreverSessao(r.meso,3,1)!.exercicios[0].n).toBe(4)
+    expect(prescreverSessao(r.meso,3,2)).toEqual(prescreverSessao(m,3,2))
+    expect(r.linhas[0].previstoKg).toBe(2000)
+    expect(r.linhas[0].unidades.every(u=>[u.base,u.meta,u.previsto].every(Number.isFinite))).toBe(true)
+    expect(r.linhas[0].dropsProtegidos).toBe(2)
+  })
+  it('guarda S5 sem corte como realmente aplicada para avaliar S6', () => {
+    const dois=[10,10], tres=[9,9,9]
+    const m:Meso={...base,semanas:6,divisao:[[{slotId:'a',nome:'A'}]],progressao:{principais:[dois,dois,dois,dois,tres,dois],auxiliares:[dois,dois,dois,dois,tres,dois]}}
+    const r=planejarPolimento(m,{pct:0,semanas:[5,6],pctPorSemana:{5:0,6:7},alvo:{tipo:'todos'},tipo:'degrau',degraus:0,hoje:'2026-10-15',historico:{meso:m,completos:new Set(),protegidos:new Set(),cargas:{},reps:{}}})
+    expect(prescreverSessao(r.meso,5,1)!.exercicios[0].reps).toEqual(tres)
+    expect(prescreverSessao(r.meso,6,1)!.exercicios[0].reps).toEqual(dois)
+  })
+  it('compara a anterior sem perder a alternativa de remover mais séries', () => {
+    const m:Meso={...base,semanas:6,divisao:[[{slotId:'a',nome:'A'}]],progressao:{principais:Array(6).fill(l),auxiliares:Array(6).fill(l)}}
+    const r=planejarPolimento(m,{pct:0,semanas:[5,6],pctPorSemana:{5:20,6:40},alvo:{tipo:'todos'},tipo:'degrau',degraus:0,minReps:8,hoje:'2026-10-15',historico:{meso:m,completos:new Set(),protegidos:new Set(),cargas:{},reps:{}}})
+    expect(prescreverSessao(r.meso,5,1)!.exercicios[0].reps).toEqual([8,8,8,8])
+    expect(prescreverSessao(r.meso,6,1)!.exercicios[0].reps).toEqual([10,9])
+  })
+  it('considera lateralidade ausente e false equivalentes para exercício comum', () => {
+    const m:Meso={...base,semanas:6,divisao:[[{slotId:'a',nome:'Exercício fictício'}]],trocas:{'5-1-1':{slotId:'a',nome:'Exercício fictício',doisLados:false}},progressao:{principais:[l,l,l,l,[8,8,8,8,8],l],auxiliares:Array(6).fill(l)}}
+    const r=planejarPolimento(m,{pct:7,semanas:[5],alvo:{tipo:'todos'},tipo:'degrau',degraus:0,hoje:'2026-10-15',historico:{meso:m,completos:new Set(),protegidos:new Set(),cargas:{},reps:{}}})
+    expect(prescreverSessao(r.meso,5,1)!.exercicios[0].n).toBeLessThanOrEqual(4)
+  })
+})
+
+it('descarta valores não finitos antes da distribuição', () => {
+  const m:Meso={...base,divisao:[[{slotId:'a',nome:'A'},{slotId:'b',nome:'B'}]],progressaoExercicio:{a:[[10,10],[10,10],[Number.NaN,10]]}}
+  const r=planejarPolimento(m,{pct:20,semanas:[3],alvo:{tipo:'todos'},tipo:'degrau',degraus:0,minSeries:Number.NaN,hoje:'2026-10-15',historico:{meso:m,completos:new Set(),protegidos:new Set(),cargas:{},reps:{}}})
+  expect(r.linhas[0].unidades.every(u=>[u.base,u.meta,u.previsto].every(Number.isFinite))).toBe(true)
+  expect(r.meso.polimentos?.['3-1']?.a).toBeUndefined()
+  expect(prescreverSessao(r.meso,3,1)!.exercicios[1].n).toBeGreaterThan(0)
+})
+
+it('limita simulações de tempo para sete treinos de dez exercícios', () => {
+  const seis=[10,10,10,10,10,10]
+  const m:Meso={...base,frequencia:7,dias:[0,1,2,3,4,5,6],divisao:Array.from({length:7},(_,t)=>Array.from({length:10},(_,i)=>({slotId:`${t}-${i}`,nome:`${t}-${i}`}))),progressao:{principais:Array(5).fill(seis),auxiliares:Array(5).fill(seis)}}
+  const spy=vi.spyOn(sessaoModulo,'prescreverSessao')
+  try {
+    planejarPolimento(m,{pct:50,semanas:[3],alvo:{tipo:'todos'},tipo:'degrau',degraus:0,hoje:'2026-10-15',historico:{meso:m,completos:new Set(),protegidos:new Set(),cargas:{},reps:{}}})
+    expect(spy.mock.calls.length).toBeLessThan(1500)
+  } finally { spy.mockRestore() }
+})
+
+it('após distribuir preserva a prescrição comparável anterior de cada exercício', () => {
+  const m:Meso={...base,semanas:6,divisao:[[{slotId:'a',nome:'A'},{slotId:'b',nome:'B'}]],progressao:{principais:Array(6).fill(l),auxiliares:Array(6).fill(l)}}
+  const r=planejarPolimento(m,{pct:0,semanas:[5,6],pctPorSemana:{5:20,6:40},alvo:{tipo:'todos'},tipo:'degrau',degraus:0,minReps:8,hoje:'2026-10-15',historico:{meso:m,completos:new Set(),protegidos:new Set(),cargas:{},reps:{}}})
+  const vols=(w:number)=>prescreverSessao(r.meso,w,1)!.exercicios.map(e=>e.reps.reduce((a,b)=>a+b,0))
+  expect(vols(6).every((v,i)=>v<=vols(5)[i])).toBe(true)
 })

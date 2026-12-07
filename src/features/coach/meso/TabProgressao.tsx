@@ -153,8 +153,9 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
         : modo === 'red'
           ? reduzirVolume(meso, { pct: Number(reducao) || 0, de: +de, ate: +ate, retorno: +retorno, alvo })
           : pol?.meso ?? meso
-    const depois = resumo(novo)
-    return { antes: resumo(meso), depois, novo, ignorados: modo === 'pol' ? 0 : personalizadosIgnorados(meso, alvo), pol: pol?.linhas ?? [], igual: JSON.stringify(novo) === JSON.stringify(meso), analise: analisarProgressao(depois.map((x) => x.mov)) }
+    const fonte = modo === 'pol' && historicoPronto ? historico.meso : undefined
+    const depois = resumo(novo, fonte)
+    return { antes: resumo(meso, fonte), depois, novo, ignorados: modo === 'pol' ? 0 : personalizadosIgnorados(meso, alvo), pol: pol?.linhas ?? [], igual: JSON.stringify(novo) === JSON.stringify(meso), analise: analisarProgressao(depois.map((x) => x.mov)) }
   }, [meso, modo, pctSemana, reducao, reducaoPol, pausas, semPol, tipoPol, de, ate, retorno, onde, treino, slotId, proposta, degraus, folga, historico, historicoPronto, hoje, pctManual, minSeries, minReps])
 
   // Chips de semana (como o seletor de séries do drop set): um clique liga/desliga.

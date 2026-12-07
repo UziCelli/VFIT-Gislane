@@ -125,6 +125,7 @@ export function CampoNumero({
   const [texto, setTexto] = useState(valor === undefined ? '' : String(valor))
   useEffect(() => setTexto(valor === undefined ? '' : String(valor)), [valor])
   const confirmar = () => {
+    if (texto.trim() === (valor === undefined ? '' : String(valor))) return
     const n = confirmarNumero(texto, min, max, vazio === 'undefined', valor)
     const recusou = n !== valor && onConfirmar(n as number) === false
     const fica = recusou ? valor : n

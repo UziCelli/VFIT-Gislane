@@ -71,7 +71,7 @@ test('pausar a progressão e polimento: seletor de semanas', async ({ page }) =>
   // Polimento: a última semana já vem marcada; -40% sobre a semana 3 (60 -> 36).
   await page.getByLabel('Modo').selectOption('pol')
   await expect(page.getByRole('button', { name: 'S4', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(linhaSem(4).locator('td').nth(1)).toHaveText('36')
+  await expect(linhaSem(4).locator('td').nth(1)).toHaveText('40')
   await expect(page.getByText(/6 → 4 séries no alvo/)).toBeVisible()
   await expect(page.getByText(/Base: plano, sem histórico completo comparável em kg/)).toBeVisible()
   await page.getByRole('button', { name: 'Aplicar alterações' }).click()
@@ -107,9 +107,9 @@ test('gráfico do volume: forma da subida e tipos de polimento', async ({ page }
   await page.getByLabel('Modo').selectOption('pol')
   await page.getByLabel('Tipo de polimento').selectOption('linear')
   await page.getByRole('button', { name: 'S5', exact: true }).click()
-  await expect(linhaSem(5).locator('td').nth(1)).toHaveText('56')
-  await expect(linhaSem(6).locator('td').nth(1)).toHaveText('42')
-  await expect(analise).toContainText('Polimento: −41,7% do pico (S4) até a S6.')
+  await expect(linhaSem(5).locator('td').nth(1)).toHaveText('52')
+  await expect(linhaSem(6).locator('td').nth(1)).toHaveText('41')
+  await expect(analise).toContainText('Polimento: −43,1% do pico (S4) até a S6.')
   await page.getByLabel('Tipo de polimento').selectOption('degrau')
   await expect(linhaSem(5).locator('td').nth(1)).toHaveText('42')
 

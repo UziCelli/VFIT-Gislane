@@ -315,6 +315,63 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
           }
           atual = soma(x.reps.map((r,i) => r * x.peso[i]))
         }
+      }
+      // Avalie a semana inteira depois de impor os limites individuais. A solução anterior
+      // é candidata completa, não um teto aplicado após escolher o total semanal.
+      const editaveis = itensGrupo.filter(x => x.a.inc)
+      const podeReutilizar = editaveis.length > 0 && editaveis.every(x => {
+        const ant = x.comparacao
+        if (!ant || ant.reps.length > nComparavel(x.a) || ant.reps.length < Math.min(nComparavel(x.a), minSeries)) return false
+        return ant.reps.every((r,i) => Number.isFinite(x.kg[i]) && Number.isFinite(x.peso[i]) && r <= x.atual[i] && (minReps === undefined || grupo === 'segundos' ? r === x.atual[i] : r >= Math.min(minReps, x.atual[i])))
+      })
+      if (podeReutilizar) {
+        type Solucao = Map<typeof itens[number], number[]>
+        const escolhida: Solucao = new Map(itensGrupo.map(x => [x, [...x.reps]]))
+        const anteriorCompleta: Solucao = new Map(itensGrupo.map(x => [x, [...(x.a.inc ? x.comparacao!.reps : x.reps)]]))
+        const valor = (solucao: Solucao) => soma(itensGrupo.map(x => soma(solucao.get(x)!.map((r,i) => r * x.kg[i]))))
+        const quantidade = (solucao: Solucao) => soma(itensGrupo.map(x => x.a.inc ? solucao.get(x)!.length : x.a.e.n))
+        const tempo = (solucao: Solucao) => {
+          const antigas = itensGrupo.map(x => [...x.reps])
+          itensGrupo.forEach(x => x.reps.splice(0, x.reps.length, ...solucao.get(x)!))
+          const total = soma([...new Set(itensGrupo.map(x => x.a.t))].map(t => tempoSimulado(t)))
+          itensGrupo.forEach((x,i) => x.reps.splice(0, x.reps.length, ...antigas[i]))
+          return total
+        }
+        const ajustada: Solucao = new Map([...anteriorCompleta].map(([x,reps]) => [x,[...reps]]))
+        if (minReps !== undefined && grupo !== 'segundos') {
+          for (;;) {
+            const atual = valor(ajustada)
+            const opcoes = editaveis.flatMap(x => ajustada.get(x)!.map((r,i) => ({ x, i, r, erro: Math.abs(atual - x.kg[i] - alvoGrupo) })).filter(o => o.r > Math.min(minReps, o.x.atual[o.i]) && o.erro < Math.abs(atual - alvoGrupo) - 1e-8))
+              .sort((a,b) => a.erro - b.erro || b.r - a.r || b.i - a.i)
+            if (!opcoes.length) break
+            ajustada.get(opcoes[0].x)![opcoes[0].i]--
+          }
+        }
+        const adicional = metas.find(m => m.semana === w)!.adicional
+        const equivalentes = itensGrupo.every(x => {
+          const ant = x.comparacao
+          if (!ant) return false
+          const e = ant.e
+          return e.n === x.a.e.n && e.pausaS === x.a.e.pausaS && e.rotulo === x.a.e.rotulo && JSON.stringify(e.reps) === JSON.stringify(x.a.e.reps) && JSON.stringify(e.drops) === JSON.stringify(x.a.e.drops) && ant.peso.every((v,i) => v === x.peso[i])
+        })
+        let melhor = escolhida
+        if (Math.abs(adicional) < 1e-8 && equivalentes) melhor = anteriorCompleta
+        else {
+          for (const candidata of [anteriorCompleta, ajustada]) {
+            const erro = Math.abs(valor(candidata) - alvoGrupo), erroMelhor = Math.abs(valor(melhor) - alvoGrupo)
+            const tempoC = tempo(candidata), tempoM = tempo(melhor)
+            const dominada = tempoC > tempoM + 1e-8 && quantidade(candidata) > quantidade(melhor) && valor(candidata) < valor(melhor)
+            const evitaAlongamento = tempoC < tempoM - 1e-8 && quantidade(candidata) < quantidade(melhor) && valor(candidata) > valor(melhor)
+            if (!dominada && (evitaAlongamento || erro < erroMelhor - 1e-8 || (Math.abs(erro - erroMelhor) < 1e-8 && (tempoC < tempoM - 1e-8 || (Math.abs(tempoC - tempoM) < 1e-8 && quantidade(candidata) < quantidade(melhor)))))) melhor = candidata
+          }
+        }
+        itensGrupo.forEach(x => x.reps.splice(0, x.reps.length, ...melhor.get(x)!))
+      }
+      for (const x of itensGrupo) {
+        const ant = x.comparacao
+        if (!ant) continue
+        const atual = soma(x.reps.map((r,i) => r * x.peso[i]))
+        const limite = soma(ant.reps.map((r,i) => r * ant.peso[i]))
         if (atual > limite + 1e-8 && !aumentos.includes(grupo)) aumentos.push(grupo)
       }
     }

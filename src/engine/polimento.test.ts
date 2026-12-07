@@ -481,3 +481,46 @@ it('após distribuir preserva a prescrição comparável anterior de cada exerc�
   const vols=(w:number)=>prescreverSessao(r.meso,w,1)!.exercicios.map(e=>e.reps.reduce((a,b)=>a+b,0))
   expect(vols(6).every((v,i)=>v<=vols(5)[i])).toBe(true)
 })
+
+describe('quarta revisão: solução semanal efetiva', () => {
+  const somaReps=(s:NonNullable<ReturnType<typeof prescreverSessao>>) => s.exercicios.reduce((n,e)=>n+e.reps.reduce((a,b)=>a+b,0),0)
+  const series=(s:NonNullable<ReturnType<typeof prescreverSessao>>) => s.exercicios.reduce((n,e)=>n+e.n,0)
+  function caso(a:number[],b:number[],p1:number,p2:number,minReps:number) {
+    const m:Meso={...base,semanas:6,divisao:[[{slotId:'a',nome:'A'},{slotId:'b',nome:'B'}]],progressaoExercicio:{a:Array(6).fill(a),b:Array(6).fill(b)}}
+    return planejarPolimento(m,{pct:0,semanas:[5,6],pctPorSemana:{5:p1,6:p2},alvo:{tipo:'todos'},tipo:'degrau',degraus:0,minReps,hoje:'2026-10-15',historico:{meso:m,completos:new Set(),protegidos:new Set(),cargas:{},reps:{}}})
+  }
+  it('mantém 50 movimentos, 5 séries e 19min50s com zero adicional', () => {
+    const r=caso([12,12,12],[9,9,9,9],30,0,6)
+    const s5=prescreverSessao(r.meso,5,1)!,s6=prescreverSessao(r.meso,6,1)!
+    expect([somaReps(s5),series(s5),s5.tempoMin]).toEqual([50,5,expect.closeTo(19+50/60)])
+    expect(s6.exercicios.map(e=>e.reps)).toEqual(s5.exercicios.map(e=>e.reps))
+    expect([somaReps(s6),series(s6),s6.tempoMin]).toEqual([50,5,expect.closeTo(19+50/60)])
+  })
+  it('aproxima 78,12 com 78 movimentos e 23min18s após 20% e 7%', () => {
+    const r=caso([10,10,10,10,10],[11,11,11,11,11],20,7,8)
+    const s5=prescreverSessao(r.meso,5,1)!,s6=prescreverSessao(r.meso,6,1)!
+    expect(r.linhas[1].metaPct).toBeCloseTo(25.6)
+    expect(105 * (1-r.linhas[1].metaPct/100)).toBeCloseTo(78.12)
+    expect([somaReps(s5),series(s5),s5.tempoMin]).toEqual([84,8,expect.closeTo(23+24/60)])
+    expect([somaReps(s6),series(s6),s6.tempoMin]).toEqual([78,8,expect.closeTo(23+18/60)])
+    expect(s6.exercicios.every((e,i)=>e.reps.reduce((a,b)=>a+b,0)<=s5.exercicios[i].reps.reduce((a,b)=>a+b,0))).toBe(true)
+  })
+})
+
+it('mantém invariantes em combinações determinísticas de cortes e pisos', () => {
+  for (const nA of [2,3,4]) for (const nB of [2,4]) for (const reps of [9,12]) for (const extra of [0,7]) {
+    const a=Array(nA).fill(reps),b=Array(nB).fill(reps+1)
+    const m:Meso={...base,semanas:6,divisao:[[{slotId:'a',nome:'A'},{slotId:'b',nome:'B'}]],progressaoExercicio:{a:Array(6).fill(a),b:Array(6).fill(b)}}
+    const r=planejarPolimento(m,{pct:0,semanas:[5,6],pctPorSemana:{5:20,6:extra},alvo:{tipo:'todos'},tipo:'degrau',degraus:0,minSeries:1,minReps:6,hoje:'2026-10-15',historico:{meso:m,completos:new Set(),protegidos:new Set(),cargas:{},reps:{}}})
+    const s5=prescreverSessao(r.meso,5,1)!,s6=prescreverSessao(r.meso,6,1)!
+    const total=(s:typeof s5)=>s.exercicios.reduce((v,e)=>v+e.reps.reduce((x,y)=>x+y,0),0)
+    if (extra===0) expect(s6.exercicios.map(e=>e.reps)).toEqual(s5.exercicios.map(e=>e.reps))
+    const meta=(nA*reps+nB*(reps+1))*0.8*(1-extra/100)
+    if (Math.abs(total(s5)-meta)<=Math.abs(total(s6)-meta)+1e-8) expect(s6.tempoMin).toBeLessThanOrEqual(s5.tempoMin+1e-8)
+    for (const s of [s5,s6]) {
+      expect(Number.isFinite(s.tempoMin)).toBe(true)
+      s.exercicios.forEach((e,i)=>{expect(e.n).toBeGreaterThanOrEqual(1);expect(e.n).toBeLessThanOrEqual(i===0?nA:nB);expect(e.reps.every((r,j)=>Number.isFinite(r)&&r>=6&&r<=(i===0?a[j]:b[j]))).toBe(true)})
+    }
+    expect(r.linhas.flatMap(x=>x.unidades).every(u=>[u.base,u.meta,u.previsto].every(Number.isFinite))).toBe(true)
+  }
+})

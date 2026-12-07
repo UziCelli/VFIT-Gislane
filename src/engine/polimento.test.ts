@@ -13,11 +13,18 @@ const base: Meso = {
   divisao: [[{ slotId: 'sup', nome: 'Supino Reto Barra' }, { slotId: 'flex', nome: 'Flexão de Braços' }]],
   progressao: { principais: [l,l,l,l,l], auxiliares: [l,l,l,l,l] },
 }
+function comCopia(m: Meso): Meso {
+  const prescricoesRegistradas = Object.fromEntries([1,2].flatMap(w => Array.from({length:m.frequencia}, (_,i) => {
+    const t = i + 1, sessao = prescreverSessao(m,w,t)!
+    return [`${w}-${t}`, {versao:1 as const, sessao, metodos:metodosDaSessao(m,w,t)}]
+  })))
+  return {...m, prescricoesRegistradas}
+}
 function plano(meso = base, { degraus = 0, folga = 0, semanas = [3], parcial = false, protegidos = [] as string[] }: { degraus?: 0|1|2; folga?: number; semanas?: number[]; parcial?: boolean; protegidos?: string[] } = {}) {
   return planejarPolimento(meso, {
     pct: 40, semanas, alvo: { tipo: 'todos' }, tipo: 'degrau', degraus, folga, minReps: 1, hoje: '2026-10-15',
     historico: {
-      meso, completos: new Set(['1-1','2-1']), protegidos: new Set(['1-1','2-1',...protegidos]),
+      meso: comCopia(meso), completos: new Set(['1-1','2-1']), protegidos: new Set(['1-1','2-1',...protegidos]),
       cargas: { '1-1': { sup: [50,50,50,50] }, '2-1': { sup: [50,50,50,50] } },
       reps: parcial ? {} : { '1-1': { sup: l }, '2-1': { sup: l } }, semKgNoPlano: e => e.slot.slotId === 'flex',
     },
@@ -95,7 +102,7 @@ describe('polimento com meta de volume e tempo', () => {
     const cargas = docsParaRegistros(registros), lados = docsParaLados(registros), reps = docsParaRegistrosReps(registros)
     const { meso, linhas } = planejarPolimento(m, {
       pct: 40, semanas: [3], alvo: { tipo: 'todos' }, tipo: 'degrau', degraus: 1, minReps: 1, hoje: '2026-10-15',
-      historico: { meso: m, completos: new Set(['2-1']), protegidos: new Set(['2-1']), cargas, lados, reps },
+      historico: { meso: comCopia(m), completos: new Set(['2-1']), protegidos: new Set(['2-1']), cargas, lados, reps },
     })
     expect(prescreverSessao(meso, 3, 1)?.exercicios[0].reps).toEqual([8, 8, 8])
     expect(linhas[0]).toMatchObject({ metaKg: total * 24, previstoKg: previsto })
@@ -122,7 +129,7 @@ describe('polimento com meta de volume e tempo', () => {
     const m = { ...base, metodos: [drop, rest, vizinho, semanaNormal] }
     const resultado = (folga: number, degraus: 0 | 1, protegidos: string[] = []) => planejarPolimento(m, {
       pct: 40, semanas: [3], alvo: { tipo: 'exercicio', slotId: 'sup' }, tipo: 'degrau', folga, degraus, minReps: 1, hoje: '2026-10-15',
-      historico: { meso: m, completos: new Set(['2-1']), protegidos: new Set(protegidos), cargas: { '2-1': { sup: [50,50,50,50] } }, reps: { '2-1': { sup: l } } },
+      historico: { meso: comCopia(m), completos: new Set(['2-1']), protegidos: new Set(protegidos), cargas: { '2-1': { sup: [50,50,50,50] } }, reps: { '2-1': { sup: l } } },
     })
     const { meso, linhas } = resultado(3, 0)
     const salvo = docParaMeso(mesoParaDoc(meso))
@@ -187,7 +194,7 @@ describe('polimento: pisos, % por semana e limpeza', () => {
     const a = plano().meso
     const m = planejarPolimento(base, {
       pct: 40, semanas: [3], alvo: { tipo: 'todos' }, tipo: 'degrau', degraus: 0, hoje: '2026-10-15', pctPorSemana: { 3: 20 },
-      historico: { meso: base, completos: new Set(['1-1','2-1']), protegidos: new Set(['1-1','2-1']), cargas: { '1-1': { sup: [50,50,50,50] }, '2-1': { sup: [50,50,50,50] } }, reps: { '1-1': { sup: l }, '2-1': { sup: l } }, semKgNoPlano: e => e.slot.slotId === 'flex' },
+      historico: { meso: comCopia(base), completos: new Set(['1-1','2-1']), protegidos: new Set(['1-1','2-1']), cargas: { '1-1': { sup: [50,50,50,50] }, '2-1': { sup: [50,50,50,50] } }, reps: { '1-1': { sup: l }, '2-1': { sup: l } }, semKgNoPlano: e => e.slot.slotId === 'flex' },
     }).meso
     const soma = (x: Meso) => prescreverSessao(x,3,1)!.exercicios[0].reps.reduce((s, r) => s + r, 0)
     expect(soma(m)).toBeGreaterThan(soma(a))
@@ -283,4 +290,65 @@ it('recusa histórico de máquina diferente mesmo com o mesmo exercício', () =>
   const m: Meso = {...base, divisao:[[{slotId:'sup',nome:'Máquina',maquina:a}]], trocas:{'2-1-1':{slotId:'sup',nome:'Máquina',maquina:b}}}
   const r = planejarPolimento(m, {pct:40, semanas:[3], alvo:{tipo:'todos'}, tipo:'degrau', degraus:0, hoje:'2026-10-15', historico:{meso:m,completos:new Set(['2-1']),protegidos:new Set(['2-1']),cargas:{'2-1':{sup:[50,50,50,50]}},reps:{'2-1':{sup:l}}}})
   expect(r.linhas[0]).toMatchObject({base:[],metaKg:null,medidos:0})
+})
+
+describe('contraexemplos da revisão', () => {
+  const maq = {ref:'a',nome:'A',tipo:'maquina' as const,unidade:'kg' as const,incremento:5}
+  it('mantém teto de séries ao trocar a máquina, sem atribuir kg desconhecidos', () => {
+    const m: Meso = {...base, semanas:6, divisao:[[{slotId:'leg',nome:'Leg Press 45',maquina:maq}]], trocas:{'5-1-1':{slotId:'leg',nome:'Leg Press 45',maquina:{...maq,ref:'b'}}}, progressao:{principais:[l,l,l,l,[8,8,8,8,8],l],auxiliares:[l,l,l,l,l,l]}}
+    const r = planejarPolimento(m,{pct:7,semanas:[5],alvo:{tipo:'todos'},tipo:'degrau',degraus:0,hoje:'2026-10-15',historico:{meso:m,completos:new Set(),protegidos:new Set(),cargas:{},reps:{}}})
+    expect(prescreverSessao(r.meso,5,1)!.exercicios[0].n).toBeLessThanOrEqual(4)
+    expect(r.linhas[0].metaKg).toBeNull()
+  })
+  it('distribui duas séries entre treinos equivalentes', () => {
+    const slots = (t: number) => Array.from({length:4},(_,i)=>({slotId:`${t}-${i}`,nome:`Exercício ${t}-${i}`}))
+    const m: Meso = {...base,frequencia:2,dias:[1,4],divisao:[slots(1),slots(2)]}
+    const r=planejarPolimento(m,{pct:6.25,semanas:[3],alvo:{tipo:'todos'},tipo:'degrau',degraus:0,hoje:'2026-10-15',historico:{meso:m,completos:new Set(),protegidos:new Set(),cargas:{},reps:{}}})
+    expect([1,2].map(t=>prescreverSessao(r.meso,3,t)!.exercicios.reduce((n,e)=>n+e.n,0))).toEqual([15,15])
+  })
+  it('escolhe a série que melhor atende a meta em kg', () => {
+    const m: Meso = {...base,divisao:[[{slotId:'a',nome:'A'}, {slotId:'b',nome:'B'}]]}
+    const r=planejarPolimento(m,{pct:10,semanas:[3],alvo:{tipo:'todos'},tipo:'degrau',degraus:0,hoje:'2026-10-15',historico:{meso:comCopia(m),completos:new Set(['2-1']),protegidos:new Set(['2-1']),cargas:{'2-1':{a:[75,75,75,75],b:[50,50,50,50]}},reps:{'2-1':{a:l,b:l}}}})
+    expect(prescreverSessao(r.meso,3,1)!.exercicios.map(e=>e.n)).toEqual([4,3])
+    expect(r.linhas[0].previstoKg).toBe(4500)
+  })
+  it('escolhe a repetição com menor erro, inclusive parar', () => {
+    const m: Meso = {...base,divisao:[[{slotId:'a',nome:'A'}, {slotId:'b',nome:'B'}]],progressao:{principais:[[10],[10],[10],[10],[10]],auxiliares:[[10],[10],[10],[10],[10]]}}
+    const r=planejarPolimento(m,{pct:1,semanas:[3],alvo:{tipo:'todos'},tipo:'degrau',degraus:0,minReps:1,hoje:'2026-10-15',historico:{meso:comCopia(m),completos:new Set(['2-1']),protegidos:new Set(['2-1']),cargas:{'2-1':{a:[100],b:[10]}},reps:{'2-1':{a:[10],b:[10]}}}})
+    expect(prescreverSessao(r.meso,3,1)!.exercicios.map(e=>e.reps)).toEqual([[10],[9]])
+    expect(r.linhas[0].previstoKg).toBe(1090)
+  })
+  it('usa a amostra completa de um exercício sem inventar a do outro', () => {
+    const m: Meso={...base,divisao:[[{slotId:'a',nome:'A'}, {slotId:'b',nome:'B'}]]}
+    const op={pct:25,semanas:[3],alvo:{tipo:'todos'} as const,tipo:'degrau' as const,degraus:0 as const,hoje:'2026-10-15',historico:{meso:comCopia(m),completos:new Set(['2-1']),protegidos:new Set(['2-1']),cargas:{'2-1':{a:[50,50,50,50]}},reps:{'2-1':{a:l}}}}
+    expect(planejarPolimento(m,op).linhas[0]).toMatchObject({medidos:1,base:[2]})
+    expect(planejarPolimento(m,{...op,historico:{...op.historico,meso:m}}).linhas[0]).toMatchObject({medidos:0,base:[],metaKg:null})
+  })
+  it('não aplica piso de reps à isometria', () => {
+    const m: Meso={...base,divisao:[[{slotId:'p',nome:'Prancha Frontal Isométrica (cotovelos)'}]],progressaoExercicio:{p:[[30,30,30],[30,30,30],[30,30,30],[30,30,30],[30,30,30]]}}
+    const r=planejarPolimento(m,{pct:80,semanas:[3],alvo:{tipo:'todos'},tipo:'degrau',degraus:0,minSeries:3,minReps:8,hoje:'2026-10-15',historico:{meso:m,completos:new Set(),protegidos:new Set(),cargas:{},reps:{}}})
+    expect(prescreverSessao(r.meso,3,1)!.exercicios[0].reps).toEqual([30,30,30])
+  })
+  it('não suspende método nem grava degrau para máquina por nível', () => {
+    const nivel={ref:'n',nome:'N',tipo:'maquina' as const,unidade:'nivel' as const,niveis:10}
+    const metodo={ativo:true,semana:3,treino:1,exercicio:1,metodo:'Dropset' as const,escopo:'Todas as séries' as const}
+    const m: Meso={...base,divisao:[[{slotId:'a',nome:'A',maquina:nivel}]],metodos:[metodo]}
+    const r=planejarPolimento(m,{pct:0,semanas:[3],alvo:{tipo:'todos'},tipo:'degrau',degraus:1,hoje:'2026-10-15',historico:{meso:m,completos:new Set(),protegidos:new Set(),cargas:{},reps:{}}})
+    expect(metodosDaSessao(r.meso,3,1)).toEqual([metodo])
+    expect(r.meso.polimentos?.['3-1']?.a).toBeUndefined()
+  })
+  it('tenta evitar aumento futuro com séries, e mostra quando o piso impede', () => {
+    const m:Meso={...base,semanas:6,divisao:[[{slotId:'a',nome:'A'}]],progressao:{principais:[l,l,l,l,l,[11,11,11,11]],auxiliares:[l,l,l,l,l,l]}}
+    const op={pct:0,semanas:[5,6],pctPorSemana:{5:25,6:0},alvo:{tipo:'todos'} as const,tipo:'degrau' as const,degraus:0 as const,hoje:'2026-10-15',historico:{meso:m,completos:new Set<string>(),protegidos:new Set<string>(),cargas:{},reps:{}}}
+    const r=planejarPolimento(m,{...op,minSeries:2})
+    expect(r.linhas[1].unidades[0].previsto).toBeLessThanOrEqual(r.linhas[0].unidades[0].previsto)
+    const piso=planejarPolimento(m,{...op,minSeries:3})
+    expect(piso.linhas[1].unidades[0].previsto).toBeGreaterThan(piso.linhas[0].unidades[0].previsto)
+    expect(piso.linhas[1].aumentos).toEqual(['movimentos'])
+  })
+  it('conta sessão protegida no denominador e no previsto', () => {
+    const m:Meso={...base,frequencia:2,dias:[1,4],divisao:[[{slotId:'a',nome:'A'}],[{slotId:'b',nome:'B'}]]}
+    const r=planejarPolimento(m,{pct:25,semanas:[3],alvo:{tipo:'todos'},tipo:'degrau',degraus:0,hoje:'2026-10-15',historico:{meso:m,completos:new Set(),protegidos:new Set(['3-2']),cargas:{},reps:{}}})
+    expect(r.linhas[0].unidades[0]).toMatchObject({base:80,previsto:70,cobertura:2,total:2})
+  })
 })

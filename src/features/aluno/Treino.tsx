@@ -265,8 +265,9 @@ function Nota({ uid, nome, texto, em, outras, sessao }: { uid: string; nome: str
   }
   const data = dataDaNota(em)
   const fechado = texto ? (
-    <div className="mb-3 flex items-start gap-1 border-l-2 border-marca-500/50 pl-3">
-      <button onClick={abrir} aria-label={`Editar anotação de ${nome}`} className="flex min-h-11 min-w-0 flex-1 items-start justify-between gap-3 py-1 text-left text-sm text-slate-300">
+    // Lápis e lixeira na mesma altura, centrados no bloco da anotação (texto + data), mesmo com texto de várias linhas.
+    <div className="mb-3 flex items-center gap-1 border-l-2 border-marca-500/50 pl-3">
+      <button onClick={abrir} aria-label={`Editar anotação de ${nome}`} className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 py-1 text-left text-sm text-slate-300">
         <span className="min-w-0">
           <span className="block break-words">{texto}</span>
           <span className="mt-0.5 block text-[11px] text-slate-500">{data}</span>

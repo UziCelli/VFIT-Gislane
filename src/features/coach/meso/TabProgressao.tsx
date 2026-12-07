@@ -326,11 +326,12 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
             {p.unidades.map(u => <span key={u.nome}> {u.nome}: base {fmt(u.base)}, meta {fmt(u.meta)}, previsto {fmt(u.previsto)} · redução prevista {fmt(u.base ? (1 - u.previsto / u.base) * 100 : 0)}% · diferença {fmt(u.previsto - u.meta)} · cobertura {u.cobertura}/{u.total} exercícios selecionados.</span>)}
             {p.tempos.map(t => <span key={t.treino}> T{t.treino}: plano {fmtMin(t.plano)}, referência S{p.semanaReferencia} {fmtMin(t.referencia)}, previsto {fmtMin(t.previsto)}.{t.previsto >= t.plano && ' Não encurtou frente ao plano.'}{t.previsto >= t.referencia && ' Não encurtou frente à referência.'}</span>)}
             {p.aumentos.length > 0 && <span className="text-amber-200"> Previsão aumentou em relação à semana anterior ({p.aumentos.join(', ')}); os limites impediram evitar o aumento.</span>}
+            {p.dropsProtegidos > 0 && ` ${p.dropsProtegidos} etapa(s) de dropset em itens preservados incluída(s) nos movimentos.`}
             {p.semIntensificadores > 0 && ` ${p.semIntensificadores} exercício(s) sem dropset/rest-pause nesta sessão.`}
             {p.metaPct > 0 && p.tempoDepois >= p.tempoAntes && <span className="text-amber-200"> A semana não ficou mais curta que o plano futuro.</span>}
             {p.metaPct > 0 && p.tempoReferencia > 0 && p.tempoDepois >= p.tempoReferencia && <span className="text-amber-200"> Não ficou mais curta que a S{p.semanaReferencia} ({fmtMin(p.tempoReferencia)}).</span>}
             {p.semSeries.length > 0 && <span className="text-amber-200"> Sem séries na prescrição original da semana: {p.semSeries.join('; ')}.</span>}
-            {p.ignorados > 0 && ` ${p.ignorados} item(ns) intacto(s), fora do polimento: histórico, sessão editada ou método não compatível.`}
+            {p.ignorados > 0 && ` ${p.ignorados} item(ns) intacto(s), fora do polimento: histórico, sessão editada ou método não compatível. Sua redução não é transferida aos demais; isso pode limitar o resultado semanal.`}
           </li>)}
         </ul>
       )}

@@ -1,13 +1,14 @@
 version: 2
-# Uma vez por mês. Atualizações pequenas (minor/patch) chegam juntas num PR só;
-# o workflow dependabot-juntar.yml junta sozinho com tudo verde. Versão grande (major) vem em
-# PR próprio e não é juntada: o Claude aponta o risco e avisa o Victor (ver AGENTS.md).
+# Uma vez por mês (menos PRs e menos rodadas de CI que o semanal). Atualizações pequenas (minor/patch) chegam
+# juntas num PR só por ecossistema; o workflow dependabot-juntar.yml junta sozinho com tudo verde. Versão grande
+# (major) vem em PR próprio e não é juntada: o Claude aponta o risco e avisa o Victor (ver AGENTS.md).
+# No máximo 3 PRs abertos por ecossistema, para não haver tempestade de CI. Regras: .github/AI_WORKFLOW_RULES.md.
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: monthly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
     groups:
       pequenas:
         update-types: [minor, patch]
@@ -15,7 +16,7 @@ updates:
     directory: /
     schedule:
       interval: monthly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
     groups:
       pequenas:
         update-types: [minor, patch]

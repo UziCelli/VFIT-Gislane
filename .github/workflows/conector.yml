@@ -29,6 +29,7 @@ jobs:
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Confirmar versão atual e publicação compatível sem bloquear a fila
         env:
@@ -131,6 +132,7 @@ jobs:
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       # O segredo só entra nas etapas que precisam dele (nunca na instalação de dependências).
       - name: Aguardar configuração do App Check da Gislane

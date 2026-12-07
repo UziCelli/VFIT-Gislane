@@ -25,6 +25,35 @@ function plano(meso = base, { degraus = 0, folga = 0, semanas = [3], parcial = f
 }
 
 describe('polimento com meta de volume e tempo', () => {
+  it('não leva a quinta série da progressão normal para a semana polida', () => {
+    const cinco = [8, 8, 8, 8, 8]
+    const m: Meso = {
+      ...base, semanas: 6,
+      divisao: [[{ slotId: 'leg', nome: 'Leg Press 45' }]],
+      progressao: { principais: [l,l,l,l,l,cinco], auxiliares: [l,l,l,l,l,cinco] },
+    }
+    const { meso, linhas } = planejarPolimento(m, {
+      pct: 80, semanas: [5,6], alvo: { tipo: 'todos' }, tipo: 'expLenta', degraus: 0, minSeries: 3,
+      hoje: '2026-10-15', historico: { meso: m, completos: new Set(), protegidos: new Set(), cargas: {}, reps: {} },
+    })
+    expect(linhas[0].metaPct).toBeCloseTo(54.33, 1)
+    expect(linhas[1]).toMatchObject({ metaPct: 80, semanaReferencia: 4, plano: 5, aplicado: 3, semSeries: [] })
+    expect(prescreverSessao(meso,6,1)?.exercicios[0].n).toBe(3)
+    const leve = planejarPolimento(m, {
+      pct: 7, semanas: [5,6], alvo: { tipo: 'todos' }, tipo: 'degrau', degraus: 0, minSeries: 3,
+      hoje: '2026-10-15', historico: { meso: m, completos: new Set(), protegidos: new Set(), cargas: {}, reps: {} },
+    })
+    expect(prescreverSessao(leve.meso,6,1)?.exercicios[0].n).toBe(4)
+    expect(prescreverSessao(m,6,1)?.exercicios[0].n).toBe(5)
+  })
+  it('identifica exercício já sem prescrição na semana, sem fabricar séries', () => {
+    const m: Meso = {
+      ...base, divisao: [[{ slotId: 'leg', nome: 'Leg Press 45' }]],
+      progressaoExercicio: { leg: [l,l,[],l,l] },
+    }
+    expect(plano(m).linhas[0].semSeries).toEqual(['T1: Leg Press 45'])
+    expect(prescreverSessao(plano(m).meso,3,1)?.exercicios[0].n).toBe(0)
+  })
   it('4 × 10 × 50 kg → 3 × 8 × 50 kg, 1.200 kg e menos tempo; volume parcial tem escopo explícito', () => {
     const { meso, linhas } = plano()
     expect(seriesPolimento(l,[50,50,50,50],1200)).toEqual([8,8,8])

@@ -75,7 +75,7 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
   const marcas = [...new Set(semanas)].filter(w => Number.isInteger(w) && w >= 2 && w <= meso.semanas).sort((a,b) => a-b)
   const polimentos = { ...meso.polimentos }
   const treinos = qtdTreinos(meso)
-  const linhas: { semana: number; plano: number; aplicado: number; metaKg: number | null; previstoKg: number | null; base: number[]; ignorados: number; semIntensificadores: number; medidos: number; tempoAntes: number; tempoDepois: number }[] = []
+  const linhas: { semana: number; metaPct: number; semanaReferencia: number; tempoReferencia: number; semSeries: string[]; plano: number; aplicado: number; metaKg: number | null; previstoKg: number | null; base: number[]; ignorados: number; semIntensificadores: number; medidos: number; tempoAntes: number; tempoDepois: number }[] = []
   const normal = { ...meso, polimentos: {} }
   const manual = Object.values(pctPorSemana ?? {}).some(v => v > 0)
   if (!marcas.length || !(pct >= 0 && pct <= 100)) return { meso, linhas }
@@ -117,6 +117,7 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
       else delete polimentos[a.k]
     }
     const trataveis = alvos.filter(a => a.inc)
+    const nComparavel = (a: typeof alvos[number]) => queda && a.ref ? Math.min(a.e.n, a.ref.n) : a.e.n
     const candidatas = trataveis.filter(a => !isometrico(a.e.slot) && !h.semKgNoPlano?.(a.e))
     const base: { w: number; amostras: { kg: number[]; reps: number[] }[] }[] = []
     for (let b = ref; candidatas.length && b >= Math.max(1,ref-4) && base.length < 3; b--) {
@@ -125,7 +126,7 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
       const amostras = candidatas.map(a => {
         const k = chave(b,a.t)
         const e = sess[a.t-1]?.exercicios.find(x => comparavel(x,a.e) && comum(x) && x.polimento == null)
-        if (!e || e.n < a.e.n || h.meso.historicoIncerto?.includes(k) || h.semKg?.(k,e)) return null
+        if (!e || e.n < nComparavel(a) || h.meso.historicoIncerto?.includes(k) || h.semKg?.(k,e)) return null
         const kg = (h.cargas[k]?.[e.slot.slotId] ?? []).slice(0,e.n)
         const reps = (h.reps[k]?.[e.slot.slotId] ?? []).slice(0,e.n)
         return kg.length === e.n && reps.length === e.n && Array.from(kg).every(valida) && Array.from(reps).every(valida) ? { kg: kg as number[], reps: reps as number[] } : null
@@ -136,7 +137,8 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
     for (const a of trataveis) {
       const atual = a.viraReta ? a.e.repsBase ?? movimentos(a.e) : movimentos(a.e)
       const refReps = a.ref ? movimentos(a.ref) : atual
-      const reps = atual.map((v,i) => Math.min(v, refReps[i] ?? v))
+      // A semana polida não carrega séries extras da progressão futura.
+      const reps = atual.slice(0, nComparavel(a)).map((v,i) => Math.min(v, refReps[i] ?? v))
       const idx = candidatas.indexOf(a)
       const amostras = idx >= 0 ? base.map(b => b.amostras[idx]) : []
       const kg = reps.map((_,i) => amostras.length ? soma(amostras.map(x => x.kg[i])) / amostras.length : 1)
@@ -173,7 +175,9 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
       polimentos[a.k] = { ...polimentos[a.k], [a.e.slot.slotId]: entrada }
     }
     const somaTempo = (m: Meso) => soma(treinos.map(t => prescreverSessao(m,w,t)?.tempoMin ?? 0))
-    linhas.push({ semana:w, plano, aplicado, metaKg:base.length ? metaKg : null, previstoKg:base.length ? previstoKg : null, base:base.map(b=>b.w), ignorados:alvos.length-trataveis.length, semIntensificadores:trataveis.filter(a => a.viraReta).length, medidos:base.length ? candidatas.length : 0, tempoAntes:somaTempo(normal), tempoDepois:somaTempo({...meso,polimentos}) })
+    const tempoReferencia = soma(treinos.map(t => prescreverSessao(normal,ref,t)?.tempoMin ?? 0))
+    const semSeries = alvos.filter(a => a.podeMudar && a.e.n === 0).map(a => `T${a.t}: ${a.e.slot.nome}`)
+    linhas.push({ semana:w, metaPct:queda, semanaReferencia:ref, tempoReferencia, semSeries, plano, aplicado, metaKg:base.length ? metaKg : null, previstoKg:base.length ? previstoKg : null, base:base.map(b=>b.w), ignorados:alvos.length-trataveis.length, semIntensificadores:trataveis.filter(a => a.viraReta).length, medidos:base.length ? candidatas.length : 0, tempoAntes:somaTempo(normal), tempoDepois:somaTempo({...meso,polimentos}) })
   }
   return { meso: meso.polimentos || Object.keys(polimentos).length ? { ...meso, polimentos } : meso, linhas }
 }

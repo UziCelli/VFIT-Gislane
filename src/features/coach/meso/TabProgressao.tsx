@@ -258,7 +258,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
             {semPol.length > 0 && (
               <div className={`${rot} col-span-2`}>
                 <span className="flex items-center justify-between gap-2">
-                  Divisão por semana (% de queda)
+                  Meta de redução por semana (%)
                   {Object.keys(pctManual).length > 0 && (
                     <button type="button" className="toque text-xs text-marca-300 underline" onClick={() => setPctManual({})}>voltar ao automático</button>
                   )}
@@ -320,9 +320,11 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
       {modo === 'pol' && previa.pol.length > 0 && (
         <ul className="mt-3 space-y-2 text-sm">
           {previa.pol.map(p => <li key={p.semana}>
-            <strong>S{p.semana}:</strong> {p.plano} → {p.aplicado} séries no alvo · semana estimada {fmtMin(p.tempoAntes)} → {fmtMin(p.tempoDepois)}.
+            <strong>S{p.semana}:</strong> meta de redução {fmt(p.metaPct)}% (não é a queda realizada) · {p.plano} → {p.aplicado} séries no alvo · semana estimada {fmtMin(p.tempoAntes)} → {fmtMin(p.tempoDepois)}.
             {' '}{p.metaKg == null ? 'Base: plano, sem histórico completo comparável em kg.' : `Base: ${p.base.map(w => `S${w}`).join(', ')} (registros completos). Meta ≈ ${fmt(p.metaKg)} kg; estimativa ≈ ${fmt(p.previstoKg!)} kg após o degrau (estimativa pela média e pelo tipo de aparelho), em ${p.medidos} exercício(s) com histórico em kg; os demais seguem a base do plano.`}
             {p.semIntensificadores > 0 && ` ${p.semIntensificadores} exercício(s) sem dropset/rest-pause nesta sessão.`}
+            {p.metaPct > 0 && p.tempoReferencia > 0 && p.tempoDepois >= p.tempoReferencia && <span className="text-amber-200"> Não ficou mais curta que a S{p.semanaReferencia} ({fmtMin(p.tempoReferencia)}).</span>}
+            {p.semSeries.length > 0 && <span className="text-amber-200"> Sem séries na prescrição original da semana: {p.semSeries.join('; ')}.</span>}
             {p.ignorados > 0 && ` ${p.ignorados} item(ns) intacto(s), fora do polimento: histórico, sessão editada ou método não compatível.`}
           </li>)}
         </ul>

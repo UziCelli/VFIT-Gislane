@@ -183,7 +183,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
     const limite = meso.tempoLimiteMin
     const pior = Math.max(...previa.depois.map((x) => x.tempo))
     if (limite && pior > limite && !confirm(`Vai passar do tempo limite: treino previsto ${fmtMin(pior)} (limite ${limite}). Aplicar mesmo assim?`)) return
-    onAtualizar({ ...previa.novo, receita: previa.novo.receita }) // `receita` explícito: some do editor quando não há
+    onAtualizar({ ...previa.novo, receita: previa.novo.receita, progressaoExercicio: previa.novo.progressaoExercicio ?? {} }) // `receita` explícito: some do editor quando não há
   }
 
   const sel = `${campoBase} w-full px-2 py-1.5`
@@ -370,7 +370,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
               {meso.receita!.ops.map((o, i) => (
                 <li key={i} className="flex items-center justify-between gap-2">
                   <span>{o.tipo === 'prog' ? `Progressão ${o.pct}% · S${o.de}–S${o.ate}${o.pausas.length ? ` · pausa ${o.pausas.map((w) => `S${w}`).join(', ')}` : ''}` : `Redução ${o.pct}% · S${o.de}–S${o.ate} · volta ${o.retorno} sem.`}</span>
-                  <Botao onClick={() => { const n = removerDaReceita(meso, i); onAtualizar({ ...n, receita: n.receita }) }}>Desfazer</Botao>
+                  <Botao onClick={() => { const n = removerDaReceita(meso, i); onAtualizar({ ...n, receita: n.receita, progressaoExercicio: n.progressaoExercicio ?? {} }) }}>Desfazer</Botao>
                 </li>
               ))}
             </ul>

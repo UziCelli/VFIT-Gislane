@@ -82,3 +82,25 @@ describe('continuarDoPico: base do novo ciclo é o pico', () => {
     expect(novo.receita).toBeUndefined()
   })
 })
+
+describe('receita: achados da revisão', () => {
+  it('reaplicar a progressão mantém a ordem [prog, red]', () => {
+    const a = aplicarNaBase(aplicarNaBase(meso(), prog), red)
+    const b = aplicarNaBase(a, { ...prog, pct: 5 })
+    expect(b.receita!.ops.map((o) => o.tipo)).toEqual(['prog', 'red'])
+  })
+  it('desfazer operação por exercício devolve progressaoExercicio vazio explícito', () => {
+    const a = aplicarNaBase(meso(), { ...prog, alvo: { tipo: 'treino', treino: 1 } })
+    expect(a.progressaoExercicio).toBeDefined()
+    const n = removerDaReceita(a, 0)
+    expect(n.progressaoExercicio).toBeUndefined() // o editor envia {} explícito para não manter as linhas antigas
+  })
+  it('ordem das chaves não invalida a receita', () => {
+    const a = aplicarNaBase(meso({ divisao: [[slot('Z'), slot('A')]] }), { ...prog, alvo: { tipo: 'treino', treino: 1 } })
+    const inv = Object.fromEntries(Object.entries(a.progressaoExercicio!).reverse())
+    expect(validarReceita({ ...a, progressaoExercicio: inv }).receita).toBeDefined()
+  })
+  it('receita malformada é descartada sem erro', () => {
+    expect(validarReceita({ ...meso(), receita: { antes: null, ops: [] } as never }).receita).toBeUndefined()
+  })
+})

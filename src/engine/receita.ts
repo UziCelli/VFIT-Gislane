@@ -6,6 +6,8 @@ import { progressaoAutomatica, reduzirVolume } from './volume'
 // cada aplicação refaz as operações em ordem a partir dela, então reaplicar nunca acumula.
 // As operações nunca escrevem na semana 1 (de >= 2).
 
+// JSON com as chaves em ordem: o Firestore devolve mapas em outra ordem da gravada.
+const estavel = (v: unknown): string => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x))
 const mesmoAlvo = (a: AlvoVolume, b: AlvoVolume) => JSON.stringify(a) === JSON.stringify(b)
 const faixa = (o: OpReceita) => [Math.max(2, o.de), Math.min(o.ate, 99)] as const
 const cruza = (a: OpReceita, b: OpReceita) => faixa(a)[0] <= faixa(b)[1] && faixa(b)[0] <= faixa(a)[1]
@@ -37,7 +39,10 @@ export function aplicarNaBase(meso: Meso, op: OpReceita): Meso {
   // Linhas próprias criadas depois do ponto de partida (exercício novo) não nascem de nenhuma operação: ficam como estão.
   const antigas = r ? refazer(meso, antes, r.ops).progressaoExercicio ?? {} : meso.progressaoExercicio ?? {}
   const extras = Object.entries(meso.progressaoExercicio ?? {}).filter(([k]) => !(k in antigas) && !(k in (antes.progressaoExercicio ?? {})))
-  const ops = [...(r?.ops ?? []).filter((o) => !substitui(o, op)), op]
+  // A nova operação toma o lugar da primeira que ela substitui (mesma posição); as outras que ela cobre saem.
+  const antigas0 = r?.ops ?? []
+  const pos = antigas0.findIndex((o) => substitui(o, op))
+  const ops = pos < 0 ? [...antigas0, op] : antigas0.flatMap((o, i) => (i === pos ? [op] : substitui(o, op) ? [] : [o]))
   const novo = refazer(meso, antes, ops)
   return extras.length ? { ...novo, progressaoExercicio: { ...novo.progressaoExercicio, ...Object.fromEntries(extras) } } : novo
 }
@@ -65,7 +70,8 @@ export function fixarReceita(meso: Meso): Meso {
 export function validarReceita(meso: Meso): Meso {
   const r = meso.receita
   if (!r) return meso
+  if (!r.antes?.progressao || !Array.isArray(r.ops)) return fixarReceita(meso)
   const refeito = refazer(meso, r.antes, r.ops)
-  const igual = JSON.stringify([refeito.progressao, refeito.progressaoExercicio ?? {}]) === JSON.stringify([meso.progressao, meso.progressaoExercicio ?? {}])
+  const igual = estavel([refeito.progressao, refeito.progressaoExercicio ?? {}]) === estavel([meso.progressao, meso.progressaoExercicio ?? {}])
   return igual ? meso : fixarReceita(meso)
 }

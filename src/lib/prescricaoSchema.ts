@@ -1,7 +1,6 @@
 // Contrato comum ao editor e ao conector: não inclui registros ou sessões presenciais.
 import { z } from 'zod'
 import { problemasAparelho, type MaquinaTreino } from '../engine/aparelho'
-import type { Meso } from '../engine/tipos'
 export const idSchema = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
 export const nomeSchema = z.string().trim().min(1).max(120)
 const inteiro = (min: number, max: number) => z.number().int().min(min).max(max)
@@ -19,8 +18,24 @@ export const maquinaSlotSchema = z.object({
 const slot = z.object({ slotId: idSchema, nome: nomeSchema, pausaS: z.number().min(0).max(3600).optional(), doisLados: z.boolean().optional(), maquina: maquinaSlotSchema.optional() }).strict()
 export const repsSchema = z.array(inteiro(1, 600).nullable()).max(6).superRefine((l, c) => { const vazio = l.indexOf(null); if (vazio >= 0 && l.slice(vazio).some((v) => v !== null)) c.addIssue({ code: 'custom', message: 'Séries vazias devem ficar no fim da linha.' }) })
 const linha = z.array(repsSchema).min(1).max(12)
+const alvoReceita = z.union([
+  z.object({ tipo: z.literal('todos') }).strict(),
+  z.object({ tipo: z.literal('treino'), treino: inteiro(1, 7) }).strict(),
+  z.object({ tipo: z.literal('exercicio'), treino: inteiro(1, 7), pos: inteiro(1, 10) }).strict(),
+  z.object({ tipo: z.literal('exercicio'), slotId: idSchema }).strict(),
+  z.object({ tipo: z.literal('exercicios'), slotIds: z.array(idSchema).max(70) }).strict(),
+])
+const semana = inteiro(1, 12)
+// Receita da progressão (interna do editor): o conector só a repassa, mas ela precisa ter a forma certa.
+const receitaSchema = z.object({
+  antes: z.object({ progressao: z.object({ principais: linha, auxiliares: linha, padrao: linha.optional() }).strict(), progressaoExercicio: z.record(idSchema, linha).optional() }).strict(),
+  ops: z.array(z.discriminatedUnion('tipo', [
+    z.object({ tipo: z.literal('prog'), pct: z.number().min(0).max(100), de: semana, ate: semana, pausas: z.array(semana).max(12), alvo: alvoReceita }).strict(),
+    z.object({ tipo: z.literal('red'), pct: z.number().min(0).max(100), de: semana, ate: semana, retorno: inteiro(0, 12), alvo: alvoReceita }).strict(),
+  ])).max(50),
+}).strict()
 export const metodoSchema = z.object({ ativo: z.boolean(), semana: inteiro(1, 12), treino: inteiro(1, 7), exercicio: inteiro(1, 10), metodo: z.enum(['Dropset', 'Biset', 'Triset', 'Superset', 'Circuito', 'Rest-pause', 'Clusterset']), escopo: z.enum(['Todas as séries', 'Série específica', 'Primeiras 2 séries', 'Últimas 2 séries', 'Primeiras 3 séries', 'Últimas 3 séries', 'Primeiras 4 séries', 'Últimas 4 séries']), serie: inteiro(1, 6).optional(), grupo: inteiro(1, Number.MAX_SAFE_INTEGER).optional(), reducaoCarga: z.number().min(0).max(100).optional(), pausaInternaS: z.number().min(0).max(3600).optional(), blocos: inteiro(1, 20).optional(), repsPorBloco: inteiro(1, 600).optional(), adicional: inteiro(0, 600).optional(), etapas: inteiro(1, 6).optional(), cargaEtapa: z.array(z.number().min(0).max(10000).nullable()).max(6).optional(), repsPadrao: inteiro(1, 600).optional(), repsEtapa: z.array(inteiro(1, 600).nullable()).max(6).optional() }).strict()
-export const mesoSchema = z.object({ frequencia: inteiro(1, 7), semanas: inteiro(1, 12), inicio: z.iso.date(), pausaS: z.number().min(0).max(3600), pausaPrincipaisS: z.number().min(0).max(3600).optional(), divisao: z.array(z.array(slot).max(10)).min(1).max(7), trocas: z.record(z.string().regex(/^\d+-\d+-\d+$/), slot).optional(), adicoes: z.record(z.string().regex(/^\d+-\d+$/), z.array(slot).max(10)).optional(), progressao: z.object({ principais: linha, auxiliares: linha, padrao: linha.optional() }).strict(), metodos: z.array(metodoSchema).max(5040), progressaoPct: z.number().min(0).max(100).optional(), limiteReps: inteiro(1, 600).optional(), tempoLimiteMin: inteiro(1, 600).optional(), dias: z.array(inteiro(0, 6)).max(7).optional(), polimentos: z.record(z.string().regex(/^\d+-\d+$/), z.record(idSchema, z.object({ nome: z.string().min(1).max(120), reps: z.array(inteiro(1, 600)).min(1).max(6), degraus: z.union([z.literal(0), z.literal(1), z.literal(2)]), folga: inteiro(1, 5).optional() }).strict())).optional(), progressaoExercicio: z.record(idSchema, linha).optional(), receita: z.custom<NonNullable<Meso['receita']>>().optional() }).strict().superRefine((m, ctx) => {
+export const mesoSchema = z.object({ frequencia: inteiro(1, 7), semanas: inteiro(1, 12), inicio: z.iso.date(), pausaS: z.number().min(0).max(3600), pausaPrincipaisS: z.number().min(0).max(3600).optional(), divisao: z.array(z.array(slot).max(10)).min(1).max(7), trocas: z.record(z.string().regex(/^\d+-\d+-\d+$/), slot).optional(), adicoes: z.record(z.string().regex(/^\d+-\d+$/), z.array(slot).max(10)).optional(), progressao: z.object({ principais: linha, auxiliares: linha, padrao: linha.optional() }).strict(), metodos: z.array(metodoSchema).max(5040), progressaoPct: z.number().min(0).max(100).optional(), limiteReps: inteiro(1, 600).optional(), tempoLimiteMin: inteiro(1, 600).optional(), dias: z.array(inteiro(0, 6)).max(7).optional(), polimentos: z.record(z.string().regex(/^\d+-\d+$/), z.record(idSchema, z.object({ nome: z.string().min(1).max(120), reps: z.array(inteiro(1, 600)).min(1).max(6), degraus: z.union([z.literal(0), z.literal(1), z.literal(2)]), folga: inteiro(1, 5).optional() }).strict())).optional(), progressaoExercicio: z.record(idSchema, linha).optional(), receita: receitaSchema.optional() }).strict().superRefine((m, ctx) => {
   const erro = (message: string) => ctx.addIssue({ code: 'custom', message })
   if (m.divisao.length !== m.frequencia) erro('A divisão deve ter um treino por dia.')
   if ([m.progressao.principais, m.progressao.auxiliares, m.progressao.padrao, ...Object.values(m.progressaoExercicio ?? {})].some((l) => l && l.length !== m.semanas)) erro('A progressão deve ter uma linha por semana.')

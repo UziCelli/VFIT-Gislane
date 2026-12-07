@@ -241,7 +241,7 @@ export default function TabDivisao({
   function cartaoTreino(t: number) {
     const arr = meso.divisao[t - 1] ?? []
     return (
-      <div key={t} data-testid={`treino-${t}`} className={`relative rounded-lg border border-slate-800 bg-slate-950 text-sm ${t === sel ? '' : 'hidden @2xl:block'}`}>
+      <div key={t} data-testid={`treino-${t}`} className={`relative min-w-0 rounded-lg border border-slate-800 bg-slate-950 text-sm ${t === sel ? '' : 'hidden @2xl:block'}`}>
         <p className="border-b border-slate-800 px-3 py-3 font-semibold">Treino {t}</p>
         <ul className="divide-y divide-slate-800">
           {posicoes.map((p) => {
@@ -349,7 +349,8 @@ export default function TabDivisao({
             </button>
           ))}
         </div>
-        <div className="grid gap-3 @2xl:grid-cols-2 @4xl:grid-cols-3">{treinos.map(cartaoTreino)}</div>
+        {/* grid-cols-1 = minmax(0, 1fr): a coluna nunca cresce pelo conteúdo (opção longa de máquina esticava o cartão para fora da tela no retrato). */}
+        <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2 @4xl:grid-cols-3">{treinos.map(cartaoTreino)}</div>
         <p className="mt-3 text-xs text-slate-400">⠿ Arraste para mudar a ordem · Tab: próximo exercício · Enter no campo vazio: próximo treino · Pausa em branco = pausa do mesociclo.</p>
       </Cartao>
       <Msg>{hint && <Aviso>{hint}</Aviso>}</Msg>

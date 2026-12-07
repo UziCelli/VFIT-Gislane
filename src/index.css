@@ -184,6 +184,18 @@ button:not(:disabled), select, summary, input[type='checkbox'] { cursor: pointer
    telas estreitas), centraliza o texto e encolhe o campo vazio. `appearance: none` devolve o tamanho ao CSS: ocupa
    a largura do container (relativa), nunca mais que ela, com altura mínima de toque. Em @layer base: utilitários
    do Tailwind na própria tela continuam valendo. */
+/* Todo campo cabe no container (06/12/2026, iPhone em retrato): nunca mais largo que o pai e pode encolher dentro de
+   flex/grid (min-width: 0). Largura fixa (w-20 etc.) segue valendo, porque utilitários vencem @layer base; o que não
+   tem largura passa a ser limitado pelo container, não pelo tamanho do texto ou da maior opção do seletor. */
+@layer base {
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
 @layer base {
   input[type='date'] {
     -webkit-appearance: none;

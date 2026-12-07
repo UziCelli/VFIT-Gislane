@@ -61,7 +61,7 @@ export default function SeletorMaquina({ nome, atual, maquinas, mudar, rotulo = 
     <div className={`flex min-w-0 flex-col gap-1 ${className}`}>
       <label className="flex min-w-0 items-center gap-2 text-xs text-slate-400">
         <span className="shrink-0">{rotulo}</span>
-        <select aria-label={`${rotulo} de ${nome}`} aria-busy={ocupado} disabled={ocupado} value={valor} onChange={(e) => escolher(e.target.value)} className={`${campoBase} min-h-11 min-w-0 flex-1 px-2 text-sm outline-none focus:border-marca-500`}>
+        <select aria-label={`${rotulo} de ${nome}`} aria-busy={ocupado} disabled={ocupado} value={valor} onChange={(e) => escolher(e.target.value)} className={`${campoBase} min-h-11 w-0 min-w-0 flex-1 px-2 text-sm outline-none focus:border-marca-500`}>
           <option value="">Sem máquina</option>
           {valor === ATUAL && <option value={ATUAL}>{noCatalogo ? textoCatalogo(noCatalogo) : `${atual!.nome} · fora do catálogo`}</option>}
           {ligadas.map((m) => <option key={m.id} value={m.id}>{textoCatalogo(m)}</option>)}

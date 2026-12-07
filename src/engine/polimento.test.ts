@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planejarPolimento, removerPolimento, seriesPolimento } from './polimento'
+import { metasPolimento, planejarPolimento, removerPolimento, seriesPolimento } from './polimento'
 import { metodosDaSessao, prescreverSessao } from './sessao'
 import { cargaPolimento } from './degrauPolimento'
 import { cargaAnterior } from '../lib/treino'
@@ -15,7 +15,7 @@ const base: Meso = {
 }
 function plano(meso = base, { degraus = 0, folga = 0, semanas = [3], parcial = false, protegidos = [] as string[] }: { degraus?: 0|1|2; folga?: number; semanas?: number[]; parcial?: boolean; protegidos?: string[] } = {}) {
   return planejarPolimento(meso, {
-    pct: 40, semanas, alvo: { tipo: 'todos' }, tipo: 'degrau', degraus, folga, hoje: '2026-10-15',
+    pct: 40, semanas, alvo: { tipo: 'todos' }, tipo: 'degrau', degraus, folga, minReps: 1, hoje: '2026-10-15',
     historico: {
       meso, completos: new Set(['1-1','2-1']), protegidos: new Set(['1-1','2-1',...protegidos]),
       cargas: { '1-1': { sup: [50,50,50,50] }, '2-1': { sup: [50,50,50,50] } },
@@ -94,7 +94,7 @@ describe('polimento com meta de volume e tempo', () => {
     }]
     const cargas = docsParaRegistros(registros), lados = docsParaLados(registros), reps = docsParaRegistrosReps(registros)
     const { meso, linhas } = planejarPolimento(m, {
-      pct: 40, semanas: [3], alvo: { tipo: 'todos' }, tipo: 'degrau', degraus: 1, hoje: '2026-10-15',
+      pct: 40, semanas: [3], alvo: { tipo: 'todos' }, tipo: 'degrau', degraus: 1, minReps: 1, hoje: '2026-10-15',
       historico: { meso: m, completos: new Set(['2-1']), protegidos: new Set(['2-1']), cargas, lados, reps },
     })
     expect(prescreverSessao(meso, 3, 1)?.exercicios[0].reps).toEqual([8, 8, 8])
@@ -121,7 +121,7 @@ describe('polimento com meta de volume e tempo', () => {
     const semanaNormal = { ...rest, semana: 4 }
     const m = { ...base, metodos: [drop, rest, vizinho, semanaNormal] }
     const resultado = (folga: number, degraus: 0 | 1, protegidos: string[] = []) => planejarPolimento(m, {
-      pct: 40, semanas: [3], alvo: { tipo: 'exercicio', slotId: 'sup' }, tipo: 'degrau', folga, degraus, hoje: '2026-10-15',
+      pct: 40, semanas: [3], alvo: { tipo: 'exercicio', slotId: 'sup' }, tipo: 'degrau', folga, degraus, minReps: 1, hoje: '2026-10-15',
       historico: { meso: m, completos: new Set(['2-1']), protegidos: new Set(protegidos), cargas: { '2-1': { sup: [50,50,50,50] } }, reps: { '2-1': { sup: l } } },
     })
     const { meso, linhas } = resultado(3, 0)
@@ -226,4 +226,61 @@ describe('polimento: pisos, % por semana e limpeza', () => {
     expect(removerPolimento(a, { protegidos: new Set(['3-1']) }, '2026-10-15').polimentos?.['3-1']).toBeTruthy()
     expect(removerPolimento(a, { protegidos: new Set() }, '2026-11-30').polimentos?.['3-1']).toBeTruthy()
   })
+})
+
+describe('metas cumulativas', () => {
+  it('aplica cortes manuais ao restante, preserva zero e reinicia em outro bloco', () => {
+    const metas = metasPolimento([5, 6, 7, 9], 40, 'linear', { 5: 20, 6: 7, 7: 0, 9: 10 })
+    expect(metas[1].acumulado).toBeCloseTo(25.6)
+    expect(metas[2].acumulado).toBeCloseTo(25.6)
+    expect(metas[3].acumulado).toBeCloseTo(10)
+  })
+  it('deriva taxas incrementais da curva sem duplicar a meta', () => {
+    const metas = metasPolimento([5, 6], 80, 'expLenta')
+    expect(metas[0].acumulado).toBeCloseTo(54.33, 1)
+    expect(metas[1].acumulado).toBeCloseTo(80)
+    const misto = metasPolimento([5, 6], 80, 'expLenta', { 5: 20 })
+    expect(misto[1].acumulado).toBeCloseTo(100 * (1 - 0.8 * (1 - metas[1].adicional / 100)))
+  })
+})
+
+it('distribui séries pela semana e preserva reps sem faixa definida', () => {
+  const m: Meso = { ...base, frequencia: 2, dias: [1, 4], divisao: [[{slotId:'a',nome:'A'}], [{slotId:'b',nome:'B'}, {slotId:'c',nome:'C'}]] }
+  const r = planejarPolimento(m, { pct: 25, semanas: [3], alvo: {tipo:'todos'}, tipo:'degrau', degraus:0, hoje:'2026-10-15', historico:{meso:m, completos:new Set(), protegidos:new Set(), cargas:{}, reps:{}} })
+  const exercicios = [1,2].flatMap(t => prescreverSessao(r.meso,3,t)!.exercicios)
+  expect(exercicios.map(e => e.n)).toEqual([3,3,3])
+  expect(exercicios.every(e => e.reps.every(rep => rep === 10))).toBe(true)
+  expect(r.linhas[0].unidades[0]).toMatchObject({nome:'movimentos', base:120, meta:90, previsto:90})
+})
+
+it('aplica 20% e 7% adicionais, mantém zero e é idempotente com Leg Press válido', () => {
+  const m: Meso = { ...base, semanas: 7, divisao: [[{ slotId: 'leg', nome: 'Leg Press 45' }]], progressao: { principais: [l,l,l,l,l,l,l], auxiliares: [l,l,l,l,l,l,l] } }
+  const opcoes = { pct: 40, semanas: [5,6,7], alvo: {tipo:'todos'} as const, tipo:'degrau' as const, degraus:0 as const, minSeries:3, minReps:8, hoje:'2026-10-15', pctPorSemana: {5:20,6:7,7:0}, historico: {meso:m, completos:new Set<string>(), protegidos:new Set<string>(), cargas:{}, reps:{}} }
+  const r = planejarPolimento(m,opcoes)
+  expect(r.linhas.map(x => x.metaPct)).toEqual([expect.closeTo(20),expect.closeTo(25.6),expect.closeTo(25.6)])
+  for (const w of [5,6,7]) expect(prescreverSessao(r.meso,w,1)!.exercicios[0].n).toBeGreaterThanOrEqual(3)
+  expect(planejarPolimento(r.meso,opcoes).meso).toEqual(r.meso)
+})
+
+it('não usa níveis como kg nem mistura máquinas diferentes', () => {
+  const maq = {ref:'a', nome:'A', tipo:'maquina' as const, unidade:'nivel' as const, niveis:10}
+  const m: Meso = {...base, divisao:[[{slotId:'sup',nome:'Máquina',maquina:maq}]]}
+  const r = plano(m)
+  expect(r.linhas[0].metaKg).toBeNull()
+  expect(r.linhas[0].medidos).toBe(0)
+})
+
+it('apresenta a diferença quando 80% é inviável com piso e faixa de reps', () => {
+  const m: Meso = {...base, divisao:[[{slotId:'leg',nome:'Leg Press 45'}]]}
+  const r = planejarPolimento(m, {pct:80, semanas:[3], alvo:{tipo:'todos'}, tipo:'degrau', degraus:0, minSeries:3, minReps:8, hoje:'2026-10-15', historico:{meso:m, completos:new Set(), protegidos:new Set(), cargas:{}, reps:{}}})
+  expect(prescreverSessao(r.meso,3,1)!.exercicios[0].reps).toEqual([8,8,8])
+  expect(r.linhas[0].unidades[0]).toMatchObject({nome:'movimentos',base:40,meta:expect.closeTo(8),previsto:24})
+})
+
+it('recusa histórico de máquina diferente mesmo com o mesmo exercício', () => {
+  const a = {ref:'a',nome:'A',tipo:'maquina' as const,unidade:'kg' as const,incremento:5}
+  const b = {...a,ref:'b'}
+  const m: Meso = {...base, divisao:[[{slotId:'sup',nome:'Máquina',maquina:a}]], trocas:{'2-1-1':{slotId:'sup',nome:'Máquina',maquina:b}}}
+  const r = planejarPolimento(m, {pct:40, semanas:[3], alvo:{tipo:'todos'}, tipo:'degrau', degraus:0, hoje:'2026-10-15', historico:{meso:m,completos:new Set(['2-1']),protegidos:new Set(['2-1']),cargas:{'2-1':{sup:[50,50,50,50]}},reps:{'2-1':{sup:l}}}})
+  expect(r.linhas[0]).toMatchObject({base:[],metaKg:null,medidos:0})
 })

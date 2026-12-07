@@ -1,7 +1,7 @@
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import type { PropostaFisio } from '../../fisio/propostaEditor'
 import { acimaDoLimite, fmtMin } from '../../../lib/tempo'
-import { isometrico, linhaIsometrica, progressaoIsometrica, analisarProgressao, fracaoPolimento, personalizadosIgnorados, prescreverSessao, preencherSemanas, progressaoAutomatica, reduzirVolume } from '../../../engine'
+import { isometrico, linhaIsometrica, progressaoIsometrica, analisarProgressao, fracaoPolimento, personalizadosIgnorados, prescreverSessao, preencherSemanas, aplicarNaBase, removerDaReceita } from '../../../engine'
 import type { AlvoVolume, Meso, TipoPolimento } from '../../../engine'
 import { planejarPolimento, removerPolimento } from '../../../engine/polimento'
 import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
@@ -149,9 +149,9 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
     const pol = modo === 'pol' && historicoPronto ? planejarPolimento(meso, { pct: Number(reducaoPol) || 0, semanas: semPol, alvo, tipo: tipoPol, degraus, folga, historico, hoje, pctPorSemana: pctManual, minSeries, minReps }) : null
     const novo =
       modo === 'prog'
-        ? progressaoAutomatica(meso, { pct: pctSemana, de: +de, ate: +ate, alvo, pausas })
+        ? aplicarNaBase(meso, { tipo: 'prog', pct: pctSemana, de: Math.max(+de, 2), ate: +ate, pausas, alvo })
         : modo === 'red'
-          ? reduzirVolume(meso, { pct: Number(reducao) || 0, de: +de, ate: +ate, retorno: +retorno, alvo })
+          ? aplicarNaBase(meso, { tipo: 'red', pct: Number(reducao) || 0, de: Math.max(+de, 2), ate: +ate, retorno: +retorno, alvo })
           : pol?.meso ?? meso
     const depois = resumo(novo)
     return { antes: resumo(meso), depois, novo, ignorados: modo === 'pol' ? 0 : personalizadosIgnorados(meso, alvo), pol: pol?.linhas ?? [], igual: JSON.stringify(novo) === JSON.stringify(meso), analise: analisarProgressao(depois.map((x) => x.mov)) }
@@ -183,7 +183,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
     const limite = meso.tempoLimiteMin
     const pior = Math.max(...previa.depois.map((x) => x.tempo))
     if (limite && pior > limite && !confirm(`Vai passar do tempo limite: treino previsto ${fmtMin(pior)} (limite ${limite}). Aplicar mesmo assim?`)) return
-    onAtualizar(previa.novo)
+    onAtualizar({ ...previa.novo, receita: previa.novo.receita }) // `receita` explícito: some do editor quando não há
   }
 
   const sel = `${campoBase} w-full px-2 py-1.5`
@@ -363,6 +363,19 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
         <Botao tipo="primario" disabled={previa.igual} onClick={aplicar}>
           Aplicar alterações
         </Botao>
+        {modo !== 'pol' && (meso.receita?.ops.length ?? 0) > 0 && (
+          <div className="basis-full text-xs text-slate-400">
+            Semana base = S1. Cada aplicação recalcula a partir dela, sem acumular. Aplicado:
+            <ul className="mt-1 space-y-1">
+              {meso.receita!.ops.map((o, i) => (
+                <li key={i} className="flex items-center justify-between gap-2">
+                  <span>{o.tipo === 'prog' ? `Progressão ${o.pct}% · S${o.de}–S${o.ate}${o.pausas.length ? ` · pausa ${o.pausas.map((w) => `S${w}`).join(', ')}` : ''}` : `Redução ${o.pct}% · S${o.de}–S${o.ate} · volta ${o.retorno} sem.`}</span>
+                  <Botao onClick={() => { const n = removerDaReceita(meso, i); onAtualizar({ ...n, receita: n.receita }) }}>Desfazer</Botao>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {modo === 'pol' && historicoPronto && Object.keys(meso.polimentos ?? {}).length > 0 && (
           <Botao onClick={() => confirm('Remover o polimento das semanas que ainda não foram treinadas?') && onAtualizar({ polimentos: removerPolimento(meso, historico, hoje).polimentos })}>
             Remover polimento

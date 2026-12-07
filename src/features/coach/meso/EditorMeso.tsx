@@ -2,7 +2,7 @@ import { AnimatePresence, m } from 'motion/react'
 import { agil, saida, suave } from '../../../movimento'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { collection, doc, query, where } from 'firebase/firestore'
-import { migrarProgressao } from '../../../engine'
+import { fixarReceita, migrarProgressao, validarReceita } from '../../../engine'
 import type { Meso } from '../../../engine'
 import { marcarAdaptado, salvarMeso } from '../../../lib/acoes'
 import { registrarErro } from '../../../lib/log'
@@ -81,7 +81,7 @@ export default function EditorMeso({ id }: { id: string }) {
     }
     if (dirty) return setConflito(true)
     base.current = json
-    setMeso(migrarProgressao(docParaMeso(d)))
+    setMeso(validarReceita(migrarProgressao(docParaMeso(d))))
     setNome(d.nome)
     setAlunoId(d.alunoId)
     setConflito(false)
@@ -102,7 +102,9 @@ export default function EditorMeso({ id }: { id: string }) {
   if (mesoDoc.carregando || !meso) return <Pagina titulo="Carregando…">{null}</Pagina>
 
   function atualizar(patch: Partial<Meso>) {
-    setMeso((m) => (m ? { ...m, ...patch } : m))
+    // Mexer na progressão à mão (ou na estrutura) fixa o que está na tela como novo normal: a receita sai.
+    const estrutura = 'progressao' in patch || 'progressaoExercicio' in patch || 'divisao' in patch || 'semanas' in patch
+    setMeso((m) => (m ? (estrutura && !('receita' in patch) ? fixarReceita({ ...m, ...patch }) : { ...m, ...patch }) : m))
     setDirty(true)
   }
 

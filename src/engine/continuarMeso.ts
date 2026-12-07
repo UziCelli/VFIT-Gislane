@@ -12,13 +12,19 @@ const subir = (inicial: (number | null)[], semanas: number, pct: number, limite:
   return linhas
 }
 
-// Mesociclo novo que recomeça do pico do anterior: a semana 1 do novo é a última semana do anterior
+// Mesociclo novo que recomeça do pico do anterior: a semana 1 do novo é a semana de pico do anterior
 // (a progressão nunca guarda o polimento, que é sobreposição) e as demais voltam a subir.
 // Isométricos ficam como estão. Exercícios que não existem no novo são ignorados.
 export function continuarDoPico(anterior: Meso, novo: Meso): Meso {
   const pct = novo.progressaoPct ?? PCT_PADRAO
-  const ultima = (l: Linhas) => l[anterior.semanas - 1] ?? l[l.length - 1]
-  const resultado: Meso = { ...novo }
+  // Pico = semana de maior volume (soma das reps); empate fica com a mais tarde. Regressão no fim do ciclo não vira base.
+  const soma = (l: (number | null)[]) => l.reduce<number>((a, r) => a + (r ?? 0), 0)
+  const ultima = (l: Linhas) => {
+    const ate = l.slice(0, anterior.semanas)
+    return ate.reduce((melhor, x) => (soma(x) >= soma(melhor) ? x : melhor), ate[0] ?? l[l.length - 1])
+  }
+  const { receita: _receita, ...semReceita } = novo
+  const resultado: Meso = { ...semReceita }
   const { padrao, principais, auxiliares } = anterior.progressao
   const continuar = (l: Linhas | undefined) => {
     const base = l && ultima(l)

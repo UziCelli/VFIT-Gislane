@@ -22,3 +22,4 @@ export type { Aparelho, MaquinaTreino, AparelhoKg, AparelhoNivel, RazaoPolia, Ti
 export { gerarTreinoDemo } from './demo'
 export type { ArticulacoesDe, EntradaDemo, NivelDemo } from './demo'
 export { continuarDoPico } from './continuarMeso'
+export { aplicarNaBase, fixarReceita, removerDaReceita, validarReceita } from './receita'

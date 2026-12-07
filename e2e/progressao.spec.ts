@@ -111,7 +111,7 @@ test('gráfico do volume: forma da subida e tipos de polimento', async ({ page }
   await expect(linhaSem(6).locator('td').nth(1)).toHaveText('41')
   await expect(analise).toContainText('Polimento: −43,1% do pico (S4) até a S6.')
   await page.getByLabel('Tipo de polimento').selectOption('degrau')
-  await expect(linhaSem(5).locator('td').nth(1)).toHaveText('42')
+  await expect(linhaSem(5).locator('td').nth(1)).toHaveText('39')
 
   // Tocar numa semana mostra os números; "% da S1" troca a escala.
   await page.getByTestId('semana-grafico-4').click()

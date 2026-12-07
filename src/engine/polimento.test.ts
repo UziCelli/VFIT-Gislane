@@ -347,6 +347,14 @@ describe('contraexemplos da revisão', () => {
     expect(piso.linhas[1].unidades[0].previsto).toBeGreaterThan(piso.linhas[0].unidades[0].previsto)
     expect(piso.linhas[1].aumentos).toEqual(['movimentos'])
   })
+  it('não corta série demais só para evitar +1 rep por exercício quando o total da semana já cai', () => {
+    const w = (n: number) => [n, n, n]
+    const m: Meso = { ...base, semanas: 6, divisao: [[{ slotId: 'a', nome: 'Supino Reto Barra' }, { slotId: 'b', nome: 'Remada Curvada com Barra' }]], progressao: { principais: [w(10), w(11), w(11), w(12), w(13), w(14)], auxiliares: [w(10), w(11), w(11), w(12), w(13), w(14)] } }
+    const r = planejarPolimento(m, { pct: 40, semanas: [5, 6], alvo: { tipo: 'todos' }, tipo: 'linear', degraus: 0, hoje: '2026-10-15', historico: { meso: m, completos: new Set<string>(), protegidos: new Set<string>(), cargas: {}, reps: {} } })
+    const [s5, s6] = r.linhas.map(l => l.unidades[0])
+    expect(s6.previsto).toBeLessThan(s5.previsto)
+    expect(s6.previsto).toBeGreaterThanOrEqual(36)
+  })
   it('conta sessão protegida no denominador e no previsto', () => {
     const m:Meso={...base,frequencia:2,dias:[1,4],divisao:[[{slotId:'a',nome:'A'}],[{slotId:'b',nome:'B'}]]}
     const r=planejarPolimento(m,{pct:25,semanas:[3],alvo:{tipo:'todos'},tipo:'degrau',degraus:0,hoje:'2026-10-15',historico:{meso:m,completos:new Set(),protegidos:new Set(['3-2']),cargas:{},reps:{}}})

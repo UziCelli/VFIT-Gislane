@@ -193,7 +193,8 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
       if (a.inc && comparacao && minReps !== undefined && grupo !== 'segundos' && referencia * fator >= soma(comparacao.reps.map((v,i) => v * comparacao.kg[i])) - 1e-8 && comparacao.reps.length <= reps.length && comparacao.reps.length >= Math.min(reps.length, Math.max(1, minSeries ?? 1)) && comparacao.reps.every((v,i) => v <= reps[i] && v >= Math.min(minReps, reps[i]))) {
         reps.splice(0, reps.length, ...comparacao.reps)
       }
-      if (a.inc && comparacao && !(minReps !== undefined && grupo !== 'segundos' && referencia * fator < soma(comparacao.reps.map((v,i) => v * comparacao.kg[i])) - 1e-8)) {
+      // Sem faixa de reps só restaria cortar série; isso fica para a etapa do grupo, que enxerga a meta.
+      if (a.inc && comparacao && minReps !== undefined && (grupo as string) !== 'segundos' && !(minReps !== undefined && grupo !== 'segundos' && referencia * fator < soma(comparacao.reps.map((v,i) => v * comparacao.kg[i])) - 1e-8)) {
         const limite = soma(comparacao.reps.map((v,i) => v * comparacao.peso[i]))
         const piso = Math.min(reps.length, Math.max(1, minSeries ?? 1))
         let volume = soma(reps.map((v,i) => v * peso[i]))
@@ -303,7 +304,14 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
               const ultimo = x.reps.length - 1
               const podeCortar = x.reps.length > piso
               const aposCorte = podeCortar ? atual - x.reps[ultimo] * x.peso[ultimo] : -Infinity
-              if (podeCortar && (aposCorte >= limite - 1e-8 || minReps === undefined || grupo === 'segundos')) x.reps.pop()
+              // Sem faixa de reps, a única saída é cortar série. Isso só vale se não afastar o grupo da meta;
+              // caso contrário, o pequeno aumento fica e a prévia o sinaliza.
+              const volumeGrupo = volume(), semFaixa = minReps === undefined || grupo === 'segundos'
+              const afasta = podeCortar && Math.abs(volumeGrupo - x.reps[ultimo] * x.kg[ultimo] - alvoGrupo) > Math.abs(volumeGrupo - alvoGrupo) + 1e-8
+              // O aumento individual só obriga a cortar se o total do grupo também passa o da semana anterior.
+              const totalPrevio = soma(itensGrupo.map(y => y.comparacao ? soma(y.comparacao.reps.map((r,i) => r * y.comparacao!.peso[i])) : Infinity))
+              const totalAtual = soma(itensGrupo.map(y => soma(y.reps.map((r,i) => r * y.peso[i]))))
+              if (podeCortar && (aposCorte >= limite - 1e-8 || (semFaixa && (!afasta || totalAtual > totalPrevio + 1e-8)))) x.reps.pop()
               else if (minReps !== undefined && grupo !== 'segundos') {
                 const opcoes = x.reps.map((r,i) => ({r,i})).filter(o => o.r > Math.min(minReps, x.atual[o.i]))
                   .sort((a,b) => Math.abs(atual - x.peso[a.i] - limite) - Math.abs(atual - x.peso[b.i] - limite))

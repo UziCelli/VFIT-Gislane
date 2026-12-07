@@ -21,9 +21,13 @@ const sobre = (meso: Meso, antes: NonNullable<Meso['receita']>['antes']): Meso =
 
 function executar(meso: Meso, op: OpReceita): Meso {
   const de = Math.max(2, op.de)
-  return op.tipo === 'prog'
-    ? progressaoAutomatica(meso, { pct: op.pct, de, ate: op.ate, alvo: op.alvo, pausas: op.pausas })
-    : reduzirVolume(meso, { pct: op.pct, de, ate: op.ate, retorno: op.retorno, alvo: op.alvo })
+  // Roda com os parâmetros guardados na operação; o meso devolvido mantém os valores atuais de limite e %.
+  const base: Meso = { ...meso, ...(op.limite != null && { limiteReps: op.limite }), ...(op.tipo === 'red' && op.prog != null && { progressaoPct: op.prog }) }
+  const r = op.tipo === 'prog'
+    ? progressaoAutomatica(base, { pct: op.pct, de, ate: op.ate, alvo: op.alvo, pausas: op.pausas })
+    : reduzirVolume(base, { pct: op.pct, de, ate: op.ate, retorno: op.retorno, alvo: op.alvo })
+  const { limiteReps: _l, progressaoPct: _p, ...resto } = r
+  return { ...resto, ...(meso.limiteReps != null && { limiteReps: meso.limiteReps }), ...(meso.progressaoPct != null && { progressaoPct: meso.progressaoPct }) }
 }
 
 function refazer(meso: Meso, antes: NonNullable<Meso['receita']>['antes'], ops: OpReceita[]): Meso {

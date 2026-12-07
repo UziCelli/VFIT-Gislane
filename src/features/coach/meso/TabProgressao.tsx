@@ -149,9 +149,9 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
     const pol = modo === 'pol' && historicoPronto ? planejarPolimento(meso, { pct: Number(reducaoPol) || 0, semanas: semPol, alvo, tipo: tipoPol, degraus, folga, historico, hoje, pctPorSemana: pctManual, minSeries, minReps }) : null
     const novo =
       modo === 'prog'
-        ? aplicarNaBase(meso, { tipo: 'prog', pct: pctSemana, de: Math.max(+de, 2), ate: +ate, pausas, alvo })
+        ? aplicarNaBase(meso, { tipo: 'prog', pct: pctSemana, de: Math.max(+de, 2), ate: +ate, pausas, alvo, limite: meso.limiteReps ?? 15 })
         : modo === 'red'
-          ? aplicarNaBase(meso, { tipo: 'red', pct: Number(reducao) || 0, de: Math.max(+de, 2), ate: +ate, retorno: +retorno, alvo })
+          ? aplicarNaBase(meso, { tipo: 'red', pct: Number(reducao) || 0, de: Math.max(+de, 2), ate: +ate, retorno: +retorno, alvo, limite: meso.limiteReps ?? 15, prog: pctSemana })
           : pol?.meso ?? meso
     const depois = resumo(novo)
     return { antes: resumo(meso), depois, novo, ignorados: modo === 'pol' ? 0 : personalizadosIgnorados(meso, alvo), pol: pol?.linhas ?? [], igual: JSON.stringify(novo) === JSON.stringify(meso), analise: analisarProgressao(depois.map((x) => x.mov)) }

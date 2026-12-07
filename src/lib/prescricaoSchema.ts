@@ -30,8 +30,8 @@ const semana = inteiro(1, 12)
 const receitaSchema = z.object({
   antes: z.object({ progressao: z.object({ principais: linha, auxiliares: linha, padrao: linha.optional() }).strict(), progressaoExercicio: z.record(idSchema, linha).optional() }).strict(),
   ops: z.array(z.discriminatedUnion('tipo', [
-    z.object({ tipo: z.literal('prog'), pct: z.number().min(0).max(100), de: semana, ate: semana, pausas: z.array(semana).max(12), alvo: alvoReceita }).strict(),
-    z.object({ tipo: z.literal('red'), pct: z.number().min(0).max(100), de: semana, ate: semana, retorno: inteiro(0, 12), alvo: alvoReceita }).strict(),
+    z.object({ tipo: z.literal('prog'), pct: z.number().min(0).max(100), de: semana, ate: semana, pausas: z.array(semana).max(12), alvo: alvoReceita, limite: inteiro(1, 600).optional() }).strict(),
+    z.object({ tipo: z.literal('red'), pct: z.number().min(0).max(100), de: semana, ate: semana, retorno: inteiro(0, 12), alvo: alvoReceita, limite: inteiro(1, 600).optional(), prog: z.number().min(0).max(100).optional() }).strict(),
   ])).max(50),
 }).strict()
 export const metodoSchema = z.object({ ativo: z.boolean(), semana: inteiro(1, 12), treino: inteiro(1, 7), exercicio: inteiro(1, 10), metodo: z.enum(['Dropset', 'Biset', 'Triset', 'Superset', 'Circuito', 'Rest-pause', 'Clusterset']), escopo: z.enum(['Todas as séries', 'Série específica', 'Primeiras 2 séries', 'Últimas 2 séries', 'Primeiras 3 séries', 'Últimas 3 séries', 'Primeiras 4 séries', 'Últimas 4 séries']), serie: inteiro(1, 6).optional(), grupo: inteiro(1, Number.MAX_SAFE_INTEGER).optional(), reducaoCarga: z.number().min(0).max(100).optional(), pausaInternaS: z.number().min(0).max(3600).optional(), blocos: inteiro(1, 20).optional(), repsPorBloco: inteiro(1, 600).optional(), adicional: inteiro(0, 600).optional(), etapas: inteiro(1, 6).optional(), cargaEtapa: z.array(z.number().min(0).max(10000).nullable()).max(6).optional(), repsPadrao: inteiro(1, 600).optional(), repsEtapa: z.array(inteiro(1, 600).nullable()).max(6).optional() }).strict()

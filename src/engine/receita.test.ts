@@ -111,3 +111,11 @@ it('alvo com chaves em outra ordem (vindo do Firestore) ainda substitui a opera�
   const volta = { ...a, receita: { ...a.receita!, ops: a.receita!.ops.map((o) => ({ ...o, alvo: o.tipo === 'prog' ? { slotId: 'A', tipo: 'exercicio' } : o.alvo })) as OpReceita[] } }
   expect(aplicarNaBase(volta, { ...prog, alvo, pct: 5 }).receita!.ops.map((o) => o.tipo)).toEqual(['prog', 'red'])
 })
+
+it('mudar % por semana ou limite depois não altera o que a receita já fez', () => {
+  const a = aplicarNaBase(meso({ progressaoPct: 5 }), { ...red, de: 2, ate: 3, prog: 5, limite: 15 })
+  const mexido = { ...a, progressaoPct: 20, limiteReps: 8 }
+  const b = aplicarNaBase(mexido, { ...prog, alvo: { tipo: 'exercicio', slotId: 'A' }, limite: 15 })
+  expect(b.progressao).toEqual(a.progressao)
+  expect(validarReceita(mexido).receita).toBeDefined()
+})

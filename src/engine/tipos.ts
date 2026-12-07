@@ -97,8 +97,10 @@ export interface Meso {
 }
 
 export type OpReceita =
-  | { tipo: 'prog'; pct: number; de: number; ate: number; pausas: number[]; alvo: AlvoVolume }
-  | { tipo: 'red'; pct: number; de: number; ate: number; retorno: number; alvo: AlvoVolume }
+  // `limite` e `prog` são os valores vigentes quando a operação foi aplicada: mudar "limite de reps" ou
+  // "% por semana" depois não pode alterar o que a receita já fez (sem valor = o do meso, p.ex. receita antiga).
+  | { tipo: 'prog'; pct: number; de: number; ate: number; pausas: number[]; alvo: AlvoVolume; limite?: number }
+  | { tipo: 'red'; pct: number; de: number; ate: number; retorno: number; alvo: AlvoVolume; limite?: number; prog?: number }
 
 // Onde um ajuste de volume se aplica.
 export type AlvoVolume =

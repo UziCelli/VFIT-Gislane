@@ -3,7 +3,7 @@ import type { PropostaFisio } from '../../fisio/propostaEditor'
 import { acimaDoLimite, fmtMin } from '../../../lib/tempo'
 import { isometrico, linhaIsometrica, progressaoIsometrica, analisarProgressao, personalizadosIgnorados, prescreverSessao, preencherSemanas, aplicarNaBase, mesosIguais, removerDaReceita } from '../../../engine'
 import type { AlvoVolume, Meso, TipoPolimento } from '../../../engine'
-import { metasPolimento, planejarPolimento, removerPolimento } from '../../../engine/polimento'
+import { metasPolimento, planejarPolimento, reconciliarPolimento, removerPolimento } from '../../../engine/polimento'
 import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
 import { docsParaLados, docsParaRegistrosReps, docsParaRegistros, type RegistroDoc } from '../../../lib/conversores'
 import { corpoEhCarga } from '../../../lib/pesoCorporal'
@@ -147,15 +147,17 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
   const previa = useMemo(() => {
     const alvo: AlvoVolume = onde === 'fisio' && proposta ? { tipo: 'exercicios', slotIds: proposta.slotIds } : onde === 'todos' ? { tipo: 'todos' } : onde === 'treino' ? { tipo: 'treino', treino: +treino } : { tipo: 'exercicio', slotId }
     const pol = modo === 'pol' && historicoPronto ? planejarPolimento(meso, { pct: Number(reducaoPol) || 0, semanas: semPol, alvo, tipo: tipoPol, degraus, folga, historico, hoje, pctPorSemana: pctManual, minSeries, minReps }) : null
+    // Mudou a progressão: o polimento que partiu da versão antiga sai das semanas ainda não treinadas; reaplique-o a partir da nova base.
+    const reconciliar = (m: Meso) => (historicoPronto ? reconciliarPolimento(meso, m, historico, hoje) : m)
     const novo =
       modo === 'prog'
-        ? aplicarNaBase(meso, { tipo: 'prog', pct: pctSemana, de: Math.max(+de, 2), ate: +ate, pausas, alvo, limite: meso.limiteReps ?? 15 })
+        ? reconciliar(aplicarNaBase(meso, { tipo: 'prog', pct: pctSemana, de: Math.max(+de, 2), ate: +ate, pausas, alvo, limite: meso.limiteReps ?? 15 }))
         : modo === 'red'
-          ? aplicarNaBase(meso, { tipo: 'red', pct: Number(reducao) || 0, de: Math.max(+de, 2), ate: +ate, retorno: +retorno, alvo, limite: meso.limiteReps ?? 15, prog: pctSemana })
+          ? reconciliar(aplicarNaBase(meso, { tipo: 'red', pct: Number(reducao) || 0, de: Math.max(+de, 2), ate: +ate, retorno: +retorno, alvo, limite: meso.limiteReps ?? 15, prog: pctSemana }))
           : pol?.meso ?? meso
     const fonte = modo === 'pol' && historicoPronto ? historico.meso : undefined
     const depois = resumo(novo, fonte)
-    return { antes: resumo(meso, fonte), depois, novo, ignorados: modo === 'pol' ? 0 : personalizadosIgnorados(meso, alvo), pol: pol?.linhas ?? [], igual: mesosIguais(novo, meso), analise: analisarProgressao(depois.map((x) => x.mov)) }
+    return { antes: resumo(meso, fonte), depois, novo, ignorados: modo === 'pol' ? 0 : personalizadosIgnorados(meso, alvo), pol: pol?.linhas ?? [], igual: mesosIguais(novo, meso), polSai: modo === 'pol' ? 0 : Object.keys(meso.polimentos ?? {}).length - Object.keys(novo.polimentos ?? {}).length, analise: analisarProgressao(depois.map((x) => x.mov)) }
   }, [meso, modo, pctSemana, reducao, reducaoPol, pausas, semPol, tipoPol, de, ate, retorno, onde, treino, slotId, proposta, degraus, folga, historico, historicoPronto, hoje, pctManual, minSeries, minReps])
 
   // Chips de semana (como o seletor de séries do drop set): um clique liga/desliga.
@@ -317,6 +319,8 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
         )}
       </div>
       <p className="mt-3 text-xs text-slate-400">Isometria progride em segundos, até 60 s por série e 6 séries. O gráfico de movimentos inclui apenas exercícios com repetições.</p>
+      {previa.polSai > 0 && <p className="mt-3 text-sm text-amber-200">A progressão mudou: o polimento de {previa.polSai} treino(s) ainda não treinado(s) sai e deve ser reaplicado a partir da nova base.</p>}
+      {modo !== 'pol' && !historicoPronto && Object.keys(meso.polimentos ?? {}).length > 0 && <p className="mt-3 text-sm text-amber-200">Aguarde os registros para ajustar a progressão com polimento aplicado.</p>}
       {modo === 'pol' && !historicoPronto && <p className="mt-3 text-sm text-amber-200">Conecte-se e aguarde os registros para proteger treinos já iniciados.</p>}
       {modo === 'pol' && previa.pol.length > 0 && (
         <ul className="mt-3 space-y-2 text-sm">
@@ -369,7 +373,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
       </table>
       {previa.ignorados > 0 && <p className="mt-3 text-xs text-slate-400">{previa.ignorados} {previa.ignorados === 1 ? 'exercício personalizado não foi alterado' : 'exercícios personalizados não foram alterados'}.</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        <Botao tipo="primario" disabled={previa.igual} onClick={aplicar}>
+        <Botao tipo="primario" disabled={previa.igual || (modo !== 'pol' && !historicoPronto && Object.keys(meso.polimentos ?? {}).length > 0)} onClick={aplicar}>
           Aplicar alterações
         </Botao>
         {modo !== 'pol' && (meso.receita?.ops.length ?? 0) > 0 && (
@@ -379,7 +383,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
               {meso.receita!.ops.map((o, i) => (
                 <li key={i} className="flex items-center justify-between gap-2">
                   <span>{o.tipo === 'prog' ? `Progressão ${o.pct}% · S${o.de}–S${o.ate}${o.pausas.length ? ` · pausa ${o.pausas.map((w) => `S${w}`).join(', ')}` : ''}` : `Redução ${o.pct}% · S${o.de}–S${o.ate} · volta ${o.retorno} sem.`}</span>
-                  <Botao onClick={() => { const n = removerDaReceita(meso, i); onAtualizar({ ...n, receita: n.receita, progressaoExercicio: n.progressaoExercicio ?? {} }) }}>Desfazer</Botao>
+                  <Botao disabled={!historicoPronto && Object.keys(meso.polimentos ?? {}).length > 0} onClick={() => { const n = historicoPronto ? reconciliarPolimento(meso, removerDaReceita(meso, i), historico, hoje) : removerDaReceita(meso, i); onAtualizar({ ...n, receita: n.receita, progressaoExercicio: n.progressaoExercicio ?? {} }) }}>Desfazer</Botao>
                 </li>
               ))}
             </ul>

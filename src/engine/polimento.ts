@@ -112,6 +112,31 @@ export function removerPolimento(meso: Meso, h: Pick<Historico, 'protegidos'>, h
   return { ...meso, polimentos }
 }
 
+// A sobreposição guarda reps já calculadas sobre a progressão normal daquele momento. Quando a progressão
+// (receita) muda, o polimento que partiu da versão antiga ficou defasado: sai das semanas ainda não congeladas
+// e é reaplicado a partir da nova base. Defasado = a semana normal anterior ao bloco ou qualquer semana
+// do bloco mudou para aquele treino.
+export function polimentoDefasado(antes: Meso, depois: Meso): string[] {
+  if (!antes.polimentos) return []
+  const a = { ...antes, polimentos: {} }, d = { ...depois, polimentos: {} }
+  const forma = (m: Meso, w: number, t: number) => JSON.stringify(prescreverSessao(m, w, t)?.exercicios.map(e => [e.slot.slotId, e.n, e.reps, e.repsBase]) ?? null)
+  const mudou = (w: number, t: number) => forma(a, w, t) !== forma(d, w, t)
+  return Object.keys(antes.polimentos).filter(k => {
+    const [w, t] = k.split('-').map(Number)
+    let inicio = w
+    while (antes.polimentos![chave(inicio - 1, t)]) inicio--
+    for (let x = Math.max(1, inicio - 1); x <= w; x++) if (mudou(x, t)) return true
+    return false
+  })
+}
+
+export function reconciliarPolimento(antes: Meso, depois: Meso, h: Pick<Historico, 'protegidos'>, hoje: string): Meso {
+  const velhos = polimentoDefasado(antes, depois)
+  if (!velhos.length) return depois
+  const manter = Array.from({ length: depois.semanas }, (_, i) => i + 1).filter(w => !velhos.some(k => +k.split('-')[0] === w))
+  return removerPolimento({ ...depois, polimentos: antes.polimentos }, h, hoje, manter)
+}
+
 export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, degraus, folga, historico: h, hoje, pctPorSemana, minSeries, minReps }: Opcoes) {
   if (!Number.isFinite(pct) || pct < 0 || pct > 100) return { meso: original, linhas: [] }
   minSeries = minSeries != null && Number.isFinite(minSeries) ? Math.max(1, Math.floor(minSeries)) : 1

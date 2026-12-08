@@ -139,7 +139,8 @@ export function prescreverSessao(meso: Meso, semana: number, treino: number): Se
     const cargaSugerida: (number | null)[] = []
     for (let k = 1; k <= n; k++) {
       const cobrem = linhas.filter((m) => cobre(m, k, n))
-      const pad = max(cobrem, (m) => m.repsPadrao)
+      // Com polimento, as reps calculadas por ele prevalecem sobre "Reps padrão" do método de grupo.
+      const pad = polimento ? 0 : max(cobrem, (m) => m.repsPadrao)
       // Clusterset: o alvo é o total da série (blocos × reps por bloco), não as reps de um bloco.
       const cluster = max(cobrem, (m) => (m.metodo === 'Clusterset' && m.repsPorBloco ? blocosClusterset(m) * porBlocoClusterset(m, iso) : 0))
       reps.push(cluster > 0 ? cluster : pad > 0 ? pad : base(k))

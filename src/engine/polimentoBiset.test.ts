@@ -17,3 +17,36 @@ it('aplica o polimento a exercícios em biset, com o mesmo número de séries no
   expect(ex[0].n).toBeLessThan(3)
   expect(ex[0].n).toBe(ex[1].n)
 })
+
+const mesoBiset = (extra: Partial<Meso> = {}, mets: any[] = [1, 2].map(exercicio => ({ ativo: true, semana: 4, treino: 1, exercicio, metodo: 'Biset', escopo: 'Todas as séries', grupo: 1 }))): Meso => ({
+  semanas: 4, inicio: '2026-12-07', frequencia: 1, dias: [1], pausaS: 60, metodos: mets,
+  divisao: [[{ slotId: 'a', nome: 'Tríceps Pulley Barra V' }, { slotId: 'b', nome: 'Rosca Martelo Halter' }, { slotId: 'c', nome: 'Supino Declinado Máquina' }]],
+  progressao: { principais: [w(10), w(10), w(10), w(10)], auxiliares: [w(10), w(10), w(10), w(10)] }, ...extra,
+})
+const plan = (m: Meso, alvo: any = { tipo: 'todos' }, minReps?: number) => planejarPolimento(m, { pct: 40, semanas: [4], alvo, tipo: 'degrau', degraus: 0, minReps, hoje: '2026-12-07', historico: { meso: m, completos: new Set<string>(), protegidos: new Set<string>(), cargas: {}, reps: {} } })
+
+it('não corta um membro do biset se o parceiro ficou fora do alvo', () => {
+  const m = mesoBiset()
+  const r = plan(m, { tipo: 'exercicio', treino: 1, pos: 1 })
+  const ex = prescreverSessao(r.meso, 4, 1)!.exercicios
+  expect(ex[0].n).toBe(3)
+  expect(ex[1].n).toBe(3)
+})
+it('as reps do polimento prevalecem sobre "Reps padrão" do biset', () => {
+  const m = mesoBiset({}, [1, 2].map(exercicio => ({ ativo: true, semana: 4, treino: 1, exercicio, metodo: 'Biset', escopo: 'Todas as séries', grupo: 1, repsPadrao: 10 })))
+  const r = plan(m, { tipo: 'todos' }, 8)
+  const ex = prescreverSessao(r.meso, 4, 1)!.exercicios
+  expect(ex[0].reps.every(x => x <= 10)).toBe(true)
+  expect(ex[0].reps.reduce((a, b) => a + b, 0)).toBe(r.linhas[0].unidades[0].previsto - ex[2].reps.reduce((a, b) => a + b, 0) - ex[1].reps.reduce((a, b) => a + b, 0))
+  expect(ex[2].reps.reduce((a, b) => a + b, 0)).toBeLessThan(30)
+  expect(ex[0].reps.reduce((a, b) => a + b, 0)).toBeLessThan(30)
+})
+it('Biset 1 e Circuito 1 são blocos independentes', () => {
+  const m = mesoBiset({}, [
+    ...[1, 2].map(exercicio => ({ ativo: true, semana: 4, treino: 1, exercicio, metodo: 'Biset', escopo: 'Todas as séries', grupo: 1 })),
+    { ativo: true, semana: 4, treino: 1, exercicio: 3, metodo: 'Circuito', escopo: 'Todas as séries', grupo: 1 },
+  ])
+  const ex = prescreverSessao(plan(m).meso, 4, 1)!.exercicios
+  expect(ex[0].n).toBe(ex[1].n)
+  expect(ex[2].n).toBeLessThan(ex[0].n) // o circuito sozinho não puxa o biset para baixo
+})

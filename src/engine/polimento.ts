@@ -137,13 +137,22 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
         const esforco = !isometrico(e.slot) && (!!folga || (degraus > 0 && cargaElegivel(e, h)))
         const viraReta = !congelado && !meso.sessoes?.[k] && esforco && podeSuspenderIntensificadores(ativos)
         return {
-          t, k, e, esforco, viraReta, gid: ativos.find(m => emGrupo(m.metodo))?.grupo,
+          t, k, e, esforco, viraReta, gid: ((m) => m && `${m.metodo}:${m.grupo}`)(ativos.find(m => emGrupo(m.metodo))),
           podeMudar: !congelado && !meso.sessoes?.[k],
           inc: e.n > 0 && e.reps.every(Number.isFinite) && (comum(e) || viraReta) && !congelado && !meso.sessoes?.[k],
           ref: refSessao?.exercicios.find(x => estruturaComparavel(x,e,h.doisLados) && x.n > 0),
         }
       })
     })
+    // Um bloco (Biset…) só é polido se todos os membros estiverem no alvo e puderem mudar; senão ficaria desigual.
+    for (let mudou = true; mudou;) {
+      mudou = false
+      for (const a of alvos) {
+        if (!a.inc || a.gid == null) continue
+        const membros = metodosDaSessao(normal, w, a.t).filter(m => m.ativo && `${m.metodo}:${m.grupo}` === a.gid).map(m => m.exercicio)
+        if (!membros.every(pos => alvos.some(o => o.t === a.t && o.e.pos === pos && o.inc))) { a.inc = false; mudou = true }
+      }
+    }
     for (const a of alvos) {
       if (a.inc || a.esforco || !a.podeMudar || !esforcoPolimento(polimentos[a.k]?.[a.e.slot.slotId])) continue
       const { [a.e.slot.slotId]: _anterior, ...resto } = polimentos[a.k]

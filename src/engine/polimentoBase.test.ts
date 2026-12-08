@@ -29,9 +29,9 @@ it('mudar a progressão depois do polimento não deixa o polimento velho nas sem
   expect(polir(r, [5, 6]).polimentos).toEqual(polir(aplicarNaBase(base(), { ...prog, pct: 25 }), [5, 6]).polimentos)
 })
 
-it('mudança fora do bloco não derruba o polimento', () => {
+it('mudança só na semana 1 (nunca editada pela receita) não derruba o polimento', () => {
   const polido = polir(base(), [5, 6])
-  const b = { ...polido, progressao: { ...polido.progressao, padrao: polido.progressao.padrao!.map((l, i) => (i === 1 ? [9, 9, 9, 9] : l)) } }
+  const b = { ...polido, progressao: { ...polido.progressao, padrao: polido.progressao.padrao!.map((l, i) => (i === 0 ? [9, 9, 9, 9] : l)) } }
   expect(polimentoDefasado(polido, b)).toEqual(['5-1', '6-1'].filter(() => false))
   expect(reconciliarPolimento(polido, b, { protegidos: new Set() }, '2026-12-07')).toBe(b)
 })
@@ -41,4 +41,21 @@ it('semana congelada (protegida) mantém o polimento', () => {
   const b = aplicarNaBase(polido, { ...prog, pct: 25 })
   const r = reconciliarPolimento(polido, b, { protegidos: new Set(['5-1']) }, '2026-12-07')
   expect(Object.keys(r.polimentos ?? {})).toEqual(['5-1'])
+})
+
+it('bloco que começa em semana protegida (sem sobreposição) também é reconhecido como defasado', () => {
+  const m = base()
+  const polido = { ...m, polimentos: { '6-1': polir(m, [6]).polimentos!['6-1'] } }
+  const b = { ...polido, progressao: { ...polido.progressao, padrao: polido.progressao.padrao!.map((l, i) => (i === 3 ? [9, 9, 9, 9] : l)) } }
+  expect(polimentoDefasado(polido, b)).toEqual(['6-1'])
+})
+
+it('só remove o treino cuja base mudou, não os outros da mesma semana', () => {
+  const m: Meso = { ...base(), frequencia: 2, dias: [1, 3], divisao: [[{ slotId: 'a', nome: 'Supino Declinado Máquina' }], [{ slotId: 'b', nome: 'Rosca Martelo Halter' }]] }
+  const polido = polir(m, [5])
+  expect(Object.keys(polido.polimentos!).sort()).toEqual(['5-1', '5-2'])
+  const b = { ...polido, progressaoExercicio: { a: linha(6).map(l => l.map(() => 9)) } }
+  const r = reconciliarPolimento(polido, b, { protegidos: new Set() }, '2026-12-07')
+  expect(polimentoDefasado(polido, b)).toEqual(['5-1'])
+  expect(Object.keys(r.polimentos ?? {})).toEqual(['5-2'])
 })

@@ -79,3 +79,7 @@ export function validarReceita(meso: Meso): Meso {
   const igual = estavel([refeito.progressao, refeito.progressaoExercicio ?? {}]) === estavel([meso.progressao, meso.progressaoExercicio ?? {}])
   return igual ? meso : fixarReceita(meso)
 }
+
+// Mesmo conteúdo, ignorando a ordem das chaves e `progressaoExercicio` ausente = vazio (o editor grava {}).
+export const mesosIguais = (a: Meso, b: Meso) =>
+  estavel({ ...a, progressaoExercicio: a.progressaoExercicio ?? {} }) === estavel({ ...b, progressaoExercicio: b.progressaoExercicio ?? {} })

@@ -1,7 +1,7 @@
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import type { PropostaFisio } from '../../fisio/propostaEditor'
 import { acimaDoLimite, fmtMin } from '../../../lib/tempo'
-import { isometrico, linhaIsometrica, progressaoIsometrica, analisarProgressao, personalizadosIgnorados, prescreverSessao, preencherSemanas, aplicarNaBase, removerDaReceita } from '../../../engine'
+import { isometrico, linhaIsometrica, progressaoIsometrica, analisarProgressao, personalizadosIgnorados, prescreverSessao, preencherSemanas, aplicarNaBase, mesosIguais, removerDaReceita } from '../../../engine'
 import type { AlvoVolume, Meso, TipoPolimento } from '../../../engine'
 import { metasPolimento, planejarPolimento, removerPolimento } from '../../../engine/polimento'
 import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
@@ -155,7 +155,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
           : pol?.meso ?? meso
     const fonte = modo === 'pol' && historicoPronto ? historico.meso : undefined
     const depois = resumo(novo, fonte)
-    return { antes: resumo(meso, fonte), depois, novo, ignorados: modo === 'pol' ? 0 : personalizadosIgnorados(meso, alvo), pol: pol?.linhas ?? [], igual: JSON.stringify(novo) === JSON.stringify(meso), analise: analisarProgressao(depois.map((x) => x.mov)) }
+    return { antes: resumo(meso, fonte), depois, novo, ignorados: modo === 'pol' ? 0 : personalizadosIgnorados(meso, alvo), pol: pol?.linhas ?? [], igual: mesosIguais(novo, meso), analise: analisarProgressao(depois.map((x) => x.mov)) }
   }, [meso, modo, pctSemana, reducao, reducaoPol, pausas, semPol, tipoPol, de, ate, retorno, onde, treino, slotId, proposta, degraus, folga, historico, historicoPronto, hoje, pctManual, minSeries, minReps])
 
   // Chips de semana (como o seletor de séries do drop set): um clique liga/desliga.

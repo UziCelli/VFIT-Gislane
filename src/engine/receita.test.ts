@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { continuarDoPico } from './continuarMeso'
-import { aplicarNaBase, fixarReceita, removerDaReceita, validarReceita } from './receita'
+import { aplicarNaBase, fixarReceita, mesosIguais, removerDaReceita, validarReceita } from './receita'
 import type { Meso, OpReceita, Slot } from './tipos'
 import { docParaMeso, mesoParaDoc } from '../lib/conversores'
 
@@ -118,4 +118,15 @@ it('mudar % por semana ou limite depois não altera o que a receita já fez', ()
   const b = aplicarNaBase(mexido, { ...prog, alvo: { tipo: 'exercicio', slotId: 'A' }, limite: 15 })
   expect(b.progressao).toEqual(a.progressao)
   expect(validarReceita(mexido).receita).toBeDefined()
+})
+
+it('depois de aplicar, recalcular a mesma operação dá exatamente o mesmo meso (botão Aplicar fica desabilitado)', () => {
+  const op = { ...prog, limite: 15 }
+  const a = aplicarNaBase(meso(), op)
+  const viaEditor = { ...a, receita: a.receita, progressaoExercicio: a.progressaoExercicio ?? {} }
+  const b = aplicarNaBase(viaEditor, op)
+  expect(mesosIguais(b, viaEditor)).toBe(true)
+  // a ordem das chaves não conta (JSON.stringify simples diria que são diferentes)
+  const { frequencia, pausaS, ...resto } = viaEditor
+  expect(mesosIguais({ frequencia, pausaS, ...resto }, { pausaS, frequencia, ...resto })).toBe(true)
 })

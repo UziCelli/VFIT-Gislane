@@ -50,3 +50,19 @@ it('Biset 1 e Circuito 1 são blocos independentes', () => {
   expect(ex[0].n).toBe(ex[1].n)
   expect(ex[2].n).toBeLessThan(ex[0].n) // o circuito sozinho não puxa o biset para baixo
 })
+
+it('exercício em dois blocos (Biset e Circuito) termina com séries iguais em todos', () => {
+  const m = mesoBiset({}, [
+    ...[1, 2].map(exercicio => ({ ativo: true, semana: 4, treino: 1, exercicio, metodo: 'Biset', escopo: 'Todas as séries', grupo: 1 })),
+    ...[1, 2, 3].map(exercicio => ({ ativo: true, semana: 4, treino: 1, exercicio, metodo: 'Circuito', escopo: 'Todas as séries', grupo: 1 })),
+  ])
+  const ex = prescreverSessao(plan(m).meso, 4, 1)!.exercicios
+  expect(new Set(ex.map(e => e.n)).size).toBe(1)
+})
+it('zerar o polimento de um membro do biset tira do bloco todo', () => {
+  const m = mesoBiset()
+  const polido = plan(m).meso
+  const r = planejarPolimento(polido, { pct: 0, semanas: [4], alvo: { tipo: 'exercicio', treino: 1, pos: 1 }, tipo: 'degrau', degraus: 0, hoje: '2026-12-07', historico: { meso: polido, completos: new Set<string>(), protegidos: new Set<string>(), cargas: {}, reps: {} } })
+  const ex = prescreverSessao(r.meso, 4, 1)!.exercicios
+  expect(ex[0].n).toBe(ex[1].n)
+})

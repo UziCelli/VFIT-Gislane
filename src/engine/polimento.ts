@@ -1,6 +1,7 @@
 import { lerCelula } from './celulaLados'
 import { cargaPolimento } from './degrauPolimento'
 import { isometrico } from './isometria'
+import { emGrupo } from './planoMetodos'
 import { esforcoPolimento, metodosDaSessao, podeSuspenderIntensificadores, prescreverSessao } from './sessao'
 import type { AlvoVolume, ExercicioPrescrito, Meso, PolimentoExercicio, Registros } from './tipos'
 import { fracaoPolimento, type TipoPolimento } from './volume'
@@ -69,7 +70,9 @@ const comparavel = (a: ExercicioPrescrito, b: ExercicioPrescrito, lados?: Histor
   estruturaComparavel(a, b, lados) && a.slot.maquina?.ref === b.slot.maquina?.ref && a.slot.maquina?.unidade === b.slot.maquina?.unidade
 const cargaElegivel = (e: ExercicioPrescrito, h: Historico) => !isometrico(e.slot) && e.slot.maquina?.unidade !== 'nivel' && !h.semKgNoPlano?.(e)
 
-const comum = (e: ExercicioPrescrito) => e.n > 0 && !e.rotulo && !e.drops.length
+// Biset/Triset/Superset/Circuito só encadeiam exercícios: o polimento pode cortar séries deles, desde que o bloco fique com o mesmo número.
+const soGrupo = (rotulo: string) => rotulo.split(';').every(p => /^(Biset|Triset|Superset|Circuito) /.test(p.trim()))
+const comum = (e: ExercicioPrescrito) => e.n > 0 && (!e.rotulo || soGrupo(e.rotulo)) && !e.drops.length
 const fimSemana = (inicio: string) => {
   const d = new Date(`${inicio}T12:00:00Z`)
   d.setUTCDate(d.getUTCDate() + 6)
@@ -88,7 +91,21 @@ export function removerPolimento(meso: Meso, h: Pick<Historico, 'protegidos'>, h
     const s = prescreverSessao(normal, w, t)
     const congelado = h.protegidos.has(k) || !!meso.prescricoesRegistradas?.[k] || !!meso.sessoes?.[k] || !s || fimSemana(s.inicioSemana) < hoje
     if (congelado) continue
-    const resto = Object.fromEntries(Object.entries(polimentos[k]).filter(([slotId]) => !alvoInclui(meso, alvo, t, slotId)))
+    // Tirar o polimento de um membro de Biset/Triset/… tira do bloco todo, para o bloco não ficar desigual.
+    const removidos = new Set(Object.keys(polimentos[k]).filter(slotId => alvoInclui(meso, alvo, t, slotId)))
+    const ativos = metodosDaSessao(normal, w, t).filter(m => m.ativo && emGrupo(m.metodo) && m.grupo != null)
+    const porPos = new Map(s.exercicios.map(e => [e.pos, e.slot.slotId]))
+    for (let mudou = true; mudou;) {
+      mudou = false
+      for (const g of ativos) {
+        if (!removidos.has(porPos.get(g.exercicio) ?? '')) continue
+        for (const o of ativos) {
+          const id = porPos.get(o.exercicio)
+          if (o.metodo === g.metodo && o.grupo === g.grupo && id && !removidos.has(id)) { removidos.add(id); mudou = true }
+        }
+      }
+    }
+    const resto = Object.fromEntries(Object.entries(polimentos[k]).filter(([slotId]) => !removidos.has(slotId)))
     if (Object.keys(resto).length) polimentos[k] = resto
     else delete polimentos[k]
   }
@@ -134,13 +151,22 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
         const esforco = !isometrico(e.slot) && (!!folga || (degraus > 0 && cargaElegivel(e, h)))
         const viraReta = !congelado && !meso.sessoes?.[k] && esforco && podeSuspenderIntensificadores(ativos)
         return {
-          t, k, e, esforco, viraReta,
+          t, k, e, esforco, viraReta, gids: ativos.filter(m => emGrupo(m.metodo) && m.grupo != null).map(m => `${m.metodo}:${m.grupo}`),
           podeMudar: !congelado && !meso.sessoes?.[k],
           inc: e.n > 0 && e.reps.every(Number.isFinite) && (comum(e) || viraReta) && !congelado && !meso.sessoes?.[k],
           ref: refSessao?.exercicios.find(x => estruturaComparavel(x,e,h.doisLados) && x.n > 0),
         }
       })
     })
+    // Um bloco (Biset…) só é polido se todos os membros estiverem no alvo e puderem mudar; senão ficaria desigual.
+    for (let mudou = true; mudou;) {
+      mudou = false
+      for (const a of alvos) {
+        if (!a.inc) continue
+        const membros = metodosDaSessao(normal, w, a.t).filter(m => m.ativo && a.gids.includes(`${m.metodo}:${m.grupo}`)).map(m => m.exercicio)
+        if (!membros.every(pos => alvos.some(o => o.t === a.t && o.e.pos === pos && o.inc))) { a.inc = false; mudou = true }
+      }
+    }
     for (const a of alvos) {
       if (a.inc || a.esforco || !a.podeMudar || !esforcoPolimento(polimentos[a.k]?.[a.e.slot.slotId])) continue
       const { [a.e.slot.slotId]: _anterior, ...resto } = polimentos[a.k]
@@ -159,7 +185,7 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
         const confiavel = copia ? !copia.referenciaHistorica : copia === null && !!h.meso.sessoes?.[k]
         if (!confiavel || !sessao || marcas.includes(b) || fimSemana(sessao.inicioSemana) >= hoje || !h.completos.has(k) || meso.polimentos?.[k] || h.meso.historicoIncerto?.includes(k)) continue
         const e = sessao.exercicios.find(x => comparavel(x, a.e, h.doisLados) && comum(x) && x.polimento == null)
-        if (!e || e.n < nComparavel(a) || h.semKg?.(k, e) || metodosDaSessao(h.meso, b, a.t).some(m => m.ativo && m.exercicio === e.pos)) continue
+        if (!e || e.n < nComparavel(a) || h.semKg?.(k, e) || metodosDaSessao(h.meso, b, a.t).some(m => m.ativo && m.exercicio === e.pos && !emGrupo(m.metodo))) continue
         const kg = (h.cargas[k]?.[e.slot.slotId] ?? []).slice(0, e.n)
         const reps = (h.reps[k]?.[e.slot.slotId] ?? []).slice(0, e.n)
         if (kg.length === e.n && reps.length === e.n && Array.from(kg).every(valida) && Array.from(reps).every(valida)) amostras.push({ w: b, kg: kg as number[], reps: reps as number[] })
@@ -171,7 +197,8 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
     const acumulados: Record<string, { base: number; volume: number; previsto: number }> = {}
     const itens = alvos.filter(a => a.e.n > 0 && a.e.reps.every(Number.isFinite) && (!a.ref || a.ref.reps.every(Number.isFinite))).map(a => {
       const atual = !a.inc ? a.e.reps : a.viraReta ? a.e.repsBase ?? movimentos(a.e) : movimentos(a.e)
-      const refReps = a.ref ? (!a.inc ? a.ref.reps : a.ref.repsBase ?? movimentos(a.ref)) : atual
+      // Em bloco (Biset…), a referência são as reps efetivamente prescritas, que incluem "Reps padrão" do método.
+      const refReps = a.ref ? (!a.inc ? a.ref.reps : a.gids.length ? movimentos(a.ref) : a.ref.repsBase ?? movimentos(a.ref)) : atual
       const reps = a.inc ? atual.slice(0, nComparavel(a)) : [...atual]
       const amostras = amostrasPorExercicio.get(a) ?? []
       const kg = reps.map((_, i) => amostras.length ? soma(amostras.map(x => x.kg[i])) / amostras.length : 1)
@@ -381,6 +408,17 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
         const atual = soma(x.reps.map((r,i) => r * x.peso[i]))
         const limite = soma(ant.reps.map((r,i) => r * ant.peso[i]))
         if (atual > limite + 1e-8 && !aumentos.includes(grupo)) aumentos.push(grupo)
+      }
+    }
+    // Exercícios encadeados (Biset…) terminam com o mesmo número de séries; sobra de um membro é cortada.
+    // Um exercício pode estar em mais de um bloco: repete até estabilizar.
+    const blocos = new Map<string, typeof itens>()
+    for (const x of itens) for (const g of x.a.gids) blocos.set(`${x.a.t}:${g}`, [...(blocos.get(`${x.a.t}:${g}`) ?? []), x])
+    for (let mudou = true; mudou;) {
+      mudou = false
+      for (const bloco of blocos.values()) {
+        const menor = Math.min(...bloco.map(x => x.a.inc ? x.reps.length : x.a.e.n))
+        for (const x of bloco) if (x.a.inc && x.reps.length > menor) { x.reps.length = menor; mudou = true }
       }
     }
     anterior = { semana: w, itens: new Map(itens.map(x => [`${x.a.t}:${x.a.e.slot.slotId}`, { e: x.a.e, grupo: x.grupo, reps: [...(queda ? x.reps : x.atual)], peso: [...x.peso], kg: [...x.kg] }])) }

@@ -24,6 +24,7 @@ jobs:
   erros:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Projeto da marca
@@ -39,6 +40,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - name: Instalar dependências
         run: npm ci --ignore-scripts
       - name: Ler e limpar os logs

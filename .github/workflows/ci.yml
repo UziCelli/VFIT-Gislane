@@ -1,77 +1,105 @@
 name: CI
 
+# Só em PR: a main já chega testada (o PR junta a main antes do CI) e "Publicar" ainda roda testes e build antes de ir ao ar.
+# Rascunho não roda (Victor, 13/11/2026): roda ao marcar como pronto e a cada envio depois disso.
+# Um job só (FinOps, 07/12/2026): um checkout, um npm ci e o mesmo cache para tudo, do mais rápido ao mais lento,
+# para falhar cedo. Envio novo no mesmo PR cancela a rodada anterior. Regras em .github/AI_WORKFLOW_RULES.md.
 on:
-  push:
-    branches:
-      - main
-  # PR em rascunho não roda testes (pedido do Victor, 13/11/2026: testar uma vez, antes de juntar).
-  # Roda ao marcar como pronto (ready_for_review) e a cada envio depois disso.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
+# Por PR: a rodada nova substitui a antiga. A fila única do repositório (docs/actions.md) fica no job.
 concurrency:
-  group: repository-workflows
-  cancel-in-progress: false
-  queue: max
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
-  app:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+  verificar:
+    if: ${{ !github.event.pull_request.draft }}
+    concurrency:
+      group: repository-workflows
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
+      # Mudança só de documentação (*.md, graphify-out/) não pede teste (AGENTS.md): passa sem instalar nada.
+      # Exceção: docs/fisio-pesquisa.md é lido por src/data/fisio.test.ts.
+      - name: Só documentação?
+        id: mudou
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          arquivos=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)')
+          codigo=$(grep -v -E '\.md$|^graphify-out/' <<<"$arquivos" || true)
+          lido_por_teste=$(grep -x 'docs/fisio-pesquisa.md' <<<"$arquivos" || true)
+          if [ -n "$arquivos" ] && [ -z "$codigo" ] && [ -z "$lido_por_teste" ]; then
+            echo "codigo=false" >> "$GITHUB_OUTPUT"
+            echo "### Só documentação: testes não rodaram (mudança só de documentação não pede teste)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "codigo=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+        if: steps.mudou.outputs.codigo == 'true'
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm ci --prefix conector # o typecheck confere o Worker do conector
-      - run: npm run typecheck
-      - run: npm test -- --passWithNoTests
-      - run: npm run build
-      - run: npm run build:gislane
-
-  rules:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+          persist-credentials: false
       - uses: actions/setup-java@v4
+        if: steps.mudou.outputs.codigo == 'true'
         with:
           distribution: temurin
           java-version: 21
       - uses: actions/setup-node@v4
+        if: steps.mudou.outputs.codigo == 'true'
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm ci --prefix conector
-      - run: npm run test:rules
-
-  e2e:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+          cache-dependency-path: |
+            package-lock.json
+            conector/package-lock.json
+      # Emuladores do Firebase e Chromium do Playwright: baixados uma vez e reaproveitados entre rodadas.
+      - uses: actions/cache@v4
+        if: steps.mudou.outputs.codigo == 'true'
         with:
-          distribution: temurin
-          java-version: 21
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm ci --prefix conector
-      - run: npx playwright install --with-deps chromium
+          path: |
+            ~/.cache/firebase/emulators
+            ~/.cache/ms-playwright
+          key: ${{ runner.os }}-ferramentas-teste-${{ hashFiles('package-lock.json') }}
+          restore-keys: ${{ runner.os }}-ferramentas-teste-
+      - name: Instalar dependências
+        if: steps.mudou.outputs.codigo == 'true'
+        run: npm ci && npm ci --prefix conector # o typecheck confere o Worker do conector
+      - name: Typecheck
+        if: steps.mudou.outputs.codigo == 'true'
+        run: npm run typecheck
+      - name: Testes de unidade
+        if: steps.mudou.outputs.codigo == 'true'
+        run: npm test -- --passWithNoTests
+      - name: Build (VFIT e Gislane)
+        if: steps.mudou.outputs.codigo == 'true'
+        run: npm run build && npm run build:gislane
+      - name: Regras do Firestore (emulador)
+        if: steps.mudou.outputs.codigo == 'true'
+        run: npm run test:rules
+      - name: Chromium do Playwright
+        if: steps.mudou.outputs.codigo == 'true'
+        run: npx playwright install --with-deps chromium
       - name: MCP completo com OAuth, RPC, Firestore e navegador
+        if: steps.mudou.outputs.codigo == 'true'
         run: npx firebase emulators:exec --only auth,firestore --project demo-forca 'npm --prefix conector run test:runtime'
-      - run: npm run test:e2e
+      - name: E2E
+        if: steps.mudou.outputs.codigo == 'true'
+        run: npm run test:e2e
+      # Só em falha e por 3 dias: antes ficava 90 dias (83 artifacts, 3,1 GB em 07/12/2026).
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: failure() && steps.mudou.outputs.codigo == 'true'
         with:
           name: e2e-test-results
           path: test-results/
+          retention-days: 3
+          if-no-files-found: ignore

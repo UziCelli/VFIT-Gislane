@@ -93,7 +93,7 @@ export function removerPolimento(meso: Meso, h: Pick<Historico, 'protegidos'>, h
     if (congelado) continue
     // Tirar o polimento de um membro de Biset/Triset/… tira do bloco todo, para o bloco não ficar desigual.
     const removidos = new Set(Object.keys(polimentos[k]).filter(slotId => alvoInclui(meso, alvo, t, slotId)))
-    const ativos = metodosDaSessao(normal, w, t).filter(m => m.ativo && emGrupo(m.metodo))
+    const ativos = metodosDaSessao(normal, w, t).filter(m => m.ativo && emGrupo(m.metodo) && m.grupo != null)
     const porPos = new Map(s.exercicios.map(e => [e.pos, e.slot.slotId]))
     for (let mudou = true; mudou;) {
       mudou = false
@@ -151,7 +151,7 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
         const esforco = !isometrico(e.slot) && (!!folga || (degraus > 0 && cargaElegivel(e, h)))
         const viraReta = !congelado && !meso.sessoes?.[k] && esforco && podeSuspenderIntensificadores(ativos)
         return {
-          t, k, e, esforco, viraReta, gids: ativos.filter(m => emGrupo(m.metodo)).map(m => `${m.metodo}:${m.grupo}`),
+          t, k, e, esforco, viraReta, gids: ativos.filter(m => emGrupo(m.metodo) && m.grupo != null).map(m => `${m.metodo}:${m.grupo}`),
           podeMudar: !congelado && !meso.sessoes?.[k],
           inc: e.n > 0 && e.reps.every(Number.isFinite) && (comum(e) || viraReta) && !congelado && !meso.sessoes?.[k],
           ref: refSessao?.exercicios.find(x => estruturaComparavel(x,e,h.doisLados) && x.n > 0),
@@ -197,7 +197,8 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
     const acumulados: Record<string, { base: number; volume: number; previsto: number }> = {}
     const itens = alvos.filter(a => a.e.n > 0 && a.e.reps.every(Number.isFinite) && (!a.ref || a.ref.reps.every(Number.isFinite))).map(a => {
       const atual = !a.inc ? a.e.reps : a.viraReta ? a.e.repsBase ?? movimentos(a.e) : movimentos(a.e)
-      const refReps = a.ref ? (!a.inc ? a.ref.reps : a.ref.repsBase ?? movimentos(a.ref)) : atual
+      // Em bloco (Biset…), a referência são as reps efetivamente prescritas, que incluem "Reps padrão" do método.
+      const refReps = a.ref ? (!a.inc ? a.ref.reps : a.gids.length ? movimentos(a.ref) : a.ref.repsBase ?? movimentos(a.ref)) : atual
       const reps = a.inc ? atual.slice(0, nComparavel(a)) : [...atual]
       const amostras = amostrasPorExercicio.get(a) ?? []
       const kg = reps.map((_, i) => amostras.length ? soma(amostras.map(x => x.kg[i])) / amostras.length : 1)

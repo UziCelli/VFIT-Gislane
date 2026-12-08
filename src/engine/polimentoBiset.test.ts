@@ -66,3 +66,15 @@ it('zerar o polimento de um membro do biset tira do bloco todo', () => {
   const ex = prescreverSessao(r.meso, 4, 1)!.exercicios
   expect(ex[0].n).toBe(ex[1].n)
 })
+
+it('biset sem número de grupo (dado antigo) não vira bloco', () => {
+  const m = mesoBiset({}, [1, 2].map(exercicio => ({ ativo: true, semana: 4, treino: 1, exercicio, metodo: 'Biset', escopo: 'Todas as séries' })))
+  const r = plan(m, { tipo: 'exercicio', treino: 1, pos: 1 })
+  const ex = prescreverSessao(r.meso, 4, 1)!.exercicios
+  expect(ex[1].n).toBe(3)
+})
+it('a base do polimento em biset usa as reps padrão do método', () => {
+  const m = mesoBiset({}, [1, 2, 3, 4].flatMap(semana => [1, 2].map(exercicio => ({ ativo: true, semana, treino: 1, exercicio, metodo: 'Biset', escopo: 'Todas as séries', grupo: 1, repsPadrao: 20 }))))
+  const u = plan(m).linhas[0].unidades[0]
+  expect(u.base).toBeGreaterThan(90)
+})

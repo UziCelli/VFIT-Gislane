@@ -89,9 +89,18 @@ export interface Meso {
   // Progressão própria de cada exercício: chave = slotId do slot da divisão, valor [semana-1][serie-1].
   // (Legado: chave `${treino}-${pos}`, ainda lida pelo motor até migrarProgressao.)
   progressaoExercicio?: Record<string, (number | null)[][]>
+  // Receita da progressão: o que foi aplicado (progressão/redução) a partir da semana base (semana 1) e a
+  // progressão como estava antes disso. Reaplicar refaz tudo da base, sem acumular. Edição manual a apaga.
+  receita?: { antes: { progressao: Meso['progressao']; progressaoExercicio?: Record<string, (number | null)[][]> }; ops: OpReceita[] }
   // Sessões ajustadas na hora (presencial). Chave `${semana}-${treino}`. Nunca gravado pelo editor do meso.
   sessoes?: Record<string, SessaoEditada>
 }
+
+export type OpReceita =
+  // `limite` e `prog` são os valores vigentes quando a operação foi aplicada: mudar "limite de reps" ou
+  // "% por semana" depois não pode alterar o que a receita já fez (sem valor = o do meso, p.ex. receita antiga).
+  | { tipo: 'prog'; pct: number; de: number; ate: number; pausas: number[]; alvo: AlvoVolume; limite?: number }
+  | { tipo: 'red'; pct: number; de: number; ate: number; retorno: number; alvo: AlvoVolume; limite?: number; prog?: number }
 
 // Onde um ajuste de volume se aplica.
 export type AlvoVolume =

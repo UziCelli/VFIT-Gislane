@@ -9,7 +9,9 @@ import { problemasAparelho } from '../engine/aparelho'
 type Linhas<T> = Record<string, T[]>
 //   progressao.padrao (opcional): igual a principais/auxiliares -> { w1: […], w2: … }
 //   progressaoExercicio: Record<slotId, (number|null)[][]> -> { [slotId]: { w1: […], w2: … } }
-export type MesoDoc = Omit<Meso, 'divisao' | 'progressao' | 'progressaoExercicio'> & {
+export type MesoDoc = Omit<Meso, 'divisao' | 'progressao' | 'progressaoExercicio' | 'receita'> & {
+  // `antes` vai como JSON (a receita guarda linhas aninhadas, que o Firestore recusa como array dentro de array).
+  receita?: { antes: string; ops: NonNullable<Meso['receita']>['ops'] }
   divisao: Linhas<Slot>
   progressaoExercicio?: Record<string, Linhas<number | null>>
   progressao: { principais: Linhas<number | null>; auxiliares: Linhas<number | null>; padrao?: Linhas<number | null> }
@@ -25,11 +27,12 @@ const deMapa = <T>(m: Linhas<T>, p: string): T[][] => Object.keys(m).map((_, i) 
 
 // `sessoes` (treinos ajustados no presencial) nunca sai daqui: o editor do meso grava com updateDoc e não pode
 // apagar nem regravar um ajuste feito no celular do coach. Só salvarSessaoEditada/voltarAoPlanejado mexem nelas.
-export function mesoParaDoc({ sessoes: _s, prescricoesRegistradas: _p, prescricoesAnteriores: _a, historicoIncerto: _i, ...meso }: Meso): MesoDoc {
+export function mesoParaDoc({ sessoes: _s, prescricoesRegistradas: _p, prescricoesAnteriores: _a, historicoIncerto: _i, receita, ...meso }: Meso): MesoDoc {
   return {
     ...meso,
     // Sempre presente: ao editar (updateDoc), trocas removidas não podem sobrar no documento.
     ...(meso.polimentos && { polimentos: meso.polimentos }),
+    ...(receita && { receita: { antes: JSON.stringify(receita.antes), ops: receita.ops } }),
     trocas: meso.trocas ?? {},
     adicoes: meso.adicoes ?? {},
     // Idem: sem agenda grava [] (nunca undefined); docParaMeso lê [] como "sem dias".
@@ -71,6 +74,7 @@ export function docParaMeso(d: MesoDoc): Meso {
     ...(d.tempoLimiteMin != null && { tempoLimiteMin: d.tempoLimiteMin }),
     ...((d.dias?.length ?? 0) > 0 && { dias: d.dias }),
     ...(Object.keys(d.adicoes ?? {}).length > 0 && { adicoes: d.adicoes }),
+    ...(d.receita?.antes && { receita: { antes: JSON.parse(d.receita.antes), ops: d.receita.ops ?? [] } }),
     ...(Object.keys(d.sessoes ?? {}).length > 0 && { sessoes: d.sessoes }),
     ...(Object.keys(d.progressaoExercicio ?? {}).length > 0 && {
       progressaoExercicio: Object.fromEntries(

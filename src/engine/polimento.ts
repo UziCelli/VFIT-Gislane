@@ -1,6 +1,7 @@
 import { lerCelula } from './celulaLados'
 import { cargaPolimento } from './degrauPolimento'
 import { isometrico } from './isometria'
+import { emGrupo } from './planoMetodos'
 import { esforcoPolimento, metodosDaSessao, podeSuspenderIntensificadores, prescreverSessao } from './sessao'
 import type { AlvoVolume, ExercicioPrescrito, Meso, PolimentoExercicio, Registros } from './tipos'
 import { fracaoPolimento, type TipoPolimento } from './volume'
@@ -69,7 +70,9 @@ const comparavel = (a: ExercicioPrescrito, b: ExercicioPrescrito, lados?: Histor
   estruturaComparavel(a, b, lados) && a.slot.maquina?.ref === b.slot.maquina?.ref && a.slot.maquina?.unidade === b.slot.maquina?.unidade
 const cargaElegivel = (e: ExercicioPrescrito, h: Historico) => !isometrico(e.slot) && e.slot.maquina?.unidade !== 'nivel' && !h.semKgNoPlano?.(e)
 
-const comum = (e: ExercicioPrescrito) => e.n > 0 && !e.rotulo && !e.drops.length
+// Biset/Triset/Superset/Circuito só encadeiam exercícios: o polimento pode cortar séries deles, desde que o bloco fique com o mesmo número.
+const soGrupo = (rotulo: string) => rotulo.split(';').every(p => /^(Biset|Triset|Superset|Circuito) /.test(p.trim()))
+const comum = (e: ExercicioPrescrito) => e.n > 0 && (!e.rotulo || soGrupo(e.rotulo)) && !e.drops.length
 const fimSemana = (inicio: string) => {
   const d = new Date(`${inicio}T12:00:00Z`)
   d.setUTCDate(d.getUTCDate() + 6)
@@ -134,7 +137,7 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
         const esforco = !isometrico(e.slot) && (!!folga || (degraus > 0 && cargaElegivel(e, h)))
         const viraReta = !congelado && !meso.sessoes?.[k] && esforco && podeSuspenderIntensificadores(ativos)
         return {
-          t, k, e, esforco, viraReta,
+          t, k, e, esforco, viraReta, gid: ativos.find(m => emGrupo(m.metodo))?.grupo,
           podeMudar: !congelado && !meso.sessoes?.[k],
           inc: e.n > 0 && e.reps.every(Number.isFinite) && (comum(e) || viraReta) && !congelado && !meso.sessoes?.[k],
           ref: refSessao?.exercicios.find(x => estruturaComparavel(x,e,h.doisLados) && x.n > 0),
@@ -159,7 +162,7 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
         const confiavel = copia ? !copia.referenciaHistorica : copia === null && !!h.meso.sessoes?.[k]
         if (!confiavel || !sessao || marcas.includes(b) || fimSemana(sessao.inicioSemana) >= hoje || !h.completos.has(k) || meso.polimentos?.[k] || h.meso.historicoIncerto?.includes(k)) continue
         const e = sessao.exercicios.find(x => comparavel(x, a.e, h.doisLados) && comum(x) && x.polimento == null)
-        if (!e || e.n < nComparavel(a) || h.semKg?.(k, e) || metodosDaSessao(h.meso, b, a.t).some(m => m.ativo && m.exercicio === e.pos)) continue
+        if (!e || e.n < nComparavel(a) || h.semKg?.(k, e) || metodosDaSessao(h.meso, b, a.t).some(m => m.ativo && m.exercicio === e.pos && !emGrupo(m.metodo))) continue
         const kg = (h.cargas[k]?.[e.slot.slotId] ?? []).slice(0, e.n)
         const reps = (h.reps[k]?.[e.slot.slotId] ?? []).slice(0, e.n)
         if (kg.length === e.n && reps.length === e.n && Array.from(kg).every(valida) && Array.from(reps).every(valida)) amostras.push({ w: b, kg: kg as number[], reps: reps as number[] })
@@ -382,6 +385,13 @@ export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, de
         const limite = soma(ant.reps.map((r,i) => r * ant.peso[i]))
         if (atual > limite + 1e-8 && !aumentos.includes(grupo)) aumentos.push(grupo)
       }
+    }
+    // Exercícios encadeados (Biset…) terminam com o mesmo número de séries; sobra de um membro é cortada.
+    const blocos = new Map<string, typeof itens>()
+    for (const x of itens) if (x.a.gid != null) blocos.set(`${x.a.t}:${x.a.gid}`, [...(blocos.get(`${x.a.t}:${x.a.gid}`) ?? []), x])
+    for (const bloco of blocos.values()) {
+      const menor = Math.min(...bloco.map(x => x.a.inc ? x.reps.length : x.a.e.n))
+      for (const x of bloco) if (x.a.inc && x.reps.length > menor) x.reps.length = menor
     }
     anterior = { semana: w, itens: new Map(itens.map(x => [`${x.a.t}:${x.a.e.slot.slotId}`, { e: x.a.e, grupo: x.grupo, reps: [...(queda ? x.reps : x.atual)], peso: [...x.peso], kg: [...x.kg] }])) }
     let plano = 0, aplicado = 0, metaKg = 0, previstoKg = 0

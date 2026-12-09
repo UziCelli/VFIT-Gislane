@@ -101,6 +101,19 @@ test('não recarrega com a página rolada nem com diálogo aberto', async ({ pag
   await page.waitForTimeout(600)
   expect(cargas).toBe(0)
 
+  // Controle com gesto próprio (touch-action: none, como o canvas de marcação e a alça de arrastar).
+  await page.evaluate(() => {
+    const d = document.createElement('div')
+    d.id = 'arrastar'
+    d.style.cssText = 'touch-action:none;height:300px'
+    document.querySelector('main')!.prepend(d)
+  })
+  const caixa = (await page.locator('#arrastar').boundingBox())!
+  await puxar(page, 195, caixa.y + 20, 300)
+  await page.waitForTimeout(600)
+  expect(cargas).toBe(0)
+  await page.evaluate(() => document.getElementById('arrastar')!.remove())
+
   // Toque cancelado pelo sistema depois do limiar: esconde e não recarrega.
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 150 }] })
   for (let i = 1; i <= 12; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195, y: 150 + i * 25 }] })

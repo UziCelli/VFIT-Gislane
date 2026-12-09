@@ -6,7 +6,7 @@ import { protegerSaida, saidaProtegida } from './rota'
 // O PWA instalado no iPhone não tem o gesto nativo; no Chrome do Android o nativo é desligado no index.css
 // (overscroll-behavior-y) para não recarregar duas vezes. Só toque: mouse e trackpad não disparam.
 // Não puxa quando: a página já rolou; o dedo começou numa rolagem interna fora do topo, num elemento `fixed`
-// (folha, modal, barra, abas) ou num campo de texto; há diálogo aberto; o gesto é mais lateral que vertical.
+// (folha, modal, barra, abas), num campo de texto ou num controle com gesto próprio (touch-action sem pan-y); há diálogo aberto; o gesto é mais lateral que vertical.
 // Com mudanças não salvas (protegerSaida), pergunta antes de recarregar.
 export const LIMIAR = 72 // px de puxada (já amortecida) para recarregar
 const MAX = 110
@@ -19,6 +19,9 @@ const podeComecar = (alvo: EventTarget | null) => {
     if (el.matches('input, textarea, select, [contenteditable="true"], [data-sem-puxar]')) return false
     const css = getComputedStyle(el)
     if (css.position === 'fixed') return false
+    // Controle com gesto próprio (canvas de marcação, alça de arrastar: `touch-none`): não é puxada.
+    const toque = css.touchAction
+    if (toque && toque !== 'auto' && toque !== 'manipulation' && !toque.includes('pan-y')) return false
     if (el.scrollTop > 0 && /(auto|scroll)/.test(css.overflowY)) return false
   }
   return true

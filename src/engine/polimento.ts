@@ -81,13 +81,13 @@ const fimSemana = (inicio: string) => {
 
 // Remove as sobreposições das semanas fora de `manter` que ainda não estão congeladas
 // (protegidas, com cópia registrada, semana passada ou sessão editada). Com `alvo`, só as dos exercícios do alvo.
-export function removerPolimento(meso: Meso, h: Pick<Historico, 'protegidos'>, hoje: string, manter: number[] = [], alvo: AlvoVolume = { tipo: 'todos' }): Meso {
+export function removerPolimento(meso: Meso, h: Pick<Historico, 'protegidos'>, hoje: string, manter: number[] = [], alvo: AlvoVolume = { tipo: 'todos' }, soChaves?: ReadonlySet<string>): Meso {
   if (!meso.polimentos) return meso
   const polimentos = { ...meso.polimentos }
   const normal = { ...meso, polimentos: {} }
   for (const k of Object.keys(polimentos)) {
     const [w, t] = k.split('-').map(Number)
-    if (manter.includes(w)) continue
+    if (manter.includes(w) || (soChaves && !soChaves.has(k))) continue
     const s = prescreverSessao(normal, w, t)
     const congelado = h.protegidos.has(k) || !!meso.prescricoesRegistradas?.[k] || !!meso.sessoes?.[k] || !s || fimSemana(s.inicioSemana) < hoje
     if (congelado) continue
@@ -110,6 +110,29 @@ export function removerPolimento(meso: Meso, h: Pick<Historico, 'protegidos'>, h
     else delete polimentos[k]
   }
   return { ...meso, polimentos }
+}
+
+// A sobreposição guarda reps já calculadas sobre a progressão normal daquele momento. Quando a progressão
+// (receita) muda, o polimento que partiu da versão antiga ficou defasado: sai das semanas ainda não congeladas
+// e é reaplicado a partir da nova base. Defasado = alguma semana normal até a polida mudou naquele treino
+// (a semana de referência do bloco não é guardada, então a checagem é conservadora).
+export function polimentoDefasado(antes: Meso, depois: Meso): string[] {
+  if (!antes.polimentos) return []
+  const a = { ...antes, polimentos: {} }, d = { ...depois, polimentos: {} }
+  const forma = (m: Meso, w: number, t: number) => JSON.stringify(prescreverSessao(m, w, t)?.exercicios.map(e => [e.slot.slotId, e.n, e.reps, e.repsBase]) ?? null)
+  const mudou = (w: number, t: number) => forma(a, w, t) !== forma(d, w, t)
+  return Object.keys(antes.polimentos).filter(k => {
+    const [w, t] = k.split('-').map(Number)
+    // O bloco pode ter começado numa semana sem sobreposição (ex.: protegida): confira todas as semanas até a polida.
+    for (let x = 2; x <= w; x++) if (mudou(x, t)) return true
+    return false
+  })
+}
+
+export function reconciliarPolimento(antes: Meso, depois: Meso, h: Pick<Historico, 'protegidos'>, hoje: string): Meso {
+  const velhos = polimentoDefasado(antes, depois)
+  if (!velhos.length) return depois
+  return removerPolimento({ ...depois, polimentos: antes.polimentos }, h, hoje, [], { tipo: 'todos' }, new Set(velhos))
 }
 
 export function planejarPolimento(original: Meso, { pct, semanas, alvo, tipo, degraus, folga, historico: h, hoje, pctPorSemana, minSeries, minReps }: Opcoes) {

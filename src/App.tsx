@@ -12,6 +12,7 @@ import { useInatividade } from './lib/inatividade'
 import { emLinkCadastro } from './lib/cadastro'
 import { tela as preguicosa, usePronta, type Baixavel } from './lib/telas'
 import { Abertura, Aviso, Botao, Centro, Tela } from './ui'
+import { PuxarRecarregar } from './PuxarRecarregar'
 import { useSair } from './features/auth/BotaoSair'
 import Politica from './features/privacidade/Politica'
 import PagarPix, { PIX } from './features/aluno/PagarPix'
@@ -101,6 +102,7 @@ function Principal() {
   }, [venceEm, tique])
   return (
     <>
+      <PuxarRecarregar />
       {user && perfil && <Vigia papel={perfil.papel === 'coach' ? 'coach' : 'aluno'} />}
       <Tela chave={estagio}>{tela}</Tela>
     </>

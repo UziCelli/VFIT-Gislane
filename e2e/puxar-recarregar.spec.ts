@@ -100,4 +100,13 @@ test('não recarrega com a página rolada nem com diálogo aberto', async ({ pag
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await page.waitForTimeout(600)
   expect(cargas).toBe(0)
+
+  // Toque cancelado pelo sistema depois do limiar: esconde e não recarrega.
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 150 }] })
+  for (let i = 1; i <= 12; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195, y: 150 + i * 25 }] })
+  expect(await page.locator('[data-puxar]').getAttribute('data-pronto')).toBe('sim')
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+  await page.waitForTimeout(600)
+  expect(cargas).toBe(0)
+  expect(await opacidade(page)).toBe(0)
 })

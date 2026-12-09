@@ -32,6 +32,8 @@ let indice = posicao() ?? 0
 export const protegerSaida = (msg: string | null) => {
   aviso = msg
 }
+// Mensagem de saída protegida (ex.: editor com mudanças não salvas), ou null.
+export const saidaProtegida = () => aviso
 addEventListener('hashchange', (e) => {
   if (aviso && location.hash !== atual) {
     if (!confirm(aviso)) {

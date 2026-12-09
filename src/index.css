@@ -29,8 +29,11 @@
   }
 }
 
+/* `contain`: sem o puxar-para-recarregar nativo do Chrome (Android), que somaria ao nosso (src/PuxarRecarregar.tsx).
+   O elástico do iOS continua. */
 html {
   @apply bg-slate-950;
+  overscroll-behavior-y: contain;
 }
 
 /* PWA em tela cheia no iPhone: conteúdo não pode ficar sob a Dynamic Island / barra inicial.

@@ -21,6 +21,7 @@ jobs:
   saude:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       # endereço|código esperado|texto que precisa aparecer na resposta (cabeçalho ou página)
       ENDERECOS: |

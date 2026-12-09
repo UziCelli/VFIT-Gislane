@@ -28,33 +28,16 @@ permissions:
   actions: write
 
 jobs:
-  preparar:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    outputs:
-      matriz: ${{ steps.m.outputs.matriz }}
-    steps:
-      # Agendado: as duas marcas. Manual: só a escolhida. Marca desconhecida = erro.
-      - id: m
-        env:
-          EVENTO: ${{ github.event_name }}
-          MARCA: ${{ inputs.marca }}
-        run: |
-          V='{"marca":"vfit","projeto":"forca--app"}'
-          G='{"marca":"gislane","projeto":"gislane-personal-trainer"}'
-          if [ "$EVENTO" != workflow_dispatch ]; then M="$V,$G"
-          elif [ "$MARCA" = vfit ]; then M="$V"
-          elif [ "$MARCA" = gislane ]; then M="$G"
-          else echo "Marca inválida: '$MARCA'"; exit 1; fi
-          echo "matriz={\"include\":[$M]}" >> "$GITHUB_OUTPUT"
-
   limpeza:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    needs: preparar
+    timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.preparar.outputs.matriz) }}
+      # Agendado: as duas marcas. Manual: só a escolhida (o GitHub só aceita as opções da lista).
+      # Sem job "preparar" separado: um runner a menos por execução.
+      matrix:
+        include: ${{ fromJSON(github.event_name != 'workflow_dispatch' && '[{"marca":"vfit","projeto":"forca--app"},{"marca":"gislane","projeto":"gislane-personal-trainer"}]' || inputs.marca == 'gislane' && '[{"marca":"gislane","projeto":"gislane-personal-trainer"}]' || '[{"marca":"vfit","projeto":"forca--app"}]') }}
     concurrency:
       group: firestore-backup-${{ matrix.marca }}
     env:
@@ -64,6 +47,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - name: Instalar dependências
         run: npm ci --ignore-scripts
       - name: Apagar pedidos (${{ matrix.marca }})

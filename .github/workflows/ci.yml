@@ -48,7 +48,7 @@ jobs:
           else
             echo "codigo=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.mudou.outputs.codigo == 'true'
         with:
           persist-credentials: false
@@ -101,7 +101,7 @@ jobs:
       matrix:
         parte: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-java@v4

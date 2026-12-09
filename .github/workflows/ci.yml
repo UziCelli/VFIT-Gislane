@@ -2,13 +2,14 @@ name: CI
 
 # Só em PR: a main já chega testada (o PR junta a main antes do CI) e "Publicar" ainda roda testes e build antes de ir ao ar.
 # Rascunho não roda (Victor, 13/11/2026): roda ao marcar como pronto e a cada envio depois disso.
-# Um job só (FinOps, 07/12/2026): um checkout, um npm ci e o mesmo cache para tudo, do mais rápido ao mais lento,
-# para falhar cedo. Envio novo no mesmo PR cancela a rodada anterior. Regras em .github/AI_WORKFLOW_RULES.md.
+# Victor, 09/12/2026: 1) "verificar" (um job, ~5 min): typecheck, unidade, build, regras e MCP, do mais rápido ao mais
+# lento; 2) só se passar, o e2e em 4 partes paralelas (~7 min cada). ~11 min no total em vez de ~24.
+# Envio novo no mesmo PR cancela a rodada anterior. Regras em .github/AI_WORKFLOW_RULES.md.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
-# Por PR: a rodada nova substitui a antiga. A fila única do repositório (docs/actions.md) fica no job.
+# Por PR: a rodada nova substitui a antiga. A fila única do repositório (docs/actions.md) fica no job "verificar".
 concurrency:
   group: ci-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -25,7 +26,9 @@ jobs:
       cancel-in-progress: false
       queue: max
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
+    outputs:
+      codigo: ${{ steps.mudou.outputs.codigo }}
     steps:
       # Mudança só de documentação (*.md, graphify-out/) não pede teste (AGENTS.md): passa sem instalar nada.
       # Exceção: docs/fisio-pesquisa.md é lido por src/data/fisio.test.ts.
@@ -62,15 +65,6 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             conector/package-lock.json
-      # Emuladores do Firebase e Chromium do Playwright: baixados uma vez e reaproveitados entre rodadas.
-      - uses: actions/cache@v4
-        if: steps.mudou.outputs.codigo == 'true'
-        with:
-          path: |
-            ~/.cache/firebase/emulators
-            ~/.cache/ms-playwright
-          key: ${{ runner.os }}-ferramentas-teste-${{ hashFiles('package-lock.json') }}
-          restore-keys: ${{ runner.os }}-ferramentas-teste-
       - name: Instalar dependências
         if: steps.mudou.outputs.codigo == 'true'
         run: npm ci && npm ci --prefix conector # o typecheck confere o Worker do conector
@@ -83,23 +77,54 @@ jobs:
       - name: Build (VFIT e Gislane)
         if: steps.mudou.outputs.codigo == 'true'
         run: npm run build && npm run build:gislane
+      # Chromium do Playwright e emuladores do Firebase com cache entre execuções.
+      - uses: ./.github/actions/navegador-e-emuladores
+        if: steps.mudou.outputs.codigo == 'true'
       - name: Regras do Firestore (emulador)
         if: steps.mudou.outputs.codigo == 'true'
         run: npm run test:rules
-      - name: Chromium do Playwright
-        if: steps.mudou.outputs.codigo == 'true'
-        run: npx playwright install --with-deps chromium
       - name: MCP completo com OAuth, RPC, Firestore e navegador
         if: steps.mudou.outputs.codigo == 'true'
         run: npx firebase emulators:exec --only auth,firestore --project demo-forca 'npm --prefix conector run test:runtime'
-      - name: E2E
-        if: steps.mudou.outputs.codigo == 'true'
-        run: npm run test:e2e
-      # Só em falha e por 3 dias: antes ficava 90 dias (83 artifacts, 3,1 GB em 07/12/2026).
-      - uses: actions/upload-artifact@v4
-        if: failure() && steps.mudou.outputs.codigo == 'true'
+
+  # e2e em 4 partes paralelas, só depois de "verificar" passar (código quebrado não ocupa 4 runners).
+  # Fora da fila única de propósito: na fila, as 4 partes rodariam uma de cada vez. Elas só usam emuladores
+  # locais (nada de produção), e o "verificar" desta rodada já passou pela fila.
+  e2e:
+    needs: verificar
+    if: needs.verificar.outputs.codigo == 'true'
+    name: e2e (${{ matrix.parte }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
         with:
-          name: e2e-test-results
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            conector/package-lock.json
+      - name: Instalar dependências
+        run: npm ci && npm ci --prefix conector # o vite.config importa do conector
+      - uses: ./.github/actions/navegador-e-emuladores
+      - name: E2E (parte ${{ matrix.parte }} de 4)
+        run: npx firebase emulators:exec --only auth,firestore --project demo-forca 'npx playwright test --shard=${{ matrix.parte }}/4'
+      # Só em falha e por 3 dias (antes ficava 90 dias: 3,1 GB em 07/12/2026).
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-test-results-${{ matrix.parte }}
           path: test-results/
           retention-days: 3
           if-no-files-found: ignore

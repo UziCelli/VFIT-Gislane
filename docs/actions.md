@@ -12,6 +12,8 @@ GitHub (por exemplo, Dependabot) não recebem essa configuração automaticament
 Novos arquivos de workflow precisam declarar o mesmo grupo. Em `ci.yml` e
 `secret-scanning.yml` o grupo fica no job e o workflow tem um grupo por PR com
 `cancel-in-progress: true`: envio novo no mesmo PR cancela a rodada antiga.
+As 4 partes do e2e (`ci.yml`) ficam fora da fila de propósito: só usam
+emuladores locais e começam depois que o job `verificar` passou pela fila.
 Regras para agentes: [.github/AI_WORKFLOW_RULES.md](../.github/AI_WORKFLOW_RULES.md). A fila não elimina
 execuções de CI de commits diferentes, não evita conflitos entre agentes e não
 substitui revisão de YAML antes do envio.

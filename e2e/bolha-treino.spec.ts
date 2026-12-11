@@ -171,3 +171,23 @@ test('aluno: sair do treino durante a gravação para a câmera e guarda a prév
   await expect(modal.locator('video[controls]')).toBeVisible() // parou ao sair: prévia, não "Gravando"
   await expect(modal.getByRole('timer')).toHaveCount(0)
 })
+
+// Vídeo tocando no treino (ex.: orientação falada do coach): sair do treino o pausa; o som não segue em outra tela.
+test('aluno: sair do treino pausa vídeo e áudio da tela', async ({ page }) => {
+  const { mesoId } = await semear()
+  await entrar(page, ALUNO.email, ALUNO.senha)
+  await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible()
+  await page.goto(`/#/treino/${mesoId}/1/1`)
+  await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  // Um <video> na tela do treino, com o pause() contado (tocar de verdade exige gesto e arquivo).
+  await page.evaluate(() => {
+    const w = window as unknown as { pausados: number }
+    w.pausados = 0
+    const v = document.createElement('video')
+    v.pause = () => { w.pausados++ }
+    document.querySelector('[data-treino-cartao]')!.appendChild(v)
+  })
+  await page.goto('/#/evolucao')
+  await expect(page.getByRole('button', { name: /^Voltar ao treino/ })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { pausados: number }).pausados)).toBe(1)
+})

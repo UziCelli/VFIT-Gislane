@@ -120,7 +120,10 @@ test('aluno: aviso do descanso em segundo plano fecha ao voltar', async ({ page,
   await context.grantPermissions(['notifications'])
   // Notificações em memória: o Chromium sem tela às vezes aceita o showNotification e descarta a notificação
   // (1 em ~12 rodadas). O teste confere o que o app pede (mostrar ao sair, fechar ao voltar), não a plataforma.
+  // A permissão também: no chromium-headless-shell do CI ela não fica "granted" com o grantPermissions.
   await page.addInitScript(() => {
+    if (typeof Notification === 'undefined') (window as unknown as { Notification: object }).Notification = {}
+    Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' })
     const lista: { tag: string; body: string; close: () => void }[] = []
     ServiceWorkerRegistration.prototype.showNotification = async function (_titulo: string, o: NotificationOptions = {}) {
       const tag = o.tag ?? ''

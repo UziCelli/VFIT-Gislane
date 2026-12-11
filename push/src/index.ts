@@ -534,7 +534,7 @@ export default {
         if (!alunoIds) return json({ erro: 'pedido inválido' }, 400)
         if (!(await meu.passar('push-ativos', 20, 60_000))) return json({ erro: 'muitos pedidos' }, 429, { 'Retry-After': '60' })
         // Como `isCoach()` nas regras: coach com 2º fator. Sem isso, um token de coach sem MFA consultaria dados de outros alunos.
-        if (!(await verificarIdToken(token, (kid) => chaveDoGoogle(kid), Date.now(), true))) return json({ erro: 'sem permissão' }, 403)
+        if (!(await verificarIdToken(token, (kid) => chaveDoGoogle(kid), agora, true))) return json({ erro: 'sem permissão' }, 403)
         if (!(await ehCoach(projeto, uid, token, fetch, appCheck))) return json({ erro: 'sem permissão' }, 403)
         // Falha numa consulta não vira "sem notificações": a contagem parcial enganaria o coach.
         const r = await Promise.all(alunoIds.map((id) => aluno(projeto, id).temPush().then((v) => v, () => null)))

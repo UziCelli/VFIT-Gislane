@@ -68,6 +68,8 @@ test('aluno envia feedback e o coach vê, marca lido e copia o depoimento', asyn
   const page = await ctx.newPage()
   // Contagem "push ativo": o Worker responde só um número (aqui, 1).
   await page.route(/workers\.dev\/push-ativos/, (r) => r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json: { ok: true, ativos: 1 } }))
+  // Interruptor da campanha: nasce desligado (o Worker real não é chamado).
+  await page.route(/workers\.dev\/campanha/, (r) => r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json: { ok: true, ativa: false, em: null, historico: [] } }))
   await entrar(page, COACH.email, COACH.senha)
   const abas = page.getByRole('navigation', { name: 'Menu', exact: true })
   await abas.getByRole('link', { name: /^Opiniões/ }).click()
@@ -117,10 +119,14 @@ test('coach: contagem de notificações indisponível (Worker com erro) esconde 
     consultas++
     return r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json: { erro: 'não foi possível contar agora' } })
   })
+  // Worker fora do ar: o cartão da campanha não deixa ligar e diz que fica desligada.
+  await page.route(/workers\.dev\/campanha/, (r) => r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json: { erro: 'não foi possível agora' } }))
   await entrar(page, COACH.email, COACH.senha)
   await page.goto('/#/feedbacks')
   await expect(page.getByText('Feedbacks por semana')).toBeVisible({ timeout: 20_000 })
   await expect.poll(() => consultas).toBeGreaterThan(0) // a contagem foi tentada
+  await expect(page.getByText(/Não deu para ver o estado agora/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Ligar campanha' })).toHaveCount(0)
   await expect(page.getByText(/recebem? notificações no celular/)).toHaveCount(0)
   await ctx.close()
 })

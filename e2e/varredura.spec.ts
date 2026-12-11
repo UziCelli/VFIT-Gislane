@@ -60,6 +60,10 @@ for (const largura of [1280, 440, 390]) {
     await ctx.route('**/push-ativos', rota => rota.fulfill(rota.request().method() === 'OPTIONS'
       ? { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Firebase-AppCheck', 'Access-Control-Allow-Methods': 'POST, OPTIONS' } }
       : { headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true, ativos: 0 } }))
+    // Interruptor da campanha (aba Feedbacks): sem Worker real na varredura (responde desligada, com CORS para o app local).
+    await ctx.route('**/campanha', rota => rota.fulfill(rota.request().method() === 'OPTIONS'
+      ? { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Firebase-AppCheck', 'Access-Control-Allow-Methods': 'POST, OPTIONS' } }
+      : { headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true, ativa: false, em: null, historico: [] } }))
     let page = await ctx.newPage()
     const erros: string[] = []
     const ouvir = (p: Page) => {

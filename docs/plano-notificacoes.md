@@ -69,6 +69,7 @@ Pedido do Victor: terminar as notificações nas 2 marcas.
 | `/avisar-coach` | aluno (perfil lido com o token dele; todos exigem ativo e em dia, menos `pagou`) | `{ tipo: 'iniciou' \| 'concluiu' \| 'comentou' \| 'cardio' \| 'checkin' \| 'pagou' }` | `{ ok: true }` (não diz se o coach recebeu) |
 | `/recado` | coach: cada `alunoId` é conferido como no `/treino-pronto` | `{ alunoIds: string[] (1 a 15), texto (1 a 200) }` | `{ ok: true, enviados: n }`; ninguém permitido = 403 |
 | `/push-ativos` | coach com 2º fator (papel conferido no perfil) | `{ alunoIds: string[] (1 a 15) }` | `{ ok: true, ativos: n }`: só a contagem de alunos com algum aparelho inscrito, sem dizer quais; falha ao consultar algum aluno = 503, nunca contagem parcial; 20 chamadas por minuto por coach |
+| `/campanha` | coach com 2º fator (papel conferido no perfil); a marca vem do token | `{}` lê; `{ ativa: boolean }` liga/pausa a campanha de feedback **desta marca** | `{ ok, ativa, em, historico }` (últimas 20 mudanças). Estado na instância `__campanha:<projeto>`; nasce desligado e falha fechado. O disparo da agenda confere o estado na hora do envio e **descarta** (não acumula) item de campanha com a chave desligada, inclusive lote já na fila. Não vale para `pesquisa` mensal nem para avisos operacionais; ainda não há tipo de campanha no robô. 20 chamadas por minuto |
 | `/aviso-pagamento` | robô (igual) | aceita também `tipo: 'treino-hoje'` e `'antes-treino'` | igual |
 
 Tipos (`Tipo`): aluno `treino`, `mensalidade`, `lembrete`, `recado`; coach `concluiu`, `comentou`, `pagou`.

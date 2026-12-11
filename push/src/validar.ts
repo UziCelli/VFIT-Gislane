@@ -197,3 +197,35 @@ export const nomeTarefas = (projeto: Projeto): string => `__tarefas:${projeto}`
 
 // Instância que guarda os uids dos coaches do projeto ('__' na frente: nunca colide com uid).
 export const nomeCoaches = (projeto: Projeto): string => `__coaches:${projeto}`
+
+// Campanha de feedback do beta (convite). Interruptor do coach, por marca: a instância '__campanha:<projeto>' guarda o estado.
+// Nasce DESLIGADA e falha fechada: sem estado, estado ilegível ou erro de leitura = não envia. Pausar não zera nenhum prazo
+// (o prazo de 60 dias é por aluno e fica fora daqui) e não toca nos avisos operacionais (treino, mensalidade, check-in...).
+export const nomeCampanha = (projeto: Projeto): string => `__campanha:${projeto}`
+export type MudancaCampanha = { ativa: boolean; em: number }
+export type EstadoCampanha = { ativa: boolean; em: number; historico: MudancaCampanha[] }
+export const HISTORICO_CAMPANHA = 20
+
+// Só o tipo de campanha passa pelo interruptor; os demais seguem como antes.
+export const ehCampanha = (tipo: string): boolean => tipo.startsWith('campanha')
+export const campanhaLigada = (e: Pick<EstadoCampanha, 'ativa'> | null | undefined): boolean => e?.ativa === true
+
+// Hora do disparo: com a campanha desligada, os itens de campanha do lote são DESCARTADOS (o lote já é apagado antes do envio),
+// nunca guardados para depois. Ao religar, nada antigo sai de uma vez.
+export const filtrarCampanha = <T extends { tipo: string }>(avisos: T[], ligada: boolean): T[] => (ligada ? avisos : avisos.filter((a) => !ehCampanha(a.tipo)))
+
+// Corpo de /campanha: `{}` só consulta; `{ ativa: boolean }` muda. Qualquer outra coisa = inválido.
+export function validarCampanha(c: unknown): { ativa?: boolean } | null {
+  if (c === null || c === undefined) return {}
+  if (typeof c !== 'object' || Array.isArray(c)) return null
+  const o = c as Record<string, unknown>
+  if (Object.keys(o).some((k) => k !== 'ativa')) return null
+  if (o.ativa === undefined) return {}
+  return typeof o.ativa === 'boolean' ? { ativa: o.ativa } : null
+}
+
+// Nova mudança no estado. Repetir o mesmo valor não conta como mudança (não polui o histórico nem mexe na data).
+export function mudarCampanha(atual: EstadoCampanha | null | undefined, ativa: boolean, em: number): EstadoCampanha {
+  if (atual && atual.ativa === ativa) return atual
+  return { ativa, em, historico: [{ ativa, em }, ...(atual?.historico ?? [])].slice(0, HISTORICO_CAMPANHA) }
+}

@@ -181,6 +181,14 @@ export function validarRecado(c: unknown): { alunoIds: string[]; texto: string }
   return texto.length < 1 || texto.length > 200 ? null : { alunoIds: alunoIds as string[], texto }
 }
 
+// Corpo de /push-ativos: de 1 a 15 uids (mesmo lote do /recado), sem repetidos.
+export function validarAlunoIds(c: unknown): string[] | null {
+  const ids = (c as { alunoIds?: unknown } | null)?.alunoIds
+  if (!Array.isArray(ids)) return null
+  const unicos = [...new Set(ids as unknown[])]
+  return unicos.length >= 1 && unicos.length <= 15 && unicos.every(uidOk) ? (unicos as string[]) : null
+}
+
 // Nome do aluno no aviso ao coach: vem do perfil no Firestore, nunca do corpo do pedido.
 export const nomeLimpo = (n: unknown): string => (typeof n === 'string' && umaLinha(n).slice(0, 60)) || 'Um aluno'
 

@@ -68,6 +68,7 @@ Pedido do Victor: terminar as notificações nas 2 marcas.
 | `/desinscrever` | token válido | `{}` | apaga inscrição e preferências; tira o uid da lista de coaches |
 | `/avisar-coach` | aluno (perfil lido com o token dele; todos exigem ativo e em dia, menos `pagou`) | `{ tipo: 'iniciou' \| 'concluiu' \| 'comentou' \| 'cardio' \| 'checkin' \| 'pagou' }` | `{ ok: true }` (não diz se o coach recebeu) |
 | `/recado` | coach: cada `alunoId` é conferido como no `/treino-pronto` | `{ alunoIds: string[] (1 a 15), texto (1 a 200) }` | `{ ok: true, enviados: n }`; ninguém permitido = 403 |
+| `/push-ativos` | coach (papel conferido no perfil) | `{ alunoIds: string[] (1 a 15) }` | `{ ok: true, ativos: n }`: só a contagem de alunos com algum aparelho inscrito, sem dizer quais; 20 chamadas por minuto por coach |
 | `/aviso-pagamento` | robô (igual) | aceita também `tipo: 'treino-hoje'` e `'antes-treino'` | igual |
 
 Tipos (`Tipo`): aluno `treino`, `mensalidade`, `lembrete`, `recado`; coach `concluiu`, `comentou`, `pagou`.

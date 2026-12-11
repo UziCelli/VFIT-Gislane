@@ -66,6 +66,8 @@ test('aluno envia feedback e o coach vê, marca lido e copia o depoimento', asyn
 
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['clipboard-read', 'clipboard-write'] })
   const page = await ctx.newPage()
+  // Contagem "push ativo": o Worker responde só um número (aqui, 1).
+  await page.route(/workers\.dev\/push-ativos/, (r) => r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json: { ok: true, ativos: 1 } }))
   await entrar(page, COACH.email, COACH.senha)
   const abas = page.getByRole('navigation', { name: 'Menu', exact: true })
   await abas.getByRole('link', { name: /^Opiniões/ }).click()
@@ -73,6 +75,7 @@ test('aluno envia feedback e o coach vê, marca lido e copia o depoimento', asyn
   await expect(page.getByText('média · 2 respostas')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText('4,0')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Novos 2' })).toBeVisible()
+  await expect(page.getByText(/^1 de \d+ alunos? ativos? recebem? notificações no celular/)).toBeVisible()
   await expect(abas.getByRole('link', { name: /^Opiniões/ })).toContainText('2')
 
   const cartaoAna = page.locator('div', { hasText: 'Nunca mais perdi uma carga.' }).last()

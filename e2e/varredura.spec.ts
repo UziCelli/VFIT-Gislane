@@ -56,6 +56,10 @@ for (const largura of [1280, 440, 390]) {
     await ctx.route('**/prescricao/pendentes', rota => rota.fulfill(rota.request().method() === 'OPTIONS'
       ? { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, OPTIONS' } }
       : { headers: { 'Access-Control-Allow-Origin': '*' }, json: { propostas: [] } }))
+    // Contagem "push ativo" (aba Feedbacks): sem Worker real na varredura (responde 0, com CORS para o app local).
+    await ctx.route('**/push-ativos', rota => rota.fulfill(rota.request().method() === 'OPTIONS'
+      ? { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Firebase-AppCheck', 'Access-Control-Allow-Methods': 'POST, OPTIONS' } }
+      : { headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true, ativos: 0 } }))
     let page = await ctx.newPage()
     const erros: string[] = []
     const ouvir = (p: Page) => {

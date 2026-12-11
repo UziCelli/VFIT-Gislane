@@ -137,3 +137,6 @@ export const assinaturaMarca = (doNome: string) => 'treina ' + doNome.replace(/^
 // Texto pronto para colar no site.
 export const textoDepoimento = (texto: string, nome: string, doNome: string) =>
   `“${texto.trim()}” — ${primeiroNome(nome)}, ${assinaturaMarca(doNome)}`
+
+// Alunos que podem receber notificação: ativos e com app (o presencial não tem login). Base da contagem "push ativo" do coach.
+export const alunosComApp = <T extends { status?: string; presencial?: boolean }>(lista: T[]): T[] => lista.filter((a) => a.status === 'ativo' && !a.presencial)

@@ -5,7 +5,7 @@ import { acessoComCache, appCheckOk, ehCoach, lerPermissao, podeAvisarPagamento,
 import { cors } from './cors'
 import { checkinPendente, DESCANSO, DO_ALUNO, mensagemRobo, ORIENTACAO, pagamentoConfirmado, recado, TREINO, VIDEO_COACH, type Mensagem } from './mensagens'
 import { chaveDaConta, chaveDoGoogle, verificarAviso, verificarIdToken, type Projeto } from './jwt'
-import { alvosDe, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, nomeTarefas, ehTarefa, pularTarefa, chavesDoDia, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarDetalhe, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, type Aviso, type Inscricao, type ItemAgenda, type Tipo, type TipoCoach } from './validar'
+import { alvosDe, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, nomeTarefas, ehTarefa, pularTarefa, chavesDoDia, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarDetalhe, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, validarAlunoIds, type Aviso, type Inscricao, type ItemAgenda, type Tipo, type TipoCoach } from './validar'
 import { enviarPush, gerarParVapid, type ParVapid } from './webpush'
 import { assinar, conferir, faixa, faltando, idOk, LINK_MS, limitarFaixa, lerMidia, marcarPronto, nomeMidia, ORFAO_MS, PARTE, partesDe, podeApagar, RETENCAO_DIAS, retomar, tamanhoParte, TETO_TOTAL, validarInicio, type Meta } from './midia'
 
@@ -113,6 +113,11 @@ export class Descanso extends DurableObject<Env> {
     const resto = semAparelho(await this.fixas(), endpoint)
     await this.guardarFixas(resto)
     return resto.length
+  }
+
+  // Tem algum aparelho inscrito (qualquer aviso). Só o coach pergunta, e só recebe a contagem; nada da inscrição sai daqui.
+  async temPush(): Promise<boolean> {
+    return (await this.fixas()).length > 0
   }
 
   // Vídeos do aluno (#253): ids guardados aqui para a Limpeza LGPD apagar os arquivos junto.
@@ -438,7 +443,7 @@ export default {
       return json({ ok: true, esquecidos: dados.uids.length })
     }
 
-    if (req.method === 'POST' && ['/agendar', '/cancelar', '/inscrever', '/desinscrever', '/treino-pronto', '/pagamento-confirmado', '/avisar-coach', '/recado'].includes(pathname)) {
+    if (req.method === 'POST' && ['/agendar', '/cancelar', '/inscrever', '/desinscrever', '/treino-pronto', '/pagamento-confirmado', '/avisar-coach', '/recado', '/push-ativos'].includes(pathname)) {
       const id = token ? await verificarIdToken(token, (kid) => chaveDoGoogle(kid), agora) : null
       if (!token || !id || !uidOk(id.uid)) return json({ erro: 'não autorizado' }, 401)
       const { uid, projeto } = id
@@ -521,6 +526,20 @@ export default {
         if (r.every((x) => x === 403)) return json({ erro: 'sem permissão' }, 403)
         if (r.every((x) => x === 503)) return json({ erro: 'não foi possível verificar os alunos' }, 503)
         return json({ ok: true, enviados: r.filter((x) => x === true).length })
+      }
+
+      // Coach: quantos alunos têm notificações ativas (só a contagem, sem dizer quais).
+      if (pathname === '/push-ativos') {
+        const alunoIds = validarAlunoIds(corpo)
+        if (!alunoIds) return json({ erro: 'pedido inválido' }, 400)
+        if (!(await meu.passar('push-ativos', 20, 60_000))) return json({ erro: 'muitos pedidos' }, 429, { 'Retry-After': '60' })
+        // Como `isCoach()` nas regras: coach com 2º fator. Sem isso, um token de coach sem MFA consultaria dados de outros alunos.
+        if (!(await verificarIdToken(token, (kid) => chaveDoGoogle(kid), agora, true))) return json({ erro: 'sem permissão' }, 403)
+        if (!(await ehCoach(projeto, uid, token, fetch, appCheck))) return json({ erro: 'sem permissão' }, 403)
+        // Falha numa consulta não vira "sem notificações": a contagem parcial enganaria o coach.
+        const r = await Promise.all(alunoIds.map((id) => aluno(projeto, id).temPush().then((v) => v, () => null)))
+        if (r.includes(null)) return json({ erro: 'não foi possível contar agora' }, 503)
+        return json({ ok: true, ativos: r.filter(Boolean).length })
       }
 
       const inscricao = validarInscricao(corpo?.subscription)

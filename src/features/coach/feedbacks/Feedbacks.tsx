@@ -3,9 +3,10 @@ import { collection, limit, orderBy, query, where, type Timestamp } from 'fireba
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { coroaAtiva, type Usuario } from '../../../lib/acesso'
 import { apagarFeedback, darCoroa, marcarFeedbackLido } from '../../../lib/acoes'
-import { filtrar, porSemana, rotuloAssunto, rotuloTipo, resumoNotas, textoDepoimento, textoParaCopiar, type Feedback, type Filtro } from '../../../lib/feedback'
+import { alunosComApp, filtrar, porSemana, rotuloAssunto, rotuloTipo, resumoNotas, textoDepoimento, textoParaCopiar, type Feedback, type Filtro } from '../../../lib/feedback'
 import { db } from '../../../lib/firebase'
 import { registrarErro } from '../../../lib/log'
+import { contarPushAtivos } from '../../../lib/push'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet } from '../../../lib/hooks'
 import { IcEstrela } from '../../../icones'
 import { Botao, classesOpcao, Msg, Pagina } from '../../../ui'
@@ -95,6 +96,17 @@ export default function Feedbacks() {
   const { media, total, porNota } = resumoNotas(fb.dados)
   const novos = fb.dados.filter((f) => !f.lido).length
   const semanas = useMemo(() => porSemana(fb.dados), [fb.dados])
+  // Quantos alunos receberiam um aviso de campanha hoje (só a contagem; o Worker não diz quais).
+  const comApp = useMemo(() => alunosComApp(alunos.dados).map((a) => a.id).sort(), [alunos.dados])
+  const chaveComApp = comApp.join(',')
+  const [pushAtivos, setPushAtivos] = useState<number | null>(null)
+  useEffect(() => {
+    let vivo = true
+    setPushAtivos(null)
+    if (comApp.length) contarPushAtivos(comApp).then((n) => vivo && setPushAtivos(n)).catch(() => {})
+    return () => { vivo = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a chave de texto representa a lista
+  }, [chaveComApp])
   const maxSemana = Math.max(1, ...semanas)
   const lista = filtrar(fb.dados, filtro)
   return (
@@ -133,6 +145,11 @@ export default function Feedbacks() {
           })}
         </div>
         <p className="mt-2 text-xs text-slate-400">Cada barra são 7 dias corridos; a da direita é a mais recente. É a sua linha de base para comparar as campanhas.</p>
+        {pushAtivos !== null && comApp.length > 0 && (
+          <p className="mt-1 text-xs text-slate-300">
+            <strong>{pushAtivos}</strong> de {comApp.length} {comApp.length === 1 ? 'aluno ativo recebe' : 'alunos ativos recebem'} notificações no celular. Os outros só veem o convite dentro do app.
+          </p>
+        )}
       </Quadro>
       <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
         {FILTROS.map(([k, t]) => (

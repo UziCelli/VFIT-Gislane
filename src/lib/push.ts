@@ -274,3 +274,19 @@ export async function enviarRecado(alunoIds: string[], texto: string): Promise<n
   }
   return algumOk ? enviados : null
 }
+
+// Coach: quantos desses alunos têm notificações ativas (15 por chamada). null = não deu para contar (sem rede ou sem Worker).
+export async function contarPushAtivos(alunoIds: string[]): Promise<number | null> {
+  if (!BASE || !alunoIds.length) return null
+  let ativos = 0
+  for (const lote of lotes(alunoIds, 15)) {
+    try {
+      const r = await chamar(BASE, '/push-ativos', { alunoIds: lote })
+      if (!r?.ok) return null // contagem parcial enganaria: melhor não mostrar
+      ativos += ((await r.json()) as { ativos?: number }).ativos ?? 0
+    } catch {
+      return null
+    }
+  }
+  return ativos
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assinaturaMarca, cardEvidente, filtrar, montarFeedback, podeConvidar, porSemana, resumoNotas, textoDepoimento, textoParaCopiar, type Entrada } from './feedback'
+import { alunosComApp, assinaturaMarca, cardEvidente, filtrar, montarFeedback, podeConvidar, porSemana, resumoNotas, textoDepoimento, textoParaCopiar, type Entrada } from './feedback'
 
 const base: Entrada = { nota: 5, assunto: 'app', texto: '', anonimo: false, depoimento: false }
 
@@ -88,6 +88,13 @@ describe('copiar feedback', () => {
   })
   it('sem tipo', () => {
     expect(textoParaCopiar({ nota: 5, assunto: 'app', texto: 'Amei' })).toBe('Feedback de aluno (5/5 · O app):\n"Amei"')
+  })
+})
+
+describe('alunosComApp', () => {
+  it('só aluno ativo e com app', () => {
+    const lista = [{ id: 'a', status: 'ativo' }, { id: 'b', status: 'ativo', presencial: true }, { id: 'c', status: 'bloqueado' }, { id: 'd', status: 'arquivado' }]
+    expect(alunosComApp(lista).map((a) => a.id)).toEqual(['a'])
   })
 })
 

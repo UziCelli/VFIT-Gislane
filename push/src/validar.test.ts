@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { b64u } from './b64'
-import { alvosDe, comAparelho, endpointOk, semAparelho, validarEsquecer, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeTarefas, pularTarefa, nomeDO, passoAgenda, prefixoAgenda, uidOk, validarAvisos, chavesDoDia, validarDesligados, validarRecado, tipoCoachOk, nomeLimpo, nomeCoaches, validarFimEm, validarInscricao, validarDetalhe } from './validar'
+import { alvosDe, comAparelho, endpointOk, semAparelho, validarEsquecer, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeTarefas, pularTarefa, nomeDO, passoAgenda, prefixoAgenda, uidOk, validarAvisos, chavesDoDia, validarDesligados, validarRecado, validarAlunoIds, tipoCoachOk, nomeLimpo, nomeCoaches, validarFimEm, validarInscricao, validarDetalhe } from './validar'
 
 const p256dh = b64u(new Uint8Array([4, ...new Array(64).fill(7)]))
 const auth = b64u(new Uint8Array(16).fill(9))
@@ -162,6 +162,16 @@ describe('tipoCoachOk', () => {
   it('só os avisos do aluno para o coach', () => {
     for (const t of ['iniciou', 'concluiu', 'comentou', 'cardio', 'checkin', 'pagou', 'remarcou', 'avaliacao', 'desmarcou', 'reposicao']) expect(tipoCoachOk(t)).toBe(true)
     for (const t of ['treino', 'recado', 'lembrete', '', null, 1, undefined]) expect(tipoCoachOk(t)).toBe(false)
+  })
+})
+
+describe('validarAlunoIds', () => {
+  it('aceita de 1 a 15 uids e tira repetidos', () => {
+    expect(validarAlunoIds({ alunoIds: ['a1', 'a1', 'a2'] })).toEqual(['a1', 'a2'])
+    expect(validarAlunoIds({ alunoIds: Array.from({ length: 15 }, (_, i) => `a${i}`) })).toHaveLength(15)
+  })
+  it('recusa vazio, mais de 15, uid inválido e corpo estranho', () => {
+    for (const c of [null, {}, { alunoIds: [] }, { alunoIds: 'a1' }, { alunoIds: ['../x'] }, { alunoIds: Array.from({ length: 16 }, (_, i) => `a${i}`) }]) expect(validarAlunoIds(c)).toBeNull()
   })
 })
 

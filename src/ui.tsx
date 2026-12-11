@@ -291,10 +291,17 @@ export const Tela = ({ chave, abrir = false, lado, dentro = false, children }: {
 // Dentro dela, o `fixed` usa a Camada como referência e desliza junto com a tela, pulando quando o transform vira `none`.
 // Na saída da tela, o portal recebe o mesmo `inert` da camada: sem foco nem toque já no primeiro quadro da saída.
 // `contents`: o invólucro não gera caixa, então o `fixed` de dentro fica onde estava.
+// `Oculto`: a tela está montada mas escondida (treino em segundo plano, outro aluno do presencial); o `hidden` dela não
+// chega ao portal, então o Fixo some junto (display none, sem desmontar: uma folha aberta volta como estava).
+const Oculto = createContext(false)
+export const Escondido = ({ ativo, children }: { ativo: boolean; children: ReactNode }) => (
+  <Oculto.Provider value={useContext(Oculto) || ativo}>{children}</Oculto.Provider>
+)
 export const Fixo = ({ children }: { children: ReactNode }) => {
   const saindo = useContext(Saindo)
+  const oculto = useContext(Oculto)
   return createPortal(
-    <div className="contents" data-fixo="" inert={saindo} aria-hidden={saindo || undefined} style={saindo ? { pointerEvents: 'none' } : undefined}>
+    <div className="contents" data-fixo="" inert={saindo || oculto} aria-hidden={saindo || oculto || undefined} style={oculto ? { display: 'none' } : saindo ? { pointerEvents: 'none' } : undefined}>
       {children}
     </div>,
     document.body,

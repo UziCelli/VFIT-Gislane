@@ -6,7 +6,7 @@ import { inscreverAvisos } from '../../lib/push'
 import { casar, useRota } from '../../rota'
 import { useEmAndamento } from '../../lib/emAndamento'
 import BolhaTreino from '../treino/BolhaTreino'
-import { Centro, Tela } from '../../ui'
+import { Centro, Escondido, Tela } from '../../ui'
 import { IcCasa, IcFisio, IcGrafico, IcHaltere, IcPessoa } from '../../icones'
 import { BarraAbas, Brilho } from '../../vidro'
 import AvisoAtraso from './AvisoAtraso'
@@ -132,7 +132,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
         <Tela chave={rota} abrir={interna} dentro>{tela}</Tela>
         {chaveMontada && (() => {
           const [mesoId, semana, treino] = chaveMontada.split('/')
-          return <section key={chaveMontada} aria-label="Treino" hidden={!chaveTreino}><Treino uid={uid} mesoId={mesoId} semana={Number(semana)} treino={Number(treino)} /></section>
+          return <section key={chaveMontada} aria-label="Treino" hidden={!chaveTreino}><Escondido ativo={!chaveTreino}><Treino uid={uid} mesoId={mesoId} semana={Number(semana)} treino={Number(treino)} /></Escondido></section>
         })()}
       </div>
       {comBarra && <BarraAbas abas={abas} />}

@@ -6,7 +6,7 @@ import type { Usuario } from '../../../lib/acesso'
 import { db } from '../../../lib/firebase'
 import { useDoc, useLista } from '../../../lib/hooks'
 import { IcMais, IcSair } from '../../../icones'
-import { Botao, Campo, mexe, sobe } from '../../../ui'
+import { Botao, Campo, Escondido, mexe, sobe } from '../../../ui'
 import { casar, ir, posicaoNaPilha, rotaAnterior, trocarRota, voltarAte } from '../../../rota'
 import { agil, suave } from '../../../movimento'
 import Hoje from '../../aluno/Hoje'
@@ -165,9 +165,11 @@ function Membro({ uid, ativo, rota, abrirHoje }: { uid: string; ativo: boolean; 
   const p = casar('/aluno/:uid/presencial/treino/:mesoId/:semana/:treino', rota)
   return (
     <section aria-label={`Treino de ${nome}`} hidden={!ativo} className="pb-36">
+      <Escondido ativo={!ativo}>
       {p
         ? <Treino uid={uid} mesoId={p.mesoId} semana={Number(p.semana)} treino={Number(p.treino)} base={base} coach />
         : <Hoje uid={uid} base={base} coach abrirHoje={ativo ? abrirHoje : undefined} />}
+      </Escondido>
     </section>
   )
 }

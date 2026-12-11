@@ -90,3 +90,22 @@ test('aluno: treino iniciado continua ao trocar de aba e a bolha volta a ele', a
   await expect(page.getByRole('button', { name: 'Pular', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Voltar ao / })).toHaveCount(0)
 })
+
+// Folha (portal no <body>) aberta no treino do presencial: sair do presencial a esconde junto; voltar a reabre como estava.
+test('coach: folha de editar exercício não fica sobre outra tela', async ({ page }) => {
+  const { alunoId, mesoId } = await semear()
+  await entrar(page, COACH.email, COACH.senha)
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await page.goto(`/#/aluno/${alunoId}/presencial/treino/${mesoId}/1/1`)
+  const t = page.getByRole('region', { name: `Treino de ${ALUNO.nome}` })
+  await t.getByRole('button', { name: 'Editar Supino Reto Barra', exact: true }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Supino Reto Barra' })
+  await expect(dialogo).toBeVisible()
+
+  await page.goto('/#/alunos')
+  await expect(page.getByRole('heading', { name: 'Alunos' })).toBeVisible()
+  await expect(dialogo).toBeHidden()
+  await page.getByRole('button', { name: 'Treino presencial' }).first().click({ trial: true }) // a tela de baixo recebe toque
+  await page.getByRole('button', { name: /^Voltar ao / }).click()
+  await expect(dialogo).toBeVisible()
+})

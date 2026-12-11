@@ -104,3 +104,23 @@ test('aluno envia feedback e o coach vê, marca lido e copia o depoimento', asyn
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Feedback de aluno (3/5 · O app · Crítica):\n"Treino B está longo demais."')
   await Promise.all([ctx.close(), ana.ctx.close(), bia.ctx.close()])
 })
+
+test('coach: contagem de notificações indisponível (Worker com erro) esconde a linha e o painel segue funcionando', async ({ browser }) => {
+  await limparEmuladores()
+  await criarCoach(COACH.nome, COACH.email, COACH.senha)
+  await criarAluno(ANA.nome, ANA.email, ANA.senha)
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const page = await ctx.newPage()
+  let consultas = 0
+  // 503 do Worker: a contagem não pode virar "0 de N" nem quebrar a tela.
+  await page.route(/workers\.dev\/push-ativos/, (r) => {
+    consultas++
+    return r.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json: { erro: 'não foi possível contar agora' } })
+  })
+  await entrar(page, COACH.email, COACH.senha)
+  await page.goto('/#/feedbacks')
+  await expect(page.getByText('Feedbacks por semana')).toBeVisible({ timeout: 20_000 })
+  await expect.poll(() => consultas).toBeGreaterThan(0) // a contagem foi tentada
+  await expect(page.getByText(/recebem? notificações no celular/)).toHaveCount(0)
+  await ctx.close()
+})

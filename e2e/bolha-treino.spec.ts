@@ -109,3 +109,24 @@ test('coach: folha de editar exercício não fica sobre outra tela', async ({ pa
   await page.getByRole('button', { name: /^Voltar ao / }).click()
   await expect(dialogo).toBeVisible()
 })
+
+// Aviso local "termina às…": aparece com o app em segundo plano e fecha na volta, mesmo que o descanso tenha acabado lá fora.
+test('aluno: aviso do descanso em segundo plano fecha ao voltar', async ({ page, context }) => {
+  const { mesoId } = await semear()
+  await context.grantPermissions(['notifications'])
+  await entrar(page, ALUNO.email, ALUNO.senha)
+  await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible()
+  await page.goto(`/#/treino/${mesoId}/1/1`)
+  await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await page.getByRole('button', { name: 'Descansar 60 s', exact: true }).first().click()
+  const visibilidade = (v: 'hidden' | 'visible') => page.evaluate((v) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, v)
+  const avisos = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications({ tag: 'descanso' })).map((n) => n.body))
+  await visibilidade('hidden')
+  await expect.poll(avisos).toEqual([expect.stringMatching(/^termina às \d{2}:\d{2}:\d{2}$/)])
+  await page.getByRole('button', { name: 'Pular', exact: true }).click() // o descanso acaba com o app ainda fora
+  await visibilidade('visible')
+  await expect.poll(avisos).toEqual([])
+})

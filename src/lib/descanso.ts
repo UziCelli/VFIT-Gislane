@@ -237,16 +237,28 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
     return () => document.removeEventListener('visibilitychange', trocou)
   }, [fimEm, som])
 
-  // App em segundo plano com descanso rodando: aviso local com a hora do fim (isometria não). Ao voltar, fecha.
+  // App em segundo plano com descanso rodando: aviso local com a hora do fim (isometria não).
+  const avisou = useRef(false)
   useEffect(() => {
     if (fimEm == null || slot?.startsWith('iso:')) return
-    const trocou = () => {
-      if (document.visibilityState === 'hidden') void mostrarAviso(fimEm, nome, rota)
-      else void fecharAviso()
+    const saiu = () => {
+      if (document.visibilityState !== 'hidden') return
+      avisou.current = true
+      void mostrarAviso(fimEm, nome, rota)
     }
-    document.addEventListener('visibilitychange', trocou)
-    return () => document.removeEventListener('visibilitychange', trocou)
+    document.addEventListener('visibilitychange', saiu)
+    return () => document.removeEventListener('visibilitychange', saiu)
   }, [fimEm, slot, nome, rota])
+  // Ao voltar, fecha o aviso mesmo que o descanso já tenha acabado lá fora (fimEm null) e o push do fim não tenha chegado.
+  useEffect(() => {
+    const voltou = () => {
+      if (document.visibilityState !== 'visible' || !avisou.current) return
+      avisou.current = false
+      void fecharAviso()
+    }
+    document.addEventListener('visibilitychange', voltou)
+    return () => document.removeEventListener('visibilitychange', voltou)
+  }, [])
 
   // Restaura o descanso salvo (se for deste usuário)
   useEffect(() => {

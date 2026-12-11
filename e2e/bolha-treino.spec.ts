@@ -76,6 +76,76 @@ test('coach: presencial fica vivo em outra tela e a bolha volta com o descanso c
   await expect(page.getByRole('button', { name: /^Voltar ao / })).toHaveCount(0)
 })
 
+// #355: o coach sai do presencial pelo próprio app (sem page.goto), vê a bolha e volta com tudo como estava.
+test('coach: minimizar o presencial pelo botão e voltar pela bolha (1 aluno e grupo de 2)', async ({ page }) => {
+  await semear()
+  await criarAluno('Caio Bolha', 'caio.bolha-e2e@teste.com', 'senha123', 80)
+  await entrar(page, COACH.email, COACH.senha)
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+
+  // Entra pelo Início, como o coach faz no celular.
+  await page.getByRole('button', { name: 'Treino presencial' }).first().click()
+  await page.getByRole('dialog').getByRole('button', { name: new RegExp(ALUNO.nome) }).click()
+  const bar = page.getByRole('region', { name: 'Presencial' })
+  await expect(bar.getByText(ALUNO.nome)).toBeVisible()
+  const minimizar = bar.getByRole('button', { name: 'Minimizar treino', exact: true })
+  const encerrar = bar.getByRole('button', { name: 'Encerrar', exact: true })
+  await expect(minimizar).toBeVisible()
+  await expect(encerrar).toBeVisible()
+
+  // Celular estreito: os botões cabem na tela e não se sobrepõem (minimizar não se confunde com encerrar).
+  await page.setViewportSize({ width: 320, height: 700 })
+  const [bm, be, ba] = await Promise.all([minimizar.boundingBox(), encerrar.boundingBox(), bar.getByRole('button', { name: 'Adicionar aluno' }).boundingBox()])
+  expect(bm && be && ba).toBeTruthy()
+  expect(ba!.x + ba!.width).toBeLessThanOrEqual(bm!.x + 0.5)
+  expect(bm!.x + bm!.width).toBeLessThanOrEqual(be!.x + 0.5)
+  expect(be!.x + be!.width).toBeLessThanOrEqual(320)
+  await page.setViewportSize({ width: 390, height: 844 })
+
+  // 1 aluno: inicia, anota a carga, começa o descanso e minimiza.
+  const t = page.getByRole('region', { name: `Treino de ${ALUNO.nome}` })
+  await t.getByRole('button', { name: 'Iniciar treino' }).click()
+  const kg = t.locator('input[inputmode="decimal"]').first()
+  await kg.fill('42')
+  await kg.blur()
+  await t.getByRole('button', { name: 'Descansar 60 s', exact: true }).first().click()
+  await expect(t.getByRole('button', { name: 'Pular', exact: true })).toBeVisible()
+  await minimizar.click()
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible() // volta à tela de antes
+  await expect(bar).toHaveCount(0)
+  const bolha = page.getByRole('button', { name: /^Voltar ao treino de Lia\. Descanso: 0:5\d/ })
+  await expect(bolha).toBeVisible()
+  await bolha.click()
+  await expect(bar.getByText(ALUNO.nome)).toBeVisible()
+  await expect(kg).toHaveValue('42')
+  await expect(t.getByRole('button', { name: 'Pular', exact: true })).toBeVisible() // descanso seguiu
+  await expect(page.getByRole('button', { name: /^Voltar ao / })).toHaveCount(0)
+
+  // Grupo de 2: a bolha volta ao treino iniciado (Lia, com descanso); Caio segue no grupo.
+  await bar.getByRole('button', { name: 'Adicionar aluno' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /Caio Bolha/ }).click()
+  await expect(bar.getByText('Caio Bolha')).toBeVisible()
+  const seletor = page.getByRole('navigation', { name: 'Alunos do grupo' })
+  await expect(seletor).toBeVisible()
+  await bar.getByRole('button', { name: 'Minimizar treino', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await page.getByRole('button', { name: /^Voltar ao treino de Lia/ }).click()
+  await expect(bar.getByText(ALUNO.nome)).toBeVisible()
+  await expect(seletor.getByRole('button', { name: 'Lia' })).toHaveAttribute('aria-current', 'true')
+  await expect(kg).toHaveValue('42')
+  await seletor.getByRole('button', { name: 'Caio' }).click()
+  await expect(bar.getByText('Caio Bolha')).toBeVisible()
+  await seletor.getByRole('button', { name: 'Lia' }).click()
+  await expect(bar.getByText(ALUNO.nome)).toBeVisible()
+
+  // Encerrar de verdade: tira a Lia, encerra o Caio; a bolha não volta mais.
+  await bar.getByRole('button', { name: `Tirar ${ALUNO.nome} do grupo` }).click()
+  await expect(bar.getByText('Caio Bolha')).toBeVisible()
+  await bar.getByRole('button', { name: 'Encerrar', exact: true }).click()
+  await expect(bar).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Voltar ao / })).toHaveCount(0)
+})
+
 test('aluno: treino iniciado continua ao trocar de aba e a bolha volta a ele', async ({ page }) => {
   const { mesoId } = await semear()
   await entrar(page, ALUNO.email, ALUNO.senha)

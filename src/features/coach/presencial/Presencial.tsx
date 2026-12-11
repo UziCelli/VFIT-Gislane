@@ -5,7 +5,7 @@ import { Avatar } from '../../../avatar'
 import type { Usuario } from '../../../lib/acesso'
 import { db } from '../../../lib/firebase'
 import { useDoc, useLista } from '../../../lib/hooks'
-import { IcMais, IcSair } from '../../../icones'
+import { IcMais, IcMinimizar, IcSair } from '../../../icones'
 import { Botao, Campo, Escondido, mexe, sobe } from '../../../ui'
 import { casar, ir, posicaoNaPilha, rotaAnterior, trocarRota, voltarAte } from '../../../rota'
 import { agil, suave } from '../../../movimento'
@@ -83,6 +83,11 @@ export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; vis
     rolagem.current[ativo] = window.scrollY
     ir(rotaDe(b))
   }
+  // Minimizar: volta à tela de antes do presencial (ou ao Início) sem desfazer nada; o Grupo segue montado e a bolha traz de volta.
+  const minimizar = () => {
+    rolagem.current[ativo] = window.scrollY
+    voltarAte(antes, '/')
+  }
   const sair = () => {
     const resto = membros.filter((u) => u !== ativo)
     if (!resto.length) {
@@ -111,7 +116,7 @@ export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; vis
 
   return (
     <>
-      {visivel && <Barra uid={ativo} grupo={membros.length > 1} onAdicionar={() => setFolha(true)} onSair={sair} />}
+      {visivel && <Barra uid={ativo} grupo={membros.length > 1} onAdicionar={() => setFolha(true)} onMinimizar={minimizar} onSair={sair} />}
       {membros.map((u) => <Membro key={u} uid={u} ativo={visivel && u === ativo} rota={rotaDe(u)} abrirHoje={abrirHoje(u)} />)}
       {visivel && membros.length > 1 && (
         <nav aria-label="Alunos do grupo" className="fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 px-4">
@@ -138,7 +143,7 @@ export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; vis
   )
 }
 
-function Barra({ uid, grupo, onAdicionar, onSair }: { uid: string; grupo: boolean; onAdicionar: () => void; onSair: () => void }) {
+function Barra({ uid, grupo, onAdicionar, onMinimizar, onSair }: { uid: string; grupo: boolean; onAdicionar: () => void; onMinimizar: () => void; onSair: () => void }) {
   const nome = useNome(uid)
   return (
     <div role="region" aria-label="Presencial" className="sticky top-0 z-20 border-b border-white/10 bg-slate-950/95 pt-topo">
@@ -150,6 +155,10 @@ function Barra({ uid, grupo, onAdicionar, onSair }: { uid: string; grupo: boolea
         </div>
         <Botao tipo="vidro" onClick={onAdicionar} aria-label="Adicionar aluno" className="flex shrink-0 items-center gap-1 !px-3">
           <IcMais className="size-4" /> Aluno
+        </Botao>
+        {/* Minimizar ≠ Encerrar: só esconde o presencial (treino, séries e descanso seguem); a bolha volta a ele. Só ícone, para caber no celular estreito. */}
+        <Botao tipo="fantasma" onClick={onMinimizar} aria-label="Minimizar treino" title="Minimizar treino" className="grid size-11 shrink-0 place-items-center !p-0">
+          <IcMinimizar className="size-5" />
         </Botao>
         <Botao tipo="fantasma" onClick={onSair} aria-label={grupo ? `Tirar ${nome} do grupo` : undefined} className="flex shrink-0 items-center gap-1 !px-2">
           <IcSair className="size-4" /> {grupo ? 'Tirar' : 'Encerrar'}

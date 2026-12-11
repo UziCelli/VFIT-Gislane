@@ -19,7 +19,7 @@ Avisa "Descanso acabou / Volte para o treino 💪" na hora certa, mesmo com o ap
 - O endereço da inscrição precisa ser de um serviço de push conhecido (Google/FCM, Apple, Mozilla, Microsoft). Se um navegador novo usar outro servidor, acrescente em `HOSTS` (`push/src/validar.ts`).
 - O par de chaves VAPID nasce no primeiro `GET /vapid` e fica na instância `__vapid`. **Nunca apague essa instância**: todos os alunos teriam de se inscrever de novo.
 - CORS só para `app.vfitcoachapp.com` e `forca--app.web.app` (`push/src/cors.ts`). Sem localhost: o app rodando local não consegue chamar o push de produção.
-- O cronômetro salvo no celular (`forca-descanso`) guarda o `uid` de quem iniciou. Se outra conta entrar no mesmo aparelho, o estado é ignorado e apagado (`src/lib/descanso.ts`).
+- O cronômetro salvo no celular (`forca-descanso:<alunoId>`, um por aluno do presencial) guarda o `uid` de quem iniciou. Se outra conta entrar no mesmo aparelho, o estado é ignorado e apagado (`src/lib/descanso.ts`).
 
 ## Limites do plano grátis (Cloudflare)
 - Só Durable Objects com SQLite (já configurado na migração `v1`).
@@ -38,3 +38,7 @@ Além do descanso, o Worker manda: treino pronto, mensalidade (vence, atraso 1/3
 
 ## Testes
 `npm test` roda `push/src/*.test.ts` (sem rede): JWT do Firebase, criptografia (vetor do RFC 8291), JWT VAPID, validação, acesso (permitido/bloqueado/coach/vencido/erro de rede, cache e limite de 30/min) e CORS. `npm run typecheck` confere também `push/` (`push/tsconfig.json`).
+
+## Aviso local "termina às…"
+
+Com o descanso rodando e o app saindo da tela, `useDescanso` mostra uma notificação local silenciosa (sem servidor, mesma tag `descanso`): "Descanso · Nome — termina às HH:MM:SS". Ao voltar ao app, ela fecha; no fim, o push acima a substitui com som. Só com a permissão dada e o aviso ligado em Conta. Timer correndo ao vivo na notificação não é possível no PWA/TWA: issue #345.

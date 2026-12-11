@@ -1,9 +1,11 @@
 import { AnimatePresence } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { diasDeDemo, emAtraso, type Usuario } from '../../lib/acesso'
 import { useHoje } from '../../lib/hooks'
 import { inscreverAvisos } from '../../lib/push'
 import { casar, useRota } from '../../rota'
+import { useEmAndamento } from '../../lib/emAndamento'
+import BolhaTreino from '../treino/BolhaTreino'
 import { Centro, Tela } from '../../ui'
 import { IcCasa, IcFisio, IcGrafico, IcHaltere, IcPessoa } from '../../icones'
 import { BarraAbas, Brilho } from '../../vidro'
@@ -52,8 +54,27 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
   }, [uid])
   let p: Record<string, string> | null
   let tela = <InicioAluno uid={uid} nome={nome} />
-  if ((p = casar('/treino/:mesoId/:semana/:treino', rota)))
-    tela = <Treino uid={uid} mesoId={p.mesoId} semana={Number(p.semana)} treino={Number(p.treino)} />
+  // O Treino fica fora da Tela, sempre a mesma instância: ao sair com o treino em andamento, só esconde (cronômetro e anotações vivos).
+  const pTreino = casar('/treino/:mesoId/:semana/:treino', rota)
+  const chaveTreino = pTreino ? `${pTreino.mesoId}/${pTreino.semana}/${pTreino.treino}` : null
+  const [ultimoTreino, setUltimoTreino] = useState<string | null>(null)
+  useEffect(() => { if (chaveTreino) setUltimoTreino(chaveTreino) }, [chaveTreino])
+  const emAndamento = useEmAndamento().some((a) => a.uid === uid)
+  const chaveMontada = chaveTreino ?? (emAndamento ? ultimoTreino : null)
+  // Rolagem de cada treino: guardada enquanto à vista e restaurada ao voltar (pela bolha). `agora` ignora o "scroll"
+  // que o navegador dispara ao esconder o treino (ajuste da página, não do aluno).
+  const rolagem = useRef<Record<string, number>>({})
+  const agora = useRef(chaveTreino)
+  agora.current = chaveTreino
+  useEffect(() => {
+    if (!chaveTreino) return
+    const salva = rolagem.current[chaveTreino]
+    if (salva != null) window.scrollTo(0, salva)
+    const guardar = () => { if (agora.current === chaveTreino) rolagem.current[chaveTreino] = window.scrollY }
+    window.addEventListener('scroll', guardar, { passive: true })
+    return () => window.removeEventListener('scroll', guardar)
+  }, [chaveTreino])
+  if ((p = pTreino)) tela = <></>
   else if ((p = casar('/relatorio/:mesoId', rota))) tela = <RelatorioAluno uid={uid} nome={nome} mesoId={p.mesoId} />
   else if ((p = casar('/avaliacao/:id', rota))) tela = <AvaliacaoAluno key={p.id} uid={uid} nome={nome} id={p.id} />
   else if (rota === '/treino') tela = <Hoje uid={uid} />
@@ -109,8 +130,13 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
         {diasDemo != null && <AvisoDemo dias={diasDemo} />}
         <AvisoIOS />
         <Tela chave={rota} abrir={interna} dentro>{tela}</Tela>
+        {chaveMontada && (() => {
+          const [mesoId, semana, treino] = chaveMontada.split('/')
+          return <section key={chaveMontada} aria-label="Treino" hidden={!chaveTreino}><Treino uid={uid} mesoId={mesoId} semana={Number(semana)} treino={Number(treino)} /></section>
+        })()}
       </div>
       {comBarra && <BarraAbas abas={abas} />}
+      <BolhaTreino esconder={!!chaveTreino} />
     </div>
   )
 }

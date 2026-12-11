@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { agendarPush, cancelarPush } from './push'
+import { agendarPush, avisosLigados, cancelarPush } from './push'
 
 export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 const CHAVE = 'forca-descanso'
+// Uma chave por aluno: no presencial vários treinos rodam juntos e sobrescreviam a chave única.
+const chaveDe = (alunoId?: string) => (alunoId ? `${CHAVE}:${alunoId}` : CHAVE)
 const CHAVE_SOM = 'forca-descanso-som'
 
 export type EstadoSalvo = { slot: string; fimEm: number | null; total: number; pausadoRestante: number | null; uid?: string }
@@ -35,15 +37,23 @@ export const vibracaoDoMarco = (m: number): number | number[] | null => (m === 0
 type Armazem = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 // Só restaura o estado de quem iniciou (uid): de outra conta (ou sem uid) é ignorado e apagado.
-export function lerEstado(agora: number, uid: string | null, arm?: Armazem): EstadoSalvo | null {
+// Sem nada na chave do aluno, lê a chave antiga (única) e a migra.
+export function lerEstado(agora: number, uid: string | null, arm?: Armazem, alunoId?: string): EstadoSalvo | null {
   try {
     const a = arm ?? localStorage
-    const s = JSON.parse(a.getItem(CHAVE) ?? 'null') as EstadoSalvo | null
+    let chave = chaveDe(alunoId)
+    let bruto = a.getItem(chave)
+    if (bruto == null && alunoId) {
+      chave = CHAVE
+      bruto = a.getItem(chave)
+    }
+    const s = JSON.parse(bruto ?? 'null') as EstadoSalvo | null
     if (!s || typeof s.slot !== 'string' || !(s.total > 0)) return null
     if (!uid || s.uid !== uid) {
-      a.removeItem(CHAVE)
+      a.removeItem(chave)
       return null
     }
+    if (chave !== chaveDe(alunoId)) a.removeItem(chave)
     if (s.pausadoRestante != null) return s.pausadoRestante > 0 ? s : null
     return s.fimEm != null && s.fimEm > agora ? s : null
   } catch {
@@ -51,11 +61,11 @@ export function lerEstado(agora: number, uid: string | null, arm?: Armazem): Est
   }
 }
 
-export function gravarEstado(s: EstadoSalvo | null, arm?: Armazem) {
+export function gravarEstado(s: EstadoSalvo | null, arm?: Armazem, alunoId?: string) {
   try {
     const a = arm ?? localStorage
-    if (s) a.setItem(CHAVE, JSON.stringify(s))
-    else a.removeItem(CHAVE)
+    if (s) a.setItem(chaveDe(alunoId), JSON.stringify(s))
+    else a.removeItem(chaveDe(alunoId))
   } catch {
     /* sem armazenamento */
   }
@@ -107,8 +117,36 @@ export function useContagemDescanso(contagem: ContagemDescanso = semContagem) {
   return useSyncExternalStore(contagem.assinar, contagem.ler, contagem.ler)
 }
 
+// Aviso local (sem servidor) de que o descanso termina às HH:MM:SS, para quando o app sai da tela. O push do fim (mesma tag) o substitui.
+async function mostrarAviso(fimEm: number, nome?: string, rota?: string) {
+  try {
+    if (Notification.permission !== 'granted' || !avisosLigados()) return
+    const r = await navigator.serviceWorker.ready
+    await r.showNotification('Descanso' + (nome ? ' · ' + nome : ''), {
+      body: 'termina às ' + new Date(fimEm).toLocaleTimeString('pt-BR'),
+      tag: 'descanso',
+      silent: true,
+      timestamp: fimEm,
+      data: { url: '/#' + (rota ?? '/') },
+      icon: '/pwa-192x192.png',
+      badge: '/badge-96.png',
+    } as NotificationOptions)
+  } catch {
+    /* sem notificação: segue sem aviso */
+  }
+}
+async function fecharAviso() {
+  try {
+    const r = await navigator.serviceWorker.ready
+    for (const n of await r.getNotifications({ tag: 'descanso' })) n.close()
+  } catch {
+    /* ok */
+  }
+}
+
 // Cronômetro de descanso: persistente, com sons (Web Audio), vibração e tela acesa.
-export function useDescanso() {
+// `alunoId` separa o estado de cada aluno (presencial); `nome` e `rota` vão no aviso do app em segundo plano.
+export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: string; rota?: string } = {}) {
   const [uid, setUid] = useState<string | null>(null) // quem está logado; só depois disso o estado é lido/gravado
   const tocou = useRef(false) // o aluno já iniciou um descanso antes de o uid chegar
   const [slot, setSlot] = useState<string | null>(null)
@@ -199,12 +237,23 @@ export function useDescanso() {
     return () => document.removeEventListener('visibilitychange', trocou)
   }, [fimEm, som])
 
+  // App em segundo plano com descanso rodando: aviso local com a hora do fim (isometria não). Ao voltar, fecha.
+  useEffect(() => {
+    if (fimEm == null || slot?.startsWith('iso:')) return
+    const trocou = () => {
+      if (document.visibilityState === 'hidden') void mostrarAviso(fimEm, nome, rota)
+      else void fecharAviso()
+    }
+    document.addEventListener('visibilitychange', trocou)
+    return () => document.removeEventListener('visibilitychange', trocou)
+  }, [fimEm, slot, nome, rota])
+
   // Restaura o descanso salvo (se for deste usuário)
   useEffect(() => {
     let vivo = true
     void uidLogado().then((u) => {
       if (!vivo) return
-      const ini = u && !tocou.current ? lerEstado(Date.now(), u) : null
+      const ini = u && !tocou.current ? lerEstado(Date.now(), u, undefined, alunoId) : null
       if (ini) {
         setSlot(ini.slot)
         setFimEm(ini.fimEm)
@@ -217,13 +266,13 @@ export function useDescanso() {
     return () => {
       vivo = false
     }
-  }, [contagem])
+  }, [contagem, alunoId])
 
   // Persistência
   useEffect(() => {
     if (!uid) return
-    gravarEstado(slot ? { slot, fimEm, total, pausadoRestante: pausado, uid } : null)
-  }, [uid, slot, fimEm, total, pausado])
+    gravarEstado(slot ? { slot, fimEm, total, pausadoRestante: pausado, uid } : null, undefined, alunoId)
+  }, [uid, slot, fimEm, total, pausado, alunoId])
 
   // Tela acesa enquanto roda
   const rodando = fimEm != null
@@ -294,7 +343,7 @@ export function useDescanso() {
       /* ignora */
     }
   }
-  return { slot, rodando, pausado: pausado != null, visivel: slot != null, contagem, total, ciclo, som, iniciar, alternar, alternarSom, parar }
+  return { slot, rodando, fimEm, pausadoRestante: pausado, pausado: pausado != null, visivel: slot != null, contagem, total, ciclo, som, iniciar, alternar, alternarSom, parar }
 }
 
 type WakeLockLike = { release(): Promise<void> }

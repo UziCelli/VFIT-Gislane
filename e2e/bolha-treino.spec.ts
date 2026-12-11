@@ -1,0 +1,92 @@
+import { expect, test, devices, type Page } from '@playwright/test'
+import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, limparEmuladores } from './seed'
+
+// Treino e descanso em segundo plano: a pessoa sai da tela do treino e a bolha flutuante volta a ele num toque.
+test.use({ ...devices['Pixel 7'], viewport: { width: 390, height: 844 } })
+test.describe.configure({ mode: 'serial' })
+
+const COACH = { nome: 'Victor', email: 'victor.bolha-e2e@teste.com', senha: 'senha123' }
+const ALUNO = { nome: 'Lia Bolha', email: 'lia.bolha-e2e@teste.com', senha: 'senha123' }
+const w = { w1: [8, 8, 8, null, null, null], w2: [8, 8, 8, null, null, null] }
+
+async function semear() {
+  await limparEmuladores()
+  await criarCoach(COACH.nome, COACH.email, COACH.senha)
+  const alunoId = await criarAluno(ALUNO.nome, ALUNO.email, ALUNO.senha, 70)
+  const mesoId = await criarMeso({
+    alunoId, nome: 'Meso Bolha', frequencia: 2, semanas: 2, inicio: hojeSaoPaulo(), pausaS: 60,
+    divisao: { t1: [{ slotId: 'a', nome: 'Supino Reto Barra' }], t2: [{ slotId: 'a', nome: 'Rosca Direta Barra' }] },
+    progressao: { principais: w, auxiliares: w },
+  })
+  return { alunoId, mesoId }
+}
+
+async function entrar(page: Page, email: string, senha: string) {
+  await page.goto('/')
+  await page.getByLabel('E-mail').fill(email)
+  await page.getByLabel('Senha').fill(senha)
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+}
+
+test('coach: presencial fica vivo em outra tela e a bolha volta com o descanso correndo', async ({ page }) => {
+  const { alunoId } = await semear()
+  await entrar(page, COACH.email, COACH.senha)
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await page.goto(`/#/aluno/${alunoId}/presencial`)
+  const bar = page.getByRole('region', { name: 'Presencial' })
+  await expect(bar.getByText(ALUNO.nome)).toBeVisible()
+  const t = page.getByRole('region', { name: `Treino de ${ALUNO.nome}` })
+  await expect(t.getByRole('button', { name: 'Iniciar treino' })).toBeVisible() // abre sozinho no treino de hoje
+
+  // Sem treino iniciado: a bolha leva de volta ao presencial.
+  await page.goto('/#/agenda')
+  const bolha = page.getByRole('button', { name: /^Voltar ao presencial/ })
+  await expect(bolha).toBeVisible()
+  await bolha.click()
+  await expect(bar.getByText(ALUNO.nome)).toBeVisible()
+
+  await t.getByRole('button', { name: 'Iniciar treino' }).click()
+  const kg = t.locator('input[inputmode="decimal"]').first()
+  await kg.fill('42')
+  await kg.blur()
+  await t.getByRole('button', { name: 'Descansar 60 s', exact: true }).first().click()
+  await expect(t.getByRole('button', { name: 'Pular', exact: true })).toBeVisible()
+
+  await page.goto('/#/alunos')
+  await expect(bar).toHaveCount(0) // barra do presencial some fora dele
+  const bolhaTreino = page.getByRole('button', { name: /^Voltar ao treino de Lia\. Descanso: 0:5\d/ })
+  await expect(bolhaTreino).toBeVisible()
+  await bolhaTreino.click()
+  await expect(bar.getByText(ALUNO.nome)).toBeVisible()
+  await expect(t.locator('input[inputmode="decimal"]').first()).toHaveValue('42')
+  await expect(t.getByRole('button', { name: 'Pular', exact: true })).toBeVisible() // descanso seguiu correndo
+  await expect(page.getByRole('button', { name: /^Voltar ao / })).toHaveCount(0) // no treino, sem bolha
+
+  // Encerrar desfaz o grupo: a bolha não volta.
+  await t.getByRole('button', { name: 'Pular', exact: true }).click()
+  await page.goto('/#/alunos')
+  await expect(page.getByRole('button', { name: /^Voltar ao / })).toBeVisible()
+  await page.getByRole('button', { name: /^Voltar ao / }).click()
+  await bar.getByRole('button', { name: 'Encerrar' }).click()
+  await page.goto('/#/alunos')
+  await expect(page.getByRole('button', { name: /^Voltar ao / })).toHaveCount(0)
+})
+
+test('aluno: treino iniciado continua ao trocar de aba e a bolha volta a ele', async ({ page }) => {
+  const { mesoId } = await semear()
+  await entrar(page, ALUNO.email, ALUNO.senha)
+  await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible()
+  await page.goto(`/#/treino/${mesoId}/1/1`)
+  await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await page.getByRole('button', { name: 'Descansar 60 s', exact: true }).first().click()
+  await expect(page.getByRole('button', { name: 'Pular', exact: true })).toBeVisible()
+
+  await page.goto('/#/evolucao')
+  await expect(page.getByRole('button', { name: 'Pular', exact: true })).toHaveCount(0) // treino escondido
+  const bolha = page.getByRole('button', { name: /^Voltar ao treino.*Descanso: 0:5\d/ })
+  await expect(bolha).toBeVisible()
+  await bolha.click()
+  await expect(page).toHaveURL(new RegExp(`#/treino/${mesoId}/1/1$`))
+  await expect(page.getByRole('button', { name: 'Pular', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Voltar ao / })).toHaveCount(0)
+})

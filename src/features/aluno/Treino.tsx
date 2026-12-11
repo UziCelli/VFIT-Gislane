@@ -7,6 +7,7 @@ import { cargaDoDrop, copiaVazia, mecanicaMetodo, serieDoDrop, isometrico, mecan
 import { COR_METODO, METODOS, metodoDoRotulo } from '../../data/metodos'
 import { limparTreino, marcarTreino } from '../../lib/inatividade'
 import { mmss, useContagemDescanso, useDescanso, type ContagemDescanso } from '../../lib/descanso'
+import { registrarAndamento, removerAndamento, type Andamento } from '../../lib/emAndamento'
 import { avisarCoach } from '../../lib/push'
 import CheckinFim from '../fisio/CheckinFim'
 import { dispensarNota, notaDispensada } from '../../lib/notasMetodo'
@@ -848,6 +849,15 @@ function ConfirmarCancelar({ series, cancelar, fechar }: { series: number; cance
   )
 }
 
+// Registra o treino iniciado (e não concluído) para a bolha flutuante; remove ao concluir, cancelar ou desmontar.
+function RegistroAndamento({ ativo, uid, nome, rota, fimEm, pausadoRestante, total }: Andamento & { ativo: boolean }) {
+  useEffect(() => {
+    if (ativo) registrarAndamento({ uid, nome, rota, fimEm, pausadoRestante, total })
+  }, [ativo, uid, nome, rota, fimEm, pausadoRestante, total])
+  useEffect(() => (ativo ? () => removerAndamento(uid) : undefined), [ativo, uid])
+  return null
+}
+
 export default function Treino({ uid, mesoId, semana, treino, base = '', coach }: { uid: string; mesoId: string; semana: number; treino: number; base?: string; coach?: boolean }) {
   const { dados: dadosBrutos, carregando } = useDoc<MesoSalvo>(doc(db, 'mesos', mesoId))
   const dados = useMemo(() => (dadosBrutos && mesoDocUsavel(dadosBrutos) ? dadosBrutos : null), [dadosBrutos]) // doc malformado = treino não encontrado
@@ -881,7 +891,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const orientacoes = orient.dados
   const [fisioId, setFisioId] = useState<string | null>(null) // só o id: a orientação é lida da lista a cada render (recolher/sinal chegam sem recarregar)
   const pedirAnamnese = !coach && an.travar // coach/presencial nunca trava
-  const descanso = useDescanso()
+  const rotaTreino = `${base}/treino/${mesoId}/${semana}/${treino}`
+  const descanso = useDescanso({ alunoId: uid, nome: perfil?.nome?.trim().split(/\s+/)[0], rota: rotaTreino })
   const semInternet = useSemInternet()
   const [explicar, setExplicar] = useState<{ metodo: Metodo; texto?: string } | null>(null)
   // Chavinha do drop de cada série (`${slotId}-${serie}`). Sem escolha: aberto se o drop já tem algo anotado.
@@ -1339,6 +1350,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
       )}
       </AnimatePresence>
       <FaixaPendentes mesoId={mesoId} pendente={pendente} acimaDoDescanso={descanso.visivel} />
+      <RegistroAndamento ativo={comecou && !realizado && fimMs == null} uid={uid} nome={nomeAluno} rota={rotaTreino} fimEm={descanso.fimEm} pausadoRestante={descanso.pausadoRestante} total={descanso.total} />
     </main>
     </div>
     </VozTreino.Provider>

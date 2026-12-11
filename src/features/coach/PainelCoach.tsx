@@ -26,7 +26,8 @@ import GuiasCoach, { ROTAS_GUIA } from '../metodos/GuiasCoach'
 import Alertas, { calcularAlertas, useArquivados, type Reg } from './alertas/Alertas'
 import Feedbacks, { useFeedbacks } from './feedbacks/Feedbacks'
 import Inicio from './inicio/Inicio'
-import Grupo from './presencial/Presencial'
+import Grupo, { limparGrupo } from './presencial/Presencial'
+import BolhaTreino from '../treino/BolhaTreino'
 import { FilaExecucoes, RevisarExecucao } from '../videos/Execucoes'
 import TutorialCoach, { tutorialCoachNaoVisto } from './TutorialCoach'
 
@@ -150,10 +151,15 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
     void inscreverAvisos(true) // avisos dos alunos (concluiu, anotou, "Já paguei"); só faz algo com a permissão já dada
   }, [uid])
   const presencial = rota.startsWith('/aluno/') && rota.includes('/presencial')
+  // O Grupo nasce no presencial e fica montado (escondido) nas outras telas, com treinos e cronômetros vivos, até "Encerrar".
+  const [grupoVivo, setGrupoVivo] = useState(false)
+  const [rotaPresencial, setRotaPresencial] = useState('') // última tela do presencial: a bolha volta a ela
+  useEffect(() => { if (presencial) { setGrupoVivo(true); setRotaPresencial(rota) } }, [presencial, rota])
+  useEffect(() => { if (!presencial) limparGrupo() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- recarregou fora do presencial: o grupo guardado é velho
   const guia = ROTAS_GUIA[rota] // as 4 guias são uma tela só: o seletor fica, o conteúdo desliza
   let p: Record<string, string> | null
   let tela = <Inicio nome={nome} />
-  if (presencial) tela = <Grupo rota={rota} />
+  if (presencial) tela = <></> // o Grupo vive fora da Tela (abaixo)
   else if (rota === '/alertas') tela = <Alertas />
   else if (rota === '/alunos') tela = <Alunos />
   else if (rota === '/leads') tela = <Leads />
@@ -205,7 +211,9 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
         )}
         {!presencial && !rota.startsWith('/confirmar-treino-mcp') && <AvisoPropostaMcp propostas={propostasMcp} />}
         <Tela chave={presencial ? 'presencial' : guia ? '/guias' : rota} abrir={/^\/(aluno|meso)\/|^\/alunos\/novo/.test(rota)} dentro><Suspense fallback={null}>{tela}</Suspense></Tela>
+        {(presencial || grupoVivo) && <Grupo rota={rota} visivel={presencial} aoEncerrar={() => setGrupoVivo(false)} />}
       </div>
+      <BolhaTreino esconder={presencial} reserva={grupoVivo ? rotaPresencial : null} />
     </div>
   )
 }

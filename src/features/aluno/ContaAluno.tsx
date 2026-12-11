@@ -15,6 +15,7 @@ import { Aviso, Botao, Campo, Msg, Painel } from '../../ui'
 import { IconeQuadrado, Quadro } from '../../vidro'
 import ChavesAvisos, { Chave } from '../conta/ChavesAvisos'
 import ChaveEstimativaRm from '../conta/ChaveEstimativaRm'
+import SobreApp from '../conta/SobreApp'
 import { permissao } from './AvisoNotificacoes'
 import PagarPix, { dataCurta, PIX } from './PagarPix'
 
@@ -252,6 +253,9 @@ export default function ContaAluno({ uid, perfil, abrirTutorial, abrirNovidades 
         <a href="/privacidade" className="toque block py-2">
           <Linha icone={<IcPessoa className="size-5" />}>Política de Privacidade</Linha>
         </a>
+      </Quadro>
+      <Quadro>
+        <SobreApp papel="aluno" />
       </Quadro>
       <Botao type="button" tipo="vidro" tamanho="lg" disabled={saindo} onClick={sairAgora} className="flex w-full items-center justify-center gap-2 !text-rose-300">
         <IcSair className="size-5" /> {saindo ? 'Saindo…' : 'Sair'}

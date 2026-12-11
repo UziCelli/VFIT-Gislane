@@ -7,7 +7,8 @@ const MARCA = 'forca-recarregou'
 export const deveRecarregar = (disponivel: string | null, atual: string, jaTentou: string | null) =>
   !!disponivel && disponivel !== atual && jaTentou !== disponivel
 
-async function versaoDisponivel(): Promise<string | null> {
+// Também usada em Conta → Sobre o app (rótulo "Disponível"); null = não deu para conferir.
+export async function versaoDisponivel(): Promise<string | null> {
   try {
     const r = await fetch('/versao.json', { cache: 'no-store' })
     return r.ok ? ((await r.json()) as { versao?: string }).versao ?? null : null

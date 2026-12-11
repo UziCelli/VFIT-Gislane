@@ -109,7 +109,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 - `InicioAluno.tsx` — aba Início: pop-up do Pix (`PixPopup`: abre sozinho 1x por dia nos 5 dias antes do vencimento, usa `vencePerto`; o quadro Pagamento abre quando quiser), cartão do treino de hoje, "Sua semana", quadros (Evolução, Pagamento, Avaliações, Guia)
 - `Hoje.tsx` — aba Treino (`#/treino`): semanas com trava, aviso da semana de volta, cartões dos treinos (prop `base`: prefixo das rotas; o presencial do coach usa e nada trava) + aviso "Reps abaixo da meta"
 - `PagarPix.tsx` — QR + copia e cola + "Já paguei" (`PIX` lido de `marca.json`; sem `pix` na marca a interface some). Usado na `SemAcesso` (`App.tsx`) e na seção "Mensalidade" da `ContaAluno`
-- `ContaAluno.tsx` — aba Conta (recebe `uid` e o `Usuario`): cabeçalho (foto, nome com Editar, e-mail, "aluno desde"), selo da marca, `Peso` (movido da `MinhaConta`), aviso do fim do descanso (chave por aparelho), Trocar senha, Como usar, Guia de métodos, Política, Sair
+- `ContaAluno.tsx` — aba Conta (recebe `uid` e o `Usuario`): cabeçalho (foto, nome com Editar, e-mail, "aluno desde"), selo da marca, `Peso` (movido da `MinhaConta`), aviso do fim do descanso (chave por aparelho), Trocar senha, Como usar, Guia de métodos, Política, Sobre o app (`SobreApp`), Sair
 - `Treino.tsx` — detalhe do treino (Iniciar/Cancelar treino, cargas, reps, selos de método, nota ao abrir, cronômetro, festa no recorde)
 - `voz.ts` (+ teste) — presencial: o coach vê TODAS as funções do aluno (RIR, Senti dor, Físio, sinal de alerta, check-in, aviso de reps, anamnese pendente), com textos em 3ª pessoa pelo primeiro nome (`useTextosVoz`). Recurso novo do aluno usa a voz; o teste barra `!coach` novo em `Treino.tsx`/`Hoje.tsx`. Regras: coach (2º fator) cria `fisioDores`/`fisioCheckins` e marca o sinal pelo aluno
 - `FimTreino.tsx` — tela de fim de treino estilo story (duração, volume, recordes, cargas que subiram, semana) + "Compartilhar no story" e "Tirar foto"/"Da galeria" (entradas separadas: no Android só a galeria abria; foto do aluno em tela cheia com a marca, só no aparelho); abre no "Concluir treino" e no "Ver resumo"; vale também no presencial
@@ -196,7 +196,8 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 ### `src/features/conta/` — Minha Conta
 - `AssistenteIA.tsx` — só do coach: cadastra/troca/remove a chave da Anthropic (`segredos/ia`); mostra só `sk-ant-…` + 4 últimos
 - `ChavesAvisos.tsx` — chave liga/desliga (`Chave`) e uma chave por tipo de aviso (aluno e coach)
-- `MinhaConta.tsx` — só do coach: e-mail, trocar e-mail/senha, notificações dos alunos, 2 etapas, Como usar (abre o `TutorialCoach`), Sair (o aluno usa a `ContaAluno`)
+- `MinhaConta.tsx` — só do coach: e-mail, trocar e-mail/senha, notificações dos alunos, 2 etapas, Sobre o app, Como usar (abre o `TutorialCoach`), Sair (o aluno usa a `ContaAluno`)
+- `SobreApp.tsx` — Conta → Sobre o app (único, coach e aluno, as duas marcas): **Versão em uso** = `__VERSAO__` (UTC mostrado em horário de São Paulo; funciona offline), "Disponível" só se o `versao.json` (`versaoDisponivel` de `lib/atualizar.ts`) trouxer build mais nova, e o histórico filtrado por papel e marca (`lib/atualizacoes.ts`, textos em `data/atualizacoes.ts`)
 
 ### `src/features/onboarding/` — Onboarding (aluno e coach, as duas marcas)
 - `Onboarding.tsx` — tela cheia: barra de progresso estilo story, arrastar para os lados, setas/Esc, Pular, último passo "Tudo pronto" com atalhos (cada atalho fecha e leva à tela). `naoVisto(chave)`, `useTique(ms)` (desenhos animados, parados com "reduzir movimento"), `Palco` (cartão do desenho)
@@ -243,6 +244,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 - `atributos.json` — atributos por id (equipamento, mecanismo, lateralidade, carga, modo…), resolvidos em `catalogo.ts`; o nome completo é gerado. O coach corrige sobre ele pela coleção `ajustesCatalogo` (mescla em `definirAjustes`); este arquivo não é editado pelo app.
 - `exercicios.json` — catálogo de exercícios
 - `doisLados.json` — ids do catálogo com carga por lado (2 halteres/articulado), lido por `lib/lados.ts`. Fora do `exercicios.json` porque o extrator regrava aquele arquivo.
+- `atualizacoes.ts` — histórico de atualizações do app (Conta → Sobre o app): uma entrada por **publicação confirmada** (nunca merge sem publicar), notas curtas com público (`coach`: o que mudou + onde clicar; `aluno`: só o que muda o uso), `marcas` quando só uma recebeu e `versao` só com o `__VERSAO__` confirmado. Quem entrega mudança visível escreve a nota
 - `anatomia.json` — articulações e músculos de cada exercício, por id (lido por `lib/anatomia.ts`; tabela para conferir em `docs/fisio-catalogo.md`)
 
 ### `tests/` · `e2e/` — Testes

@@ -5,7 +5,7 @@ import { acessoComCache, appCheckOk, ehCoach, lerPermissao, podeAvisarPagamento,
 import { cors } from './cors'
 import { checkinPendente, DESCANSO, DO_ALUNO, mensagemRobo, ORIENTACAO, pagamentoConfirmado, recado, TREINO, VIDEO_COACH, type Mensagem } from './mensagens'
 import { chaveDaConta, chaveDoGoogle, verificarAviso, verificarIdToken, type Projeto } from './jwt'
-import { alvosDe, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, nomeTarefas, ehTarefa, pularTarefa, chavesDoDia, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarDetalhe, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, validarAlunoIds, type Aviso, type Inscricao, type ItemAgenda, type Tipo, type TipoCoach } from './validar'
+import { alvosDe, campanhaLigada, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, nomeTarefas, nomeCampanha, ehCampanha, filtrarCampanha, mudarCampanha, validarCampanha, type EstadoCampanha, ehTarefa, pularTarefa, chavesDoDia, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarDetalhe, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, validarAlunoIds, type Aviso, type Inscricao, type ItemAgenda, type Tipo, type TipoCoach } from './validar'
 import { enviarPush, gerarParVapid, type ParVapid } from './webpush'
 import { assinar, conferir, faixa, faltando, idOk, LINK_MS, limitarFaixa, lerMidia, marcarPronto, nomeMidia, ORFAO_MS, PARTE, partesDe, podeApagar, RETENCAO_DIAS, retomar, tamanhoParte, TETO_TOTAL, validarInicio, type Meta } from './midia'
 
@@ -120,6 +120,17 @@ export class Descanso extends DurableObject<Env> {
     return (await this.fixas()).length > 0
   }
 
+  // Só na instância '__campanha:<projeto>': interruptor da campanha de feedback. Sem estado = desligada.
+  async campanha(): Promise<EstadoCampanha | null> {
+    return (await this.ctx.storage.get<EstadoCampanha>('campanha')) ?? null
+  }
+
+  async definirCampanha(ativa: boolean): Promise<EstadoCampanha> {
+    const novo = mudarCampanha(await this.campanha(), ativa, Date.now())
+    await this.ctx.storage.put('campanha', novo)
+    return novo
+  }
+
   // Vídeos do aluno (#253): ids guardados aqui para a Limpeza LGPD apagar os arquivos junto.
   async anotarMidia(id: string) {
     const lista = (await this.ctx.storage.get<string[]>('midias')) ?? []
@@ -178,8 +189,15 @@ export class Descanso extends DurableObject<Env> {
     await this.ctx.storage.delete([...descartar, ...(disparar ? [disparar] : [])])
     if (alarme) await this.ctx.storage.setAlarm(alarme)
     if (!lote) return
+    // Campanha: confere o interruptor NA HORA do envio (vale também para lote que entrou na fila antes da pausa).
+    // Erro ao ler = desligada. Só lê se o lote tem item de campanha.
+    let avisos = lote.avisos
+    if (avisos.some((a) => ehCampanha(a.tipo))) {
+      const ligada = await this.env.DESCANSO.get(this.env.DESCANSO.idFromName(nomeCampanha(lote.projeto))).campanha().then(campanhaLigada, () => false)
+      avisos = filtrarCampanha(avisos, ligada)
+    }
     await Promise.all(
-      lote.avisos.map((a) => {
+      avisos.map((a) => {
         const alvo = this.env.DESCANSO.get(this.env.DESCANSO.idFromName(nomeDO(lote.projeto, a.uid)))
         // Tarefas passam por avisarTarefa (pula o que já foi feito); o resto segue como antes.
         const r = ehTarefa(a.tipo) || a.tipo === 'checkin' ? alvo.avisarTarefa(a) : alvo.avisar(...mensagemRobo(a), false)
@@ -443,7 +461,7 @@ export default {
       return json({ ok: true, esquecidos: dados.uids.length })
     }
 
-    if (req.method === 'POST' && ['/agendar', '/cancelar', '/inscrever', '/desinscrever', '/treino-pronto', '/pagamento-confirmado', '/avisar-coach', '/recado', '/push-ativos'].includes(pathname)) {
+    if (req.method === 'POST' && ['/agendar', '/cancelar', '/inscrever', '/desinscrever', '/treino-pronto', '/pagamento-confirmado', '/avisar-coach', '/recado', '/push-ativos', '/campanha'].includes(pathname)) {
       const id = token ? await verificarIdToken(token, (kid) => chaveDoGoogle(kid), agora) : null
       if (!token || !id || !uidOk(id.uid)) return json({ erro: 'não autorizado' }, 401)
       const { uid, projeto } = id
@@ -540,6 +558,22 @@ export default {
         const r = await Promise.all(alunoIds.map((id) => aluno(projeto, id).temPush().then((v) => v, () => null)))
         if (r.includes(null)) return json({ erro: 'não foi possível contar agora' }, 503)
         return json({ ok: true, ativos: r.filter(Boolean).length })
+      }
+
+      // Coach: liga/pausa a campanha de feedback DESTA marca (o projeto vem do token) e lê o estado. Só coach com 2º fator.
+      if (pathname === '/campanha') {
+        const pedido = validarCampanha(corpo)
+        if (!pedido) return json({ erro: 'pedido inválido' }, 400)
+        if (!(await meu.passar('campanha', 20, 60_000))) return json({ erro: 'muitos pedidos' }, 429, { 'Retry-After': '60' })
+        if (!(await verificarIdToken(token, (kid) => chaveDoGoogle(kid), agora, true))) return json({ erro: 'sem permissão' }, 403)
+        if (!(await ehCoach(projeto, uid, token, fetch, appCheck))) return json({ erro: 'sem permissão' }, 403)
+        const alvo = env.DESCANSO.get(env.DESCANSO.idFromName(nomeCampanha(projeto)))
+        try {
+          const e = pedido.ativa === undefined ? await alvo.campanha() : await alvo.definirCampanha(pedido.ativa)
+          return json({ ok: true, ativa: campanhaLigada(e), em: e?.em ?? null, historico: e?.historico ?? [] })
+        } catch {
+          return json({ erro: 'não foi possível agora' }, 503)
+        }
       }
 
       const inscricao = validarInscricao(corpo?.subscription)

@@ -290,3 +290,25 @@ export async function contarPushAtivos(alunoIds: string[]): Promise<number | nul
   }
   return ativos
 }
+
+// Coach: interruptor da campanha de feedback desta marca (o Worker usa o projeto do token). Nasce desligada.
+// null = não deu para ler/mudar (sem rede, sem Worker, sem permissão): quem chama trata como "desligada".
+export type CampanhaApp = { ativa: boolean; em: number | null; historico: { ativa: boolean; em: number }[] }
+export const campanhaDisponivel = (): boolean => !!BASE
+
+async function chamarCampanha(corpo: object): Promise<CampanhaApp | null> {
+  if (!BASE) return null
+  try {
+    const r = await chamar(BASE, '/campanha', corpo)
+    if (!r?.ok) return null
+    const j = (await r.json()) as { ativa?: unknown; em?: unknown; historico?: unknown }
+    const historico = Array.isArray(j.historico)
+      ? j.historico.filter((h): h is { ativa: boolean; em: number } => typeof h?.ativa === 'boolean' && typeof h?.em === 'number')
+      : []
+    return { ativa: j.ativa === true, em: typeof j.em === 'number' ? j.em : null, historico }
+  } catch {
+    return null
+  }
+}
+export const lerCampanha = (): Promise<CampanhaApp | null> => chamarCampanha({})
+export const definirCampanha = (ativa: boolean): Promise<CampanhaApp | null> => chamarCampanha({ ativa })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { b64u } from './b64'
-import { alvosDe, comAparelho, endpointOk, semAparelho, validarEsquecer, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeTarefas, pularTarefa, nomeDO, passoAgenda, prefixoAgenda, uidOk, validarAvisos, chavesDoDia, validarDesligados, validarRecado, validarAlunoIds, tipoCoachOk, nomeLimpo, nomeCoaches, validarFimEm, validarInscricao, validarDetalhe } from './validar'
+import { alvosDe, comAparelho, endpointOk, semAparelho, validarEsquecer, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeTarefas, pularTarefa, nomeDO, passoAgenda, prefixoAgenda, uidOk, validarAvisos, chavesDoDia, validarDesligados, validarRecado, validarAlunoIds, tipoCoachOk, nomeLimpo, nomeCoaches, validarFimEm, validarInscricao, validarDetalhe, nomeCampanha, ehCampanha, campanhaLigada, filtrarCampanha, validarCampanha, mudarCampanha, HISTORICO_CAMPANHA } from './validar'
 
 const p256dh = b64u(new Uint8Array([4, ...new Array(64).fill(7)]))
 const auth = b64u(new Uint8Array(16).fill(9))
@@ -324,5 +324,44 @@ describe('tarefas do aluno', () => {
     expect(pularTarefa('checkin', { checkinEm: agora - 3 * 3600_000 }, agora, agora)).toBe(true)
     expect(pularTarefa('checkin', { checkinEm: agora - 5 * 3600_000 }, agora, agora)).toBe(false)
     expect(pularTarefa('anamnese', { cardioEm: agora, checkinEm: agora }, agora)).toBe(false)
+  })
+})
+
+describe('interruptor da campanha', () => {
+  it('nasce desligada e falha fechada', () => {
+    expect(campanhaLigada(null)).toBe(false)
+    expect(campanhaLigada(undefined)).toBe(false)
+    expect(campanhaLigada({ ativa: 'true' as unknown as boolean })).toBe(false)
+    expect(campanhaLigada({ ativa: true })).toBe(true)
+  })
+  it('cada marca tem a sua instância', () => {
+    expect(nomeCampanha('forca--app')).not.toBe(nomeCampanha('gislane-personal-trainer'))
+    expect(uidOk(nomeCampanha('forca--app'))).toBe(false) // nunca colide com uid de aluno
+  })
+  it('desligada, o lote perde os itens de campanha e mantém os outros avisos', () => {
+    const lote = [{ tipo: 'campanha-beta', uid: 'a' }, { tipo: 'pesquisa', uid: 'b' }, { tipo: 'vence-3d', uid: 'c' }]
+    expect(filtrarCampanha(lote, false).map((x) => x.uid)).toEqual(['b', 'c'])
+    expect(filtrarCampanha(lote, true)).toHaveLength(3)
+    expect(ehCampanha('pesquisa')).toBe(false) // a pesquisa mensal de hoje não passa pelo interruptor
+  })
+  it('valida o corpo: vazio consulta, boolean muda, o resto é inválido', () => {
+    expect(validarCampanha(null)).toEqual({})
+    expect(validarCampanha({})).toEqual({})
+    expect(validarCampanha({ ativa: false })).toEqual({ ativa: false })
+    expect(validarCampanha({ ativa: 'sim' })).toBeNull()
+    expect(validarCampanha({ ativa: true, projeto: 'gislane-personal-trainer' })).toBeNull()
+    expect(validarCampanha([true])).toBeNull()
+    expect(validarCampanha('x')).toBeNull()
+  })
+  it('histórico: registra mudança, ignora repetição e guarda só as últimas', () => {
+    const a = mudarCampanha(null, true, 100)
+    expect(a).toEqual({ ativa: true, em: 100, historico: [{ ativa: true, em: 100 }] })
+    expect(mudarCampanha(a, true, 200)).toBe(a)
+    const b = mudarCampanha(a, false, 300)
+    expect(b.historico.map((h) => h.ativa)).toEqual([false, true])
+    let e = b
+    for (let i = 0; i < 40; i++) e = mudarCampanha(e, i % 2 === 0, 400 + i)
+    expect(e.historico).toHaveLength(HISTORICO_CAMPANHA)
+    expect(e.em).toBe(439)
   })
 })

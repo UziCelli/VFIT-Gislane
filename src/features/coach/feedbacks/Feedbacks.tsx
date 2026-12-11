@@ -12,6 +12,7 @@ import { IcEstrela } from '../../../icones'
 import { Botao, classesOpcao, Msg, Pagina } from '../../../ui'
 import { Quadro } from '../../../vidro'
 import BotaoCompartilhar from '../../evolucao/BotaoCompartilhar'
+import ControleCampanha from './ControleCampanha'
 import { gerarCartaoDepoimento, type DadosDepoimento } from './cartaoDepoimento'
 
 type Doc = Omit<Feedback, 'em' | 'id'> & { em: Timestamp | null }
@@ -111,6 +112,7 @@ export default function Feedbacks() {
   const lista = filtrar(fb.dados, filtro)
   return (
     <Pagina titulo="Feedbacks">
+      <ControleCampanha />
       <Quadro className="mb-3 flex items-center gap-4">
         <div className="shrink-0">
           <p className="flex items-center gap-1 font-display text-3xl font-extrabold"><IcEstrela cheia className="size-6 text-amber-400" />{mediaTexto(media)}</p>

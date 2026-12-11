@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { conferirArquivo, mimeOk, type Mime } from '../../lib/midias'
-import { Botao, Modal } from '../../ui'
+import { Botao, Modal, useEscondido } from '../../ui'
 
 // Grava pelo app (câmera, bitrate baixo: 60 s ≈ 7 MB) ou escolhe da galeria. Depois mostra a prévia e só envia no
 // "Enviar". O coach grava com microfone (orientação falada); o aluno sem áudio (só a execução).
@@ -93,6 +93,13 @@ export default function Gravador({ titulo, maxS, comAudio, dica, enviar, fechar 
     inicio.current = performance.now()
     r.start(1000)
   }
+
+  // Treino escondido (a pessoa saiu dele, que segue montado em segundo plano): para a gravação e desliga a câmera;
+  // o vídeo fica na prévia para enviar na volta.
+  const escondido = useEscondido()
+  useEffect(() => {
+    if (escondido && fase === 'gravando' && rec.current?.state === 'recording') rec.current.stop()
+  }, [escondido, fase])
 
   // Relógio da gravação; para sozinho no limite.
   useEffect(() => {

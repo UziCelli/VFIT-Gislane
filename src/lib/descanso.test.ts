@@ -53,4 +53,15 @@ describe('descanso', () => {
     expect(lerEstado(5_000, 'u1', a)?.uid).toBe('u1')
     expect(a.getItem('forca-descanso')).not.toBeNull()
   })
+  it('chave por aluno: estados separados e fallback para a chave antiga', () => {
+    const a = mem()
+    gravarEstado({ slot: 's1', fimEm: 10_000, total: 60, pausadoRestante: null, uid: 'u1' }, a, 'alunoA')
+    gravarEstado({ slot: 's2', fimEm: 10_000, total: 60, pausadoRestante: null, uid: 'u1' }, a, 'alunoB')
+    expect(lerEstado(5_000, 'u1', a, 'alunoA')?.slot).toBe('s1')
+    expect(lerEstado(5_000, 'u1', a, 'alunoB')?.slot).toBe('s2')
+    expect(a.getItem('forca-descanso')).toBeNull()
+    gravarEstado({ slot: 'velho', fimEm: 10_000, total: 60, pausadoRestante: null, uid: 'u1' }, a)
+    expect(lerEstado(5_000, 'u1', a, 'alunoC')?.slot).toBe('velho')
+    expect(a.getItem('forca-descanso')).toBeNull() // migrada
+  })
 })

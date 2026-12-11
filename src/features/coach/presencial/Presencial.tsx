@@ -6,7 +6,7 @@ import type { Usuario } from '../../../lib/acesso'
 import { db } from '../../../lib/firebase'
 import { useDoc, useLista } from '../../../lib/hooks'
 import { IcMais, IcSair } from '../../../icones'
-import { Botao, Campo, mexe, sobe } from '../../../ui'
+import { Botao, Campo, Escondido, mexe, sobe } from '../../../ui'
 import { casar, ir, posicaoNaPilha, rotaAnterior, trocarRota, voltarAte } from '../../../rota'
 import { agil, suave } from '../../../movimento'
 import Hoje from '../../aluno/Hoje'
@@ -25,6 +25,10 @@ function lerGrupo(): string[] {
   } catch { return [] }
 }
 
+export const limparGrupo = () => {
+  try { sessionStorage.removeItem(CHAVE) } catch { /* ok */ }
+}
+
 export function lerRecentes(): string[] {
   try {
     const r = JSON.parse(localStorage.getItem(RECENTES) ?? '[]')
@@ -37,8 +41,12 @@ const guardarRecente = (uid: string) => {
 
 // Coach no celular, com o aluno: as mesmas telas do aluno, gravando no registro do ALUNO.
 // Os alunos do grupo ficam montados (escondidos): treino iniciado, cronômetro e cargas pendentes continuam vivos.
-export default function Grupo({ rota }: { rota: string }) {
-  const ativo = (casar('/aluno/:uid/presencial', rota) ?? casar('/aluno/:uid/presencial/treino/:mesoId/:semana/:treino', rota) ?? { uid: '' }).uid
+// O Grupo também fica montado (todo escondido, `visivel` falso) enquanto o coach usa outras telas; só "Encerrar" o desfaz.
+export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; visivel: boolean; aoEncerrar: () => void }) {
+  const daRota = (casar('/aluno/:uid/presencial', rota) ?? casar('/aluno/:uid/presencial/treino/:mesoId/:semana/:treino', rota))?.uid
+  const [ultimo, setUltimo] = useState(daRota ?? '') // fora do presencial, vale o último aluno à vista
+  if (visivel && daRota && daRota !== ultimo) setUltimo(daRota)
+  const ativo = visivel && daRota ? daRota : ultimo
   const [grupo, setGrupo] = useState(lerGrupo)
   const [rotas, setRotas] = useState<Record<string, string>>({})
   const [folha, setFolha] = useState(false)
@@ -49,25 +57,39 @@ export default function Grupo({ rota }: { rota: string }) {
   // Posição na pilha da tela de antes do presencial: "Encerrar" volta para ela (-1: abriu direto no presencial).
   const [antes] = useState(() => (rotaAnterior() && !rotaAnterior().includes('/presencial') ? posicaoNaPilha() - 1 : -1))
   if (saiu.current && saiu.current !== ativo) saiu.current = ''
-  const membros = grupo.includes(ativo) || saiu.current === ativo ? grupo : [ativo]
+  // Presencial de outro aluno com o grupo vivo (ex.: aberto pela ficha dele): entra no grupo, não o substitui.
+  const membros = grupo.includes(ativo) || saiu.current === ativo ? grupo : [...grupo, ativo]
 
   useEffect(() => {
     setGrupo(membros)
     try { sessionStorage.setItem(CHAVE, JSON.stringify(membros)) } catch { /* sem armazenamento: o grupo vale só nesta tela */ }
   }, [membros.join()]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { try { sessionStorage.removeItem(CHAVE) } catch { /* ok */ } }, []) // saiu do presencial: grupo acaba
-  useEffect(() => { setRotas((r) => ({ ...r, [ativo]: rota })) }, [ativo, rota])
+  useEffect(() => { if (visivel) setRotas((r) => ({ ...r, [ativo]: rota })) }, [ativo, rota, visivel])
   useEffect(() => { if (ativo) guardarRecente(ativo) }, [ativo])
-  useEffect(() => { window.scrollTo(0, rolagem.current[ativo] ?? 0) }, [ativo])
+  // Rolagem de cada aluno: volta a ela ao ficar à vista (trocar de aluno ou de volta ao presencial). A rolagem é guardada
+  // enquanto à vista; `agora` descarta o "scroll" que o navegador dispara ao esconder/trocar (ajuste da página, não do coach).
+  const agora = useRef({ ativo, visivel })
+  agora.current = { ativo, visivel }
+  useEffect(() => {
+    if (!visivel) return
+    window.scrollTo(0, rolagem.current[ativo] ?? 0)
+    const guardar = () => { if (agora.current.visivel && agora.current.ativo === ativo) rolagem.current[ativo] = window.scrollY }
+    window.addEventListener('scroll', guardar, { passive: true })
+    return () => window.removeEventListener('scroll', guardar)
+  }, [ativo, visivel])
 
-  const rotaDe = (u: string) => (u === ativo ? rota : rotas[u] ?? padrao(u))
+  const rotaDe = (u: string) => (u === ativo && visivel ? rota : rotas[u] ?? padrao(u))
   const trocar = (b: string) => {
     rolagem.current[ativo] = window.scrollY
     ir(rotaDe(b))
   }
   const sair = () => {
     const resto = membros.filter((u) => u !== ativo)
-    if (!resto.length) return voltarAte(antes, `/aluno/${ativo}`)
+    if (!resto.length) {
+      limparGrupo()
+      aoEncerrar()
+      return voltarAte(antes, `/aluno/${ativo}`)
+    }
     saiu.current = ativo
     setGrupo(resto)
     ir(rotaDe(resto[0]))
@@ -89,9 +111,9 @@ export default function Grupo({ rota }: { rota: string }) {
 
   return (
     <>
-      <Barra uid={ativo} grupo={membros.length > 1} onAdicionar={() => setFolha(true)} onSair={sair} />
-      {membros.map((u) => <Membro key={u} uid={u} ativo={u === ativo} rota={rotaDe(u)} abrirHoje={abrirHoje(u)} />)}
-      {membros.length > 1 && (
+      {visivel && <Barra uid={ativo} grupo={membros.length > 1} onAdicionar={() => setFolha(true)} onSair={sair} />}
+      {membros.map((u) => <Membro key={u} uid={u} ativo={visivel && u === ativo} rota={rotaDe(u)} abrirHoje={abrirHoje(u)} />)}
+      {visivel && membros.length > 1 && (
         <nav aria-label="Alunos do grupo" className="fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 px-4">
           <div className="vidro !bg-slate-900/95 mx-auto max-w-[400px] rounded-full p-1">
             <div className="relative flex">
@@ -111,7 +133,7 @@ export default function Grupo({ rota }: { rota: string }) {
           </div>
         </nav>
       )}
-      {folha && <EscolherAluno excluir={membros} onEscolher={adicionar} onFechar={() => setFolha(false)} />}
+      {visivel && folha && <EscolherAluno excluir={membros} onEscolher={adicionar} onFechar={() => setFolha(false)} />}
     </>
   )
 }
@@ -143,9 +165,11 @@ function Membro({ uid, ativo, rota, abrirHoje }: { uid: string; ativo: boolean; 
   const p = casar('/aluno/:uid/presencial/treino/:mesoId/:semana/:treino', rota)
   return (
     <section aria-label={`Treino de ${nome}`} hidden={!ativo} className="pb-36">
+      <Escondido ativo={!ativo}>
       {p
         ? <Treino uid={uid} mesoId={p.mesoId} semana={Number(p.semana)} treino={Number(p.treino)} base={base} coach />
         : <Hoje uid={uid} base={base} coach abrirHoje={ativo ? abrirHoje : undefined} />}
+      </Escondido>
     </section>
   )
 }

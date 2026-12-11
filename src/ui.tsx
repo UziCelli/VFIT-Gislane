@@ -291,10 +291,26 @@ export const Tela = ({ chave, abrir = false, lado, dentro = false, children }: {
 // Dentro dela, o `fixed` usa a Camada como referência e desliza junto com a tela, pulando quando o transform vira `none`.
 // Na saída da tela, o portal recebe o mesmo `inert` da camada: sem foco nem toque já no primeiro quadro da saída.
 // `contents`: o invólucro não gera caixa, então o `fixed` de dentro fica onde estava.
+// `Oculto`: a tela está montada mas escondida (treino em segundo plano, outro aluno do presencial); o `hidden` dela não
+// chega ao portal, então o Fixo some junto (display none, sem desmontar: uma folha aberta volta como estava).
+const Oculto = createContext(false)
+// Vídeo ou áudio tocando para ao esconder (a posição fica para a volta), na tela e nos Fixo dela.
+const pausarMidias = (el: Element | null) => el?.querySelectorAll<HTMLMediaElement>('video, audio').forEach((v) => v.pause())
+export const Escondido = ({ ativo, children }: { ativo: boolean; children: ReactNode }) => {
+  const pai = useContext(Oculto)
+  const caixa = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (ativo) pausarMidias(caixa.current) }, [ativo])
+  return <div ref={caixa} className="contents"><Oculto.Provider value={pai || ativo}>{children}</Oculto.Provider></div>
+}
+// A tela está escondida (ver `Escondido`): quem usa câmera, microfone etc. para ao esconder.
+export const useEscondido = () => useContext(Oculto)
 export const Fixo = ({ children }: { children: ReactNode }) => {
   const saindo = useContext(Saindo)
+  const oculto = useContext(Oculto)
+  const caixa = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (oculto) pausarMidias(caixa.current) }, [oculto])
   return createPortal(
-    <div className="contents" data-fixo="" inert={saindo} aria-hidden={saindo || undefined} style={saindo ? { pointerEvents: 'none' } : undefined}>
+    <div ref={caixa} className="contents" data-fixo="" inert={saindo || oculto} aria-hidden={saindo || oculto || undefined} style={oculto ? { display: 'none' } : saindo ? { pointerEvents: 'none' } : undefined}>
       {children}
     </div>,
     document.body,

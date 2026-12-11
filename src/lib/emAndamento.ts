@@ -1,0 +1,47 @@
+import { useSyncExternalStore } from 'react'
+
+// Treinos iniciados e ainda não concluídos neste aparelho: o aluno tem 1; o coach, 1 por aluno do presencial.
+// Alimenta a bolha flutuante (BolhaTreino) quando a pessoa sai da tela do treino.
+export type Andamento = {
+  uid: string // aluno dono do treino
+  nome: string
+  rota: string // rota para voltar ao treino
+  fimEm: number | null // descanso rodando: instante do fim (ms)
+  pausadoRestante: number | null // descanso pausado: segundos que faltam
+  total: number // duração do descanso (s), para o anel de progresso
+}
+
+export function criarEmAndamento() {
+  let lista: Andamento[] = []
+  const ouvintes = new Set<() => void>()
+  const emitir = () => ouvintes.forEach((o) => o())
+  return {
+    ler: () => lista,
+    assinar: (o: () => void) => {
+      ouvintes.add(o)
+      return () => { ouvintes.delete(o) }
+    },
+    registrar: (a: Andamento) => {
+      const atual = lista.find((x) => x.uid === a.uid)
+      if (atual && (Object.keys(a) as (keyof Andamento)[]).every((k) => atual[k] === a[k])) return
+      lista = [...lista.filter((x) => x.uid !== a.uid), a]
+      emitir()
+    },
+    remover: (uid: string) => {
+      if (!lista.some((x) => x.uid === uid)) return
+      lista = lista.filter((x) => x.uid !== uid)
+      emitir()
+    },
+  }
+}
+
+const global = criarEmAndamento()
+export const registrarAndamento = global.registrar
+export const removerAndamento = global.remover
+export const useEmAndamento = () => useSyncExternalStore(global.assinar, global.ler, global.ler)
+
+// Segundos que faltam do descanso (null = sem descanso): pausado vale o que ficou; rodando, o relógio.
+export const restanteDe = (a: Andamento, agora: number) => {
+  const r = a.pausadoRestante ?? (a.fimEm != null ? Math.round((a.fimEm - agora) / 1000) : null)
+  return r != null && r > 0 ? r : null
+}

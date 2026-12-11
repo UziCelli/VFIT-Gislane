@@ -33,8 +33,14 @@ export const marcar = (t = Date.now()) => {
 // Cronômetro de descanso rodando (fimEm no futuro) conta como uso.
 const cronometroRodando = () => {
   try {
-    const s = JSON.parse(localStorage.getItem('forca-descanso') ?? 'null')
-    return typeof s?.fimEm === 'number' && s.fimEm > Date.now()
+    // Chave única antiga ou uma por aluno ('forca-descanso:<id>', presencial).
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k !== 'forca-descanso' && !k?.startsWith('forca-descanso:')) continue
+      const s = JSON.parse(localStorage.getItem(k) ?? 'null')
+      if (typeof s?.fimEm === 'number' && s.fimEm > Date.now()) return true
+    }
+    return false
   } catch {
     return false
   }

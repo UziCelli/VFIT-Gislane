@@ -159,7 +159,7 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
   const guia = ROTAS_GUIA[rota] // as 4 guias são uma tela só: o seletor fica, o conteúdo desliza
   let p: Record<string, string> | null
   let tela = <Inicio nome={nome} />
-  if (presencial) tela = <></> // o Grupo vive fora da Tela (abaixo)
+  if (presencial) tela = <></> // o Grupo vive fora da Tela (abaixo), que nem é desenhada
   else if (rota === '/alertas') tela = <Alertas />
   else if (rota === '/alunos') tela = <Alunos />
   else if (rota === '/leads') tela = <Leads />
@@ -210,7 +210,8 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
           </div>
         )}
         {!presencial && !rota.startsWith('/confirmar-treino-mcp') && <AvisoPropostaMcp propostas={propostasMcp} />}
-        <Tela chave={presencial ? 'presencial' : guia ? '/guias' : rota} abrir={/^\/(aluno|meso)\/|^\/alunos\/novo/.test(rota)} dentro><Suspense fallback={null}>{tela}</Suspense></Tela>
+        {/* No presencial a Tela some na hora (o Grupo vive fora dela, logo abaixo): a tela anterior saindo o empurraria. */}
+        {!presencial && <Tela chave={guia ? '/guias' : rota} abrir={/^\/(aluno|meso)\/|^\/alunos\/novo/.test(rota)} dentro><Suspense fallback={null}>{tela}</Suspense></Tela>}
         {(presencial || grupoVivo) && <Grupo rota={rota} visivel={presencial} aoEncerrar={() => setGrupoVivo(false)} />}
       </div>
       <BolhaTreino esconder={presencial} reserva={grupoVivo ? rotaPresencial : null} />

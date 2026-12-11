@@ -129,7 +129,9 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
       <div className="pt-topo">
         {diasDemo != null && <AvisoDemo dias={diasDemo} />}
         <AvisoIOS />
-        <Tela chave={rota} abrir={interna} dentro>{tela}</Tela>
+        {/* Na rota do treino a Tela some na hora: a tela anterior, saindo animada, ficaria em cima do treino (que vive fora
+            dela) e o empurraria para baixo, deslocando a rolagem. */}
+        {!chaveTreino && <Tela chave={rota} abrir={interna} dentro>{tela}</Tela>}
         {chaveMontada && (() => {
           const [mesoId, semana, treino] = chaveMontada.split('/')
           return <section key={chaveMontada} aria-label="Treino" hidden={!chaveTreino}><Escondido ativo={!chaveTreino}><Treino uid={uid} mesoId={mesoId} semana={Number(semana)} treino={Number(treino)} /></Escondido></section>

@@ -297,6 +297,8 @@ const Oculto = createContext(false)
 export const Escondido = ({ ativo, children }: { ativo: boolean; children: ReactNode }) => (
   <Oculto.Provider value={useContext(Oculto) || ativo}>{children}</Oculto.Provider>
 )
+// A tela está escondida (ver `Escondido`): quem usa câmera, microfone etc. para ao esconder.
+export const useEscondido = () => useContext(Oculto)
 export const Fixo = ({ children }: { children: ReactNode }) => {
   const saindo = useContext(Saindo)
   const oculto = useContext(Oculto)

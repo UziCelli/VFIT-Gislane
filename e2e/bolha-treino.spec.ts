@@ -2,7 +2,11 @@ import { expect, test, devices, type Page } from '@playwright/test'
 import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, limparEmuladores } from './seed'
 
 // Treino e descanso em segundo plano: a pessoa sai da tela do treino e a bolha flutuante volta a ele num toque.
-test.use({ ...devices['Pixel 7'], viewport: { width: 390, height: 844 } })
+test.use({
+  ...devices['Pixel 7'], viewport: { width: 390, height: 844 },
+  // Câmera falsa do Chromium, para o teste da gravação (como em videos-privados.spec.ts).
+  launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'], executablePath: process.env.PW_CHROMIUM || undefined },
+})
 test.describe.configure({ mode: 'serial' })
 
 const COACH = { nome: 'Victor', email: 'victor.bolha-e2e@teste.com', senha: 'senha123' }
@@ -114,6 +118,20 @@ test('coach: folha de editar exercício não fica sobre outra tela', async ({ pa
 test('aluno: aviso do descanso em segundo plano fecha ao voltar', async ({ page, context }) => {
   const { mesoId } = await semear()
   await context.grantPermissions(['notifications'])
+  // Notificações em memória: o Chromium sem tela às vezes aceita o showNotification e descarta a notificação
+  // (1 em ~12 rodadas). O teste confere o que o app pede (mostrar ao sair, fechar ao voltar), não a plataforma.
+  await page.addInitScript(() => {
+    const lista: { tag: string; body: string; close: () => void }[] = []
+    ServiceWorkerRegistration.prototype.showNotification = async function (_titulo: string, o: NotificationOptions = {}) {
+      const tag = o.tag ?? ''
+      lista.splice(0, lista.length, ...lista.filter((n) => n.tag !== tag)) // mesma tag substitui, como no aparelho
+      const n = { tag, body: o.body ?? '', close: () => { const i = lista.indexOf(n); if (i >= 0) lista.splice(i, 1) } }
+      lista.push(n)
+    }
+    ServiceWorkerRegistration.prototype.getNotifications = async function (f?: { tag?: string }) {
+      return lista.filter((n) => !f?.tag || n.tag === f.tag) as unknown as Notification[]
+    }
+  })
   await entrar(page, ALUNO.email, ALUNO.senha)
   await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible()
   await page.goto(`/#/treino/${mesoId}/1/1`)
@@ -124,9 +142,32 @@ test('aluno: aviso do descanso em segundo plano fecha ao voltar', async ({ page,
     document.dispatchEvent(new Event('visibilitychange'))
   }, v)
   const avisos = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications({ tag: 'descanso' })).map((n) => n.body))
+  await expect(page.getByRole('button', { name: 'Pular', exact: true })).toBeVisible() // descanso na tela: o aviso já escuta a saída
+  await page.evaluate(() => navigator.serviceWorker.ready) // o aviso sai pelo service worker: no 1º acesso ele ainda instala
   await visibilidade('hidden')
   await expect.poll(avisos).toEqual([expect.stringMatching(/^termina às \d{2}:\d{2}:\d{2}$/)])
   await page.getByRole('button', { name: 'Pular', exact: true }).click() // o descanso acaba com o app ainda fora
   await visibilidade('visible')
   await expect.poll(avisos).toEqual([])
+})
+
+// Gravação de vídeo no treino: sair dele (o treino segue montado, escondido) para a câmera; na volta, o vídeo está na prévia.
+test('aluno: sair do treino durante a gravação para a câmera e guarda a prévia', async ({ page }) => {
+  const { mesoId } = await semear()
+  await entrar(page, ALUNO.email, ALUNO.senha)
+  await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible()
+  await page.goto(`/#/treino/${mesoId}/1/1`)
+  await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  const cartao = page.locator('[data-treino-cartao]').filter({ hasText: 'Supino Reto Barra' })
+  await cartao.getByRole('button', { name: 'Enviar minha execução' }).click()
+  const modal = page.getByRole('dialog', { name: 'Enviar minha execução' })
+  await modal.getByRole('button', { name: 'Gravar agora' }).click()
+  await expect(modal.getByRole('timer')).toContainText('Gravando')
+  await page.waitForTimeout(1500)
+
+  await page.goto('/#/evolucao')
+  await expect(modal).toBeHidden()
+  await page.getByRole('button', { name: /^Voltar ao treino/ }).click()
+  await expect(modal.locator('video[controls]')).toBeVisible() // parou ao sair: prévia, não "Gravando"
+  await expect(modal.getByRole('timer')).toHaveCount(0)
 })

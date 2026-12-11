@@ -21,6 +21,15 @@
 - Usar apenas imagens fictícias e aprovadas, com cada identidade visual, e marcar “Conceito em desenvolvimento, sujeito a mudanças”. Recomendo mostrar duas ideias visuais, como um Início mais direto e uma tela de treino mais clara, sem datas nem prometer funcionalidades ainda desativadas.
 - CTA neutro “Dar feedback” leva ao fluxo existente e fica opcional. Distinguir **atalho voluntário** de **pedido ativo**: se o aluno estiver em pausa, não mostrar CTA persuasivo, banner de cobrança ou push; o acesso pelo menu segue livre.
 
+### Referências da #171 para a prévia (verificadas, sem juntar a PR)
+
+Usar somente os conceitos **1 · Início** e **2 · Treino: um exercício por vez**. No Início, destacar o botão “Começar treino” e a fila “Para você”; no Treino, a série ativa com carga, repetições e botão para concluir. São exemplos fictícios e ainda não são promessa de interface final.
+
+- **VFITCOACH:** [Início](https://github.com/UziCelli/VFIT-Gislane/blob/218fb89de097c4c956a7d5dc649a56f499cc5ec1/docs/redesenho/previa/vfit-tela1.jpg) e [Treino](https://github.com/UziCelli/VFIT-Gislane/blob/218fb89de097c4c956a7d5dc649a56f499cc5ec1/docs/redesenho/previa/vfit-tela2.jpg).
+- **Gislane:** [Início, primeiro quadro da prancha](https://github.com/UziCelli/VFIT-Gislane/blob/218fb89de097c4c956a7d5dc649a56f499cc5ec1/docs/redesenho/previa/previa-gislane.jpg) e [Treino individual](https://github.com/UziCelli/VFIT-Gislane/blob/218fb89de097c4c956a7d5dc649a56f499cc5ec1/docs/redesenho/previa/gislane-tela2.jpg). Para ter o arquivo individual de Início, exportar o primeiro quadro com `?t=gislane` no [mockup](https://github.com/UziCelli/VFIT-Gislane/blob/218fb89de097c4c956a7d5dc649a56f499cc5ec1/docs/redesenho/previa/mockup.html), preservando a marca.
+
+Antes de publicar, aprovar as quatro imagens finais, exportar arquivos estáticos otimizados de cada marca e manter o selo de conceito. Não incorporar o HTML do protótipo ao app, copiar as outras três telas, mostrar a versão SaaS nem fazer merge da #171.
+
 ## 3. Uma regra para evitar excesso de convites
 
 **Proposta:** 60 dias corridos a partir da última resposta confirmada, independentemente do teor, com relógio de servidor. Aplicar a pedidos ativos no onboarding, card/banner, fim de treino e push da campanha; não suspender mensagens operacionais de treino, descanso, mensalidade ou check-in. Depois dos 60 dias, só voltar a convidar se houver uma campanha ativa e elegível. “Agora não” adia por 14 dias (sugestão); “Não me convide” desliga convites de campanha até a própria pessoa reativar. Separar esse ajuste dos lembretes operacionais em Conta.

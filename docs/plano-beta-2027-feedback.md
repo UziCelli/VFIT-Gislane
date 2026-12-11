@@ -23,7 +23,7 @@
 
 ### Referências da #171 para a prévia (verificadas, sem juntar a PR)
 
-Usar somente os conceitos **1 · Início** e **2 · Treino: um exercício por vez**. No Início, destacar o botão “Começar treino” e a fila “Para você”; no Treino, a série ativa com carga, repetições e botão para concluir. São exemplos fictícios e ainda não são promessa de interface final.
+**Seleção de referência autorizada por Victor em 11/12:** usar os conceitos **1 · Início** e **2 · Treino: um exercício por vez** nas duas marcas. Isso não aprova publicar as imagens finais, implementar o redesenho nem ativar a campanha. No Início, destacar o botão “Começar treino” e a fila “Para você”; no Treino, a série ativa com carga, repetições e botão para concluir. São exemplos fictícios e ainda não são promessa de interface final.
 
 - **VFITCOACH:** [Início](https://github.com/UziCelli/VFIT-Gislane/blob/218fb89de097c4c956a7d5dc649a56f499cc5ec1/docs/redesenho/previa/vfit-tela1.jpg) e [Treino](https://github.com/UziCelli/VFIT-Gislane/blob/218fb89de097c4c956a7d5dc649a56f499cc5ec1/docs/redesenho/previa/vfit-tela2.jpg).
 - **Gislane:** [Início, primeiro quadro da prancha](https://github.com/UziCelli/VFIT-Gislane/blob/218fb89de097c4c956a7d5dc649a56f499cc5ec1/docs/redesenho/previa/previa-gislane.jpg) e [Treino individual](https://github.com/UziCelli/VFIT-Gislane/blob/218fb89de097c4c956a7d5dc649a56f499cc5ec1/docs/redesenho/previa/gislane-tela2.jpg). Para ter o arquivo individual de Início, exportar o primeiro quadro com `?t=gislane` no [mockup](https://github.com/UziCelli/VFIT-Gislane/blob/218fb89de097c4c956a7d5dc649a56f499cc5ec1/docs/redesenho/previa/mockup.html), preservando a marca.
@@ -54,4 +54,4 @@ Antes de publicar, aprovar as quatro imagens finais, exportar arquivos estático
 - [ ] Resposta positiva ou negativa → nenhum pedido ativo antes do limite; no limite, não convidar sem campanha ativa. Dois aparelhos, logout/login, relógio incorreto, reinstalação, conta de outra marca e modo offline.
 - [ ] Resposta entre a preparação do lote e o envio → push suprimido. Repetição do lote → não duplica. Preferência negada, desativação ou estado não verificável → não envia. Avisos essenciais seguem funcionando.
 - [ ] Anônimo não revela identidade ao coach nem liga dados de pausa à resposta. Sem autorização de depoimento, o texto não sai do app.
-- [ ] Aprovar duas prévias factíveis, regra de anonimato/pausa, cadência e coortes do piloto. Medir antes de oferecer campanha às duas bases completas.
+- [ ] Conferir as exportações finais das duas telas selecionadas; aprovar regra de anonimato/pausa, cadência e coortes do piloto. Medir antes de oferecer campanha às duas bases completas.

@@ -12,6 +12,7 @@ import { Aviso, Botao, Campo, Cartao, Msg, Pagina } from '../../ui'
 import { IcCheck } from '../../icones'
 import ChavesAvisos from './ChavesAvisos'
 import ChaveEstimativaRm from './ChaveEstimativaRm'
+import SobreApp from './SobreApp'
 import { permissao } from '../aluno/AvisoNotificacoes'
 import { AVISOS_COACH, AVISOS_VIDEO_COACH, inscreverAvisos } from '../../lib/push'
 import { VIDEOS_PRIVADOS } from '../../lib/midias'
@@ -254,6 +255,9 @@ export default function MinhaConta({ uid, email, abrirTutorial }: { uid: string;
         )}
         {perfil?.papel === 'coach' && !carregando && <NotificacoesCoach />}
         {perfil?.papel === 'coach' && !carregando && <DuasEtapas />}
+        <Cartao>
+          <SobreApp papel="coach" />
+        </Cartao>
         <Msg>{erro && <Aviso>{erro}</Aviso>}</Msg>
         <Msg>{ok && <Aviso>{ok}</Aviso>}</Msg>
         <Botao type="button" className="w-full" onClick={abrirTutorial}>Como usar</Botao>

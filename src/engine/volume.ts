@@ -108,8 +108,9 @@ export function alvoDosTreinos(treinos: number[]): AlvoVolume | null {
 }
 
 // Quantos exercícios têm linha própria e seriam ignorados por um ajuste em `todos`/`treino`/`treinos`.
-export function personalizadosIgnorados(meso: Meso, alvo: AlvoVolume): number {
-  const ids = Object.keys(meso.progressaoExercicio ?? {})
+// `exceto`: linhas que a receita ainda ajusta (as criadas pela trava de tempo, ver `linhasDaTrava`).
+export function personalizadosIgnorados(meso: Meso, alvo: AlvoVolume, exceto: readonly string[] = []): number {
+  const ids = Object.keys(meso.progressaoExercicio ?? {}).filter((id) => !exceto.includes(id))
   if (alvo.tipo === 'todos') return ids.length
   const doTreino = new Set(treinosDoAlvo(alvo).flatMap((t) => (meso.divisao[t - 1] ?? []).map((s) => s.slotId)))
   return ids.filter((id) => doTreino.has(id)).length
@@ -155,16 +156,24 @@ function aplicar(meso: Meso, alvo: AlvoVolume, f: (linhas: Linha[], slot?: Slot)
   }
 
   const porTreino = alvo.tipo === 'treino' || alvo.tipo === 'treinos'
-  const alvos: ([number, number] | undefined)[] =
+  // Em "exercícios", um slotId fora da divisão (exercício adicionado) só entra se já tem linha própria: ela progride.
+  const alvos: ([number, number] | string | undefined)[] =
     porTreino
       ? treinosDoAlvo(alvo).flatMap((t) => (meso.divisao[t - 1] ?? []).map((_, i): [number, number] => [t, i + 1]))
       : alvo.tipo === 'exercicios'
-        ? alvo.slotIds.map(posicaoDe)
+        ? alvo.slotIds.map((id) => posicaoDe(id) ?? id)
         : [
           'slotId' in alvo ? posicaoDe(alvo.slotId) : [alvo.treino, alvo.pos],
         ]
   let mudou = false
   for (const pos of alvos) {
+    if (typeof pos === 'string') {
+      const proprias = meso.progressaoExercicio?.[pos], slot = slotDe(pos)
+      if (!proprias || !slot) continue
+      overrides[pos] = f(proprias.map((l) => [...l]), slot)
+      mudou = true
+      continue
+    }
     const slotId = pos && meso.divisao[pos[0] - 1]?.[pos[1] - 1]?.slotId
     if (!pos || !slotId) continue
     if (porTreino && meso.progressaoExercicio?.[slotId]) continue

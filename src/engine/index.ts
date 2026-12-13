@@ -24,4 +24,6 @@ export type { Aparelho, MaquinaTreino, AparelhoKg, AparelhoNivel, RazaoPolia, Ti
 export { gerarTreinoDemo } from './demo'
 export type { ArticulacoesDe, EntradaDemo, NivelDemo } from './demo'
 export { continuarDoPico } from './continuarMeso'
-export { aplicarNaBase, fixarReceita, mesosIguais, removerDaReceita, validarReceita } from './receita'
+export { aplicarNaBase, conferirTrava, fixarReceita, linhasDaTrava, mesosIguais, removerDaReceita, validarReceita } from './receita'
+export { cortesDeTempo, limitarPorTempo } from './limiteTempo'
+export type { CortesDeTempo } from './limiteTempo'

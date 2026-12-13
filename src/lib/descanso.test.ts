@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { avisaAoSair, chaveIsometria, criarDonoPush, descreverCronometro, ehIsometria, gravarEstado, lerChaveIsometria, lerEstado, marcosBipes, mmss, vibracaoDoMarco } from './descanso'
+import { avisaAoSair, chaveIsometria, criarDonoPush, descreverCronometro, ehIsometria, gravarEstado, lerChaveIsometria, lerEstado, marcosBipes, mmss, registroIsometria, vibracaoDoMarco } from './descanso'
 
 const mem = () => {
   const d: Record<string, string> = {}
@@ -192,5 +192,33 @@ describe('push do descanso com vários cronômetros (presencial em grupo)', () =
     expect(push.dono()).toBe(A)
     push.cancelar(A)
     expect(fx.cancelar).toHaveBeenCalledTimes(1)
+  })
+})
+
+// #362: Registrar grava só o tempo feito na série ativa, uma vez por contagem.
+describe('registrar isometria', () => {
+  const chave = chaveIsometria({ mesoId: 'm1', semana: 2, treino: 1 }, 'prancha', 1)
+  const correndo = (fimEm: number, ciclo = 3) => ({ slot: chave, ciclo, total: 30, fimEm, pausadoRestante: null })
+
+  it('alvo 30 s, faltando 16 s: registra 14 s (nem 16, nem 30), na chave da série ativa', () => {
+    expect(registroIsometria(correndo(16_000), null, 0)).toEqual({ chave, segundos: 14 })
+  })
+  it('arredonda ao segundo mais próximo, entre 0 e o alvo', () => {
+    expect(registroIsometria(correndo(15_600), null, 0)?.segundos).toBe(14) // 14,4 s
+    expect(registroIsometria(correndo(15_400), null, 0)?.segundos).toBe(15) // 14,6 s
+    expect(registroIsometria(correndo(30_000), null, 0)?.segundos).toBe(0) // tocou logo ao iniciar
+    expect(registroIsometria(correndo(1_000), null, 5_000)?.segundos).toBe(30) // passou do fim antes do tick: o alvo
+  })
+  it('pausada: usa só o tempo ativo (o restante guardado na pausa)', () => {
+    expect(registroIsometria({ slot: chave, ciclo: 3, total: 30, fimEm: null, pausadoRestante: 20 }, null, 999_999)).toEqual({ chave, segundos: 10 })
+  })
+  it('toque duplo: a mesma contagem não registra de novo; a próxima série registra', () => {
+    expect(registroIsometria(correndo(16_000, 3), 3, 0)).toBeNull()
+    expect(registroIsometria(correndo(16_000, 4), 3, 0)).toEqual({ chave, segundos: 14 })
+  })
+  it('descanso, nada rodando ou já parado/zerado: não registra', () => {
+    expect(registroIsometria({ ...correndo(16_000), slot: 'prancha' }, null, 0)).toBeNull()
+    expect(registroIsometria({ ...correndo(16_000), slot: null }, null, 0)).toBeNull()
+    expect(registroIsometria({ ...correndo(16_000), fimEm: null }, null, 0)).toBeNull()
   })
 })

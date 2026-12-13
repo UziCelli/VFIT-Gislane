@@ -1168,6 +1168,14 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const fisioAberto = orientacoes.find((o) => o.id === fisioId)
   const sessaoCrono = { mesoId, semana, treino }
   const crono = descreverCronometro(descanso.slot, sessaoCrono, sessao.exercicios.map((x) => ({ slotId: x.slot.slotId, nome: x.slot.nome.trim(), n: x.n, reps: x.reps, drops: x.drops })))
+  // Grava os segundos feitos na série da chave do cronômetro (exercício e coluna dela, aluno deste Treino), pelo mesmo
+  // caminho da digitação; nunca no cartão que estiver na tela. 0 s (tocou logo ao iniciar) só para, sem gravar.
+  const registrarIsometria = () => {
+    const r = descanso.registrar()
+    const alvo = r && lerChaveIsometria(r.chave, sessaoCrono)
+    if (!r || !alvo || r.segundos < 1) return
+    registrarReps(mesoId, uid, semana, treino, alvo.slotId, alvo.coluna, r.segundos)
+  }
   vivo.current = {
     descanso,
     cargasCruas,
@@ -1364,21 +1372,27 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
             />
           </div>
           {crono.tipo === 'isometria' ? (
-            // Isometria: qual série (S2 de 3) e exercício, a contagem (faltam) e o alvo prescrito. Os segundos feitos a pessoa anota na série.
-            // "Parar" faz o mesmo que o "Pular" do descanso: para a contagem e não grava nada.
-            <div className="mx-auto flex max-w-md items-center justify-between gap-3">
+            // Isometria: qual série (S2 de 3) e exercício, a contagem (faltam) e o alvo prescrito.
+            // "Registrar" para e grava os segundos feitos na série ativa (#362); "Pular" só para, sem gravar (nem o alvo).
+            // Registrar só aparece quando a chave é desta sessão (série conhecida) e a pessoa pode anotar.
+            <div className="mx-auto flex max-w-md items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="flex min-w-0 items-center gap-1 text-xs text-slate-200">
                   <IcRelogio className="size-4 shrink-0" />
                   <span className="shrink-0 font-semibold">{crono.serie ? `Isometria · ${crono.serie}` : 'Isometria'}</span>
                   {crono.nome && <span className="truncate text-slate-400">· {crono.nome}</span>}
                 </div>
-                <div className="flex items-baseline gap-2">
+                <div className="flex flex-wrap items-baseline gap-x-2">
                   <NumeroDescanso contagem={descanso.contagem} />
                   <span className="text-xs text-slate-400">{crono.alvoS != null ? `faltam · alvo ${crono.alvoS} s` : 'faltam'}</span>
                 </div>
               </div>
-              <Botao className="shrink-0" aria-label={`Parar isometria${crono.serie ? ` ${crono.serie}` : ''}`} onClick={descanso.parar}>Parar</Botao>
+              <div className="flex shrink-0 gap-2">
+                {crono.serie && !travado && (
+                  <Botao tipo="primario" aria-label={`Registrar segundos feitos na isometria ${crono.serie}`} onClick={registrarIsometria}>Registrar</Botao>
+                )}
+                <Botao aria-label={`Pular isometria${crono.serie ? ` ${crono.serie}` : ''}`} onClick={descanso.parar}>Pular</Botao>
+              </div>
             </div>
           ) : (
             <div className="mx-auto flex max-w-md items-center justify-between">

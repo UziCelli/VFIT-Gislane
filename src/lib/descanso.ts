@@ -65,6 +65,19 @@ export function descreverCronometro(chave: string | null | undefined, s: SessaoC
   return { tipo: 'isometria', serie, alvoS: e.reps[k] ?? null, nome: e.nome }
 }
 
+// Registrar (isometria, #362): os segundos FEITOS da série ativa = alvo − restante. O alvo é o total com que a contagem
+// começou; o restante vem do relógio (correndo) ou do que sobrou na pausa, então o tempo pausado nunca conta.
+// Arredonda ao segundo mais próximo, entre 0 e o alvo (alvo 30 s, faltando 16 s → 14 s; nunca o restante nem o alvo
+// inteiro por conta própria). Guarda contra duplicado: cada contagem (`ciclo`) registra uma vez só; descanso, nada
+// rodando ou ciclo já registrado = null. Zerar sozinho não chama isto: ao zerar a série não é gravada.
+export type EstadoCronometro = { slot: string | null; ciclo: number; total: number; fimEm: number | null; pausadoRestante: number | null }
+export function registroIsometria(e: EstadoCronometro, cicloRegistrado: number | null, agora: number): { chave: string; segundos: number } | null {
+  if (!e.slot || !ehIsometria(e.slot) || cicloRegistrado === e.ciclo) return null
+  const restante = e.pausadoRestante ?? (e.fimEm != null ? Math.max(0, (e.fimEm - agora) / 1000) : null)
+  if (restante == null) return null
+  return { chave: e.slot, segundos: Math.min(e.total, Math.max(0, Math.round(e.total - restante))) }
+}
+
 // Aviso local ao sair do app: só para descanso (a isometria é a própria série, a pessoa está fazendo).
 export const avisaAoSair = (chave: string | null | undefined, fimEm: number | null) => fimEm != null && !!chave && !ehIsometria(chave)
 
@@ -413,7 +426,7 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
     if (ehIsometria(s)) pushDescanso.cancelar(eu) // a isometria troca o descanso deste aluno, nunca o de outro
     else pushDescanso.agendar(eu, fim)
   }
-  // Pular (descanso) / Parar (isometria): só para a contagem; não grava nada.
+  // Pular (descanso ou isometria): só para a contagem; não grava nada.
   const parar = () => {
     cancelarSons()
     pushDescanso.cancelar(eu)
@@ -437,6 +450,16 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
       setPausado(null)
     } else iniciar(segundos, s)
   }
+  // Registrar (isometria): para a contagem e devolve a chave da série e os segundos feitos, uma vez por contagem
+  // (toque duplo, ou o botão ainda na animação de saída, não grava de novo). Quem chama grava na série da chave.
+  const registrado = useRef<number | null>(null)
+  const registrar = () => {
+    const r = registroIsometria({ slot, ciclo, total, fimEm, pausadoRestante: pausado }, registrado.current, Date.now())
+    if (!r) return null
+    registrado.current = ciclo
+    parar()
+    return r
+  }
   const alternarSom = () => {
     const novo = !som
     setSom(novo)
@@ -447,7 +470,7 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
       /* ignora */
     }
   }
-  return { slot, rodando, fimEm, pausadoRestante: pausado, pausado: pausado != null, visivel: slot != null, contagem, total, ciclo, som, iniciar, alternar, alternarSom, parar }
+  return { slot, rodando, fimEm, pausadoRestante: pausado, pausado: pausado != null, visivel: slot != null, contagem, total, ciclo, som, iniciar, alternar, alternarSom, parar, registrar }
 }
 
 type WakeLockLike = { release(): Promise<void> }

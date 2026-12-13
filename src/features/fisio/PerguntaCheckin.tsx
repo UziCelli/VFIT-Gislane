@@ -12,10 +12,10 @@ export default function PerguntaCheckin({ id, rotulo, legenda, ruim, bom, valor,
   const Ic = ICONE_CHECKIN[id]
   const f = valor == null ? null : faixaNota(valor)
   return <fieldset>
-    <legend className="mb-1 flex items-center gap-2 text-sm">
+    <legend className="mb-1 text-sm"><span className="flex items-center gap-2">
       <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-full ${f ? COR_FAIXA[f].fundo : NEUTRO.fundo}`}><Ic className="size-4" /></span>
       {legenda}
-    </legend>
+    </span></legend>
     <div className="grid grid-cols-5 gap-2">
       {[1, 2, 3, 4, 5].map((v) => {
         const cor = COR_FAIXA[faixaNota(v)]

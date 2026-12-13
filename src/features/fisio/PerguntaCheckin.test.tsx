@@ -34,7 +34,7 @@ describe('pergunta do check-in (aluno respondendo)', () => {
     expect(botoes(meio)[2]).toContain('bg-amber-400')
     expect(meio).toContain('3: sono regular')
     const boa = renderToStaticMarkup(<PerguntaCheckin {...base} id="alimentacao" valor={5} />)
-    expect(botoes(boa)[4]).toContain('bg-emerald-600')
+    expect(botoes(boa)[4]).toContain('bg-emerald-700')
     expect(boa).toContain('5: comendo bem')
   })
 })

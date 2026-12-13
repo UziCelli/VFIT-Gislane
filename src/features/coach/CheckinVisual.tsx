@@ -2,12 +2,11 @@ import { IcFisio } from '../../icones'
 import { PERGUNTAS_CHECKIN, somaRecuperacao, type Checkin } from '../../lib/checkin'
 import { faixaMedia, faixaNota, palavraFaixa, rotuloCampo, type Faixa, type LinhaResumo, type ResumoCheckins, type Tendencia } from '../../lib/historicoAluno'
 import { Cartao } from '../../ui'
-import { COR_FAIXA, ICONE_CHECKIN, NEUTRO } from '../fisio/visualCheckin'
+import { COR_FAIXA as COR, ICONE_CHECKIN, NEUTRO } from '../fisio/visualCheckin'
 
 // Check-in do aluno na tela do coach, mais visual (pedido do Victor, 13/12/2026): cada nota com ícone, cor e palavra.
 // Verde = bom, amarelo = atenção, vermelho = ruim, sempre com a palavra junto (nunca só cor). Escala 1 = ruim e 5 = ótimo
 // em todas as perguntas: no estresse, nota baixa é estresse ALTO (vermelho). Sem Firebase aqui: testável sem navegador.
-const COR = COR_FAIXA
 const TENDENCIA: Record<Exclude<Tendencia, null>, [string, string]> = {
   melhorou: ['↑ melhorou', 'text-emerald-300'],
   piorou: ['↓ piorou', 'text-red-300'],

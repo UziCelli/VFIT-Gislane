@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { gravarEstado, lerEstado, marcosBipes, mmss, vibracaoDoMarco } from './descanso'
+import { describe, expect, it, vi } from 'vitest'
+import { avisaAoSair, chaveIsometria, criarDonoPush, descreverCronometro, ehIsometria, gravarEstado, lerChaveIsometria, lerEstado, marcosBipes, mmss, vibracaoDoMarco } from './descanso'
 
 const mem = () => {
   const d: Record<string, string> = {}
@@ -63,5 +63,100 @@ describe('descanso', () => {
     gravarEstado({ slot: 'velho', fimEm: 10_000, total: 60, pausadoRestante: null, uid: 'u1' }, a)
     expect(lerEstado(5_000, 'u1', a, 'alunoC')?.slot).toBe('velho')
     expect(a.getItem('forca-descanso')).toBeNull() // migrada
+  })
+})
+
+// #362: isometria e descanso dividem o cronômetro; a chave amarra a contagem à série e ao aluno certos.
+describe('isometria no cronômetro', () => {
+  const sessao = { mesoId: 'm1', semana: 2, treino: 1 }
+  const prancha = { slotId: 'prancha', nome: 'Prancha Frontal Isométrica (cotovelos)', n: 3, reps: [30, 40, 45] }
+  const remada = { slotId: 'remada', nome: 'Remada Curvada Barra', n: 3, reps: [10, 10, 10] }
+
+  it('isometria isolada: iniciar a S2 aponta a S2 de 3 com o alvo prescrito dela', () => {
+    const chave = chaveIsometria(sessao, 'prancha', 1)
+    expect(ehIsometria(chave)).toBe(true)
+    expect(lerChaveIsometria(chave, sessao)).toEqual({ slotId: 'prancha', coluna: 1 })
+    expect(descreverCronometro(chave, sessao, [prancha])).toEqual({ tipo: 'isometria', serie: 'S2 de 3', alvoS: 40, nome: prancha.nome })
+  })
+  it('dentro do Biset: a série vai para o exercício isométrico, não para o par', () => {
+    const chave = chaveIsometria(sessao, 'prancha', 2)
+    expect(descreverCronometro(chave, sessao, [remada, prancha])).toEqual({ tipo: 'isometria', serie: 'S3 de 3', alvoS: 45, nome: prancha.nome })
+    // Descanso do Biset (só no último membro) usa o slotId puro: é descanso, nunca isometria.
+    expect(descreverCronometro('prancha', sessao, [remada, prancha])).toEqual({ tipo: 'descanso' })
+    expect(lerChaveIsometria('prancha', sessao)).toBeNull()
+  })
+  it('isometria de outro treino, semana ou meso (estado salvo) não aponta série nenhuma desta tela', () => {
+    const outra = chaveIsometria({ ...sessao, semana: 1 }, 'prancha', 0)
+    expect(lerChaveIsometria(outra, sessao)).toBeNull()
+    expect(lerChaveIsometria(chaveIsometria({ ...sessao, mesoId: 'm2' }, 'prancha', 0), sessao)).toBeNull()
+    expect(descreverCronometro(outra, sessao, [prancha])).toEqual({ tipo: 'isometria', serie: null, alvoS: null, nome: null })
+  })
+  it('coluna fora da prescrição não inventa série; etapa de drop vira D1', () => {
+    expect(descreverCronometro(chaveIsometria(sessao, 'prancha', 9), sessao, [prancha]).tipo).toBe('isometria')
+    expect(descreverCronometro(chaveIsometria(sessao, 'prancha', 9), sessao, [prancha])).toMatchObject({ serie: null, alvoS: null })
+    const comDrop = { ...prancha, reps: [30, 30, 30, 20], drops: [{ etapa: 1 }] }
+    expect(descreverCronometro(chaveIsometria(sessao, 'prancha', 3), sessao, [comDrop])).toMatchObject({ serie: 'D1', alvoS: 20 })
+  })
+  it('slotId com ":" continua lido inteiro (a coluna é sempre o último trecho)', () => {
+    expect(lerChaveIsometria(chaveIsometria(sessao, 'a:b', 0), sessao)).toEqual({ slotId: 'a:b', coluna: 0 })
+    expect(lerChaveIsometria('iso:m1:2:1:prancha:x', sessao)).toBeNull()
+  })
+  it('aluno certo: a isometria salva de um aluno não aparece no cronômetro de outro; concluída não volta', () => {
+    const a = mem()
+    const chave = chaveIsometria(sessao, 'prancha', 0)
+    gravarEstado({ slot: chave, fimEm: 30_000, total: 30, pausadoRestante: null, uid: 'coach' }, a, 'alunoA')
+    expect(lerEstado(10_000, 'coach', a, 'alunoB')).toBeNull()
+    expect(lerEstado(10_000, 'coach', a, 'alunoA')?.slot).toBe(chave)
+    expect(lerEstado(31_000, 'coach', a, 'alunoA')).toBeNull() // terminou: não reabre a contagem
+  })
+  it('minimizar: só o descanso mostra aviso ao sair; a isometria não (sem alerta duplicado nem de descanso)', () => {
+    expect(avisaAoSair(chaveIsometria(sessao, 'prancha', 0), 10_000)).toBe(false)
+    expect(avisaAoSair('prancha', 10_000)).toBe(true)
+    expect(avisaAoSair('prancha', null)).toBe(false) // pausado ou acabou
+    expect(avisaAoSair(null, 10_000)).toBe(false)
+  })
+})
+
+describe('push do descanso com vários cronômetros (presencial em grupo)', () => {
+  const novo = () => {
+    const fx = { agendar: vi.fn(), cancelar: vi.fn() }
+    return { fx, push: criarDonoPush(fx) }
+  }
+  const A = {}
+  const B = {}
+
+  it('isometria (iniciar, pausar, parar) de um aluno não apaga o descanso de outro', () => {
+    const { fx, push } = novo()
+    push.agendar(A, 60_000) // descanso do aluno A
+    push.cancelar(B) // B inicia a isometria
+    push.cancelar(B) // B pausa / para a isometria
+    expect(fx.cancelar).not.toHaveBeenCalled()
+    expect(push.dono()).toBe(A)
+    push.cancelar(A) // A pula o descanso
+    expect(fx.cancelar).toHaveBeenCalledTimes(1)
+  })
+  it('isometria do mesmo aluno troca o descanso dele: cancela o push', () => {
+    const { fx, push } = novo()
+    push.agendar(A, 60_000)
+    push.cancelar(A)
+    expect(fx.cancelar).toHaveBeenCalledTimes(1)
+    expect(push.dono()).toBeNull()
+  })
+  it('Pular de um descanso já substituído não apaga o push do descanso mais novo', () => {
+    const { fx, push } = novo()
+    push.agendar(A, 60_000)
+    push.agendar(B, 90_000) // o alarme agora é o de B
+    push.cancelar(A)
+    expect(fx.cancelar).not.toHaveBeenCalled()
+    push.cancelar(B)
+    expect(fx.cancelar).toHaveBeenCalledTimes(1)
+  })
+  it('descanso restaurado assume o alarme só se ninguém agendou depois', () => {
+    const { fx, push } = novo()
+    push.assumir(A)
+    push.assumir(B)
+    expect(push.dono()).toBe(A)
+    push.cancelar(A)
+    expect(fx.cancelar).toHaveBeenCalledTimes(1)
   })
 })

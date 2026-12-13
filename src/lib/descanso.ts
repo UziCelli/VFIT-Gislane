@@ -34,6 +34,64 @@ export function marcosBipes(restante: number): Bipe[] {
 // Vibração de cada marco (3,2,1 curto; 0 longo), ou null.
 export const vibracaoDoMarco = (m: number): number | number[] | null => (m === 0 ? [400, 150, 400] : m >= 1 && m <= 3 ? 120 : null)
 
+// Isometria usa o mesmo cronômetro do descanso, com a chave `iso:<meso>:<semana>:<treino>:<slotId>:<coluna>`:
+// a chave amarra a contagem ao treino, ao exercício e à série (coluna, base 0) daquele aluno.
+export type SessaoCrono = { mesoId: string; semana: number; treino: number }
+export const ehIsometria = (chave: string | null | undefined): boolean => !!chave?.startsWith('iso:')
+export const chaveIsometria = (s: SessaoCrono, slotId: string, coluna: number) => `iso:${s.mesoId}:${s.semana}:${s.treino}:${slotId}:${coluna}`
+// Exercício e coluna da isometria rodando nesta sessão; de outra sessão (ou descanso) = null.
+export function lerChaveIsometria(chave: string | null | undefined, s: SessaoCrono): { slotId: string; coluna: number } | null {
+  const prefixo = `iso:${s.mesoId}:${s.semana}:${s.treino}:`
+  if (!chave?.startsWith(prefixo)) return null
+  const resto = chave.slice(prefixo.length)
+  const i = resto.lastIndexOf(':')
+  const coluna = Number(resto.slice(i + 1))
+  return i > 0 && Number.isInteger(coluna) && coluna >= 0 ? { slotId: resto.slice(0, i), coluna } : null
+}
+
+// O que a faixa de baixo mostra: descanso, ou a isometria com a série ativa ("S2 de 3"), o alvo prescrito e o exercício.
+// Isometria de outro treino (estado salvo) aparece sem série: nunca aponta para a série errada.
+export type Cronometro =
+  | { tipo: 'descanso' }
+  | { tipo: 'isometria'; serie: string | null; alvoS: number | null; nome: string | null }
+type ExercicioCrono = { slotId: string; nome: string; n: number; reps: (number | null)[]; drops?: { etapa?: number }[] }
+export function descreverCronometro(chave: string | null | undefined, s: SessaoCrono, exercicios: ExercicioCrono[]): Cronometro {
+  if (!ehIsometria(chave)) return { tipo: 'descanso' }
+  const iso = lerChaveIsometria(chave, s)
+  const e = iso && exercicios.find((x) => x.slotId === iso.slotId)
+  if (!iso || !e || iso.coluna >= e.reps.length) return { tipo: 'isometria', serie: null, alvoS: null, nome: e?.nome ?? null }
+  const k = iso.coluna
+  const serie = k < e.n ? `S${k + 1} de ${e.n}` : `D${e.drops?.[k - e.n]?.etapa ?? k - e.n + 1}`
+  return { tipo: 'isometria', serie, alvoS: e.reps[k] ?? null, nome: e.nome }
+}
+
+// Aviso local ao sair do app: só para descanso (a isometria é a própria série, a pessoa está fazendo).
+export const avisaAoSair = (chave: string | null | undefined, fimEm: number | null) => fimEm != null && !!chave && !ehIsometria(chave)
+
+// O push do fim do descanso é um alarme só por conta neste aparelho (o último agendado vale). No presencial em grupo
+// cada aluno tem seu cronômetro: cancelar (pausar, Pular, isometria) só desfaz o push se ainda for o do próprio
+// cronômetro; antes, a isometria ou o Pular de um aluno apagava o aviso do descanso de outro.
+export function criarDonoPush(fx: { agendar: (fimEm: number) => void; cancelar: () => void }) {
+  let dono: object | null = null
+  return {
+    agendar: (quem: object, fimEm: number) => {
+      dono = quem
+      fx.agendar(fimEm)
+    },
+    cancelar: (quem: object) => {
+      if (dono !== quem) return
+      dono = null
+      fx.cancelar()
+    },
+    // Descanso restaurado (recarregou a página): o alarme agendado antes pode ser deste cronômetro.
+    assumir: (quem: object) => {
+      dono ??= quem
+    },
+    dono: () => dono,
+  }
+}
+const pushDescanso = criarDonoPush({ agendar: agendarPush, cancelar: cancelarPush })
+
 type Armazem = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 // Só restaura o estado de quem iniciou (uid): de outra conta (ou sem uid) é ignorado e apagado.
@@ -160,6 +218,7 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
   const agendados = useRef<Oscs[]>([])
   const feitos = useRef(new Set<number>())
   const lock = useRef<WakeLockLike | null>(null)
+  const [eu] = useState(() => ({})) // identidade deste cronômetro como dono do push
 
   const cancelarSons = () => {
     for (const { o, g } of agendados.current)
@@ -240,7 +299,7 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
   // App em segundo plano com descanso rodando: aviso local com a hora do fim (isometria não).
   const avisou = useRef(false)
   useEffect(() => {
-    if (fimEm == null || slot?.startsWith('iso:')) return
+    if (fimEm == null || !avisaAoSair(slot, fimEm)) return
     const saiu = () => {
       if (document.visibilityState !== 'hidden') return
       avisou.current = true
@@ -272,13 +331,14 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
         setPausado(ini.pausadoRestante)
         contagem.atualizar(ini.pausadoRestante ?? (ini.fimEm ? Math.max(0, Math.round((ini.fimEm - Date.now()) / 1000)) : 0))
         setTotal(ini.total)
+        if (ini.fimEm != null && !ehIsometria(ini.slot)) pushDescanso.assumir(eu)
       }
       setUid(u)
     })
     return () => {
       vivo = false
     }
-  }, [contagem, alunoId])
+  }, [contagem, alunoId, eu])
 
   // Persistência
   useEffect(() => {
@@ -319,12 +379,13 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
     const fim = Date.now() + segundos * 1000
     setFimEm(fim)
     agendarSons(segundos)
-    if (s.startsWith('iso:')) cancelarPush()
-    else agendarPush(fim)
+    if (ehIsometria(s)) pushDescanso.cancelar(eu) // a isometria troca o descanso deste aluno, nunca o de outro
+    else pushDescanso.agendar(eu, fim)
   }
+  // Pular (descanso) / Parar (isometria): só para a contagem; não grava nada.
   const parar = () => {
     cancelarSons()
-    cancelarPush()
+    pushDescanso.cancelar(eu)
     setFimEm(null)
     setPausado(null)
     setSlot(null)
@@ -334,14 +395,14 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
     if (slot !== s) return iniciar(segundos, s)
     if (fimEm != null) {
       cancelarSons()
-      cancelarPush()
+      pushDescanso.cancelar(eu)
       setPausado(contagem.ler())
       setFimEm(null)
     } else if (pausado != null) {
       const fim = Date.now() + pausado * 1000
       setFimEm(fim)
       agendarSons(pausado)
-      if (!s.startsWith('iso:')) agendarPush(fim)
+      if (!ehIsometria(s)) pushDescanso.agendar(eu, fim)
       setPausado(null)
     } else iniciar(segundos, s)
   }

@@ -6,7 +6,7 @@ import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type
 import { cargaDoDrop, copiaVazia, mecanicaMetodo, serieDoDrop, isometrico, mecanicasDoExercicio, metricasSessao, metodosDaSessao, prescreverSessao, type Cargas, type ExercicioPrescrito, type Meso, type Metodo } from '../../engine'
 import { COR_METODO, METODOS, metodoDoRotulo } from '../../data/metodos'
 import { limparTreino, marcarTreino } from '../../lib/inatividade'
-import { mmss, useContagemDescanso, useDescanso, type ContagemDescanso } from '../../lib/descanso'
+import { chaveIsometria, descreverCronometro, ehIsometria, lerChaveIsometria, mmss, useContagemDescanso, useDescanso, type ContagemDescanso } from '../../lib/descanso'
 import { registrarAndamento, removerAndamento, type Andamento } from '../../lib/emAndamento'
 import { avisarCoach } from '../../lib/push'
 import CheckinFim from '../fisio/CheckinFim'
@@ -38,7 +38,7 @@ import { cargaAnterior, semanaAtual, type Fonte } from '../../lib/treino'
 import { modelosPorExercicio } from '../../lib/rmPessoal'
 import { cargaVolta, comVolta, semanaAbreEm, semanaDeVolta, travado as travadoAgenda } from '../../lib/agenda'
 import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../lib/notas'
-import { IcCadeado, IcCheck, IcInfo, IcLapis, IcLixeira, IcMais, IcPausa, IcPlay, IcReiniciar, IcSino, IcSinoMudo, IcVoltar } from '../../icones'
+import { IcCadeado, IcCheck, IcInfo, IcLapis, IcLixeira, IcMais, IcPausa, IcPlay, IcReiniciar, IcRelogio, IcSino, IcSinoMudo, IcVoltar } from '../../icones'
 import { ir, trocarRota, useConsulta, voltar } from '../../rota'
 import { versaoAjustes } from '../../data/catalogo'
 import { Botao, classesBotao, cascata, Centro, item, Modal, Painel, sobe, useDepoisDaEntrada, useMontou, mexe } from '../../ui'
@@ -308,8 +308,9 @@ const hms = (ms: number) => {
   return h ? `${h}:${r}` : r
 }
 
-function BotaoDescanso({ contagem, rodando, pausaS, alternar }: {
-  contagem?: ContagemDescanso; rodando: boolean; pausaS: number; alternar: () => void
+// `iso`: no cartão isométrico os botões da série também têm tempo; a palavra separa o descanso da isometria (#362).
+function BotaoDescanso({ contagem, rodando, pausaS, alternar, iso }: {
+  contagem?: ContagemDescanso; rodando: boolean; pausaS: number; alternar: () => void; iso?: boolean
 }) {
   const tempo = mmss(useContagemDescanso(contagem))
   return (
@@ -319,7 +320,7 @@ function BotaoDescanso({ contagem, rodando, pausaS, alternar }: {
       className="inline-flex items-center gap-1"
       onClick={alternar}
     >
-      {contagem && rodando ? <IcPausa className="size-4" /> : <IcPlay className="size-4" />} {contagem ? tempo : `${pausaS} s`}
+      {contagem && rodando ? <IcPausa className="size-4" /> : <IcPlay className="size-4" />} {iso && 'Descanso '}{contagem ? tempo : `${pausaS} s`}
     </Botao>
   )
 }
@@ -551,6 +552,7 @@ type PropsCartao = {
   contagem?: ContagemDescanso // só no cartão do descanso que está correndo
   rodando: boolean
   isoAtivo: number | null // série da isometria cronometrando neste exercício
+  isoRodando: boolean // a isometria ativa está correndo (false = pausada)
   notaTexto: string
   notaEm?: number
   notaOutras: string[]
@@ -590,7 +592,7 @@ function LinhaPesoCorpo({ ligado, corpo, pesoKg, frac, vemLigado, desabilitada, 
 // outros nove. Tudo que aparece na tela vem por prop (comparada por valor); o que só vale no toque vem de `vivo`.
 const CartaoExercicio = memo(function CartaoExercicio({
   e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, colunasCargas, colunasReps, colunasLados, anterior, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
-  meso, mesoId, uid, semana, treino, som, contagem, rodando, isoAtivo, notaTexto, notaEm, notaOutras, fisio, rir, dropsAbertos, pesoKg, demo, videos, vivo,
+  meso, mesoId, uid, semana, treino, som, contagem, rodando, isoAtivo, isoRodando, notaTexto, notaEm, notaOutras, fisio, rir, dropsAbertos, pesoKg, demo, videos, vivo,
 }: PropsCartao) {
   const t = useTextosVoz()
   const slot = e.slot.slotId
@@ -624,7 +626,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
     gravaPc(Math.round(peso * frac * 10) / 10)
   }
   const descanso = () => vivo.current.descanso
-  const chaveIso = (k: number) => `iso:${mesoId}:${semana}:${treino}:${slot}:${k}`
+  const chaveIso = (k: number) => chaveIsometria({ mesoId, semana, treino }, slot, k)
   return (
     <m.div variants={item} className={`relative rounded-xl border p-4 ${gc ? gc.borda : pol && !discretoPol ? 'border-teal-400/50' : 'border-slate-700/70'}`} data-treino-cartao>
       {grupo && grupo.ordem > 0 && <span aria-hidden className={`absolute -top-4 left-6 h-4 w-0.5 ${gc?.faixa}`} />}
@@ -663,7 +665,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
             </Botao>
             {(!grupo || grupo.ordem === grupo.total - 1) && (
               <>
-                <BotaoDescanso contagem={contagem} rodando={rodando} pausaS={e.pausaS} alternar={() => descanso().alternar(e.pausaS, slot)} />
+                <BotaoDescanso contagem={contagem} rodando={rodando} pausaS={e.pausaS} iso={iso} alternar={() => descanso().alternar(e.pausaS, slot)} />
                 {contagem && (
                   <Botao aria-label="Reiniciar" className="min-w-11" onClick={() => descanso().iniciar(e.pausaS, slot)}>
                     <IcReiniciar className="size-4" />
@@ -743,8 +745,27 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   ))}
                 </span>
               )}
-              {iso ? <button type="button" disabled={travado} aria-label={`Cronometrar ${e.slot.nome}, ${rotuloCol}, ${repAlvo} segundos`} aria-pressed={isoAtivo === k} className="min-h-11 rounded text-xs font-bold text-marca-300 ring-1 ring-slate-700" onClick={() => descanso().alternar(repAlvo, chaveIso(k))}>{rotuloCol} <IcPlay className="mx-auto size-3" /></button> : <span className={`text-xs ${cores[0] ? `font-bold ${COR_METODO[cores[0]].texto}` : 'text-slate-400'}`}>{rotuloCol}</span>}
-              <span className="truncate text-xs text-slate-400">{repAlvo} {iso ? 's' : 'reps'}</span>
+              {iso ? (
+                // Isometria: um botão por série (S1 · alvo · ícone) ocupa as 2 primeiras colunas (alvo de toque ≥ 44 px).
+                // Ícone de relógio = iniciar a série (o mesmo do selo "isométrico"); pausa/play = série ativa. Descanso fica no botão "Descanso".
+                <button
+                  type="button"
+                  disabled={travado}
+                  aria-label={`${isoAtivo === k ? (isoRodando ? 'Pausar' : 'Continuar') : 'Iniciar'} isometria: ${e.slot.nome}, ${dropStage ? rotuloCol : `${rotuloCol} de ${e.n}`}, alvo ${repAlvo} s`}
+                  aria-pressed={isoAtivo === k}
+                  className={`col-span-2 flex min-h-11 items-center justify-between gap-1 rounded-lg px-2 text-xs font-bold ring-1 disabled:opacity-50 ${isoAtivo === k ? 'bg-slate-100 text-slate-900 ring-slate-100' : 'text-slate-100 ring-slate-600'}`}
+                  onClick={() => descanso().alternar(repAlvo, chaveIso(k))}
+                >
+                  <span>{rotuloCol}</span>
+                  <span className={`font-normal ${isoAtivo === k ? '' : 'text-slate-400'}`}>{repAlvo} s</span>
+                  {isoAtivo === k ? (isoRodando ? <IcPausa className="size-4 shrink-0" /> : <IcPlay className="size-4 shrink-0" />) : <IcRelogio className="size-4 shrink-0" />}
+                </button>
+              ) : (
+                <>
+                  <span className={`text-xs ${cores[0] ? `font-bold ${COR_METODO[cores[0]].texto}` : 'text-slate-400'}`}>{rotuloCol}</span>
+                  <span className="truncate text-xs text-slate-400">{repAlvo} reps</span>
+                </>
+              )}
               {dois ? (
                 <CampoLados
                   className="min-w-0"
@@ -850,10 +871,10 @@ function ConfirmarCancelar({ series, cancelar, fechar }: { series: number; cance
 }
 
 // Registra o treino iniciado (e não concluído) para a bolha flutuante; remove ao concluir, cancelar ou desmontar.
-function RegistroAndamento({ ativo, uid, nome, rota, fimEm, pausadoRestante, total }: Andamento & { ativo: boolean }) {
+function RegistroAndamento({ ativo, uid, nome, rota, fimEm, pausadoRestante, total, iso }: Andamento & { ativo: boolean }) {
   useEffect(() => {
-    if (ativo) registrarAndamento({ uid, nome, rota, fimEm, pausadoRestante, total })
-  }, [ativo, uid, nome, rota, fimEm, pausadoRestante, total])
+    if (ativo) registrarAndamento({ uid, nome, rota, fimEm, pausadoRestante, total, iso })
+  }, [ativo, uid, nome, rota, fimEm, pausadoRestante, total, iso])
   useEffect(() => (ativo ? () => removerAndamento(uid) : undefined), [ativo, uid])
   return null
 }
@@ -1145,7 +1166,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const adaptadoEm = (dados as { adaptadoEm?: { toMillis(): number } }).adaptadoEm?.toMillis() // docParaMeso não traz adaptadoEm
 
   const fisioAberto = orientacoes.find((o) => o.id === fisioId)
-  const prefixoIso = `iso:${mesoId}:${semana}:${treino}:`
+  const sessaoCrono = { mesoId, semana, treino }
+  const crono = descreverCronometro(descanso.slot, sessaoCrono, sessao.exercicios.map((x) => ({ slotId: x.slot.slotId, nome: x.slot.nome.trim(), n: x.n, reps: x.reps, drops: x.drops })))
   vivo.current = {
     descanso,
     cargasCruas,
@@ -1228,7 +1250,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
           const slot = e.slot.slotId
           const nome = e.slot.nome.trim()
           const { auto, corpo } = estadoCorpo(e)
-          const isoCol = descanso.slot?.startsWith(`${prefixoIso}${slot}:`) ? Number(descanso.slot.slice(prefixoIso.length + slot.length + 1)) : NaN
+          const isoAqui = lerChaveIsometria(descanso.slot, sessaoCrono)
+          const isoCol = isoAqui?.slotId === slot ? isoAqui.coluna : null
           return (
             <CartaoExercicio
               key={slot}
@@ -1263,7 +1286,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               som={descanso.som}
               contagem={descanso.slot === slot ? descanso.contagem : undefined}
               rodando={descanso.slot === slot && descanso.rodando}
-              isoAtivo={Number.isInteger(isoCol) ? isoCol : null}
+              isoAtivo={isoCol}
+              isoRodando={isoCol != null && descanso.rodando}
               notaTexto={notaDoExercicio(notas, nome).texto}
               notaEm={notaDoExercicio(notas, nome).em}
               notaOutras={notaDoExercicio(notas, nome).outras}
@@ -1333,24 +1357,43 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
           <div className="mx-auto mb-2 h-1.5 max-w-md overflow-hidden rounded bg-slate-800">
             <m.div
               key={descanso.ciclo}
-              className="h-full w-full origin-left rounded bg-marca-500" // scaleX (GPU), não width: corre o descanso inteiro
+              className={`h-full w-full origin-left rounded ${crono.tipo === 'isometria' ? 'bg-slate-200' : 'bg-marca-500'}`} // scaleX (GPU), não width: corre o descanso inteiro; cor do descanso só no descanso
               initial={{ transform: `scaleX(${descanso.contagem.ler() / descanso.total})` }}
               animate={{ transform: descanso.pausado ? `scaleX(${descanso.contagem.ler() / descanso.total})` : 'scaleX(0)' }}
               transition={{ duration: descanso.pausado ? 0 : descanso.contagem.ler(), ease: 'linear' }}
             />
           </div>
-          <div className="mx-auto flex max-w-md items-center justify-between">
-            <div>
-              <div className="text-xs text-slate-400">{descanso.slot?.startsWith('iso:') ? 'Isometria · série em andamento' : 'Descanso'}</div>
-              <NumeroDescanso contagem={descanso.contagem} />
+          {crono.tipo === 'isometria' ? (
+            // Isometria: qual série (S2 de 3) e exercício, a contagem (faltam) e o alvo prescrito. Os segundos feitos a pessoa anota na série.
+            // "Parar" faz o mesmo que o "Pular" do descanso: para a contagem e não grava nada.
+            <div className="mx-auto flex max-w-md items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex min-w-0 items-center gap-1 text-xs text-slate-200">
+                  <IcRelogio className="size-4 shrink-0" />
+                  <span className="shrink-0 font-semibold">{crono.serie ? `Isometria · ${crono.serie}` : 'Isometria'}</span>
+                  {crono.nome && <span className="truncate text-slate-400">· {crono.nome}</span>}
+                </div>
+                <div className="flex items-baseline gap-2">
+                  <NumeroDescanso contagem={descanso.contagem} />
+                  <span className="text-xs text-slate-400">{crono.alvoS != null ? `faltam · alvo ${crono.alvoS} s` : 'faltam'}</span>
+                </div>
+              </div>
+              <Botao className="shrink-0" aria-label={`Parar isometria${crono.serie ? ` ${crono.serie}` : ''}`} onClick={descanso.parar}>Parar</Botao>
             </div>
-            <Botao onClick={descanso.parar}>Pular</Botao>
-          </div>
+          ) : (
+            <div className="mx-auto flex max-w-md items-center justify-between">
+              <div>
+                <div className="text-xs text-slate-400">Descanso</div>
+                <NumeroDescanso contagem={descanso.contagem} />
+              </div>
+              <Botao onClick={descanso.parar}>Pular</Botao>
+            </div>
+          )}
         </m.div>
       )}
       </AnimatePresence>
       <FaixaPendentes mesoId={mesoId} pendente={pendente} acimaDoDescanso={descanso.visivel} />
-      <RegistroAndamento ativo={comecou && !realizado && fimMs == null} uid={uid} nome={nomeAluno} rota={rotaTreino} fimEm={descanso.fimEm} pausadoRestante={descanso.pausadoRestante} total={descanso.total} />
+      <RegistroAndamento ativo={comecou && !realizado && fimMs == null} uid={uid} nome={nomeAluno} rota={rotaTreino} fimEm={descanso.fimEm} pausadoRestante={descanso.pausadoRestante} total={descanso.total} iso={ehIsometria(descanso.slot)} />
     </main>
     </div>
     </VozTreino.Provider>

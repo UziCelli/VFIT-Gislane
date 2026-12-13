@@ -2,8 +2,8 @@ import { m, useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { Avatar } from '../../avatar'
 import { mmss } from '../../lib/descanso'
-import { restanteDe, useEmAndamento } from '../../lib/emAndamento'
-import { IcHaltere } from '../../icones'
+import { nomeContagem, restanteDe, useEmAndamento } from '../../lib/emAndamento'
+import { IcHaltere, IcRelogio } from '../../icones'
 import { ir } from '../../rota'
 
 const R = 18
@@ -33,7 +33,7 @@ export default function BolhaTreino({ esconder, reserva }: { esconder: boolean; 
   const foco = comDescanso[0]
   const destinoRota = (foco?.a ?? lista[0])?.rota ?? reserva ?? '/'
   const nomes = lista.map((a) => a.nome.split(' ')[0]).filter(Boolean).join(', ')
-  const rotulo = `Voltar ao ${lista.length ? 'treino' : 'presencial'}${nomes ? ` de ${nomes}` : ''}${foco ? `. Descanso: ${mmss(foco.r)}` : ''}`
+  const rotulo = `Voltar ao ${lista.length ? 'treino' : 'presencial'}${nomes ? ` de ${nomes}` : ''}${foco ? `. ${nomeContagem(foco.a)}: ${mmss(foco.r)}` : ''}`
   return (
     <div ref={limites} className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top)+3.5rem)] bottom-[calc(66px+1.5rem+env(safe-area-inset-bottom))] z-30 lg:bottom-4">
       <m.div
@@ -61,9 +61,10 @@ export default function BolhaTreino({ esconder, reserva }: { esconder: boolean; 
             <span className="relative grid size-11 place-items-center">
               <svg aria-hidden viewBox="0 0 44 44" className="absolute inset-0 -rotate-90">
                 <circle cx="22" cy="22" r={R} fill="none" strokeWidth="3" className="stroke-white/15" />
-                <circle cx="22" cy="22" r={R} fill="none" strokeWidth="3" strokeLinecap="round" className="stroke-marca-500" strokeDasharray={VOLTA} strokeDashoffset={VOLTA * (1 - Math.min(1, foco.r / Math.max(1, foco.a.total)))} />
+                <circle cx="22" cy="22" r={R} fill="none" strokeWidth="3" strokeLinecap="round" className={foco.a.iso ? 'stroke-slate-200' : 'stroke-marca-500'} strokeDasharray={VOLTA} strokeDashoffset={VOLTA * (1 - Math.min(1, foco.r / Math.max(1, foco.a.total)))} />
               </svg>
               <span className="text-[11px] font-bold tabular-nums text-white">{mmss(foco.r)}</span>
+              {foco.a.iso && <IcRelogio className="absolute -right-1 -top-1 size-4 rounded-full bg-slate-900 text-slate-200" />}
             </span>
           ) : (
             <span className="flex items-center gap-1.5 pl-2 pr-2.5 text-sm font-semibold text-white">

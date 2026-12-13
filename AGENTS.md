@@ -19,6 +19,13 @@ Instruções comuns: Codex lê CODEX.md; Claude Code lê CLAUDE.md; cada agente 
 - Claude revisa PR do Codex; Codex revisa PR do Claude. Antes do merge, registrar **“Revisão cruzada: OK”**, com o commit revisado, pelo outro agente; nova alteração exige revisão do novo diff. Exceção somente com autorização explícita do dono para aquela entrega.
 - Só juntar com revisão válida, verificações obrigatórias verdes e autorização de integração aplicável. Não publicar PR de trabalho; depois de merge autorizado, conferir os workflows de publicação. Não contornar proteção nem considerar teste pulado como aprovação.
 
+## Histórico de atualizações no app
+
+- Toda PR com efeito visível para coach ou aluno deixa no corpo da PR uma nota curta pronta para o histórico: o que mudou, público, marca(s) e, para o coach, onde clicar. Mudanças internas sem efeito no uso não entram.
+- Depois de confirmar a publicação em cada marca, quem acompanha a entrega deve atualizar [o histórico exibido no app](src/data/atualizacoes.ts) na primeira PR curta possível. Agrupe publicações do mesmo lote; não deixe acumular até a próxima grande versão.
+- Use a data da publicação em São Paulo e referencie PR/run no código para rastrear. Restrinja por marca se só uma publicou; não confunda merge com entrega nem invente `versao`. Coach recebe instrução de navegação; aluno recebe só o que muda no uso.
+- Na validação, confira as notas em **Conta → Sobre o app** nos públicos e marcas afetados. No fechamento da entrega, indique se as notas já estão no ar ou vincule a PR de histórico ainda pendente. Preserve revisão e CI; não crie workflow só para atualizar notas.
+
 ## Passo a passo da entrega (use como lista, sem reler o resto)
 
 1. **Antes de rodar o CI:** `git fetch origin main`. Se a main andou, junte-a na branch (merge, sem rebase) e resolva conflito. Confira se o Graphify versionado mudou: `git diff --stat origin/main HEAD -- graphify-out`. Vazio = nada a fazer. Mudou por causa da main = aceite a versão da main; nunca regenere o grafo por rotina. O arquivo `graphify-out/cache/last_query_stamp` muda sozinho a cada `graphify query`: descarte com `git checkout -- graphify-out/cache/last_query_stamp`, não commite.

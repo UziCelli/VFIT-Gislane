@@ -110,15 +110,24 @@ export function semanasTexto(semanas: number[], total: number): string {
   return `${ws.length === 1 ? 'semana' : 'semanas'} ${faixas.join(', ')}`
 }
 
-// Dropset: as séries em que o drop cai ("S1, S2 e S3"); os outros: o escopo ("S2", "últimas 2 séries").
+// Dropset: as séries em que o drop cai ("séries 1, 2 e 3"); os outros: o escopo ("série 2", "últimas 2 séries").
+// Por extenso, sem "S3": no editor e na prévia "S3" é a semana 3 (#361).
 export function seriesTexto(modelo: AplicacaoMetodo[], n: number): string {
   const m = modelo[0]
   if (!m) return ''
   if (m.metodo === 'Dropset') {
-    const ss = unicos(modelo.map((x) => (n > 0 ? serieDoDrop(x, n) : (x.serie ?? 1)))).map((s) => `S${s}`)
-    return ss.length > 1 ? `${ss.slice(0, -1).join(', ')} e ${ss[ss.length - 1]}` : ss[0]
+    const ss = unicos(modelo.map((x) => (n > 0 ? serieDoDrop(x, n) : (x.serie ?? 1))))
+    return ss.length > 1 ? `séries ${ss.slice(0, -1).join(', ')} e ${ss[ss.length - 1]}` : `série ${ss[0]}`
   }
-  return m.escopo === 'Série específica' ? `S${m.serie ?? 1}` : m.escopo.toLowerCase()
+  return m.escopo === 'Série específica' ? `série ${m.serie ?? 1}` : m.escopo.toLowerCase()
+}
+
+// Resumo da linha na aba Métodos: método, grupo na ordem em que o aluno faz ("este" = o exercício da linha),
+// séries, treino e semanas. Ex.: "Biset: 1. Supino → este · todas as séries · Treino 1 · semanas 3–4".
+export function resumoLinha(l: LinhaMetodo, o: { treino: number; pos: number; n: number; semanasTotal: number; nome: (p: number) => string }): string {
+  const grupo = l.parceiros.length ? `: ${unicos([o.pos, ...l.parceiros]).map((p) => (p === o.pos ? 'este' : `${p}. ${o.nome(p)}`)).join(' → ')}` : ''
+  const desligado = l.modelo[0]?.ativo === false ? ' · desligado' : ''
+  return `${l.metodo}${grupo} · ${seriesTexto(l.modelo, o.n)} · Treino ${o.treino} · ${semanasTexto(l.semanas, o.semanasTotal)}${desligado}`
 }
 
 // Séries do exercício nas semanas escolhidas: o maior número de séries preenchidas (progressão própria vale).

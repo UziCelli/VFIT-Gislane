@@ -1,7 +1,7 @@
 import { isometrico, mecanicaMetodo } from '../../../engine'
 import { useMemo, useState } from 'react'
 import { posicoesAdicionadas } from './util'
-import { emGrupo, linhasDoExercicio, METODOS, padraoMetodo, removerLinha, salvarLinha, semanasTexto, serieDoDrop, alternarSerieDropset, seriesDoExercicio, seriesTexto, totalCerto } from '../../../engine'
+import { emGrupo, linhasDoExercicio, METODOS, padraoMetodo, removerLinha, resumoLinha, salvarLinha, semanasTexto, serieDoDrop, alternarSerieDropset, seriesDoExercicio, totalCerto } from '../../../engine'
 import type { AplicacaoMetodo, LinhaMetodo, Meso, Metodo } from '../../../engine'
 import { COR_METODO } from '../../../data/metodos'
 import { Aviso, Botao, Campo, Folha, Painel } from '../../../ui'
@@ -70,8 +70,7 @@ export default function TabMetodos({ meso, onAtualizar }: { meso: Meso; onAtuali
               )}
             </div>
             {linhasDoExercicio(metodos, sel, pos).map((l) => {
-              const n = seriesDoExercicio(meso, sel, pos, l.semanas)
-              const texto = `${l.metodo}${l.parceiros.length ? ` com ${l.parceiros.map((p) => `${p}. ${nome(p)}`).join(', ')}` : ''} · ${seriesTexto(l.modelo, n)} · ${semanasTexto(l.semanas, meso.semanas)}${l.modelo[0].ativo ? '' : ' · desligado'}`
+              const texto = resumoLinha(l, { treino: sel, pos, n: seriesDoExercicio(meso, sel, pos, l.semanas), semanasTotal: meso.semanas, nome })
               return (
                 <div key={`${l.metodo}-${l.semanas.join()}-${l.parceiros.join()}-${l.modelo.map((e) => e.serie).join()}`} className="flex items-stretch gap-2">
                   <button type="button" onClick={() => setAberta({ pos, linha: l })} className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ring-1 ${COR_METODO[l.metodo].selo}`}>

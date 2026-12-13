@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linhasDoExercicio, removerLinha, salvarLinha, semanasTexto, seriesDoExercicio, seriesTexto } from './planoMetodos'
+import { linhasDoExercicio, removerLinha, resumoLinha, salvarLinha, semanasTexto, seriesDoExercicio, seriesTexto } from './planoMetodos'
 import type { AplicacaoMetodo, Meso } from './tipos'
 
 const m = (p: Partial<AplicacaoMetodo>): AplicacaoMetodo => ({
@@ -167,10 +167,21 @@ describe('textos', () => {
   })
 
   it('seriesTexto: dropset pelas séries em que o drop cai; os outros pelo escopo', () => {
-    expect(seriesTexto([m({ serie: 3 }), m({ serie: 1 }), m({ serie: 2 })], 4)).toBe('S1, S2 e S3')
-    expect(seriesTexto([m({ escopo: 'Todas as séries', serie: undefined })], 4)).toBe('S4')
-    expect(seriesTexto([m({ metodo: 'Rest-pause', serie: 2 })], 4)).toBe('S2')
+    expect(seriesTexto([m({ serie: 3 }), m({ serie: 1 }), m({ serie: 2 })], 4)).toBe('séries 1, 2 e 3')
+    expect(seriesTexto([m({ escopo: 'Todas as séries', serie: undefined })], 4)).toBe('série 4')
+    expect(seriesTexto([m({ metodo: 'Rest-pause', serie: 2 })], 4)).toBe('série 2')
     expect(seriesTexto([m({ metodo: 'Biset', escopo: 'Últimas 2 séries', serie: undefined })], 4)).toBe('últimas 2 séries')
+  })
+
+  it('resumoLinha: grupo na ordem de execução, séries, treino e semanas', () => {
+    const nome = (p: number) => ['Supino', 'Remada', 'Agachamento', 'Rosca'][p - 1]
+    const b = { metodo: 'Biset' as const, escopo: 'Todas as séries' as const, serie: undefined, grupo: 1 }
+    const biset = [3, 4].flatMap((semana) => [m({ ...b, semana, exercicio: 3 }), m({ ...b, semana, exercicio: 1 })])
+    const o = { treino: 1, n: 3, semanasTotal: 4, nome }
+    expect(resumoLinha(linhasDoExercicio(biset, 1, 3)[0], { ...o, pos: 3 })).toBe('Biset: 1. Supino → este · todas as séries · Treino 1 · semanas 3–4')
+    expect(resumoLinha(linhasDoExercicio(biset, 1, 1)[0], { ...o, pos: 1 })).toBe('Biset: este → 3. Agachamento · todas as séries · Treino 1 · semanas 3–4')
+    const drop = [m({ semana: 3, treino: 2, exercicio: 2, serie: 3, ativo: false })]
+    expect(resumoLinha(linhasDoExercicio(drop, 2, 2)[0], { ...o, treino: 2, pos: 2 })).toBe('Dropset · série 3 · Treino 2 · semana 3 · desligado')
   })
 
   it('seriesDoExercicio: o maior número de séries nas semanas escolhidas (progressão própria vale)', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linhasDoExercicio, removerLinha, resumoLinha, salvarLinha, semanasTexto, seriesDoExercicio, seriesTexto } from './planoMetodos'
+import { linhasDoExercicio, ordemDoGrupo, removerLinha, resumoLinha, salvarLinha, semanasTexto, seriesDoExercicio, seriesTexto } from './planoMetodos'
 import type { AplicacaoMetodo, Meso } from './tipos'
 
 const m = (p: Partial<AplicacaoMetodo>): AplicacaoMetodo => ({
@@ -182,6 +182,22 @@ describe('textos', () => {
     expect(resumoLinha(linhasDoExercicio(biset, 1, 1)[0], { ...o, pos: 1 })).toBe('Biset: este → 3. Agachamento · todas as séries · Treino 1 · semanas 3–4')
     const drop = [m({ semana: 3, treino: 2, exercicio: 2, serie: 3, ativo: false })]
     expect(resumoLinha(linhasDoExercicio(drop, 2, 2)[0], { ...o, treino: 2, pos: 2 })).toBe('Dropset · série 3 · Treino 2 · semana 3 · desligado')
+  })
+
+  it('resumoLinha segue a ordem efetiva do treino (troca/adição movida na Divisão)', () => {
+    const nome = (p: number) => ['Supino', 'Remada', 'Rosca'][p - 1]
+    const b = { metodo: 'Biset' as const, escopo: 'Todas as séries' as const, serie: undefined, grupo: 1 }
+    const biset = [3, 4].flatMap((semana) => [m({ ...b, semana, exercicio: 2 }), m({ ...b, semana, exercicio: 3 })])
+    const o = { treino: 1, n: 3, semanasTotal: 4, nome, pos: 2 }
+    const l = linhasDoExercicio(biset, 1, 2)[0]
+    // Rosca (posição 3 do plano) movida para antes da Remada: o dia é Supino, Rosca, Remada.
+    expect(resumoLinha(l, { ...o, ordens: [[1, 3, 2], [1, 3, 2]] })).toBe('Biset: 3. Rosca → este · todas as séries · Treino 1 · semanas 3–4')
+    expect(resumoLinha(l, { ...o, ordens: [[1, 2, 3], [1, 2, 3]] })).toBe('Biset: este → 3. Rosca · todas as séries · Treino 1 · semanas 3–4')
+    // Ordem diferente entre as semanas: sem setas.
+    expect(resumoLinha(l, { ...o, ordens: [[1, 2, 3], [1, 3, 2]] })).toBe('Biset: este + 3. Rosca · todas as séries · Treino 1 · semanas 3–4')
+    expect(ordemDoGrupo([3, 2])).toEqual([2, 3])
+    expect(ordemDoGrupo([3, 2], [[1, 3, 2]])).toEqual([3, 2])
+    expect(ordemDoGrupo([4, 2], [[1, 2, 3]])).toEqual([2, 4]) // posição fora da ordem vai para o fim
   })
 
   it('seriesDoExercicio: o maior número de séries nas semanas escolhidas (progressão própria vale)', () => {

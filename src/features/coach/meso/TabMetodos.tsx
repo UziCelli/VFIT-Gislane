@@ -1,4 +1,4 @@
-import { isometrico, mecanicaMetodo } from '../../../engine'
+import { isometrico, mecanicaMetodo, ordemDoTreino } from '../../../engine'
 import { useMemo, useState } from 'react'
 import { posicoesAdicionadas, semanasCongeladas } from './util'
 import { emGrupo, linhasDoExercicio, METODOS, padraoMetodo, removerLinha, resumoLinha, salvarLinha, semanasTexto, serieDoDrop, alternarSerieDropset, seriesDoExercicio, totalCerto } from '../../../engine'
@@ -71,7 +71,7 @@ export default function TabMetodos({ meso, registros = [], onAtualizar }: { meso
               )}
             </div>
             {linhasDoExercicio(metodos, sel, pos).map((l) => {
-              const texto = resumoLinha(l, { treino: sel, pos, n: seriesDoExercicio(meso, sel, pos, l.semanas), semanasTotal: meso.semanas, nome })
+              const texto = resumoLinha(l, { treino: sel, pos, n: seriesDoExercicio(meso, sel, pos, l.semanas), semanasTotal: meso.semanas, nome, ordens: l.semanas.map((w) => ordemDoTreino(meso, w, sel)) })
               return (
                 <div key={`${l.metodo}-${l.semanas.join()}-${l.parceiros.join()}-${l.modelo.map((e) => e.serie).join()}`} className="flex items-stretch gap-2">
                   <button type="button" onClick={() => setAberta({ pos, linha: l })} className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ring-1 ${COR_METODO[l.metodo].selo}`}>

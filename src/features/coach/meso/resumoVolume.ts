@@ -56,13 +56,14 @@ export function faixasSemanas(semanas: number[]): string {
 export type OpEscopo =
   | { modo: 'prog'; de: number; ate: number; pausas: number[] }
   | { modo: 'red'; de: number; ate: number }
-  | { modo: 'pol'; semanas: number[]; referencias?: Record<number, number> }
+  | { modo: 'pol'; semanas: number[]; referencias?: Record<number, number>; voltam?: number[] }
 
 const intervalo = (de: number, ate: number) => Array.from({ length: Math.max(0, ate - de + 1) }, (_, i) => de + i)
 
 // Linha "o que Aplicar muda" do Ajustar volume, com as mesmas regras do motor (a semana 1 nunca muda):
 // progressão = S(de)…S(ate), cada uma a partir da anterior; redução = de S(de) até o fim (volta gradual e retomada);
-// polimento = semanas marcadas, cada bloco seguido a partir da semana normal antes dele (`referencias`, da prévia).
+// polimento = semanas marcadas, cada bloco seguido a partir da semana normal antes dele (`referencias`, da prévia);
+// `voltam` = semanas com polimento que Aplicar tira (desmarcadas e ainda não treinadas), ditas à parte.
 export function escopoAjuste(op: OpEscopo, total: number, onde: string): string {
   let semanas: number[]
   let bases: number[]
@@ -71,6 +72,12 @@ export function escopoAjuste(op: OpEscopo, total: number, onde: string): string 
     semanas = [...new Set(op.semanas)].filter((w) => w >= 2 && w <= total).sort((a, b) => a - b)
     const inicios = semanas.filter((w) => !semanas.includes(w - 1))
     bases = inicios.map((w) => op.referencias?.[w] ?? w - 1)
+    const voltam = [...new Set(op.voltam ?? [])].filter((w) => !semanas.includes(w))
+    if (voltam.length) {
+      const normal = `volta ao normal ${faixasSemanas(voltam)}`
+      if (!semanas.length) return `${normal.charAt(0).toUpperCase()}${normal.slice(1)} · ${onde}`
+      pausa = ` · ${normal}`
+    }
   } else {
     const de = Math.max(op.de, 2)
     semanas = intervalo(de, op.modo === 'prog' ? Math.min(op.ate, total) : total)
@@ -82,4 +89,12 @@ export function escopoAjuste(op: OpEscopo, total: number, onde: string): string 
   }
   if (!semanas.length) return 'Nenhuma semana a mudar.'
   return `Muda ${faixasSemanas(semanas)}${pausa} · ${onde} · base: ${[...new Set(bases)].sort((a, b) => a - b).map((w) => `S${w}`).join(', ')}`
+}
+
+// Semanas cujo polimento existente Aplicar tira ou troca (chave `semana-treino`), comparando o meso de agora com o da prévia.
+export function polimentoQueSai(antes: Pick<Meso, 'polimentos'>, depois: Pick<Meso, 'polimentos'>): number[] {
+  const a = antes.polimentos ?? {}
+  const d = depois.polimentos ?? {}
+  const ws = Object.keys(a).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(d[k] ?? null)).map((k) => Number(k.split('-')[0]))
+  return [...new Set(ws)].filter(Number.isFinite).sort((x, y) => x - y)
 }

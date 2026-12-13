@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { prescreverSessao } from '../../../engine'
 import type { Meso } from '../../../engine'
-import { escopoAjuste, faixasSemanas, resumo } from './resumoVolume'
+import { escopoAjuste, faixasSemanas, polimentoQueSai, resumo } from './resumoVolume'
 
 it('usa cópia efetiva nos movimentos e no maior tempo para gráfico, tabela e limite', () => {
   const l=[10,10,10,10]
@@ -38,5 +38,18 @@ describe('linha do que "Aplicar alterações" muda', () => {
     // A prévia manda: semana já polida antes do bloco não é referência.
     expect(escopoAjuste({ modo: 'pol', semanas: [7, 8], referencias: { 7: 5, 8: 5 } }, 8, 'todos os treinos')).toBe('Muda S7–S8 · todos os treinos · base: S5')
     expect(escopoAjuste({ modo: 'pol', semanas: [] }, 8, 'todos os treinos')).toBe('Nenhuma semana a mudar.')
+  })
+})
+
+describe('polimento que sai ao aplicar', () => {
+  const p = { a: { pct: 30 } } as unknown as NonNullable<Meso['polimentos']>[string]
+  it('lista as semanas desmarcadas cujo polimento some ou muda', () => {
+    expect(polimentoQueSai({ polimentos: { '6-1': p, '7-1': p, '8-2': p } }, { polimentos: { '7-1': p, '8-2': p } })).toEqual([6])
+    expect(polimentoQueSai({ polimentos: { '6-1': p } }, { polimentos: { '6-1': p } })).toEqual([])
+    expect(polimentoQueSai({}, { polimentos: { '6-1': p } })).toEqual([])
+  })
+  it('a linha diz as semanas que voltam ao normal', () => {
+    expect(escopoAjuste({ modo: 'pol', semanas: [7, 8], voltam: [6] }, 8, 'todos os treinos')).toBe('Muda S7–S8 · volta ao normal S6 · todos os treinos · base: S6')
+    expect(escopoAjuste({ modo: 'pol', semanas: [], voltam: [6, 7, 8] }, 8, 'todos os treinos')).toBe('Volta ao normal S6–S8 · todos os treinos')
   })
 })

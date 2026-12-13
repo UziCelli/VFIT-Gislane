@@ -16,7 +16,7 @@ import { docParaMesoSeguro, type MesoSalvo } from '../../../lib/conversores'
 import type { RegistroEvolucao } from '../../../lib/evolucao'
 import GraficoVolume from './GraficoVolume'
 import GraficoVolumeHistorico from './GraficoVolumeHistorico'
-import { blocosHistorico, escopoAjuste, resumo } from './resumoVolume'
+import { blocosHistorico, escopoAjuste, polimentoQueSai, resumo } from './resumoVolume'
 import { Botao, campoBase, Cartao, CampoNumero } from '../../../ui'
 
 type Modo = 'prog' | 'red' | 'pol'
@@ -190,7 +190,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
   const escopo = escopoAjuste(
     modo === 'prog' ? { modo, de: +de, ate: +ate, pausas }
       : modo === 'red' ? { modo, de: +de, ate: +ate }
-        : { modo, semanas: semPol, referencias: Object.fromEntries(previa.pol.map((p) => [p.semana, p.semanaReferencia])) },
+        : { modo, semanas: semPol, referencias: Object.fromEntries(previa.pol.map((p) => [p.semana, p.semanaReferencia])), voltam: polimentoQueSai(meso, previa.novo) },
     meso.semanas,
     ondeTexto,
   )

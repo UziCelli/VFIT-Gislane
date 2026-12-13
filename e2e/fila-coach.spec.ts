@@ -34,7 +34,7 @@ test('mostra as 3 ações mais urgentes, filtra e expande', async ({ browser }) 
   await expect(linhas.first()).toContainText('Ana Sem Ficha')
   await expect(linhas.first()).toContainText('Falta anamnese')
   await expect(linhas.first()).toContainText('+ Sem treino ativo')
-  await expect(linhas.first().getByRole('link')).toHaveAttribute('href', /\/anamnese$/)
+  await expect(linhas.first().getByRole('link').first()).toHaveAttribute('href', /\/anamnese$/)
 
   const larguraOk = () => page.evaluate(() => [...document.querySelectorAll('section[aria-labelledby="fila-agora"] *')]
     .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).length)
@@ -51,7 +51,7 @@ test('mostra as 3 ações mais urgentes, filtra e expande', async ({ browser }) 
   await expect(linhas).toHaveCount(3)
   await expect(fila.getByRole('button', { name: 'Ver todas (4)' })).toBeVisible()
 
-  await linhas.first().getByRole('link').click()
+  await linhas.first().getByRole('link', { name: 'Abrir anamnese' }).click()
   await expect(page).toHaveURL(/\/anamnese$/)
   await ctx.close()
 })

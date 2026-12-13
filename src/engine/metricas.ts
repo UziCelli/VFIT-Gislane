@@ -23,10 +23,14 @@ export function metricasExercicio(reps: number[], cargas: (number | null)[], iso
 export const repsEfetivas = (prescritas: number[], feitas?: (number | null)[]) =>
   prescritas.map((r, i) => feitas?.[i] ?? r)
 
+// Colunas além da prescrição (minis do Rest-pause) só contam com reps anotadas; nunca a meta.
+export const repsParaVolume = (prescritas: number[], feitas?: (number | null)[]) =>
+  [...repsEfetivas(prescritas, feitas), ...(feitas ?? []).slice(prescritas.length).map((r) => r ?? 0)]
+
 // §10 — por sessão: cargaMedia = média das cargaMedia > 0 dos exercícios.
 export function metricasSessao(sessao: Sessao, cargas: Cargas, reps: Cargas = {}) {
   const exercicios = sessao.exercicios.map((e) =>
-    metricasExercicio(repsEfetivas(e.reps, reps[e.slot.slotId]), cargas[e.slot.slotId] ?? [], isometrico(e.slot)),
+    metricasExercicio(repsParaVolume(e.reps, reps[e.slot.slotId]), cargas[e.slot.slotId] ?? [], isometrico(e.slot)),
   )
   return {
     exercicios,
@@ -66,7 +70,7 @@ export function evolucaoExercicio(meso: Meso, registros: Registros, nome: string
         if (chaveExercicio(e.slot.nome) === alvo) {
           const cargas = registros[`${semana}-${treino}`]?.[e.slot.slotId] ?? []
           const feitas = reps[`${semana}-${treino}`]?.[e.slot.slotId]
-          const { cargaMax, cargaMedia, volume, tempoSobTensaoS } = metricasExercicio(repsEfetivas(e.reps, feitas), cargas, isometrico(e.slot))
+          const { cargaMax, cargaMedia, volume, tempoSobTensaoS } = metricasExercicio(repsParaVolume(e.reps, feitas), cargas, isometrico(e.slot))
           pontos.push({ ocorrencia: pontos.length + 1, semana, treino, cargaMax, cargaMedia, volume, ...(isometrico(e.slot) && { tempoSobTensaoS }) })
         }
   return pontos

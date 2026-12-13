@@ -297,6 +297,13 @@ describe('caminhosParaCancelar', () => {
     })
     expect(c.sort()).toEqual(['cargas.a.s1', 'cargas.a.s2', 'lados.b.s1', 'ok.a.s1', 'pc.c', 'reps.a.s1', 'rir.a.s3'])
   })
+  it('inclui as colunas das minis do Rest-pause', () => {
+    expect(caminhosParaCancelar({ cargas: { a: { s2: 40, s3: 35 } }, reps: { a: { s3: 4 } } }).sort()).toEqual(['cargas.a.s2', 'cargas.a.s3', 'reps.a.s3'])
+  })
+  it('doc com s2/s3 volta como colunas 2 e 3', () => {
+    expect(docParaCargas({ a: { s1: 40, s2: 35, s3: 30 } })).toEqual({ a: [40, 35, 30] })
+    expect(docParaReps({ a: { s1: 10, s2: 4, s3: 3 } })).toEqual({ a: [10, 4, 3] })
+  })
   it('registro vazio: nada a apagar', () => {
     expect(caminhosParaCancelar({})).toEqual([])
   })

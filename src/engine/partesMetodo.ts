@@ -1,14 +1,17 @@
-// Partes de uma série com Clusterset ou Rest-pause, só para mostrar (#369): blocos com a pausa entre eles, ou a série
-// inicial seguida das mini-séries. Nada aqui vira série nem coluna de registro; as séries e cargas continuam as mesmas.
+// Partes de uma série com Clusterset ou Rest-pause (#369): blocos com a pausa entre eles, ou a série inicial seguida
+// das mini-séries. Clusterset é só para mostrar. Cada mini do Rest-pause traz `coluna` própria de registro (#381),
+// depois das séries e dos drops; a série inicial e os blocos continuam sem coluna.
 // Usa só o que o coach configurou (e os mesmos padrões do texto da mecânica): sem reps definidas, o alvo fica aberto.
 import { blocosClusterset, miniSeries, porBlocoClusterset, PAUSA_CLUSTER_S, PAUSA_REST_PAUSE_S } from './metodo'
 import { cobre } from './sessao'
 import type { AplicacaoMetodo } from './tipos'
 
-export type PassoMetodo = { tipo: 'esforco'; rotulo: string; alvo: string } | { tipo: 'pausa'; segundos: number }
+export type PassoMetodo = { tipo: 'esforco'; rotulo: string; alvo: string; coluna?: number } | { tipo: 'pausa'; segundos: number }
 export type PartesSerie = { serie: number; metodo: 'Clusterset' | 'Rest-pause'; passos: PassoMetodo[] }
 
 export const ALVO_ABERTO = '—'
+// Limite de colunas (sN) aceito na leitura do registro (conversores).
+export const MAX_COLUNAS_REGISTRO = 40
 
 // Intercala a pausa entre os esforços (nunca antes do primeiro nem depois do último).
 const comPausas = (esforcos: { rotulo: string; alvo: string }[], segundos: number): PassoMetodo[] =>
@@ -16,10 +19,11 @@ const comPausas = (esforcos: { rotulo: string; alvo: string }[], segundos: numbe
 
 // `metodos`: os do dia (metodosDaSessao), que já valem só para a semana e o treino abertos. `reps`: alvo de cada série
 // (ExercicioPrescrito.reps), usado só para a série inicial do Rest-pause. Uma entrada por série e método, em ordem de série.
-export function partesDoExercicio(metodos: AplicacaoMetodo[], pos: number, n: number, iso: boolean, reps: readonly number[]): PartesSerie[] {
+export function partesDoExercicio(metodos: AplicacaoMetodo[], pos: number, n: number, iso: boolean, reps: readonly number[], drops = 0): PartesSerie[] {
   const un = iso ? 's' : 'reps'
   const linhas = metodos.filter((m) => m.ativo && m.exercicio === pos && (m.metodo === 'Clusterset' || m.metodo === 'Rest-pause'))
   const partes: PartesSerie[] = []
+  let proxima = n + drops // próximo índice de coluna livre, 0-based como k (minis do Rest-pause, em ordem de série e de mini)
   for (let serie = 1; serie <= n; serie++) {
     const cobrem = linhas.filter((m) => cobre(m, serie, n))
     // Duas linhas do mesmo método na mesma série: vale a de maior total, como o alvo da série em prescreverSessao.
@@ -36,7 +40,11 @@ export function partesDoExercicio(metodos: AplicacaoMetodo[], pos: number, n: nu
     if (rest) {
       const inicial = reps[serie - 1] > 0 ? `${reps[serie - 1]} ${un}` : ALVO_ABERTO
       const mini = rest.repsPorBloco ? `${rest.repsPorBloco} ${un}` : iso ? 'máx. tempo' : 'máx. reps'
-      const esforcos = [{ rotulo: `S${serie}`, alvo: inicial }, ...Array.from({ length: miniSeries(rest) }, (_, i) => ({ rotulo: `Mini ${i + 1}`, alvo: mini }))]
+      const minis = Array.from({ length: miniSeries(rest) }, (_, i) => {
+        const coluna = proxima++
+        return { rotulo: `Mini ${i + 1}`, alvo: mini, ...(coluna < MAX_COLUNAS_REGISTRO && { coluna }) }
+      })
+      const esforcos = [{ rotulo: `S${serie}`, alvo: inicial }, ...minis]
       partes.push({ serie, metodo: 'Rest-pause', passos: comPausas(esforcos, rest.pausaInternaS ?? PAUSA_REST_PAUSE_S) })
     }
   }

@@ -421,6 +421,14 @@ describe('recordeAnterior', () => {
   })
 })
 
+describe('resumoTreino com minis do Rest-pause', () => {
+  it('soma as minis anotadas (colunas além das séries) no volume do treino', () => {
+    const reg = feito('m1', 1, 1, quarta(0), { A: { s1: 40, s3: 35, s4: 30 } })
+    const h = historicoExercicios([m1], [{ ...reg, reps: { A: { s1: 10, s3: 4, s4: 3 } } }])
+    expect(resumoTreino(h, { mesoId: 'm1', semana: 1, treino: 1 }).volumeKg).toBe(630) // 40·10 + 35·4 + 30·3
+  })
+})
+
 describe('resumoTreino', () => {
   const o = (semana: number, cargaMax: number | null, volume: number | null = null) => ({ mesoId: 'm1', semana, treino: 1, dia: null, conta: true, cargaMax, volume, movimentos: 0 })
   const h = {

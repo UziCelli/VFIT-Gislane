@@ -23,6 +23,8 @@ import { useAnamnesesDoAluno } from '../../anamnese/AnamneseCoach'
 import { maisRecente, sinaisAtencao } from '../../../lib/anamnese'
 import ImportarPlanilha from './ImportarPlanilha'
 import { mesoPadrao } from './mesoPadrao'
+import { usePlanos } from '../../../lib/usePlanos'
+import { modalidadeAluno } from '../../../lib/modalidade'
 
 type RegistroHoje = { semana: number; treino: number; realizado?: boolean; inicioEm?: Timestamp | null; realizadoEm?: Timestamp | null; atualizadoEm?: Timestamp | null }
 
@@ -33,6 +35,7 @@ const dataBr = (iso: string) => {
 
 export default function MesosDoAluno({ uid }: { uid: string }) {
   const aluno = useDoc<Usuario>(doc(db, 'usuarios', uid))
+  const planos = usePlanos().dados
   const mesosQ = useMemo(() => query(collection(db, 'mesos'), where('alunoId', '==', uid)), [uid])
   const mesos = useLista<MesoSalvo>(mesosQ)
   const semInternet = useSemInternet()
@@ -128,7 +131,7 @@ export default function MesosDoAluno({ uid }: { uid: string }) {
       {mesos.carregando || (
         <div className="space-y-3">
           {agora ? (
-            <CartaoAgora doc={agora.doc} presencialAluno={!!aluno.dados?.presencial} />
+            <CartaoAgora doc={agora.doc} presencialAluno={!!aluno.dados && modalidadeAluno(aluno.dados, planos) === 'presencial'} />
           ) : (
             <div className="flex flex-wrap gap-2">
               {botaoPresencial(uid, 'destaque')}
@@ -216,7 +219,7 @@ function CartaoAgora({ doc: d, presencialAluno }: { doc: MesoSalvo & { id: strin
         <p key={t} className="mt-1 text-sm text-green-400">Treino {t} de hoje: {s === 'feito' ? 'feito' : 'em andamento'}</p>
       ))}
       <div className="mt-3 flex flex-wrap gap-2">
-        {/* #378: trocar por modalidadeAluno quando a #379 entrar */}
+        {/* #378: ação principal pela modalidade (lib/modalidade.ts): Presencial abre o treino presencial; Híbrida e Online, o editor. */}
         {presencialAluno ? (
           <>
             {botaoPresencial(d.alunoId, 'destaque')}

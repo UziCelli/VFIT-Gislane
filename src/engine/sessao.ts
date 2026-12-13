@@ -62,17 +62,68 @@ export function linhaPrescrita(meso: Meso, semana: number, treino: number, pos: 
   )
 }
 
-// Exercícios do dia: a sessão editada no presencial, senão a divisão com as trocas pontuais (de = posição)
-// e, no fim, as adições daquela semana (sem `de`: exercício novo).
+// Ordem efetiva (#366), função pura. `itens` = o plano do dia na ordem de sempre (divisão com trocas, depois
+// adições); `editado` = troca ou adição. `ordem` = slotIds gravados em `meso.ordens`. Os planejados seguem sempre a
+// divisão (mover na aba Divisão continua valendo); cada troca/adição da lista vem logo depois do planejado que a
+// precede nela (ou no início). Troca/adição fora da lista fica no lugar de sempre. Sem lista = ordem de sempre.
+// Devolve, para cada posição efetiva, a posição do plano (1-based).
+export function ordenarPlano(itens: { slotId: string; editado: boolean }[], ordem?: string[]): number[] {
+  if (!ordem?.length) return itens.map((_, i) => i + 1)
+  const planejados = new Set(itens.filter((x) => !x.editado).map((x) => x.slotId))
+  const presos = new Map<string, number[]>() // planejado ('' = início) -> índices dos editados logo depois dele
+  const prender = (ancora: string, i: number) => presos.set(ancora, [...(presos.get(ancora) ?? []), i])
+  const usados = new Set<number>()
+  let ancora = ''
+  for (const id of ordem) {
+    if (planejados.has(id)) { ancora = id; continue }
+    const i = itens.findIndex((x, k) => x.editado && x.slotId === id && !usados.has(k))
+    if (i >= 0) { usados.add(i); prender(ancora, i) }
+  }
+  ancora = ''
+  itens.forEach((x, i) => { if (!x.editado) ancora = x.slotId; else if (!usados.has(i)) prender(ancora, i) })
+  const res = [...(presos.get('') ?? [])]
+  for (const [i, x] of itens.entries()) {
+    if (x.editado) continue
+    res.push(i, ...(presos.get(x.slotId) ?? []))
+    presos.delete(x.slotId)
+  }
+  return res.map((i) => i + 1)
+}
+
+// Plano do dia na ordem de sempre: divisão com as trocas pontuais (de = posição) e as adições da semana (sem `de`).
+function itensDoPlano(meso: Meso, semana: number, treino: number): { slot: SlotSessao; editado: boolean }[] {
+  return [
+    ...(meso.divisao[treino - 1] ?? []).map((original, i) => {
+      const troca = meso.trocas?.[`${semana}-${treino}-${i + 1}`]
+      return { slot: { ...(troca ?? original), de: i + 1 }, editado: !!troca }
+    }),
+    ...(meso.adicoes?.[`${semana}-${treino}`] ?? []).map((slot) => ({ slot, editado: true })),
+  ]
+}
+const ordemDoPlano = (meso: Meso, semana: number, treino: number, itens: { slot: SlotSessao; editado: boolean }[]) =>
+  ordenarPlano(itens.map((x) => ({ slotId: x.slot.slotId, editado: x.editado })), meso.ordens?.[`${semana}-${treino}`])
+
+// Plano do dia (sem sessão presencial nem cópia), na ordem efetiva de `meso.ordens`.
+export function planoDoDia(meso: Meso, semana: number, treino: number): SlotSessao[] {
+  const itens = itensDoPlano(meso, semana, treino)
+  return ordemDoPlano(meso, semana, treino, itens).map((p) => itens[p - 1].slot)
+}
+
+// Posição do plano (divisão + adições, a que `meso.metodos` guarda) de cada posição efetiva do dia.
+// Sessão presencial ou cópia já gravam a própria ordem: identidade.
+export function ordemDoTreino(meso: Meso, semana: number, treino: number): number[] {
+  const fixa = copiaDoDia(meso, semana, treino)?.sessao.exercicios ?? meso.sessoes?.[`${semana}-${treino}`]?.exercicios
+  if (fixa) return fixa.map((_, i) => i + 1)
+  return ordemDoPlano(meso, semana, treino, itensDoPlano(meso, semana, treino))
+}
+
+// Exercícios do dia: a sessão editada no presencial, senão o plano do dia (`planoDoDia`).
 export function slotsDaSessao(meso: Meso, semana: number, treino: number): SlotSessao[] {
   const preservada = copiaDoDia(meso, semana, treino)
   if (preservada) return preservada.sessao.exercicios.map((e) => ({ ...e.slot, repsRegistradas: e.repsBase ?? e.reps.slice(0, e.n), origemIsometrica: isometrico(e.slot), pausaRegistradaS: e.pausaS }))
   const editada = meso.sessoes?.[`${semana}-${treino}`]
   if (editada) return editada.exercicios
-  return [
-    ...(meso.divisao[treino - 1] ?? []).map((original, i) => ({ ...(meso.trocas?.[`${semana}-${treino}-${i + 1}`] ?? original), de: i + 1 })),
-    ...(meso.adicoes?.[`${semana}-${treino}`] ?? []),
-  ]
+  return planoDoDia(meso, semana, treino)
 }
 
 // Linhas de método do dia (ativas ou não): as da sessão editada, senão as do plano.
@@ -88,7 +139,11 @@ export function metodosDaSessao(meso: Meso, semana: number, treino: number): Apl
   if (preservada) return preservada.metodos
   const editada = meso.sessoes?.[`${semana}-${treino}`]
   if (editada) return editada.metodos
+  // `meso.metodos` guarda a posição do plano; o dia usa a posição efetiva (mesma lista de `slotsDaSessao`).
+  const ordem = ordemDoTreino(meso, semana, treino)
+  const mudou = ordem.some((p, i) => p !== i + 1)
   const doTreino = meso.metodos.filter((m) => m.semana === semana && m.treino === treino)
+    .map((m) => (mudou && ordem.includes(m.exercicio) ? { ...m, exercicio: ordem.indexOf(m.exercicio) + 1 } : m))
   const pol = meso.polimentos?.[`${semana}-${treino}`]
   if (!pol) return doTreino
   const slots = slotsDaSessao(meso, semana, treino)

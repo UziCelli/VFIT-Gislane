@@ -27,9 +27,11 @@ const deMapa = <T>(m: Linhas<T>, p: string): T[][] => Object.keys(m).map((_, i) 
 
 // `sessoes` (treinos ajustados no presencial) nunca sai daqui: o editor do meso grava com updateDoc e não pode
 // apagar nem regravar um ajuste feito no celular do coach. Só salvarSessaoEditada/voltarAoPlanejado mexem nelas.
-export function mesoParaDoc({ sessoes: _s, prescricoesRegistradas: _p, prescricoesAnteriores: _a, historicoIncerto: _i, receita, ...meso }: Meso): MesoDoc {
+export function mesoParaDoc({ sessoes: _s, prescricoesRegistradas: _p, prescricoesAnteriores: _a, historicoIncerto: _i, receita, ordens, ...meso }: Meso): MesoDoc {
   return {
     ...meso,
+    // Só com alguma ordem escolhida (#366): o meso demo não pode ter o campo. salvarMeso apaga o que sobrar.
+    ...(Object.keys(ordens ?? {}).length > 0 && { ordens }),
     // Sempre presente: ao editar (updateDoc), trocas removidas não podem sobrar no documento.
     ...(meso.polimentos && { polimentos: meso.polimentos }),
     ...(receita && { receita: { antes: JSON.stringify(receita.antes), ops: receita.ops } }),
@@ -74,6 +76,7 @@ export function docParaMeso(d: MesoDoc): Meso {
     ...(d.tempoLimiteMin != null && { tempoLimiteMin: d.tempoLimiteMin }),
     ...((d.dias?.length ?? 0) > 0 && { dias: d.dias }),
     ...(Object.keys(d.adicoes ?? {}).length > 0 && { adicoes: d.adicoes }),
+    ...(Object.keys(d.ordens ?? {}).length > 0 && { ordens: d.ordens }),
     ...(d.receita?.antes && { receita: { antes: JSON.parse(d.receita.antes), ops: d.receita.ops ?? [] } }),
     ...(Object.keys(d.sessoes ?? {}).length > 0 && { sessoes: d.sessoes }),
     ...(Object.keys(d.progressaoExercicio ?? {}).length > 0 && {

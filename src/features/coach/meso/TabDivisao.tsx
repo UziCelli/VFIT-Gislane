@@ -8,7 +8,8 @@ import { useMaquinas } from '../../catalogo/useMaquinas'
 import type { MaquinaTreino } from '../../../engine/aparelho'
 import { ladosDoCadastro } from '../../../lib/catalogoProprio'
 import { doisLados, doisLadosPadrao } from '../../../lib/lados'
-import { comProgressaoIsometrica, agruparTrocas, aplicarAdicao, aplicarTroca, copiarTreino, grupoTemCarga, moverExercicio, removerExercicio, removerGrupo, semanasComHistorico, trocarExercicio, type GrupoTroca } from './util'
+import { comProgressaoIsometrica, agruparTrocas, aplicarAdicao, aplicarTroca, copiarTreino, grupoTemCarga, moverEditado, moverExercicio, posicoesDoGrupo, removerExercicio, removerGrupo, semanasComHistorico, trocarExercicio, type GrupoTroca } from './util'
+import { IcSubir } from '../../../icones'
 
 
 export default function TabDivisao({
@@ -409,21 +410,35 @@ function TrocasEAdicoes({ meso, registros, onAtualizar }: { meso: Meso; registro
   return (
     <Cartao className="space-y-3">
       <h3 className="font-semibold">Trocas e adições</h3>
-      <p className="text-sm text-slate-400">Troque ou acrescente um exercício só em algumas semanas. Os acrescentados entram no fim do treino.</p>
+      <p className="text-sm text-slate-400">Troque ou acrescente um exercício só em algumas semanas. Os acrescentados entram no fim; as setas mudam a ordem.</p>
       <ul className="space-y-1 text-sm">
         {grupos.map((g) => {
           const semanas = g.de === g.ate ? `Semana ${g.de}` : `Semanas ${g.de}–${g.ate}`
           const antes = meso.divisao[g.t - 1]?.[g.p - 1]?.nome ?? '?'
+          // Ordem efetiva nas semanas do grupo (#366): "4º no treino" se igual em todas; senão, a faixa.
+          const lugares = posicoesDoGrupo(meso, g).filter((x) => x.pos > 0)
+          const nums = [...new Set(lugares.map((x) => x.pos))]
+          const ordem = nums.length === 1 ? `${nums[0]}º no treino` : `${Math.min(...nums)}º–${Math.max(...nums)}º no treino`
+          const sobe = lugares.some((x) => x.pos > 1)
+          const desce = lugares.some((x) => x.pos < x.total)
           return (
             <li key={`${g.tipo}-${g.t}-${g.p}-${g.slot.slotId}-${g.de}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-950 px-3 py-2">
               <span className="min-w-0">
                 {g.tipo === 'troca' ? `Treino ${g.t} · Pos. ${g.p}: ${antes} → ` : `Treino ${g.t} · + `}
                 <b className="text-base">{g.slot.nome}</b>
-                <span className="block text-slate-400">{semanas}</span>
+                <span className="block text-slate-400">{semanas}{nums.length > 0 && ` · ${ordem}`}</span>
               </span>
-              <Botao tipo="perigo" onClick={() => remover(g)}>
-                Remover
-              </Botao>
+              <span className="flex gap-2">
+                <Botao className="min-w-11 px-0" aria-label={`Subir ${g.slot.nome}`} title="Subir" disabled={!sobe} onClick={() => onAtualizar(moverEditado(meso, g, -1))}>
+                  <IcSubir className="mx-auto size-5" />
+                </Botao>
+                <Botao className="min-w-11 px-0" aria-label={`Descer ${g.slot.nome}`} title="Descer" disabled={!desce} onClick={() => onAtualizar(moverEditado(meso, g, 1))}>
+                  <IcSubir className="mx-auto size-5 rotate-180" />
+                </Botao>
+                <Botao tipo="perigo" onClick={() => remover(g)}>
+                  Remover
+                </Botao>
+              </span>
             </li>
           )
         })}

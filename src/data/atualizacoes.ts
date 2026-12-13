@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-13-teto-de-series', // #384, Publicar c8481df nas duas marcas (run 49131519406)
+    data: '2026-12-13',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Teto de séries na progressão',
+        texto: 'Defina até quantas séries cada exercício pode chegar. Fichas novas começam com 4 e usam séries com reps iguais ou pares (ex.: 13–13–12–12). O próximo mesociclo segue o teto do anterior; campo vazio = sem teto.',
+        onde: 'Editor do mesociclo → Progressão → Ajustar volume → Teto de séries por exercício.',
+      },
+    ],
+  },
+  {
     id: '2026-12-13-painel-coach-por-acao', // #379, Publicar 5971497 nas duas marcas (run 49122478606)
     data: '2026-12-13',
     notas: [

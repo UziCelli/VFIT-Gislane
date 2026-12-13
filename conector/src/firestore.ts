@@ -121,7 +121,7 @@ export class Firestore {
     const campos = Object.fromEntries(Object.entries(dados).map(([k, v]) => [k, paraRest(v)]))
     const r = await this.chamar(`${this.base()}:commit`, { writes: [{
       update: { name: nome, fields: campos },
-      ...(esperado ? { updateMask: { fieldPaths: [...new Set([...Object.keys(campos), 'pausaPrincipaisS', 'progressaoPct', 'limiteReps', 'tempoLimiteMin'])] } } : {}),
+      ...(esperado ? { updateMask: { fieldPaths: [...new Set([...Object.keys(campos), 'pausaPrincipaisS', 'progressaoPct', 'limiteReps', 'tempoLimiteMin', 'ordens'])] } } : {}),
       currentDocument: esperado ? { updateTime: esperado } : { exists: false },
       updateTransforms: [{ fieldPath: 'atualizadoEm', setToServerValue: 'REQUEST_TIME' }, ...(esperado ? [] : [{ fieldPath: 'criadoEm', setToServerValue: 'REQUEST_TIME' }])],
     }, ...(origem ? [{ verify: `projects/${this.projeto}/databases/(default)/documents/mesos/${origem.id}`, currentDocument: { updateTime: origem.updateTime } }] : []), ...(protecao ? [

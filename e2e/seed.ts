@@ -116,6 +116,7 @@ export interface MesoSeed {
   divisao: Record<string, { slotId: string; nome: string }[]>
   progressao: { principais: Record<string, (number | null)[]>; auxiliares: Record<string, (number | null)[]> }
   trocas?: Record<string, unknown>
+  adicoes?: Record<string, unknown>
   metodos?: unknown[]
 }
 
@@ -132,6 +133,7 @@ export async function criarMeso(m: MesoSeed): Promise<string> {
     divisao: m.divisao,
     progressao: m.progressao,
     trocas: m.trocas ?? {},
+    ...(m.adicoes && { adicoes: m.adicoes }),
     metodos: m.metodos ?? [],
     criadoEm: new Date(),
     atualizadoEm: new Date(),

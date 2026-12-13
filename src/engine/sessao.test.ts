@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LIMITE_ISOMETRIA_S } from './isometria'
-import { prescreverSessao } from './sessao'
+import { ordenarPlano, prescreverSessao } from './sessao'
 import type { AplicacaoMetodo, Escopo, Meso, Slot } from './tipos'
 
 const slot = (slotId: string, nome = slotId): Slot => ({ slotId, nome })
@@ -528,5 +528,37 @@ describe('prescreverSessao — pausa dos principais (Meso.pausaPrincipaisS)', ()
   it('troca na posição 2 continua principal', () => {
     const s = sessao({ ...tres, pausaPrincipaisS: 90, trocas: { '1-1-2': slot('B2') } })
     expect(s.exercicios[1].pausaS).toBe(90)
+  })
+})
+
+describe('ordenarPlano (#366)', () => {
+  const p = (slotId: string) => ({ slotId, editado: false })
+  const e = (slotId: string) => ({ slotId, editado: true })
+
+  it('sem ordem gravada: ordem de sempre', () => {
+    expect(ordenarPlano([p('A'), p('B'), e('N')])).toEqual([1, 2, 3])
+  })
+
+  it('adição vai para entre dois planejados', () => {
+    expect(ordenarPlano([p('A'), p('B'), p('C'), e('N')], ['A', 'N', 'B', 'C'])).toEqual([1, 4, 2, 3])
+  })
+
+  it('adição pode ir para o início', () => {
+    expect(ordenarPlano([p('A'), p('B'), e('N')], ['N', 'A', 'B'])).toEqual([3, 1, 2])
+  })
+
+  it('troca reposicionada; troca fora da lista fica no lugar de sempre', () => {
+    // C (posição 3) e T2 (posição 2) são trocas; só C foi movida para antes de A.
+    expect(ordenarPlano([p('A'), e('T2'), e('C')], ['C', 'A'])).toEqual([3, 1, 2])
+  })
+
+  it('planejados seguem a divisão mesmo se a lista gravada for antiga', () => {
+    // A divisão passou a ser B, A depois de gravar [A, N, B]: N continua logo depois de A.
+    expect(ordenarPlano([p('B'), p('A'), e('N')], ['A', 'N', 'B'])).toEqual([1, 2, 3])
+    expect(ordenarPlano([p('A'), p('B'), e('N')], ['A', 'N', 'B'])).toEqual([1, 3, 2])
+  })
+
+  it('slot que não existe mais é ignorado e adição nova entra no fim', () => {
+    expect(ordenarPlano([p('A'), p('B'), e('N'), e('M')], ['X', 'N', 'A', 'B'])).toEqual([3, 1, 2, 4])
   })
 })

@@ -380,7 +380,8 @@ export const consultaRegistrosRecentes = (agora: Date) =>
 export function salvarMeso(mesoId: string | null, alunoId: string, nome: string, meso: Meso) {
   const dados = { nome, ...mesoParaDoc(meso), atualizadoEm: serverTimestamp() }
   // Sem receita no editor, apaga a do documento (updateDoc não mescla mapas, mas não remove campo ausente).
-  if (mesoId) return { id: mesoId, gravado: updateDoc(doc(db, 'mesos', mesoId), meso.receita ? dados : { ...dados, receita: deleteField() }) }
+  // Idem para a ordem de trocas e adições (#366): sem ordem, o campo sai do documento.
+  if (mesoId) return { id: mesoId, gravado: updateDoc(doc(db, 'mesos', mesoId), { ...dados, ...(!meso.receita && { receita: deleteField() }), ...(!dados.ordens && { ordens: deleteField() }) }) }
   const ref = doc(collection(db, 'mesos'))
   return { id: ref.id, gravado: setDoc(ref, { ...dados, alunoId, criadoEm: serverTimestamp() }) }
 }

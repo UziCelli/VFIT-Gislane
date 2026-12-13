@@ -73,28 +73,57 @@ export const avisaAoSair = (chave: string | null | undefined, fimEm: number | nu
 // cronômetro; antes, a isometria ou o Pular de um aluno apagava o aviso do descanso de outro.
 // O dono é a chave do aluno (não a instância do hook): o Treino remontado (sair e voltar ao mesmo aluno no
 // presencial) continua dono do alarme que ele mesmo agendou.
-export function criarDonoPush(fx: { agendar: (fimEm: number) => void; cancelar: () => void }) {
+// O dono também fica salvo no aparelho (com o fim do alarme): ao recarregar a página na tela de A, o alarme que B
+// agendou por último continua de B, e não de quem restaurou primeiro.
+const CHAVE_DONO_PUSH = 'forca-descanso-push'
+type Armazem = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+export function criarDonoPush(
+  fx: { agendar: (fimEm: number) => void; cancelar: () => void },
+  arm?: Armazem,
+  agora: () => number = Date.now,
+) {
   let dono: string | null = null
+  const salvar = (quem: string | null, fimEm?: number) => {
+    try {
+      const a = arm ?? localStorage
+      if (quem) a.setItem(CHAVE_DONO_PUSH, JSON.stringify({ dono: quem, fimEm }))
+      else a.removeItem(CHAVE_DONO_PUSH)
+    } catch {
+      /* sem armazenamento: vale só o dono em memória */
+    }
+  }
+  // undefined = não deu para ler (sem armazenamento); null = nenhum alarme pendente salvo.
+  const lerSalvo = (): string | null | undefined => {
+    try {
+      const s = JSON.parse((arm ?? localStorage).getItem(CHAVE_DONO_PUSH) ?? 'null') as { dono?: unknown; fimEm?: unknown } | null
+      return s && typeof s.dono === 'string' && typeof s.fimEm === 'number' && s.fimEm > agora() ? s.dono : null
+    } catch {
+      return undefined
+    }
+  }
   return {
     agendar: (quem: string, fimEm: number) => {
       dono = quem
+      salvar(quem, fimEm)
       fx.agendar(fimEm)
     },
     cancelar: (quem: string) => {
       if (dono !== quem) return
       dono = null
+      salvar(null)
       fx.cancelar()
     },
-    // Descanso restaurado (recarregou a página): o alarme agendado antes pode ser deste cronômetro.
+    // Descanso restaurado (recarregou a página): o alarme salvo diz de quem ele é. Sem registro (já tocou, foi
+    // cancelado ou é de outro aluno) ninguém assume; sem armazenamento, quem restaura primeiro assume (como antes).
     assumir: (quem: string) => {
-      dono ??= quem
+      if (dono != null) return
+      const salvo = lerSalvo()
+      dono = salvo === undefined ? quem : salvo
     },
     dono: () => dono,
   }
 }
 const pushDescanso = criarDonoPush({ agendar: agendarPush, cancelar: cancelarPush })
-
-type Armazem = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 // Só restaura o estado de quem iniciou (uid): de outra conta (ou sem uid) é ignorado e apagado.
 // Sem nada na chave do aluno, lê a chave antiga (única) e a migra.

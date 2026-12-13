@@ -118,9 +118,10 @@ describe('isometria no cronômetro', () => {
 })
 
 describe('push do descanso com vários cronômetros (presencial em grupo)', () => {
-  const novo = () => {
+  // Aparelho: o mesmo armazenamento sobrevive ao "recarregar" (um criarDonoPush novo, como o singleton do módulo).
+  const novo = (arm = mem(), agora = () => 0) => {
     const fx = { agendar: vi.fn(), cancelar: vi.fn() }
-    return { fx, push: criarDonoPush(fx) }
+    return { fx, arm, push: criarDonoPush(fx, arm, () => agora()) }
   }
   const A = 'aluno:a'
   const B = 'aluno:b'
@@ -158,8 +159,34 @@ describe('push do descanso com vários cronômetros (presencial em grupo)', () =
     push.cancelar('aluno:a') // Pular depois de voltar
     expect(fx.cancelar).toHaveBeenCalledTimes(1)
   })
-  it('descanso restaurado assume o alarme só se ninguém agendou depois', () => {
-    const { fx, push } = novo()
+  it('recarregar na tela de A não rouba o alarme de B: o dono salvo vale na restauração', () => {
+    const antes = novo()
+    antes.push.agendar(A, 60_000) // A inicia o descanso
+    antes.push.agendar(B, 90_000) // depois B: o alarme pendente é o de B
+    const { fx, push } = novo(antes.arm) // recarregou a página
+    push.assumir(A) // a tela de A restaura primeiro
+    push.assumir(B) // reabre B
+    expect(push.dono()).toBe(B)
+    push.cancelar(A) // A pula: não mexe no alarme de B
+    expect(fx.cancelar).not.toHaveBeenCalled()
+    push.cancelar(B) // B pausa/pula: cancela
+    expect(fx.cancelar).toHaveBeenCalledTimes(1)
+    expect(antes.arm.getItem('forca-descanso-push')).toBeNull()
+  })
+  it('alarme salvo já vencido ou cancelado: ninguém assume', () => {
+    const antes = novo()
+    antes.push.agendar(A, 60_000)
+    const venc = novo(antes.arm, () => 61_000)
+    venc.push.assumir(A)
+    expect(venc.push.dono()).toBeNull()
+    antes.push.cancelar(A)
+    const depois = novo(antes.arm)
+    depois.push.assumir(A)
+    expect(depois.push.dono()).toBeNull()
+  })
+  it('sem armazenamento: o primeiro descanso restaurado assume (como antes)', () => {
+    const quebrado = { getItem: () => { throw new Error('x') }, setItem: () => { throw new Error('x') }, removeItem: () => { throw new Error('x') } }
+    const { fx, push } = novo(quebrado)
     push.assumir(A)
     push.assumir(B)
     expect(push.dono()).toBe(A)

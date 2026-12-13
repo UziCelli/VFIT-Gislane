@@ -15,6 +15,7 @@ export function mesoPadrao(): Meso {
     trocas: {},
     progressao: { principais: linhaProgressao(), auxiliares: linhaProgressao() },
     metodos: [],
+    tetoSeries: 4, // proposta inicial de fichas novas (#383); fichas antigas ficam sem teto
   }
   return progressaoAutomatica(meso, { pct: 5, de: 2, ate: semanas, alvo: { tipo: 'todos' } })
 }

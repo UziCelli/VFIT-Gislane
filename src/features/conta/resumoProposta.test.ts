@@ -36,7 +36,7 @@ describe('resumirProposta', () => {
     depois.pausaS = 90
     depois.progressaoExercicio = { sup: Array.from({ length: depois.semanas }, () => [10, 10, 10, 10, null, null]) }
     const r = resumirProposta(base(), depois)
-    expect(r.prescricao).toEqual([{ nome: 'Supino Reto Barra', treino: 1, texto: 'S1: 3×8 → 4×10 · S2: 3×9/9/8 → 4×10 e mais 2' }])
+    expect(r.prescricao).toEqual([{ nome: 'Supino Reto Barra', treino: 1, texto: 'S1: 3×8 → 4×10 · S2–3: 3×9 → 4×10 e mais 1' }])
     expect(r.configuracao).toEqual(['Pausa: 120 s → 90 s'])
     expect(r.grupos.find((g) => g.musculo === 'Peitoral')?.depois).toBe(4)
     expect(r.grupos.length).toBeLessThanOrEqual(8)

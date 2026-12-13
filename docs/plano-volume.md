@@ -13,6 +13,7 @@ Aprovado pelo Victor. Todos os textos da interface em pt-BR. Ponytail: o mínimo
 - **Configuração do meso** (novos campos opcionais em `Meso`):
   - `progressaoPct` (padrão 5 = 5%/semana)
   - `limiteReps` (padrão 15)
+  - `tetoSeries` (1–6; #383): fichas novas nascem com 4; sem valor = ficha antiga, distribuição original. Com teto, a progressão nunca abre série além dele (ficha acima do teto é mantida, só não ganha série), aceita 1 movimento de diferença da meta para ter reps iguais e depois pares (50 em 4 séries = 13–13–12–12) e carrega a meta sem arredondar. A receita guarda `teto` por operação: receitas antigas mantêm o comportamento até novo cálculo. Na progressão o volume nunca cai: o que as reps pareadas adiantaram fica até a meta alcançar. O próximo ciclo (continuar do pico) herda o teto do anterior (sem teto lá = sem teto). Campo vazio = sem teto. Polimento mantém a regra própria. Tempo (fases 2–3 da #383) ainda não mudou.
   - `tempoLimiteMin` (sem padrão = sem aviso)
 - **Por exercício:** `progressaoExercicio?: Record<'${treino}-${pos}', (number|null)[][]>` ([semana][série]).
   - Quando existe, **substitui** a linha principal/auxiliar daquele exercício em `sessao.ts`.

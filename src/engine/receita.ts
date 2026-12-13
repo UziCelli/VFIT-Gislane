@@ -22,12 +22,14 @@ const sobre = (meso: Meso, antes: NonNullable<Meso['receita']>['antes']): Meso =
 function executar(meso: Meso, op: OpReceita): Meso {
   const de = Math.max(2, op.de)
   // Roda com os parâmetros guardados na operação; o meso devolvido mantém os valores atuais de limite e %.
-  const base: Meso = { ...meso, ...(op.limite != null && { limiteReps: op.limite }), ...(op.tipo === 'red' && op.prog != null && { progressaoPct: op.prog }) }
+  // `teto` ausente na operação = receita antiga: roda com a distribuição original, sem teto, até um novo cálculo.
+  const { tetoSeries: _t0, ...semTeto } = meso
+  const base: Meso = { ...semTeto, ...(op.limite != null && { limiteReps: op.limite }), ...(op.teto != null && { tetoSeries: op.teto }), ...(op.tipo === 'red' && op.prog != null && { progressaoPct: op.prog }) }
   const r = op.tipo === 'prog'
     ? progressaoAutomatica(base, { pct: op.pct, de, ate: op.ate, alvo: op.alvo, pausas: op.pausas })
     : reduzirVolume(base, { pct: op.pct, de, ate: op.ate, retorno: op.retorno, alvo: op.alvo })
-  const { limiteReps: _l, progressaoPct: _p, ...resto } = r
-  return { ...resto, ...(meso.limiteReps != null && { limiteReps: meso.limiteReps }), ...(meso.progressaoPct != null && { progressaoPct: meso.progressaoPct }) }
+  const { limiteReps: _l, progressaoPct: _p, tetoSeries: _t, ...resto } = r
+  return { ...resto, ...(meso.tetoSeries != null && { tetoSeries: meso.tetoSeries }), ...(meso.limiteReps != null && { limiteReps: meso.limiteReps }), ...(meso.progressaoPct != null && { progressaoPct: meso.progressaoPct }) }
 }
 
 function refazer(meso: Meso, antes: NonNullable<Meso['receita']>['antes'], ops: OpReceita[]): Meso {

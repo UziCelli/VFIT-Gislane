@@ -285,7 +285,7 @@ export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Conte
     [relevantes({ metodos: antes.metodos }) !== relevantes({ metodos: dados.metodos }), metodos.length > 0 || redimensionou],
     [relevantes({ polimentos: antes.polimentos }) !== relevantes({ polimentos: dados.polimentos }), prescricao.length > 0 || redimensionou],
     [relevantes({ semanas: antes.semanas, frequencia: antes.frequencia, dias: antes.dias, pausaS: antes.pausaS, pausaPrincipaisS: antes.pausaPrincipaisS }) !== relevantes({ semanas: dados.semanas, frequencia: dados.frequencia, dias: dados.dias, pausaS: dados.pausaS, pausaPrincipaisS: dados.pausaPrincipaisS }), config.length > 0],
-    [relevantes({ progressaoPct: antes.progressaoPct, limiteReps: antes.limiteReps, tempoLimiteMin: antes.tempoLimiteMin }) !== relevantes({ progressaoPct: dados.progressaoPct, limiteReps: dados.limiteReps, tempoLimiteMin: dados.tempoLimiteMin }), false],
+    [relevantes({ progressaoPct: antes.progressaoPct, limiteReps: antes.limiteReps, tetoSeries: antes.tetoSeries, tempoLimiteMin: antes.tempoLimiteMin }) !== relevantes({ progressaoPct: dados.progressaoPct, limiteReps: dados.limiteReps, tetoSeries: dados.tetoSeries, tempoLimiteMin: dados.tempoLimiteMin }), false],
   ].some(([difere, coberta]) => difere && !coberta)
   const fraseDepois = frase(depoisVol)
   const picoAntes = antesVol && analisarProgressao(antesVol).pico

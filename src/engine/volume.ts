@@ -25,6 +25,76 @@ export function ajustarSeries(reps: Linha, pct: number, limite: number, tetoAbso
   return saida
 }
 
+const arred9 = (x: number) => Math.round(x * 1e9) / 1e9
+const somaLinha = (l: Linha) => l.reduce<number>((a, r) => a + (typeof r === 'number' ? r : 0), 0)
+
+// Versão com teto de séries (#383). `meta` é o volume-alvo SEM arredondar (a prescrição de uma semana é só uma
+// aproximação dela, então o erro não se acumula); `sentido` = sinal da mudança (+ progressão, − redução, 0 mantém).
+// Regras, em ordem: nunca passa do teto nem do limite de reps (uma ficha que já tem mais séries que o teto é mantida,
+// só não ganha série); aceita 1 movimento de diferença da meta para ter reps iguais e, depois, pares (13–13–12–12);
+// nunca troca um ganho viável por nada. Devolve também a meta para a próxima semana: se o teto travou, a meta
+// vira o que coube (o volume bloqueado não vira dívida).
+export function ajustarSeriesTeto(
+  reps: Linha, meta: number, limite: number, teto: number, sentido: number,
+): { linha: Linha; meta: number } {
+  const atual = reps.filter((r): r is number => typeof r === 'number')
+  const saida: Linha = [null, null, null, null, null, null]
+  const n0 = atual.length
+  if (n0 === 0) return { linha: saida, meta }
+  const total = somaLinha(atual)
+  // Na progressão o volume nunca cai: se as reps pareadas adiantaram volume, ele fica até a meta alcançá-lo.
+  const alvo = Math.max(n0, sentido > 0 ? Math.max(total, Math.ceil(arred9(meta))) : sentido < 0 ? Math.floor(arred9(meta)) : total)
+  const nMax = Math.max(n0, Math.min(Math.round(teto), 6))
+  let n = n0
+  while (Math.ceil(alvo / n) > limite && n < nMax) n++
+  const cap = n * limite
+  if (sentido > 0 && alvo > cap) {
+    // Travou no teto (ou no limite de reps): mantém o que cabe, sem criar volume atrasado.
+    if (total >= cap) return { linha: [...atual, ...Array(6 - n0).fill(null)], meta: total }
+    return { linha: distribuir(cap, n, saida), meta: cap }
+  }
+  const candidatos = sentido === 0 || alvo === total ? [alvo] : [alvo, alvo - 1, alvo + 1]
+  const validos = candidatos.filter((s) => s >= n && s <= cap && (sentido > 0 ? s > total || s === alvo : sentido < 0 ? s < total || s === alvo : true))
+  const nota = (s: number) => {
+    const sobra = s % n
+    return [sobra === 0 ? 0 : sobra % 2 === 0 ? 1 : 2, Math.abs(s - alvo), s > alvo ? 1 : 0]
+  }
+  const melhor = validos.sort((a, b) => {
+    const x = nota(a), y = nota(b)
+    return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]
+  })[0] ?? alvo
+  return { linha: distribuir(melhor, n, saida), meta }
+}
+
+function distribuir(soma: number, n: number, saida: Linha): Linha {
+  const base = Math.floor(soma / n)
+  const sobra = soma - base * n
+  for (let i = 0; i < n; i++) saida[i] = base + (i < sobra ? 1 : 0)
+  return saida
+}
+
+// Semanas 2… a partir de `inicial`, `pct`% por semana sobre a meta acumulada (sem arredondar), respeitando o teto de
+// séries quando o meso tem `tetoSeries`; sem ele, o cálculo de sempre. Usado ao continuar um ciclo do pico (#383).
+export function subirSemanas(meso: Meso, inicial: Linha, semanas: number, pct: number, limite: number): Linha[] {
+  const linhas: Linha[] = [[...inicial]]
+  let meta = somaLinha(inicial)
+  for (let w = 1; w < semanas; w++) {
+    if (meso.tetoSeries == null) linhas.push(ajustarSeries(linhas[w - 1], pct, limite))
+    else {
+      const r = ajustarSeriesTeto(linhas[w - 1], arred9((meta * (100 + pct)) / 100), limite, meso.tetoSeries, Math.sign(pct))
+      linhas.push(r.linha)
+      meta = r.meta
+    }
+  }
+  return linhas
+}
+
+// Um passo de `pct`% sobre a linha, com teto quando o meso tem `tetoSeries`; sem ele, o cálculo de sempre.
+function passo(meso: Meso, linha: Linha, pct: number, limite: number, absoluto: boolean): Linha {
+  if (meso.tetoSeries == null) return ajustarSeries(linha, pct, limite, absoluto)
+  return ajustarSeriesTeto(linha, arred9((somaLinha(linha) * (100 + pct)) / 100), limite, meso.tetoSeries, Math.sign(pct)).linha
+}
+
 // Treinos (1-based) de um alvo por treino; vazio nos demais.
 export const treinosDoAlvo = (alvo: AlvoVolume): number[] =>
   alvo.tipo === 'treino' ? [alvo.treino] : alvo.tipo === 'treinos' ? [...new Set(alvo.treinos)].sort((a, b) => a - b) : []
@@ -113,8 +183,20 @@ export function progressaoAutomatica(
   return aplicar(meso, alvo, (linhas, slot) => {
     const limite = limiteDe(meso, slot, linhas)
     const novas = [...linhas]
+    const absoluto = !!slot && isometrico(slot)
+    let meta = somaLinha(novas[Math.max(de, 2) - 2])
     for (let w = Math.max(de, 2); w <= Math.min(ate, meso.semanas); w++) {
-      novas[w - 1] = pausas.includes(w) ? [...novas[w - 2]] : ajustarSeries(novas[w - 2], pct, limite, !!slot && isometrico(slot))
+      if (pausas.includes(w)) {
+        novas[w - 1] = [...novas[w - 2]]
+        meta = somaLinha(novas[w - 1])
+      } else if (meso.tetoSeries == null) {
+        novas[w - 1] = ajustarSeries(novas[w - 2], pct, limite, absoluto)
+      } else {
+        // Meta acumulada sem arredondar: a linha de cada semana é só uma aproximação dela.
+        const r = ajustarSeriesTeto(novas[w - 2], arred9((meta * (100 + pct)) / 100), limite, meso.tetoSeries, Math.sign(pct))
+        novas[w - 1] = r.linha
+        meta = r.meta
+      }
     }
     return novas
   })
@@ -132,13 +214,19 @@ export function reduzirVolume(
     const novas = [...linhas]
     const ref = linhas[Math.max(de - 1, 1) - 1]
     let w = Math.max(de, 1)
-    for (; w <= Math.min(ate, meso.semanas); w++) novas[w - 1] = ajustarSeries(ref, -pct, limite, !!slot && isometrico(slot))
+    for (; w <= Math.min(ate, meso.semanas); w++) novas[w - 1] = passo(meso, ref, -pct, limite, !!slot && isometrico(slot))
     for (let k = 1; k <= retorno && w <= meso.semanas; k++, w++) {
-      novas[w - 1] = ajustarSeries(ref, (-pct * (retorno + 1 - k)) / (retorno + 1), limite, !!slot && isometrico(slot))
+      novas[w - 1] = passo(meso, ref, (-pct * (retorno + 1 - k)) / (retorno + 1), limite, !!slot && isometrico(slot))
     }
     let anterior = ref
+    let meta = somaLinha(ref)
     for (; w <= meso.semanas; w++) {
-      anterior = novas[w - 1] = ajustarSeries(anterior, prog, limite, !!slot && isometrico(slot))
+      if (meso.tetoSeries == null) anterior = novas[w - 1] = ajustarSeries(anterior, prog, limite, !!slot && isometrico(slot))
+      else {
+        const r = ajustarSeriesTeto(anterior, arred9((meta * (100 + prog)) / 100), limite, meso.tetoSeries, Math.sign(prog))
+        anterior = novas[w - 1] = r.linha
+        meta = r.meta
+      }
     }
     return novas
   })

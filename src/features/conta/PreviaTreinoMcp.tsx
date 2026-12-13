@@ -25,6 +25,7 @@ export function PreviaTreinoMcp({ dados }: { dados: MesoDoc }) {
       `Pausa padrão: ${meso.pausaS} s${meso.pausaPrincipaisS != null ? ` · Pausa dos principais: ${meso.pausaPrincipaisS} s` : ''}`,
       meso.progressaoPct != null && `Progressão de volume: ${meso.progressaoPct}% por semana`,
       meso.limiteReps != null && `Limite: ${meso.limiteReps} repetições por série`,
+      meso.tetoSeries != null && `Teto: ${meso.tetoSeries} séries por exercício`,
       meso.tempoLimiteMin != null && `Aviso de duração: ${meso.tempoLimiteMin} minutos`,
     ].filter(Boolean).join(' · ')}</p>
     {Array.from({ length: meso.semanas }, (_, i) => i + 1).map((semana) => <details key={semana} className="rounded-xl border border-slate-700 p-3" open={semana === 1}>

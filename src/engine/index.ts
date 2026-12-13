@@ -5,7 +5,7 @@ export { copiaDoDia, copiaVazia, prescreverSessao, linhaPrescrita, metodosDaSess
 export { ALVO_ABERTO, MAX_COLUNAS_REGISTRO, partesDoExercicio } from './partesMetodo'
 export type { PartesSerie, PassoMetodo } from './partesMetodo'
 export { adicionarExercicio, adicionarMetodo, alternarSerieDropset, ESCOPOS, escoposPara, iniciarEdicao, mudarSeries, padraoMetodo, removerExercicio, removerMetodo, serieDoDrop, trocarExercicio, trocarMaquina } from './editarSessao'
-export { ajustarSeries, alvoDosTreinos, analisarProgressao, fracaoPolimento, limiteDe, personalizadosIgnorados, polimento, preencherSemanas, progressaoAutomatica, reduzirVolume, tempoPorSemana } from './volume'
+export { ajustarSeries, ajustarSeriesTeto, alvoDosTreinos, analisarProgressao, fracaoPolimento, limiteDe, personalizadosIgnorados, polimento, preencherSemanas, progressaoAutomatica, reduzirVolume, tempoPorSemana } from './volume'
 export type { AnaliseProgressao, FormaProgressao, TipoPolimento } from './volume'
 export { metricasExercicio, metricasSessao, metricasSemana, evolucaoExercicio, repsEfetivas, repsParaVolume } from './metricas'
 export type { Passo } from './rm'

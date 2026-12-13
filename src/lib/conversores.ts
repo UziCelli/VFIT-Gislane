@@ -75,6 +75,7 @@ export function docParaMeso(d: MesoDoc): Meso {
     ...(d.limiteReps != null && { limiteReps: d.limiteReps }),
     ...(d.tetoSeries != null && { tetoSeries: d.tetoSeries }),
     ...(d.tempoLimiteMin != null && { tempoLimiteMin: d.tempoLimiteMin }),
+    ...(d.tempoTrava === true && { tempoTrava: true }),
     ...((d.dias?.length ?? 0) > 0 && { dias: d.dias }),
     ...(Object.keys(d.adicoes ?? {}).length > 0 && { adicoes: d.adicoes }),
     ...(Object.keys(d.ordens ?? {}).length > 0 && { ordens: d.ordens }),

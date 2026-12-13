@@ -2,7 +2,7 @@ import '../../aluno/treino.css'
 import { Fragment } from 'react'
 import { isometrico, mecanicasDoExercicio, metodosDaSessao, prescreverSessao, type Meso, type Metodo } from '../../../engine'
 import { COR_METODO, metodoDoRotulo } from '../../../data/metodos'
-import { IcInfo, IcPlay, IcSino, IcVoltar } from '../../../icones'
+import { IcCheck, IcInfo, IcPlay, IcSino, IcVoltar } from '../../../icones'
 import { acimaDoLimite, fmtMin } from '../../../lib/tempo'
 import { ordemExibicao } from '../../../lib/exibicaoTreino'
 import { seriesDoRotulo } from '../../../lib/metodoSeries'
@@ -82,13 +82,16 @@ export default function PreviaAluno({ meso, semana, treino }: { meso: Meso; sema
               const rotuloCol = dropStage ? `D${e.drops[k - e.n]?.etapa ?? k - e.n + 1}` : `S${k + 1}`
               const cores = [...new Set(partes.filter(({ p, mt }) => mt && (dropStage ? mt === 'Dropset' : seriesDoRotulo(p, e.n).includes(k + 1))).map(({ mt }) => mt!))]
               return (
-                <div key={k} className={`relative grid grid-cols-[1.75rem_3.25rem_minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-1.5 ${dropStage ? 'pl-6' : e.rotulo ? 'pl-3' : ''}`}>
+                <div key={k} className={`relative grid grid-cols-[2.75rem_3.5rem_minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-1.5 ${dropStage ? 'pl-6' : e.rotulo ? 'pl-3' : ''}`}>
                   {cores.length > 0 && (
                     <span aria-hidden className="absolute inset-y-0 left-0 flex gap-0.5">
                       {cores.map((c) => <span key={c} className={`w-1 rounded-full ${COR_METODO[c].faixa}`} />)}
                     </span>
                   )}
-                  <span className="text-xs font-semibold text-slate-400">{rotuloCol}</span>
+                  {/* Como o OK da série em aluno/Treino.tsx (#370), sem ação na prévia. */}
+                  {dropStage
+                    ? <span className="text-xs font-semibold text-slate-400">{rotuloCol}</span>
+                    : <span className="flex min-h-11 items-center justify-center gap-0.5 rounded-lg text-xs font-bold text-slate-300 ring-1 ring-slate-600"><IcCheck className="size-3.5 shrink-0 opacity-40" />{rotuloCol}</span>}
                   <span className="truncate text-xs text-slate-400">{e.reps[k]} {iso ? 's' : 'reps'}</span>
                   {campo(dropStage ? e.cargaSugerida[k] : null, `${e.slot.nome}, ${rotuloCol}, carga`)}
                   <span className="text-xs text-slate-600">{corpoEhCarga(e.slot.nome) ? '+' : ''}{dois ? 'kg/lado' : 'kg'}</span>

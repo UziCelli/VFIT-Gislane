@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
 import { ANAMNESE_MINIMA, criarAnamnese, criarCoach, criarMeso, gravarDoc, hojeSaoPaulo, limparEmuladores } from './seed'
 
 // Aceite da #378 (Início + Alunos), só com dados fictícios: Treino presencial e Agenda de hoje na primeira dobra,
@@ -149,4 +150,48 @@ test('fila vazia: Início diz que está tudo em dia', async ({ browser }) => {
   await expect(page.getByRole('button', { name: 'Treino presencial' })).toBeInViewport({ ratio: 1 })
   expect(await semRolagemLateral(page)).toBe(true)
   await ctx.close()
+})
+
+// Consulta auxiliar da fila falha (aqui: avaliações, negada só neste teste pelas regras do emulador). A fila mostra o
+// erro, mas os avisos cujos dados chegaram (pausa por saúde, anamnese nova, fim do meso) continuam nos cartões.
+test('fila com erro: pausa, anamnese e fim do meso continuam acessíveis', async ({ browser }) => {
+  const REGRAS = 'http://127.0.0.1:8080/emulator/v1/projects/demo-forca:securityRules'
+  const regras = readFileSync('firestore.rules', 'utf8')
+  const negaAvaliacoes = regras.replace(/(match \/avaliacoes\/\{id\} \{\s*allow read: if )/, '$1false && ')
+  expect(negaAvaliacoes).not.toBe(regras)
+  const aplicar = async (content: string) => {
+    const r = await fetch(REGRAS, { method: 'PUT', body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content }] } }) })
+    expect(r.ok).toBe(true)
+  }
+  await limparEmuladores()
+  await criarCoach(COACH.nome, COACH.email, senha)
+  await aluno('lia-pausa', 'Lia Pausa')
+  await criarAnamnese('lia-pausa', { ...ANAMNESE_MINIMA, coracao: true }) // PAR-Q grave: pausada e anamnese nova com atenção
+  await aluno('mel-meso', 'Mel Meso')
+  const em = new Date()
+  await gravarDoc('anamneses/mel-vista', { alunoId: 'mel-meso', versao: 1, origem: 'aluno', r: ANAMNESE_MINIMA, em, atualizadoEm: em, vistaEm: em })
+  const w = { w1: [8, 8, 8, null, null, null], w2: [8, 8, 8, null, null, null] }
+  await criarMeso({ // 2 semanas a partir de hoje: termina em 13 dias, sem o próximo
+    alunoId: 'mel-meso', nome: 'Meso Atual', frequencia: 2, semanas: 2, inicio: hojeSaoPaulo(), pausaS: 60,
+    divisao: { t1: [{ slotId: 'a', nome: 'Desenvolvimento Militar Barra' }], t2: [{ slotId: 'a', nome: 'Rosca Direta Barra' }] },
+    progressao: { principais: w, auxiliares: w },
+  })
+  await aplicar(negaAvaliacoes)
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+    const page = await ctx.newPage()
+    await entrar(page)
+    await expect(page.getByRole('region', { name: /O que fazer agora/ }).getByText('Não foi possível carregar a fila.', { exact: false })).toBeVisible()
+    const pausados = page.locator('section').filter({ has: page.getByRole('heading', { name: /Pausados por saúde/ }) })
+    await expect(pausados.getByRole('link', { name: 'Lia Pausa', exact: true })).toHaveAttribute('href', /lia-pausa\/anamnese$/)
+    await expect(page.getByRole('heading', { name: /^Anamneses/ })).toBeVisible() // sem fila, não são "outras"
+    await expect(page.getByRole('link', { name: /Lia Pausa · nova · Atenção/ })).toBeVisible()
+    const mesos = page.getByRole('region', { name: /Mesos acabando/ })
+    await expect(mesos.getByText('Meso termina em 13 dias')).toBeVisible()
+    await expect(mesos.getByRole('button', { name: 'Montar próximo' })).toBeVisible()
+    await print(page, 'fila-erro-390')
+    await ctx.close()
+  } finally {
+    await aplicar(regras)
+  }
 })

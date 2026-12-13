@@ -172,7 +172,7 @@ export default function Inicio({ nome }: { nome: string }) {
       {(novasFora.length > 0 || pendentesFora.length > 0) && (
         <section className="mb-3 space-y-2 rounded-3xl border border-marca-500/60 bg-marca-900/40 p-4">
           <h2 className="font-semibold">
-            Outras anamneses <span className="font-display text-lg font-bold text-marca-300">{novasFora.length + pendentesFora.length}</span>
+            {naFila.size ? 'Outras anamneses' : 'Anamneses'} <span className="font-display text-lg font-bold text-marca-300">{novasFora.length + pendentesFora.length}</span>
           </h2>
           <ul className="flex flex-wrap gap-2">
             {novasFora.map((a) => (

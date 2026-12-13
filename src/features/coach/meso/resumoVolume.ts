@@ -56,45 +56,60 @@ export function faixasSemanas(semanas: number[]): string {
 export type OpEscopo =
   | { modo: 'prog'; de: number; ate: number; pausas: number[] }
   | { modo: 'red'; de: number; ate: number }
-  | { modo: 'pol'; semanas: number[]; referencias?: Record<number, number>; voltam?: number[] }
+  | { modo: 'pol'; semanas: number[]; referencias?: Record<number, number> }
 
 const intervalo = (de: number, ate: number) => Array.from({ length: Math.max(0, ate - de + 1) }, (_, i) => de + i)
 
-// Linha "o que Aplicar muda" do Ajustar volume, com as mesmas regras do motor (a semana 1 nunca muda):
-// progressão = S(de)…S(ate), cada uma a partir da anterior; redução = de S(de) até o fim (volta gradual e retomada);
-// polimento = semanas marcadas, cada bloco seguido a partir da semana normal antes dele (`referencias`, da prévia);
-// `voltam` = semanas com polimento que Aplicar tira (desmarcadas e ainda não treinadas), ditas à parte.
-export function escopoAjuste(op: OpEscopo, total: number, onde: string): string {
-  let semanas: number[]
-  let bases: number[]
-  let pausa = ''
-  if (op.modo === 'pol') {
-    semanas = [...new Set(op.semanas)].filter((w) => w >= 2 && w <= total).sort((a, b) => a - b)
-    const inicios = semanas.filter((w) => !semanas.includes(w - 1))
-    bases = inicios.map((w) => op.referencias?.[w] ?? w - 1)
-    const voltam = [...new Set(op.voltam ?? [])].filter((w) => !semanas.includes(w))
-    if (voltam.length) {
-      const normal = `volta ao normal ${faixasSemanas(voltam)}`
-      if (!semanas.length) return `${normal.charAt(0).toUpperCase()}${normal.slice(1)} · ${onde}`
-      pausa = ` · ${normal}`
-    }
-  } else {
-    const de = Math.max(op.de, 2)
-    semanas = intervalo(de, op.modo === 'prog' ? Math.min(op.ate, total) : total)
-    bases = [de - 1]
-    if (op.modo === 'prog') {
-      const p = op.pausas.filter((w) => semanas.includes(w))
-      if (p.length) pausa = ` · pausa ${faixasSemanas(p)}`
-    }
-  }
-  if (!semanas.length) return 'Nenhuma semana a mudar.'
-  return `Muda ${faixasSemanas(semanas)}${pausa} · ${onde} · base: ${[...new Set(bases)].sort((a, b) => a - b).map((w) => `S${w}`).join(', ')}`
+// "T3", "T3 e T5", "T1, T3 e T5".
+export function nomeTreinos(treinos: number[]): string {
+  const ts = [...new Set(treinos)].sort((a, b) => a - b).map((t) => `T${t}`)
+  return ts.length <= 1 ? (ts[0] ?? '') : `${ts.slice(0, -1).join(', ')} e ${ts[ts.length - 1]}`
 }
 
-// Semanas cujo polimento existente Aplicar tira ou troca (chave `semana-treino`), comparando o meso de agora com o da prévia.
-export function polimentoQueSai(antes: Pick<Meso, 'polimentos'>, depois: Pick<Meso, 'polimentos'>): number[] {
-  const a = antes.polimentos ?? {}
-  const d = depois.polimentos ?? {}
-  const ws = Object.keys(a).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(d[k] ?? null)).map((k) => Number(k.split('-')[0]))
-  return [...new Set(ws)].filter(Number.isFinite).sort((x, y) => x - y)
+// Linha "o que Aplicar muda" do Ajustar volume. O pedido vem das mesmas regras do motor (a semana 1 nunca muda):
+// progressão = S(de)…S(ate), cada uma a partir da anterior; redução = de S(de) até o fim (volta gradual e retomada);
+// polimento = semanas marcadas, cada bloco seguido a partir da semana normal antes dele (`referencias`, da prévia).
+// `real` = semanas que a prévia de fato muda (`mudancasPrevia`): manda sobre o pedido. Semana pedida que não muda sai;
+// semana fora do pedido que muda é o ajuste anterior saindo (receita substituída ou polimento desmarcado) e é dita à parte.
+export function escopoAjuste(op: OpEscopo, total: number, onde: string, real?: number[]): string {
+  let pedido: number[]
+  let bases: number[]
+  if (op.modo === 'pol') {
+    pedido = [...new Set(op.semanas)].filter((w) => w >= 2 && w <= total).sort((a, b) => a - b)
+    bases = pedido.filter((w) => !pedido.includes(w - 1)).map((w) => op.referencias?.[w] ?? w - 1)
+  } else {
+    const de = Math.max(op.de, 2)
+    pedido = intervalo(de, op.modo === 'prog' ? Math.min(op.ate, total) : total)
+    bases = [de - 1]
+  }
+  const reais = real ? new Set(real) : null
+  const semanas = reais ? pedido.filter((w) => reais.has(w)) : pedido
+  const fora = reais ? [...reais].filter((w) => !pedido.includes(w)) : []
+  const desfaz = fora.length ? `${op.modo === 'pol' ? 'volta ao normal' : 'desfaz ajuste anterior em'} ${faixasSemanas(fora)}` : ''
+  if (!semanas.length) return desfaz ? `${desfaz.charAt(0).toUpperCase()}${desfaz.slice(1)} · ${onde}` : 'Nenhuma semana a mudar.'
+  const pausas = op.modo === 'prog' ? op.pausas.filter((w) => semanas.includes(w)) : []
+  return [
+    `Muda ${faixasSemanas(semanas)}`,
+    ...(pausas.length ? [`pausa ${faixasSemanas(pausas)}`] : []),
+    ...(desfaz ? [desfaz] : []),
+    onde,
+    `base: ${[...new Set(bases)].sort((a, b) => a - b).map((w) => `S${w}`).join(', ')}`,
+  ].join(' · ')
+}
+
+// Semanas e treinos (1-based) cuja prescrição muda do meso de agora para o da prévia (polimento incluído).
+// É a verdade da prévia: inclui o que volta ao normal quando uma operação anterior é substituída.
+export function mudancasPrevia(antes: Meso, depois: Meso): { semanas: number[]; treinos: number[] } {
+  const semanas = new Set<number>()
+  const treinos = new Set<number>()
+  const nSem = Math.max(antes.semanas, depois.semanas)
+  const nTreinos = Math.max(antes.frequencia, depois.frequencia)
+  for (let w = 1; w <= nSem; w++)
+    for (let t = 1; t <= nTreinos; t++)
+      if (JSON.stringify(prescreverSessao(antes, w, t) ?? null) !== JSON.stringify(prescreverSessao(depois, w, t) ?? null)) {
+        semanas.add(w)
+        treinos.add(t)
+      }
+  const ordem = (x: Set<number>) => [...x].sort((a, b) => a - b)
+  return { semanas: ordem(semanas), treinos: ordem(treinos) }
 }

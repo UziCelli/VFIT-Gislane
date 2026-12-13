@@ -7,7 +7,7 @@ const max = (linhas: AplicacaoMetodo[], campo: (m: AplicacaoMetodo) => number | 
   Math.max(0, ...linhas.map((m) => campo(m) ?? 0))
 
 // §4 — o escopo cobre a série `pos`?
-function cobre(m: AplicacaoMetodo, pos: number, n: number): boolean {
+export function cobre(m: AplicacaoMetodo, pos: number, n: number): boolean {
   if (m.escopo === 'Todas as séries') return true
   if (m.escopo === 'Série específica') return pos === m.serie
   const k = Number(m.escopo.split(' ')[1]) // 'Primeiras 2 séries' → 2

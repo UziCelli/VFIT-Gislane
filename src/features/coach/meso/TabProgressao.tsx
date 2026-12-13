@@ -18,6 +18,7 @@ import GraficoVolume from './GraficoVolume'
 import GraficoVolumeHistorico from './GraficoVolumeHistorico'
 import { blocosHistorico, resumo } from './resumoVolume'
 import { Botao, campoBase, Cartao, CampoNumero } from '../../../ui'
+import { gravarPropria, linhasDoPadrao } from './progressaoPropria'
 
 type Modo = 'prog' | 'red' | 'pol'
 
@@ -34,14 +35,17 @@ export default function TabProgressao({ mesoId, alunoId, meso, onAtualizar, prop
   const padrao = meso.progressao.padrao ?? meso.progressao.auxiliares
   const proprias = meso.progressaoExercicio ?? {}
   const setPadrao = (l: (number | null)[][]) => onAtualizar({ progressao: { ...meso.progressao, padrao: l } })
-  const setProprio = (slotId: string, l: (number | null)[][]) => onAtualizar({ progressaoExercicio: { ...proprias, [slotId]: l } })
+  // Só a edição grava (#368): abrir/fechar não cria linha; voltar a igualar o padrão apaga a linha própria.
+  const editarProprio = (slotId: string, l: (number | null)[][], iso: boolean) => {
+    const novas = gravarPropria(proprias, slotId, l, iso ? null : linhasDoPadrao(meso.semanas, padrao, false))
+    if (novas) onAtualizar({ progressaoExercicio: novas })
+  }
   const voltarPadrao = (slotId: string) => {
     const { [slotId]: _, ...resto } = proprias
     onAtualizar({ progressaoExercicio: resto })
   }
   const [aberto, setAberto] = useState<string | null>(null)
   const vazia = () => Array.from({ length: 6 }, () => null)
-  const deSemana = (l: (number | null)[][], w: number) => l[w] ?? padrao[w] ?? vazia()
 
   return (
     <div className="space-y-4">
@@ -61,11 +65,11 @@ export default function TabProgressao({ mesoId, alunoId, meso, onAtualizar, prop
           {slots.map((slot) => {
             const iso = isometrico(slot)
             const propria = proprias[slot.slotId]
-            if (!propria)
+            if (!propria && aberto !== slot.slotId)
               return (
                 <div key={slot.slotId} className="flex items-center justify-between gap-2 border-t border-slate-800 pt-2 first:border-0 first:pt-0">
                   <span className="min-w-0 break-words text-sm">{slot.nome}</span>
-                  <Botao className="shrink-0" onClick={() => { setProprio(slot.slotId, iso ? progressaoIsometrica(meso.semanas) : padrao.map((l) => [...l])); setAberto(slot.slotId) }}>
+                  <Botao className="shrink-0" onClick={() => setAberto(slot.slotId)}>
                     Personalizar
                   </Botao>
                 </div>
@@ -88,9 +92,9 @@ export default function TabProgressao({ mesoId, alunoId, meso, onAtualizar, prop
                 onFechar={() => setAberto(null)}
                 titulo={slot.nome}
                 unidade={iso ? 's' : 'reps'}
-                linhas={Array.from({length: meso.semanas}, (_, w) => propria[w] ?? (iso ? linhaIsometrica() : deSemana(propria, w)))}
-                onLinhas={(l) => setProprio(slot.slotId, l)}
-                acao={{ rotulo: iso ? 'Restaurar 3 × 30 s' : 'Voltar ao padrão', fazer: () => confirm('Isso apaga a personalização deste exercício. Continuar?') && (iso ? setProprio(slot.slotId, progressaoIsometrica(meso.semanas)) : (voltarPadrao(slot.slotId), setAberto(null))) }}
+                linhas={Array.from({ length: meso.semanas }, (_, w) => propria?.[w] ?? (iso ? linhaIsometrica() : [...(padrao[w] ?? vazia())]))}
+                onLinhas={(l) => editarProprio(slot.slotId, l, iso)}
+                acao={{ rotulo: iso ? 'Restaurar 3 × 30 s' : 'Voltar ao padrão', fazer: () => !propria ? setAberto(null) : confirm('Isso apaga a personalização deste exercício. Continuar?') && (iso ? editarProprio(slot.slotId, progressaoIsometrica(meso.semanas), true) : (voltarPadrao(slot.slotId), setAberto(null))) }}
               />
             )
           })}

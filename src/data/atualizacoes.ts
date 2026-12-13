@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-13-painel-coach-por-acao', // #379, Publicar 5971497 nas duas marcas (run 49122478606)
+    data: '2026-12-13',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Início e Alunos por ação',
+        texto: 'Início deixa Treino presencial e Agenda de hoje no topo e reúne as pendências por aluno. Em Alunos, use a busca, os filtros de modalidade e pendência e o menu Gerenciar.',
+        onde: 'Início, logo abaixo da saudação. Menu Alunos → Gerenciar para Planos, Leads e Aviso para todos.',
+      },
+    ],
+  },
+  {
     id: '2026-12-13-melhorias-editor-e-treino', // #371/#372/#365/#364/#375/#363; Publicar 49058845526/49059112889/49059453161/49060781508/49061423114/49062022227
     data: '2026-12-13',
     notas: [

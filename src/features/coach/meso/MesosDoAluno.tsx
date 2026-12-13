@@ -23,6 +23,8 @@ import { useAnamnesesDoAluno } from '../../anamnese/AnamneseCoach'
 import { maisRecente, sinaisAtencao } from '../../../lib/anamnese'
 import ImportarPlanilha from './ImportarPlanilha'
 import { mesoPadrao } from './mesoPadrao'
+import { usePlanos } from '../../../lib/usePlanos'
+import { modalidadeAluno } from '../../../lib/modalidade'
 
 type RegistroHoje = { semana: number; treino: number; realizado?: boolean; inicioEm?: Timestamp | null; realizadoEm?: Timestamp | null; atualizadoEm?: Timestamp | null }
 
@@ -33,6 +35,7 @@ const dataBr = (iso: string) => {
 
 export default function MesosDoAluno({ uid }: { uid: string }) {
   const aluno = useDoc<Usuario>(doc(db, 'usuarios', uid))
+  const planos = usePlanos().dados
   const mesosQ = useMemo(() => query(collection(db, 'mesos'), where('alunoId', '==', uid)), [uid])
   const mesos = useLista<MesoSalvo>(mesosQ)
   const semInternet = useSemInternet()
@@ -84,12 +87,6 @@ export default function MesosDoAluno({ uid }: { uid: string }) {
       </Pagina>
     )
 
-  const botaoPresencial = (
-    <Botao tipo="destaque" className="inline-flex items-center gap-1.5" onClick={() => ir(`/aluno/${uid}/presencial`)}>
-      <IcPlay className="size-4" />
-      Treino presencial
-    </Botao>
-  )
   const semMeso = !mesos.carregando && mesos.dados.length === 0
 
   return (
@@ -106,8 +103,6 @@ export default function MesosDoAluno({ uid }: { uid: string }) {
       <Msg>{aviso && <p className="mb-3 text-sm text-green-400">{aviso}</p>}</Msg>
       <Painel aberto={mais}>
         <div className="mb-3 flex flex-wrap gap-2">
-          <Botao onClick={() => ir(`/aluno/${uid}/evolucao`)}>Evolução</Botao>
-          <Botao onClick={() => ir(`/aluno/${uid}/historico`)}>Histórico</Botao>
           <Botao onClick={() => ir(`/aluno/${uid}/registros`)}>Check-in e cardio</Botao>
           <Botao onClick={() => ir(`/aluno/${uid}/avaliacoes`)}>Avaliação física</Botao>
           <Botao onClick={() => ir(`/aluno/${uid}/fisio`)}>Físio · orientações</Botao>
@@ -115,10 +110,18 @@ export default function MesosDoAluno({ uid }: { uid: string }) {
             Anamnese
             {atencao && <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-xs font-semibold text-amber-300">Atenção</span>}
           </Botao>
-          {!semMeso && <Botao onClick={() => setImportando((v) => !v)}>Importar da planilha</Botao>}
           {!semMeso && <Botao onClick={novoMeso}>Novo mesociclo</Botao>}
         </div>
       </Painel>
+      <div className="mb-3 flex flex-wrap items-start gap-2">
+        <Botao onClick={() => ir(`/aluno/${uid}/historico`)}>Histórico</Botao>
+        <Botao onClick={() => ir(`/aluno/${uid}/evolucao`)}>Evolução</Botao>
+        {!semMeso && (
+          <MaisAcoes>
+            <Botao onClick={() => setImportando((v) => !v)}>Importar da planilha</Botao>
+          </MaisAcoes>
+        )}
+      </div>
       {aluno.dados?.presencial && <DarAcesso id={uid} />}
       <Painel aberto={importando}>
         {importando && <ImportarPlanilha uid={uid} qtdMesos={mesos.dados.length} onFechar={() => setImportando(false)} />}
@@ -128,10 +131,10 @@ export default function MesosDoAluno({ uid }: { uid: string }) {
       {mesos.carregando || (
         <div className="space-y-3">
           {agora ? (
-            <CartaoAgora doc={agora.doc} presencial={botaoPresencial} />
+            <CartaoAgora doc={agora.doc} presencialAluno={!!aluno.dados && modalidadeAluno(aluno.dados, planos) === 'presencial'} />
           ) : (
             <div className="flex flex-wrap gap-2">
-              {botaoPresencial}
+              {botaoPresencial(uid, 'destaque')}
             </div>
           )}
           {semMeso && (
@@ -174,8 +177,26 @@ export default function MesosDoAluno({ uid }: { uid: string }) {
   )
 }
 
+const botaoPresencial = (uid: string, tipo: 'destaque' | 'secundario') => (
+  <Botao tipo={tipo} className="inline-flex items-center gap-1.5" onClick={() => ir(`/aluno/${uid}/presencial`)}>
+    <IcPlay className="size-4" />
+    Treino presencial
+  </Botao>
+)
+
+// Ações raras ou destrutivas: recolhidas até o coach pedir. As confirmações seguem nos próprios botões.
+function MaisAcoes({ children }: { children: ReactNode }) {
+  const [aberto, setAberto] = useState(false)
+  return (
+    <div className="w-full">
+      <Botao className="min-h-11" aria-expanded={aberto} onClick={() => setAberto((v) => !v)}>Mais ações</Botao>
+      <Painel aberto={aberto} className="mt-2 flex flex-wrap gap-2">{children}</Painel>
+    </div>
+  )
+}
+
 // Ciclo que o aluno vê hoje: semana, fim calculado, treino de hoje e os atalhos principais.
-function CartaoAgora({ doc: d, presencial }: { doc: MesoSalvo & { id: string }; presencial: ReactNode }) {
+function CartaoAgora({ doc: d, presencialAluno }: { doc: MesoSalvo & { id: string }; presencialAluno: boolean }) {
   const registros = useLista<RegistroHoje>(useMemo(() => query(collection(db, 'registros'), where('mesoId', '==', d.id)), [d.id]))
   const [excluindo, setExcluindo] = useState(false)
   const meso = docParaMeso(d)
@@ -198,11 +219,23 @@ function CartaoAgora({ doc: d, presencial }: { doc: MesoSalvo & { id: string }; 
         <p key={t} className="mt-1 text-sm text-green-400">Treino {t} de hoje: {s === 'feito' ? 'feito' : 'em andamento'}</p>
       ))}
       <div className="mt-3 flex flex-wrap gap-2">
-        <Botao tipo="primario" onClick={() => ir(`/meso/${d.id}`)}>Editar treino</Botao>
-        <Botao onClick={() => ir(`/meso/${d.id}/semana/${semana}`)}>Ver o que ele fez</Botao>
+        {/* #378: ação principal pela modalidade (lib/modalidade.ts): Presencial abre o treino presencial; Híbrida e Online, o editor. */}
+        {presencialAluno ? (
+          <>
+            {botaoPresencial(d.alunoId, 'destaque')}
+            <Botao onClick={() => ir(`/meso/${d.id}`)}>Editar treino</Botao>
+          </>
+        ) : (
+          <>
+            <Botao tipo="primario" onClick={() => ir(`/meso/${d.id}`)}>Editar treino</Botao>
+            {botaoPresencial(d.alunoId, 'secundario')}
+          </>
+        )}
+        <Botao onClick={() => ir(`/meso/${d.id}/semana/${semana}`)}>Ver e editar a semana</Botao>
         {cicloTerminou(meso, agora) && <Botao onClick={() => ir(`/meso/${d.id}/relatorio`)}>Relatório</Botao>}
-        {presencial}
-        <Botao tipo="perigo" onClick={() => setExcluindo((v) => !v)}>Excluir</Botao>
+        <MaisAcoes>
+          <Botao tipo="perigo" onClick={() => setExcluindo((v) => !v)}>Excluir</Botao>
+        </MaisAcoes>
       </div>
       <Painel aberto={excluindo}>
         <ConfirmarExclusao meso={d} onFechar={() => setExcluindo(false)} />
@@ -248,12 +281,14 @@ function CartaoProximo({ uid, atual, prox, onMontar, onErro }: { uid: string; at
       )}
       <div className="mt-3 flex flex-wrap gap-2">
         <Botao onClick={() => ir(`/meso/${prox.id}`)}>Editar</Botao>
-        <Botao
-          onClick={() => confirm('Começar hoje? O ciclo atual sai da tela do aluno e ele passa a ver este.') && mudarInicio(dataSP(new Date()))}
-        >
-          Começar hoje
-        </Botao>
-        <Botao tipo="perigo" onClick={() => setExcluindo((v) => !v)}>Excluir</Botao>
+        <MaisAcoes>
+          <Botao
+            onClick={() => confirm('Começar hoje? O ciclo atual sai da tela do aluno e ele passa a ver este.') && mudarInicio(dataSP(new Date()))}
+          >
+            Começar hoje
+          </Botao>
+          <Botao tipo="perigo" onClick={() => setExcluindo((v) => !v)}>Excluir</Botao>
+        </MaisAcoes>
       </div>
       <Painel aberto={excluindo}>
         <ConfirmarExclusao meso={prox} onFechar={() => setExcluindo(false)} />

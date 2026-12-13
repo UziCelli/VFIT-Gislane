@@ -255,6 +255,7 @@ test('aluno presencial vira aluno com app sem perder o meso; e cria aluno com ap
 
   // Excluir mesociclo: Cancelar mantém; "Sim, excluir" apaga o meso e as cargas dele.
   expect(await lerDoc(`registros/${mesoId}_s01_t1`)).not.toBeNull()
+  await page.getByRole('button', { name: 'Mais ações' }).last().click()
   await page.getByRole('button', { name: 'Excluir' }).click()
   await expect(page.getByText('O aluno já registrou 1 treino neste mesociclo.', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Cancelar' }).click()

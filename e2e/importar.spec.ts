@@ -21,8 +21,9 @@ test('coach importa um mesociclo da planilha', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
   await page.goto(`/#/aluno/${alunoId}`)
 
-  async function importar() {
-    await page.getByRole('button', { name: 'Mais' }).click()
+  async function importar(comMeso = false) {
+    // Sem meso, "Importar da planilha" já está à vista; com meso, fica em "Mais ações".
+    if (comMeso) await page.getByRole('button', { name: 'Mais ações' }).first().click()
     await page.getByRole('button', { name: 'Importar da planilha' }).click()
     await page.getByLabel('Planilha (.xlsx)').setInputFiles({ name: 'treino.xlsx', mimeType: TIPO, buffer })
   }
@@ -59,7 +60,7 @@ test('coach importa um mesociclo da planilha', async ({ page }) => {
   expect((await lerDoc(`registros/${mesoId}_s01_t1`))?.fields).toMatchObject({ alunoId: { stringValue: alunoId }, realizado: { booleanValue: true } })
 
   await page.goto(`/#/aluno/${alunoId}`)
-  await importar()
+  await importar(true)
   await page.getByLabel('Nome do mesociclo').fill('Mesociclo 7')
   await expect(previa).toBeVisible()
   await page.getByRole('button', { name: 'Importar', exact: true }).click()

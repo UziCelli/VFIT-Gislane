@@ -195,3 +195,39 @@ test('fila com erro: pausa, anamnese e fim do meso continuam acessíveis', async
     await aplicar(regras)
   }
 })
+
+// Ficha (#378, etapa 3): Histórico e Evolução à vista; ação principal do ciclo pela modalidade; Excluir só em Mais ações.
+test('ficha: atalhos à vista, ação principal pela modalidade e exclusão recolhida', async ({ browser }) => {
+  await limparEmuladores()
+  await criarCoach(COACH.nome, COACH.email, senha)
+  await gravarDoc('planos/p-mensal', { nome: 'Mensal 2x', tipo: 'mensal', aulasSemana: 2, remarcacoesSemana: 1, ativo: true })
+  await gravarDoc('planos/p-online', { nome: 'Consultoria online', tipo: 'online', ativo: true })
+  await aluno('ana-mensal', 'Ana Mensal', { planoId: 'p-mensal' })
+  await aluno('caio-online', 'Caio Online', { planoId: 'p-online' })
+  const w = { w1: [8, 8, 8, null, null, null], w2: [8, 8, 8, null, null, null] }
+  for (const alunoId of ['ana-mensal', 'caio-online']) await criarMeso({
+    alunoId, nome: 'Meso Atual', frequencia: 2, semanas: 6, inicio: hojeSaoPaulo(), pausaS: 60,
+    divisao: { t1: [{ slotId: 'a', nome: 'Desenvolvimento Militar Barra' }], t2: [{ slotId: 'a', nome: 'Rosca Direta Barra' }] },
+    progressao: { principais: w, auxiliares: w },
+  })
+  const ctx = await browser.newContext({ viewport: { width: 320, height: 700 }, hasTouch: true, isMobile: true })
+  const page = await ctx.newPage()
+  await entrar(page)
+  const destaque = async (nome: string) => (await page.getByRole('button', { name: nome, exact: true }).first().getAttribute('class')) ?? ''
+  await page.goto('/#/aluno/ana-mensal')
+  await expect(page.getByRole('button', { name: 'Histórico', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Evolução', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Ver e editar a semana' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Excluir' })).toHaveCount(0)
+  expect(await destaque('Treino presencial')).toContain('bg-amber-400') // presencial: Treino presencial em destaque
+  expect(await destaque('Editar treino')).not.toMatch(/bg-amber-400|bg-marca-500/) // e o editor fica neutro
+  await print(page, 'ficha-presencial-320')
+  await page.getByRole('button', { name: 'Mais ações' }).last().click()
+  await expect(page.getByRole('button', { name: 'Excluir' })).toBeVisible()
+  await page.goto('/#/aluno/caio-online')
+  await expect(page.getByRole('button', { name: 'Editar treino' })).toBeVisible()
+  expect(await destaque('Editar treino')).toContain('bg-marca-500') // online: o editor é a ação principal
+  expect(await destaque('Treino presencial')).not.toContain('bg-amber-400')
+  expect(await semRolagemLateral(page)).toBe(true)
+  await ctx.close()
+})

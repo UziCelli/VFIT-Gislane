@@ -254,7 +254,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
           <>
             <CampoNumero rotulo="% por semana" min={0} valor={pctSemana} onConfirmar={(n) => onAtualizar({ progressaoPct: n })} />
             <CampoNumero rotulo="Limite de reps por série" min={1} valor={meso.limiteReps ?? 15} onConfirmar={(n) => onAtualizar({ limiteReps: n })} />
-            <CampoNumero rotulo="Teto de séries por exercício" min={1} max={6} valor={meso.tetoSeries ?? 6} onConfirmar={(n) => onAtualizar({ tetoSeries: n })} />
+            <CampoNumero rotulo="Teto de séries por exercício — vazio = sem teto" min={1} max={6} vazio="undefined" valor={meso.tetoSeries} onConfirmar={(n) => onAtualizar({ tetoSeries: n })} />
             <p className="col-span-2 text-xs text-slate-400">{meso.tetoSeries == null ? 'Sem teto definido: a progressão distribui como antes (até 6 séries). Escolha um valor para usar séries com reps iguais ou pares. ' : 'Ficha com mais séries que o teto é mantida: só não ganha série nova. '}Vale no próximo cálculo; o que já foi aplicado não muda.</p>
           </>
         )}

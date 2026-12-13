@@ -42,7 +42,8 @@ export function ajustarSeriesTeto(
   const n0 = atual.length
   if (n0 === 0) return { linha: saida, meta }
   const total = somaLinha(atual)
-  const alvo = Math.max(n0, sentido > 0 ? Math.ceil(arred9(meta)) : sentido < 0 ? Math.floor(arred9(meta)) : total)
+  // Na progressão o volume nunca cai: se as reps pareadas adiantaram volume, ele fica até a meta alcançá-lo.
+  const alvo = Math.max(n0, sentido > 0 ? Math.max(total, Math.ceil(arred9(meta))) : sentido < 0 ? Math.floor(arred9(meta)) : total)
   const nMax = Math.max(n0, Math.min(Math.round(teto), 6))
   let n = n0
   while (Math.ceil(alvo / n) > limite && n < nMax) n++
@@ -70,6 +71,22 @@ function distribuir(soma: number, n: number, saida: Linha): Linha {
   const sobra = soma - base * n
   for (let i = 0; i < n; i++) saida[i] = base + (i < sobra ? 1 : 0)
   return saida
+}
+
+// Semanas 2… a partir de `inicial`, `pct`% por semana sobre a meta acumulada (sem arredondar), respeitando o teto de
+// séries quando o meso tem `tetoSeries`; sem ele, o cálculo de sempre. Usado ao continuar um ciclo do pico (#383).
+export function subirSemanas(meso: Meso, inicial: Linha, semanas: number, pct: number, limite: number): Linha[] {
+  const linhas: Linha[] = [[...inicial]]
+  let meta = somaLinha(inicial)
+  for (let w = 1; w < semanas; w++) {
+    if (meso.tetoSeries == null) linhas.push(ajustarSeries(linhas[w - 1], pct, limite))
+    else {
+      const r = ajustarSeriesTeto(linhas[w - 1], arred9((meta * (100 + pct)) / 100), limite, meso.tetoSeries, Math.sign(pct))
+      linhas.push(r.linha)
+      meta = r.meta
+    }
+  }
+  return linhas
 }
 
 // Um passo de `pct`% sobre a linha, com teto quando o meso tem `tetoSeries`; sem ele, o cálculo de sempre.

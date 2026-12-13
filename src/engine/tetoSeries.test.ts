@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { continuarDoPico } from './continuarMeso'
 import { aplicarNaBase } from './receita'
 import type { Meso, OpReceita, Slot } from './tipos'
 import { ajustarSeries, ajustarSeriesTeto, progressaoAutomatica, reduzirVolume } from './volume'
@@ -94,6 +95,14 @@ describe('progressaoAutomatica com teto', () => {
     const a = progressaoAutomatica(m, { pct: 5, de: 2, ate: 6, alvo: todos })
     expect(progressaoAutomatica(m, { pct: 5, de: 2, ate: 6, alvo: todos })).toEqual(a)
   })
+  it('nunca devolve volume já prescrito: reps pareadas adiantadas ficam até a meta alcançar', () => {
+    const doze = () => Array.from({ length: 12 }, () => L(8, 8, 8))
+    // 3×8, teto 4, +1%/semana: S2 vira 9–9–8 (26); antes, S3 caía para 9–8–8 (25)
+    const m = mesoCom(L(8, 8, 8), { tetoSeries: 4, semanas: 12, progressao: { principais: doze(), auxiliares: doze(), padrao: doze() } })
+    const w = progressaoAutomatica(m, { pct: 1, de: 2, ate: 12, alvo: todos }).progressao.padrao!
+    for (let i = 1; i < w.length; i++) expect(soma(w[i])).toBeGreaterThanOrEqual(soma(w[i - 1]))
+    expect(soma(w[11])).toBeGreaterThan(24)
+  })
   it('não toca o que está fora do alvo', () => {
     const m = mesoCom(L(8, 8, 8), { tetoSeries: 4, progressaoExercicio: { A: Array.from({ length: 6 }, () => L(7, 7)) } })
     const r = progressaoAutomatica(m, { pct: 5, de: 2, ate: 6, alvo: { tipo: 'treino', treino: 1 } })
@@ -129,5 +138,26 @@ describe('receita e compatibilidade', () => {
     // mudar o teto do meso depois não altera o que a receita faz até novo cálculo
     const b = aplicarNaBase({ ...a, tetoSeries: 2 }, { ...prog, teto: 4, pct: 5 })
     expect(b.progressao).toEqual(a.progressao)
+  })
+})
+
+describe('continuarDoPico com teto', () => {
+  const ciclo = (pico: (number | null)[], extra: Partial<Meso> = {}) => mesoCom(pico, { semanas: 4, ...extra })
+  it('herda o teto do anterior e não abre série além dele', () => {
+    const novo = { ...ciclo(L(8, 8, 8)), tetoSeries: 4 }
+    const r = continuarDoPico(ciclo(L(15, 15, 15, 15), { tetoSeries: 4, limiteReps: 15 }), novo)
+    expect(r.tetoSeries).toBe(4)
+    for (const l of r.progressao.padrao!) expect(l.filter((x) => x != null).length).toBeLessThanOrEqual(4)
+    expect(r.progressao.padrao![1]).toEqual(L(15, 15, 15, 15)) // pico 4×15, limite 15: trava, sem 5ª série
+  })
+  it('ciclo anterior sem teto continua sem teto, mesmo se o novo vier com teto', () => {
+    const r = continuarDoPico(ciclo(L(15, 15, 15, 15)), { ...ciclo(L(8, 8, 8)), tetoSeries: 4 })
+    expect(r.tetoSeries).toBeUndefined()
+    expect(r.progressao.padrao![1]).toEqual(ajustarSeries(L(15, 15, 15, 15), 5, 15))
+  })
+  it('override por exercício também respeita o teto herdado', () => {
+    const anterior = ciclo(L(8, 8, 8), { tetoSeries: 4, progressaoExercicio: { A: Array.from({ length: 4 }, () => L(15, 15, 15, 15)) } })
+    const r = continuarDoPico(anterior, ciclo(L(8, 8, 8)))
+    for (const l of r.progressaoExercicio!.A) expect(l.filter((x) => x != null).length).toBeLessThanOrEqual(4)
   })
 })

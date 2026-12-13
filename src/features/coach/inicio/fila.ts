@@ -4,14 +4,14 @@
 // Ordem (auditoria mobile, 05/12/2026): segurança antes de liberar treino → alunos sem plano → vencimentos e retornos.
 // Na segurança: pausado → anamnese com atenção → falta anamnese → anamnese nova → atualizar anamnese.
 
-import { modalidadeAluno } from '../../../lib/modalidade'
+import { modalidadeAluno, type ModalidadeAluno } from '../../../lib/modalidade'
 import type { TipoPlano } from '../../../lib/planos'
 
-export type Modalidade = 'todos' | 'presencial' | 'online'
+export type Modalidade = 'todos' | ModalidadeAluno
 export type Nivel = 0 | 1 | 2 | 3 // 0 segurança · 1 sem plano · 2 ciclo acabando · 3 pagamento
 // rotulo: verbo curto da ação, mostrado no botão/link à direita da linha.
 export type Acao = { texto: string; rotulo: string; href: string; nivel: Nivel; peso: number }
-export type LinhaFila = { alunoId: string; nome: string; presencial: boolean; acoes: Acao[] }
+export type LinhaFila = { alunoId: string; nome: string; modalidade: ModalidadeAluno; acoes: Acao[] }
 
 export type EntradaFila = {
   alunos: { id: string; nome: string; status: string; presencial?: boolean; planoId?: string; pagamentoInformadoEm?: unknown }[]
@@ -44,9 +44,9 @@ export function montarFila(e: EntradaFila): LinhaFila[] {
   return [...porAluno.entries()]
     .map(([id, acoes]) => {
       const a = ativos.get(id)!
-      return { alunoId: id, nome: a.nome, presencial: modalidadeAluno(a, e.planos) === 'presencial', acoes: [...acoes].sort((x, y) => x.nivel - y.nivel || x.peso - y.peso) }
+      return { alunoId: id, nome: a.nome, modalidade: modalidadeAluno(a, e.planos), acoes: [...acoes].sort((x, y) => x.nivel - y.nivel || x.peso - y.peso) }
     })
     .sort((x, y) => chave(x.acoes).nivel - chave(y.acoes).nivel || chave(x.acoes).peso - chave(y.acoes).peso || x.nome.localeCompare(y.nome, 'pt-BR'))
 }
 
-export const filtrarFila = (fila: LinhaFila[], m: Modalidade) => (m === 'todos' ? fila : fila.filter((l) => l.presencial === (m === 'presencial')))
+export const filtrarFila = (fila: LinhaFila[], m: Modalidade) => (m === 'todos' ? fila : fila.filter((l) => l.modalidade === m))

@@ -11,7 +11,7 @@ import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useHoje, useLista, useSemInternet, useValorAtrasado } from '../../../lib/hooks'
 import { ir, trocarRota, useConsulta } from '../../../rota'
 import { usePlanos } from '../../../lib/usePlanos'
-import { modalidadeAluno, type ModalidadeAluno } from '../../../lib/modalidade'
+import { MODALIDADES, modalidadeAluno, type ModalidadeAluno } from '../../../lib/modalidade'
 import { aulasDoAluno, temAulas, textoPacoteCoach, tipoDoPlano, type PlanoComId } from '../../../lib/planos'
 import { DURACAO_PADRAO, anoMesSP, aulasDoPacote, lerPacote, aulasNoMes, nomeMes, rotuloDia, situacaoPacote } from '../../../lib/aulas'
 import { useDesmarcacoes, useHorariosCoach, useReposicoes, useSincronizarOcupacao, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
@@ -92,7 +92,6 @@ const FILTROS: [FiltroMeso, string][] = [
 type Pendencia = FiltroMeso | 'acesso' | 'pix'
 const PENDENCIAS: [Pendencia, string][] = [...FILTROS, ['acesso', 'Acesso'], ...(PIX ? [['pix', 'Pix informado'] as [Pendencia, string]] : [])]
 const ehMeso = (p: Pendencia): p is FiltroMeso => FILTROS.some(([f]) => f === p)
-const MODALIDADES: [ModalidadeAluno | 'todos', string][] = [['todos', 'Todos'], ['presencial', 'Presencial'], ['online', 'Online']]
 
 // Ordem padrão (vencimento): aguardando primeiro, depois quem vence antes; o resto por nome.
 function comparar(a: Aluno, b: Aluno) {
@@ -238,7 +237,7 @@ export default function Alunos() {
   }
   const modalidadeDe = (a: Aluno) => modalidadeAluno(a, planos)
   const contagem = Object.fromEntries(PENDENCIAS.map(([f]) => [f, alunos.filter((a) => a.status !== 'arquivado' && marcaPendencia(a, f)).length])) as Record<Pendencia, number>
-  const contagemModalidade = { todos: 0, presencial: 0, online: 0 }
+  const contagemModalidade = { todos: 0, presencial: 0, hibrida: 0, online: 0 }
   for (const a of alunos) if (a.status !== 'arquivado') { contagemModalidade.todos++; contagemModalidade[modalidadeDe(a)]++ }
   const filtroAtivo = !arquivados && !(mesos.carregando && filtro && ehMeso(filtro)) ? filtro : null
   const modalidadeAtiva = arquivados ? 'todos' : modalidade

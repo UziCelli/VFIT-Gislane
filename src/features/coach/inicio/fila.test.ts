@@ -50,4 +50,10 @@ describe('fila "O que fazer agora"', () => {
     expect(filtrarFila(f, 'presencial').map((l) => l.nome)).toEqual(['Ana'])
     expect(filtrarFila(f, 'online').map((l) => l.nome)).toEqual(['Bia'])
   })
+  it('consultoria híbrida tem filtro próprio', () => {
+    const f = montarFila(base({ alunos: [aluno('Ana', { planoId: 'h' }), aluno('Bia', { planoId: 'o' })], planos: [{ id: 'h', tipo: 'hibrida' }, { id: 'o', tipo: 'online' }], semCiclo: ['Ana', 'Bia'] }))
+    expect(filtrarFila(f, 'hibrida').map((l) => l.nome)).toEqual(['Ana'])
+    expect(filtrarFila(f, 'online').map((l) => l.nome)).toEqual(['Bia'])
+    expect(filtrarFila(f, 'presencial')).toEqual([])
+  })
 })

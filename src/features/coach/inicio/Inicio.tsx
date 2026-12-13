@@ -24,6 +24,7 @@ import { EscolherAluno } from '../presencial/Presencial'
 import { anamnesesNovas, anamnesesPendentes, lerAnamnese, pausadoSaude, sinaisAtencao, type Anamnese } from '../../../lib/anamnese'
 import { Quadro } from '../../../vidro'
 import { usePlanos } from '../../../lib/usePlanos'
+import { MODALIDADES } from '../../../lib/modalidade'
 import { useDores } from '../../fisio/useDores'
 import { useOrientacoes } from '../../fisio/useOrientacoes'
 import { prioridadesTreino } from './prioridades'
@@ -422,7 +423,6 @@ function CartaoExecucoes() {
 
 // Topo do Início: as 3 ações mais urgentes, uma linha por aluno (fila.ts decide a ordem). O resto fica em "Ver todas";
 // os avisos detalhados continuam mais abaixo. Destaque neutro: a cor fica para os avisos de origem.
-const MODALIDADES: [Modalidade, string][] = [['todos', 'Todos'], ['presencial', 'Presencial'], ['online', 'Online']]
 function FilaAgora({ fila, carregando, erro, acab, prox }: { fila: LinhaFila[]; carregando: boolean; erro: boolean; acab: Map<string, Acabando>; prox: Prox }) {
   const [modo, setModo] = useState<Modalidade>('todos')
   const [todas, setTodas] = useState(false)

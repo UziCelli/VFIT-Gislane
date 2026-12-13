@@ -6,6 +6,96 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-13-melhorias-editor-e-treino', // #371/#372/#365/#364/#375/#363; Publicar 49058845526/49059112889/49059453161/49060781508/49061423114/49062022227
+    data: '2026-12-13',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Ajuste o volume de vários treinos de uma vez',
+        texto: 'Escolha só os treinos que quer alterar, mesmo que não sejam consecutivos. A prévia mostra o que vai mudar antes de aplicar.',
+        onde: 'Editor do mesociclo → Progressão → Ajustar volume → Onde → Escolher treinos.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Reordene trocas e adições',
+        texto: 'Mova um exercício adicionado ou substituído para cima ou para baixo sem alterar as semanas fora da edição.',
+        onde: 'Editor do mesociclo → Divisão → Trocas e adições → Subir ou Descer.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Volte ao padrão sem abrir exercício por exercício',
+        texto: 'Restaure a progressão de um exercício, de um treino inteiro ou de todos os treinos da ficha, com uma confirmação por ação.',
+        onde: 'Editor do mesociclo → Progressão → Voltar ao padrão no exercício, no treino ou em todos.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Aviso ao adicionar método a uma semana já iniciada',
+        texto: 'O editor avisa quando uma semana não recebe o novo método porque a sessão já foi iniciada ou ajustada no Presencial.',
+        onde: 'Editor do mesociclo → Métodos → abra o método e confira as semanas selecionadas.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Prescreva isometrias acima de 60 segundos',
+        texto: 'Agora é possível escolher tempos mais longos para uma série isométrica, sem arredondar as prescrições antigas.',
+        onde: 'Editor do mesociclo → Progressão → abra um exercício isométrico.',
+      },
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Registre os segundos que você fez',
+        texto: 'No timer de isometria, toque em Registrar para salvar o tempo realizado. Se o alvo era 30 s e faltavam 16 s, o app salva 14 s e confirma a série.',
+        onde: 'Na execução do treino → cronômetro da série isométrica → Registrar.',
+      },
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Confirme uma série por vez',
+        texto: 'Use o OK de cada série. Ao confirmar a última, o card do exercício recolhe. Toque em Abrir para consultar ou corrigir as séries.',
+        onde: 'Na execução do treino → botão S1, S2 ou o número da série no card.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-12-personalizacao-e-blocos', // #373/#374; Publicar 49056993455/49056985049
+    data: '2026-12-12',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Abrir exercício não personaliza a progressão',
+        texto: 'Você pode abrir e fechar a tabela sem gerar uma alteração. O selo Personalizado só aparece quando você altera os valores do exercício.',
+        onde: 'Editor do mesociclo → Progressão → Personalizar.',
+      },
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Veja as partes do Cluster set e do Rest-pause',
+        texto: 'Expanda a série prescrita para ver os blocos do Cluster set ou as minisséries do Rest-pause, com as pausas entre eles.',
+        onde: 'Na execução do treino → toque no botão de blocos ou minisséries abaixo da série.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-11-conta-presencial-e-feedback', // #351/#356/#357; Publicar 48899467432/48901771349/48901790661
+    data: '2026-12-11',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Veja a versão e as novidades do app',
+        texto: 'Sobre o app mostra qual versão está em uso e as mudanças que valem para você.',
+        onde: 'Conta → Sobre o app.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Minimize o Presencial sem encerrar',
+        texto: 'Use a seta para baixo para sair da tela do treino e toque na bolha para voltar.',
+        onde: 'Presencial → seta para baixo entre Aluno e Encerrar.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Controle da campanha de feedback beta',
+        texto: 'Ative ou pause o controle da campanha nesta marca. O controle não dispara convites por si só.',
+        onde: 'Feedbacks → Campanha de beta.',
+      },
+    ],
+  },
+  {
     id: '2026-12-11-treino-segundo-plano', // #346, Publicar 773c250 nas duas marcas
     data: '2026-12-11',
     notas: [

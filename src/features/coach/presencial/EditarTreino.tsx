@@ -16,8 +16,9 @@ export const MAX_EXERCICIOS = 10
 export const DIRETOS: Metodo[] = ['Dropset', 'Rest-pause', 'Clusterset']
 export const SEQUENCIA: Metodo[] = ['Biset', 'Triset', 'Superset', 'Circuito']
 
-export const opcoesSeries = (n: number): [string, Escopo, number?][] => [
+export const opcoesSeries = (n: number, metodo?: Metodo): [string, Escopo, number?][] => [
   ['Todas', 'Todas as séries'],
+  ...(metodo && DIRETOS.includes(metodo) ? [['Última série', 'Última série'] as [string, Escopo]] : []),
   ...Array.from({ length: n }, (_, k): [string, Escopo, number] => [`S${k + 1}`, 'Série específica', k + 1]),
   ...escoposPara(n).filter((e) => e !== 'Todas as séries' && e !== 'Série específica').map((e): [string, Escopo] => [e.replace(' séries', ''), e]),
 ]
@@ -82,15 +83,25 @@ export function EditarExercicio({ meso, mesoId, semana, treino, pos, nome, n, te
             {seriesDe === 'Dropset' && nomesAtuais.includes('Dropset') && (
               // Dropset: liga/desliga em cada série (drop em várias séries); a última ligada não desliga.
               <div className="mb-2 flex flex-wrap gap-1.5">
+                <Botao aria-pressed={atuais.some((x) => x.metodo === 'Dropset' && x.escopo === 'Última série')} onClick={() => {
+                  const drops = atuais.filter((x) => x.metodo === 'Dropset')
+                  const fixas = drops.filter((x) => x.escopo !== 'Última série')
+                  if (fixas.length < drops.length) {
+                    if (fixas.length) aplicar({ ...s, metodos: s.metodos.filter((x) => !drops.includes(x) || x.escopo !== 'Última série') })
+                    return
+                  }
+                  const { serie: _serie, ...modelo } = drops[0]
+                  aplicar({ ...s, metodos: [...s.metodos.filter((x) => !(x.exercicio === pos && x.metodo === 'Dropset')), { ...modelo, escopo: 'Última série' }] })
+                }}>Última série</Botao>
                 {Array.from({ length: n }, (_, k) => k + 1).map((k) => {
-                  const ativo = atuais.some((x) => x.metodo === 'Dropset' && serieDoDrop(x, n) === k)
+                  const ativo = atuais.some((x) => x.metodo === 'Dropset' && x.escopo !== 'Última série' && serieDoDrop(x, n) === k)
                   return <Botao key={k} aria-pressed={ativo} tipo={ativo ? 'primario' : undefined} onClick={() => aplicar(alternarSerieDropset(s, pos, k, n))}>S{k}</Botao>
                 })}
               </div>
             )}
             {seriesDe && seriesDe !== 'Dropset' && nomesAtuais.includes(seriesDe) && (
               <div className="mb-2 flex flex-wrap gap-1.5">
-                {opcoesSeries(n).map(([rotulo, escopo, serie]) => {
+                {opcoesSeries(n, seriesDe).map(([rotulo, escopo, serie]) => {
                   const a = atuais.find((x) => x.metodo === seriesDe)
                   const ativo = a?.escopo === escopo && (escopo !== 'Série específica' || a.serie === serie)
                   return <Botao key={rotulo} aria-pressed={ativo} tipo={ativo ? 'primario' : undefined} onClick={() => aplicar(mudarSeries(s, pos, seriesDe, escopo, serie))}>{rotulo}</Botao>

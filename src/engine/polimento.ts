@@ -2,7 +2,7 @@ import { lerCelula } from './celulaLados'
 import { cargaPolimento } from './degrauPolimento'
 import { isometrico } from './isometria'
 import { emGrupo } from './planoMetodos'
-import { esforcoPolimento, metodosDaSessao, podeSuspenderIntensificadores, prescreverSessao } from './sessao'
+import { esforcoPolimento, metodosDaSessao, prescreverSessao } from './sessao'
 import type { AlvoVolume, ExercicioPrescrito, Meso, PolimentoExercicio, Registros } from './tipos'
 import { fracaoPolimento, type TipoPolimento } from './volume'
 
@@ -217,7 +217,7 @@ function coletarAlvos({ meso, normal, normalEfetivo, h, hoje, alvo, folga, degra
     return efetiva.exercicios.filter(e => selecionado(meso,alvo,t,e)).map(e => {
       const ativos = metodos.filter(m => m.exercicio === e.pos)
       const esforco = !isometrico(e.slot) && (!!folga || (degraus > 0 && cargaElegivel(e, h)))
-      const viraReta = !congelado && !meso.sessoes?.[k] && esforco && podeSuspenderIntensificadores(ativos)
+      const viraReta = !congelado && !meso.sessoes?.[k] && ativos.some(m => !emGrupo(m.metodo))
       return {
         t, k, e, esforco, viraReta, gids: ativos.filter(m => emGrupo(m.metodo) && m.grupo != null).map(m => `${m.metodo}:${m.grupo}`),
         podeMudar: !congelado && !meso.sessoes?.[k],
@@ -390,7 +390,7 @@ function cortarSeries({ c, itens, alvoGrupo, faixa, volume, tempoSimulado }: Gru
     const melhor = opcoes[0]
     const empatadas = opcoes.filter(o => Math.abs(o.erro - melhor.erro) < 1e-8 && Math.abs(o.excessoTreino - melhor.excessoTreino) < 1e-8)
     if (empatadas.length > 1) {
-      // No estimador, mesma série e última rep alteram igualmente a soma e o máximo.
+      // Sem método e com mais de uma série, a economia só depende da pausa e da série retirada; com método (bloco, extras) ou ao zerar o exercício, depende dele.
       const economia = (o: typeof melhor) => {
         const treino = o.x.a.t
         let cache = cacheTempo.get(treino)
@@ -398,7 +398,8 @@ function cortarSeries({ c, itens, alvoGrupo, faixa, volume, tempoSimulado }: Gru
           cache = { base: tempoSimulado(treino), formas: new Map() }
           cacheTempo.set(treino, cache)
         }
-        const forma = `${o.x.reps.length}:${o.x.reps[o.x.reps.length - 1]}`
+        const solo = o.x.a.e.rotulo === '' && o.x.reps.length > 1
+        const forma = `${solo ? `solo|${o.x.a.e.pausaS}` : o.x.a.e.slot.slotId}|${o.x.reps.length}:${o.x.reps[o.x.reps.length - 1]}`
         if (!cache.formas.has(forma)) cache.formas.set(forma, cache.base - tempoSimulado(treino, o.x))
         return cache.formas.get(forma)!
       }

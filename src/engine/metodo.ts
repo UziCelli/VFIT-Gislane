@@ -25,6 +25,13 @@ export function limparMetodo(m: AplicacaoMetodo): AplicacaoMetodo {
   return novo as unknown as AplicacaoMetodo
 }
 
+// Mantém a queda legada para a última série quando a série fixa deixa de existir.
+export function serieDoDrop(m: AplicacaoMetodo, n: number): number {
+  if (m.escopo === 'Série específica') return Math.min(m.serie || n, n)
+  if (m.escopo.startsWith('Primeiras')) return Math.min(Number(m.escopo.split(' ')[1]), n)
+  return n
+}
+
 // Padrões usados quando o campo está vazio (mesmos do editor).
 export const PAUSA_CLUSTER_S = 30
 export const PAUSA_REST_PAUSE_S = 20

@@ -13,7 +13,7 @@ export const totalCerto = (m: Metodo, total: number) => (m === 'Biset' ? total =
 
 // Um método num exercício, nas semanas em que ele está igual. `modelo` = as entradas da primeira semana
 // (Dropset em várias séries = várias entradas); `parceiros` = as outras posições do grupo (Biset…).
-export interface LinhaMetodo { metodo: Metodo; semanas: number[]; modelo: AplicacaoMetodo[]; parceiros: number[] }
+export interface LinhaMetodo { metodo: Metodo; semanas: number[]; modelo: AplicacaoMetodo[]; parceiros: number[]; etapasPorSemana?: Record<number, number> }
 export interface LinhaSalva extends LinhaMetodo { treino: number; pos: number }
 
 // Texto estável da entrada para comparar semanas: sem semana, grupo e exercício; campos vazios não contam.
@@ -40,11 +40,17 @@ export function linhasDoExercicio(metodos: AplicacaoMetodo[], treino: number, po
     unidades.set(chave, { semana: m.semana, metodo: m.metodo, entradas, parceiros })
   }
   const linhas = new Map<string, LinhaMetodo>()
-  for (const u of unidades.values()) {
-    const chave = `${u.metodo}|${u.parceiros.join(',')}|${u.entradas.map(assinatura).sort().join('|')}`
+  for (const u of [...unidades.values()].sort((a, b) => a.semana - b.semana)) {
+    const dinamico = u.metodo === 'Dropset' && u.entradas.length === 1 && u.entradas[0].escopo === 'Última série'
+    const chave = `${u.metodo}|${u.parceiros.join(',')}|${u.entradas.map((e) => assinatura(dinamico ? { ...e, etapas: undefined } : e)).sort().join('|')}`
     const l = linhas.get(chave)
-    if (l) l.semanas.push(u.semana)
-    else linhas.set(chave, { metodo: u.metodo, semanas: [u.semana], modelo: [...u.entradas].sort((a, b) => (a.serie ?? 0) - (b.serie ?? 0)), parceiros: u.parceiros })
+    if (l) {
+      l.semanas.push(u.semana)
+      const etapas = u.entradas[0].etapas ?? 1
+      if (dinamico && l.etapasPorSemana && etapas !== (l.modelo[0].etapas ?? 1)) l.etapasPorSemana[u.semana] = etapas
+    } else {
+      linhas.set(chave, { metodo: u.metodo, semanas: [u.semana], modelo: [...u.entradas].sort((a, b) => (a.serie ?? 0) - (b.serie ?? 0)), parceiros: u.parceiros, ...(dinamico && { etapasPorSemana: {} }) })
+    }
   }
   return [...linhas.values()]
     .map((l) => ({ ...l, semanas: unicos(l.semanas) }))
@@ -82,7 +88,9 @@ export function salvarLinha(metodos: AplicacaoMetodo[], l: LinhaSalva, semanasAn
         for (const p of membros) novas.push(limparMetodo({ ...limpa(l.modelo[0]), semana: w, treino, exercicio: p, metodo, grupo }))
       } else {
         const vistos = new Set<string>()
-        for (const e of l.modelo.map(limpa)) {
+        for (const original of l.modelo.map(limpa)) {
+          const etapas = original.escopo === 'Última série' && metodo === 'Dropset' ? l.etapasPorSemana?.[w] : undefined
+          const e = etapas == null ? original : { ...original, etapas }
           if (vistos.has(assinatura(e))) continue
           vistos.add(assinatura(e))
           novas.push(limparMetodo({ ...e, semana: w, treino, exercicio: pos, metodo }))
@@ -116,8 +124,9 @@ export function seriesTexto(modelo: AplicacaoMetodo[], n: number): string {
   const m = modelo[0]
   if (!m) return ''
   if (m.metodo === 'Dropset') {
-    const ss = unicos(modelo.map((x) => (n > 0 ? serieDoDrop(x, n) : (x.serie ?? 1))))
-    return ss.length > 1 ? `séries ${ss.slice(0, -1).join(', ')} e ${ss[ss.length - 1]}` : `série ${ss[0]}`
+    const ss = unicos(modelo.filter((x) => x.escopo !== 'Última série').map((x) => (n > 0 ? serieDoDrop(x, n) : (x.serie ?? 1))))
+    const fixa = ss.length > 1 ? `séries ${ss.slice(0, -1).join(', ')} e ${ss[ss.length - 1]}` : ss.length ? `série ${ss[0]}` : ''
+    return [fixa, modelo.some((x) => x.escopo === 'Última série') && 'última série'].filter(Boolean).join(' e ')
   }
   return m.escopo === 'Série específica' ? `série ${m.serie ?? 1}` : m.escopo.toLowerCase()
 }

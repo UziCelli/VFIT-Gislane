@@ -5,6 +5,7 @@ export type Metodo = 'Dropset' | 'Biset' | 'Triset' | 'Superset' | 'Circuito' | 
 export type Escopo =
   | 'Todas as séries'
   | 'Série específica'
+  | 'Última série'
   | 'Primeiras 2 séries'
   | 'Últimas 2 séries'
   | 'Primeiras 3 séries'

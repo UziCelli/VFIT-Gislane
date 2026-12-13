@@ -2,20 +2,20 @@ import { z } from 'zod'
 import { EXERCICIOS, nomesConhecidos } from '../../src/data/catalogo'
 import { METODOS, emGrupo, isometrico, limparMetodo, linhaIsometrica, linhaPrescrita, migrarProgressao, padraoMetodo, progressaoIsometrica, salvarLinha, totalCerto, type Meso } from '../../src/engine'
 import { moverExercicio, removerExercicio, redimensionar } from '../../src/features/coach/meso/util'
-import { idSchema as id, nomeSchema as nome, metodoSchema, repsSchema } from '../../src/lib/prescricaoSchema'
+import { idSchema as id, nomeSchema as nome, metodoCamposSchema, repsSchema } from '../../src/lib/prescricaoSchema'
 import { ErroConector } from './firestore'
 
 const treino = z.number().int().min(1).max(7)
 const semanas = z.array(z.number().int().min(1).max(12)).min(1).max(12)
 const motivo = z.string().min(1).max(200).optional().describe('Por que desta alteração (1 frase, aparece para o coach).')
-const dadosMetodo = metodoSchema.omit({ ativo: true, semana: true, treino: true, exercicio: true, metodo: true, grupo: true, escopo: true }).partial()
+const dadosMetodo = metodoCamposSchema.omit({ ativo: true, semana: true, treino: true, exercicio: true, metodo: true, grupo: true, escopo: true }).partial()
 export const alteracaoSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('adicionar'), treino, nome, referencia: id.optional(), antesDeSlotId: id.optional(), motivo }).strict(),
   z.object({ tipo: z.literal('substituir'), slotId: id, nome, motivo }).strict(),
   z.object({ tipo: z.literal('remover'), slotId: id, motivo }).strict(),
   z.object({ tipo: z.literal('mover'), slotId: id, antesDeSlotId: id.optional(), motivo }).strict(),
   z.object({ tipo: z.literal('prescricao'), slotId: id, semanas, reps: repsSchema.min(1), pausaS: z.number().min(0).max(3600).optional(), doisLados: z.boolean().optional(), motivo }).strict(),
-  z.object({ tipo: z.literal('metodo'), slotIds: z.array(id).min(1).max(10), semanas, metodo: z.enum(METODOS), remover: z.boolean().optional(), escopo: metodoSchema.shape.escopo.optional(), ajustes: dadosMetodo.optional(), motivo }).strict(),
+  z.object({ tipo: z.literal('metodo'), slotIds: z.array(id).min(1).max(10), semanas, metodo: z.enum(METODOS), remover: z.boolean().optional(), escopo: metodoCamposSchema.shape.escopo.optional(), ajustes: dadosMetodo.optional(), motivo }).strict(),
   z.object({ tipo: z.literal('configurar'), inicio: z.iso.date().optional(), semanas: z.number().int().min(1).max(12).optional(), frequencia: treino.optional(), dias: z.array(z.number().int().min(0).max(6)).max(7).optional(), pausaS: z.number().min(0).max(3600).optional(), pausaPrincipaisS: z.number().min(0).max(3600).optional(), tempoLimiteMin: z.number().int().min(1).max(600).optional(), progressaoPct: z.number().min(0).max(100).optional(), motivo }).strict(),
 ])
 export type Alteracao = z.infer<typeof alteracaoSchema>
@@ -63,6 +63,7 @@ export function aplicarAlteracoes(base: Meso, alteracoes: Alteracao[]): Meso {
       const slots = a.slotIds.map(localizar), primeiro = slots[0]
       if (slots.some((x) => x.t !== primeiro.t) || new Set(slots.map((x) => x.slot.slotId)).size !== slots.length) erro('O método deve usar exercícios distintos do mesmo treino.')
       if (!a.remover && (emGrupo(a.metodo) ? !totalCerto(a.metodo, slots.length) : slots.length !== 1)) erro('Confira os participantes do método.')
+      if (!a.remover && a.escopo === 'Última série' && emGrupo(a.metodo)) erro('Última série é uma opção para métodos individuais.')
       const n = linhaPrescrita(m, a.semanas[0], primeiro.t + 1, primeiro.p + 1).filter((x) => x != null).length
       const modelo = { ...padraoMetodo(a.metodo, a.semanas[0], primeiro.t + 1, primeiro.p + 1, n), ...a.ajustes, ...(a.escopo && { escopo: a.escopo }) }
       if (a.escopo && a.escopo !== 'Série específica') delete modelo.serie

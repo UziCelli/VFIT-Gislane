@@ -220,3 +220,11 @@ describe('alternarSerieDropset (drop em várias séries)', () => {
     expect(alternarSerieDropset(s, 1, 1, 3)).toBe(s)
   })
 })
+
+
+it('alternar Dropset fixo não converte a última série em número', () => {
+  const origem = iniciarEdicao(base, 1, 1)
+  const metodo = met({ escopo: 'Última série', serie: undefined })
+  const editada = alternarSerieDropset({ ...origem, metodos: [metodo] }, 1, 2, 4)
+  expect(editada.metodos.map(({ escopo, serie }) => [escopo, serie])).toEqual([['Última série', undefined], ['Série específica', 2]])
+})

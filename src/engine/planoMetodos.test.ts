@@ -211,3 +211,17 @@ describe('textos', () => {
     expect(seriesDoExercicio(meso, 1, 2, [1, 2])).toBe(4)
   })
 })
+
+
+describe('Dropset na última série', () => {
+  it('edita etapas de cada semana na mesma linha sem guardar uma série fixa', () => {
+    const antes = [1, 2, 3, 1].map((etapas, i) => m({ semana: i + 1, escopo: 'Última série', serie: undefined, etapas }))
+    const [linha, ...outras] = linhasDoExercicio(antes, 1, 1)
+    expect(outras).toEqual([])
+    expect(linha.etapasPorSemana).toEqual({ 2: 2, 3: 3 })
+    expect(seriesTexto(linha.modelo, 6)).toBe('última série')
+    const depois = salvarLinha(antes, { ...linha, treino: 1, pos: 1, etapasPorSemana: { ...linha.etapasPorSemana, 4: 2 } })
+    expect(depois.map((x) => x.etapas)).toEqual([1, 2, 3, 2])
+    expect(depois.every((x) => x.escopo === 'Última série' && !('serie' in x))).toBe(true)
+  })
+})

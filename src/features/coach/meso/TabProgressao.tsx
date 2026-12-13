@@ -4,6 +4,7 @@ import { acimaDoLimite, fmtMin } from '../../../lib/tempo'
 import { isometrico, linhaIsometrica, progressaoIsometrica, analisarProgressao, personalizadosIgnorados, prescreverSessao, preencherSemanas, aplicarNaBase, mesosIguais, removerDaReceita } from '../../../engine'
 import type { AlvoVolume, Meso, TipoPolimento } from '../../../engine'
 import { metasPolimento, planejarPolimento, reconciliarPolimento, removerPolimento } from '../../../engine/polimento'
+import { personalizados, voltarAoPadrao, type AlcancePadrao } from '../../../engine/personalizacao'
 import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
 import { docsParaLados, docsParaRegistrosReps, docsParaRegistros, type RegistroDoc } from '../../../lib/conversores'
 import { corpoEhCarga } from '../../../lib/pesoCorporal'
@@ -40,6 +41,15 @@ export default function TabProgressao({ mesoId, alunoId, meso, onAtualizar, prop
     onAtualizar({ progressaoExercicio: resto })
   }
   const [aberto, setAberto] = useState<string | null>(null)
+  // Treino e geral: uma confirmação só, com o escopo; o exercício aberto que voltar ao padrão fecha.
+  const voltarVarios = (alcance: AlcancePadrao, onde: string) => {
+    const n = personalizados(meso, alcance).length
+    if (!n || !confirm(n === 1 ? `Voltar ao padrão o exercício personalizado ${onde}?` : `Voltar ao padrão os ${n} exercícios personalizados ${onde}?`)) return
+    const novo = voltarAoPadrao(meso, alcance).progressaoExercicio ?? {}
+    onAtualizar({ progressaoExercicio: novo })
+    if (aberto && !(aberto in novo)) setAberto(null)
+  }
+  const nGeral = personalizados(meso, { tipo: 'todos' }).length
   const vazia = () => Array.from({ length: 6 }, () => null)
   const deSemana = (l: (number | null)[][], w: number) => l[w] ?? padrao[w] ?? vazia()
 
@@ -53,10 +63,18 @@ export default function TabProgressao({ mesoId, alunoId, meso, onAtualizar, prop
         onLinhas={setPadrao}
         acao={{ rotulo: 'Aplicar semana 1 em todas', fazer: () => confirm('Isso apaga as diferenças entre as semanas da progressão padrão. Continuar?') && setPadrao(padrao.map(() => [...(padrao[0] ?? vazia())])) }}
       />
-      <p className="text-sm text-slate-400">Todo exercício segue a padrão, a menos que você personalize.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-slate-400">{nGeral ? `${nGeral} ${nGeral === 1 ? 'exercício personalizado' : 'exercícios personalizados'}. Os outros seguem a padrão.` : 'Todo exercício segue a padrão, a menos que você personalize.'}</p>
+        {nGeral > 0 && <Botao className="shrink-0" onClick={() => voltarVarios({ tipo: 'todos' }, 'de todos os treinos')}>Voltar ao padrão geral</Botao>}
+      </div>
       {meso.divisao.slice(0, meso.frequencia).map((slots, t) => (
         <Cartao key={t} className="space-y-2">
-          <h3 className="font-semibold">Treino {t + 1}</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold">Treino {t + 1}</h3>
+            {personalizados(meso, { tipo: 'treino', treino: t + 1 }).length > 0 && (
+              <Botao className="shrink-0" onClick={() => voltarVarios({ tipo: 'treino', treino: t + 1 }, `do Treino ${t + 1}`)}>Voltar ao padrão neste treino</Botao>
+            )}
+          </div>
           {slots.length === 0 && <p className="text-sm text-slate-500">Sem exercícios.</p>}
           {slots.map((slot) => {
             const iso = isometrico(slot)

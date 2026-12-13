@@ -2,7 +2,7 @@ import { lerCelula } from './celulaLados'
 import { cargaPolimento } from './degrauPolimento'
 import { isometrico } from './isometria'
 import { emGrupo } from './planoMetodos'
-import { esforcoPolimento, metodosDaSessao, podeSuspenderIntensificadores, prescreverSessao } from './sessao'
+import { esforcoPolimento, metodosDaSessao, prescreverSessao } from './sessao'
 import type { AlvoVolume, ExercicioPrescrito, Meso, PolimentoExercicio, Registros } from './tipos'
 import { fracaoPolimento, type TipoPolimento } from './volume'
 
@@ -217,7 +217,7 @@ function coletarAlvos({ meso, normal, normalEfetivo, h, hoje, alvo, folga, degra
     return efetiva.exercicios.filter(e => selecionado(meso,alvo,t,e)).map(e => {
       const ativos = metodos.filter(m => m.exercicio === e.pos)
       const esforco = !isometrico(e.slot) && (!!folga || (degraus > 0 && cargaElegivel(e, h)))
-      const viraReta = !congelado && !meso.sessoes?.[k] && esforco && podeSuspenderIntensificadores(ativos)
+      const viraReta = !congelado && !meso.sessoes?.[k] && ativos.some(m => !emGrupo(m.metodo))
       return {
         t, k, e, esforco, viraReta, gids: ativos.filter(m => emGrupo(m.metodo) && m.grupo != null).map(m => `${m.metodo}:${m.grupo}`),
         podeMudar: !congelado && !meso.sessoes?.[k],

@@ -2,7 +2,8 @@
 // nova, gravada em `meso.sessoes[`${semana}-${treino}`]`. Cargas nunca são apagadas: ficam no slotId antigo.
 import { copiaDoDia, metodosDaSessao, slotsDaSessao } from './sessao'
 import { isometrico } from './isometria'
-import { limparMetodo } from './metodo'
+import { limparMetodo, serieDoDrop } from './metodo'
+export { serieDoDrop } from './metodo'
 import type { MaquinaTreino } from './aparelho'
 import type { AplicacaoMetodo, Escopo, Meso, Metodo, SessaoEditada } from './tipos'
 
@@ -126,11 +127,18 @@ export function mudarSeries(s: SessaoEditada, pos: number, metodo: Metodo, escop
   }
 }
 
-// Série onde o drop cai (como no motor): a específica (até n), senão a última que o escopo cobre.
-export function serieDoDrop(m: AplicacaoMetodo, n: number): number {
-  if (m.escopo === 'Série específica') return Math.min(m.serie || n, n)
-  if (m.escopo.startsWith('Primeiras')) return Math.min(Number(m.escopo.split(' ')[1]), n)
-  return n
+// Liga/desliga a última série sem remover os drops já escolhidos em séries fixas.
+export function alternarUltimaSerieDropset(s: SessaoEditada, pos: number): SessaoEditada {
+  const eDrop = (m: AplicacaoMetodo) => m.exercicio === pos && m.metodo === 'Dropset'
+  const drops = s.metodos.filter(eDrop)
+  if (!drops.length) return s
+  const fixas = drops.filter((m) => m.escopo !== 'Última série')
+  if (fixas.length < drops.length) {
+    if (!fixas.length) return s
+    return { ...s, metodos: s.metodos.filter((m) => !eDrop(m) || m.escopo !== 'Última série') }
+  }
+  const { serie: _serie, ...modelo } = drops[0]
+  return { ...s, metodos: [...s.metodos, { ...modelo, escopo: 'Última série' }] }
 }
 
 // Liga/desliga o drop numa série do exercício (drop em várias séries). A série nova copia os ajustes do
@@ -140,11 +148,11 @@ export function alternarSerieDropset(s: SessaoEditada, pos: number, serie: numbe
   const eDrop = (m: AplicacaoMetodo) => m.exercicio === pos && m.metodo === 'Dropset'
   const drops = s.metodos.filter(eDrop)
   if (!drops.length) return s
-  const normal = s.metodos.map((m) => (eDrop(m) && m.escopo !== 'Série específica' ? { ...m, escopo: 'Série específica' as Escopo, serie: serieDoDrop(m, n) } : m))
-  const naSerie = normal.filter((m) => eDrop(m) && serieDoDrop(m, n) === serie)
+  const normal = s.metodos.map((m) => (eDrop(m) && m.escopo !== 'Série específica' && m.escopo !== 'Última série' ? { ...m, escopo: 'Série específica' as Escopo, serie: serieDoDrop(m, n) } : m))
+  const naSerie = normal.filter((m) => eDrop(m) && m.escopo !== 'Última série' && serieDoDrop(m, n) === serie)
   if (naSerie.length) {
     if (naSerie.length === normal.filter(eDrop).length) return s
     return { ...s, metodos: normal.filter((m) => !naSerie.includes(m)) }
   }
-  return { ...s, metodos: [...normal, { ...normal.find(eDrop)!, serie }] }
+  return { ...s, metodos: [...normal, { ...normal.find(eDrop)!, escopo: 'Série específica', serie }] }
 }

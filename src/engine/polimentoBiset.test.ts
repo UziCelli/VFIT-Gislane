@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { planejarPolimento } from './polimento'
-import { prescreverSessao } from './sessao'
+import { metodosDaSessao, prescreverSessao } from './sessao'
 import type { Meso } from './tipos'
 
 const w = (n: number) => [n, n, n]
@@ -77,4 +77,44 @@ it('a base do polimento em biset usa as reps padrão do método', () => {
   const m = mesoBiset({}, [1, 2, 3, 4].flatMap(semana => [1, 2].map(exercicio => ({ ativo: true, semana, treino: 1, exercicio, metodo: 'Biset', escopo: 'Todas as séries', grupo: 1, repsPadrao: 20 }))))
   const u = plan(m).linhas[0].unidades[0]
   expect(u.base).toBeGreaterThan(90)
+})
+
+
+it('só mantém um Biset completo se a sessão polida exceder o limite e o Biset reduzir tempo', () => {
+  const m = mesoBiset()
+  const polido = plan(m).meso
+  const tempoSemBiset = prescreverSessao(polido, 4, 1)!.tempoMin
+  expect(metodosDaSessao(polido, 4, 1)).toEqual([])
+  for (const tempoLimiteMin of [tempoSemBiset, tempoSemBiset + 1]) {
+    expect(metodosDaSessao({ ...polido, tempoLimiteMin }, 4, 1)).toEqual([])
+  }
+  const excede = { ...polido, tempoLimiteMin: tempoSemBiset - 0.01 }
+  expect(metodosDaSessao(excede, 4, 1)).toEqual(m.metodos)
+  expect(prescreverSessao(excede, 4, 1)!.tempoMin).toBeLessThan(tempoSemBiset)
+  expect(metodosDaSessao({ ...excede, metodos: m.metodos.slice(0, 1) }, 4, 1)).toEqual([])
+  expect(metodosDaSessao({ ...excede, polimentos: {} }, 4, 1)).toEqual(m.metodos)
+  expect(polido.metodos).toBe(m.metodos)
+})
+
+it.each([['Biset', 2], ['Triset', 3]] as const)(
+  'não reintroduz %s legado sem grupo mesmo se a estimativa exceder o limite',
+  (metodo, n) => {
+    const m = mesoBiset({ tempoLimiteMin: 10 }, Array.from({ length: n }, (_, i) => ({
+      ativo: true, semana: 4, treino: 1, exercicio: i + 1, metodo, escopo: 'Todas as séries',
+    })))
+    const { meso } = plan(m)
+    expect(prescreverSessao(meso, 4, 1)!.tempoMin).toBeGreaterThan(10)
+    expect(metodosDaSessao(meso, 4, 1)).toEqual([])
+    expect(metodosDaSessao({ ...meso, metodos: m.metodos.map(x => ({ ...x, grupo: 1 })) }, 4, 1)).toHaveLength(n)
+    expect(metodosDaSessao({ ...meso, polimentos: {} }, 4, 1)).toEqual(m.metodos)
+  },
+)
+
+it('não volta com um Circuito cuja pausa interna anule a economia de tempo', () => {
+  const m = mesoBiset({ tempoLimiteMin: 10 }, [1, 2].map(exercicio => ({
+    ativo: true, semana: 4, treino: 1, exercicio, metodo: 'Circuito', escopo: 'Todas as séries', grupo: 1, pausaInternaS: 120,
+  })))
+  const { meso } = plan(m)
+  expect(prescreverSessao(meso, 4, 1)!.tempoMin).toBeGreaterThan(10)
+  expect(metodosDaSessao(meso, 4, 1)).toEqual([])
 })

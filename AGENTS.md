@@ -19,6 +19,8 @@ Instruções comuns: Codex lê CODEX.md; Claude Code lê CLAUDE.md; cada agente 
 - Claude revisa PR do Codex; Codex revisa PR do Claude. Antes do merge, registrar **“Revisão cruzada: OK”**, com o commit revisado, pelo outro agente; nova alteração exige revisão do novo diff. Exceção somente com autorização explícita do dono para aquela entrega.
 - Só juntar com revisão válida, verificações obrigatórias verdes e autorização de integração aplicável. Não publicar PR de trabalho; depois de merge autorizado, conferir os workflows de publicação. Não contornar proteção nem considerar teste pulado como aprovação.
 
+**Exceção expressa por entrega.** Se o dono dispensar a revisão cruzada em uma PR específica, documente a autorização e os responsáveis no corpo da PR. Uma revisão individual no GitHub pode ser solicitada como verificação adicional, sem simular aprovação cruzada. As etapas de revisão abaixo não são bloqueantes só nessa PR; continuam valendo rascunho, resolução dos achados, CI obrigatório no SHA atual, autorização de integração e conferência da publicação. Use uma branch que não acione revisores que o dono excluiu. As demais PRs seguem o fluxo padrão.
+
 ## Histórico de atualizações no app
 
 - Toda PR com efeito visível para coach ou aluno deixa no corpo da PR uma nota curta pronta para o histórico: o que mudou, público, marca(s) e, para o coach, onde clicar. Mudanças internas sem efeito no uso não entram.

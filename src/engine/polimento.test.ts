@@ -143,45 +143,34 @@ describe('polimento com meta de volume e tempo', () => {
     expect(prescreverSessao(salvo, 4, 1)).toEqual(prescreverSessao(m, 4, 1))
     const metodos = metodosDaSessao(salvo, 3, 1)
     expect(metodos).toEqual([vizinho])
-    // O coach edita Métodos depois de salvar o polimento: a configuração antiga ainda está no ciclo.
-    for (const metodoIncompativel of ['Clusterset', 'Biset'] as const) {
-      const novoMetodo = { ...metodo, metodo: metodoIncompativel, blocos: 2, repsPorBloco: 6, pausaInternaS: 15 }
+    // Adicionar método depois de salvar a sobreposição não reativa métodos na sessão polida.
+    for (const tipo of ['Clusterset', 'Biset'] as const) {
+      const novoMetodo = { ...metodo, metodo: tipo, blocos: 2, repsPorBloco: 6, pausaInternaS: 15 }
       const misturado = { ...salvo, metodos: [...salvo.metodos, novoMetodo] }
-      const misturadoNormal = { ...misturado, polimentos: {} }
-      expect(metodosDaSessao(misturado, 3, 1)).toEqual(misturado.metodos.filter(x => x.semana === 3))
-      expect(prescreverSessao(misturado, 3, 1)).toEqual(prescreverSessao(misturadoNormal, 3, 1))
-      const sessaoMista = prescreverSessao(misturado, 3, 1)!
-      expect(sessaoMista.exercicios[0].folgaPolimento).toBeUndefined()
-      expect(sessaoMista.exercicios[0].drops.length).toBeGreaterThan(0)
-      expect(sessaoMista.exercicios[1]).toEqual(sessao.exercicios[1])
-      const previa = planejarPolimento(misturado, {
-        pct: 40, semanas: [3], alvo: { tipo: 'exercicio', slotId: 'sup' }, tipo: 'degrau', degraus: 0, folga: 3, hoje: '2026-10-15',
-        historico: { meso: misturado, completos: new Set(), protegidos: new Set(), cargas: {}, reps: {} },
-      })
-      expect(previa.linhas[0]).toMatchObject({ ignorados: 1, semIntensificadores: 0, tempoAntes: sessaoMista.tempoMin, tempoDepois: sessaoMista.tempoMin })
-      expect(prescreverSessao(previa.meso, 3, 1)).toEqual(sessaoMista)
-      expect(prescreverSessao({ ...previa.meso, metodos: salvo.metodos }, 3, 1)).toEqual(sessao)
+      expect(metodosDaSessao(misturado, 3, 1)).toEqual([vizinho])
+      expect(prescreverSessao(misturado, 3, 1)).toEqual(sessao)
     }
     expect(lerPrescricaoRegistrada(JSON.stringify({ versao: 1, sessao, metodos }))?.metodos).toEqual([vizinho])
-    expect(resultado(0, 0).meso).toBe(m)
+    expect(metodosDaSessao(resultado(0, 0).meso, 3, 1)).toEqual([vizinho])
     expect(resultado(3, 0, ['3-1']).meso).toBe(m)
     expect(resultado(0, 1).linhas[0].semIntensificadores).toBe(1)
     const semEsforco = planejarPolimento(salvo, {
       pct: 40, semanas: [3], alvo: { tipo: 'exercicio', slotId: 'sup' }, tipo: 'degrau', degraus: 0, hoje: '2026-10-15',
       historico: { meso: salvo, completos: new Set(), protegidos: new Set(), cargas: {}, reps: {} },
     }).meso
-    expect(metodosDaSessao(semEsforco, 3, 1)).toEqual([drop, rest, vizinho])
+    expect(metodosDaSessao(semEsforco, 3, 1)).toEqual([vizinho])
     const congelado = { versao: 1 as const, sessao: prescreverSessao(m, 3, 1)!, metodos: [drop, rest, vizinho] }
     expect(metodosDaSessao({ ...salvo, prescricoesRegistradas: { '3-1': congelado } }, 3, 1)).toEqual(congelado.metodos)
     expect(prescreverSessao({ ...salvo, prescricoesRegistradas: { '3-1': congelado } }, 3, 1)).toEqual(congelado.sessao)
     const editada = { semana: 3, treino: 1, exercicios: m.divisao[0], metodos: [drop] }
     expect(metodosDaSessao({ ...salvo, sessoes: { '3-1': editada } }, 3, 1)).toEqual([drop])
   })
-  it('mantém outro método e explicita que o exercício fica fora do modo de esforço', () => {
+  it('inclui Clusterset no polimento e usa a prescrição sem blocos', () => {
     const m = {...base,metodos:[{ativo:true,semana:3,treino:1,exercicio:1,metodo:'Clusterset' as const,escopo:'Todas as séries' as const,blocos:2}]}
     const { meso, linhas } = plano(m,{folga:4})
-    expect(linhas[0]).toMatchObject({ignorados:1, semIntensificadores:0})
-    expect(prescreverSessao(meso,3,1)?.exercicios[0]).toEqual(prescreverSessao(m,3,1)?.exercicios[0])
+    expect(linhas[0]).toMatchObject({ignorados:0, semIntensificadores:1})
+    expect(metodosDaSessao(meso, 3, 1)).toEqual([])
+    expect(prescreverSessao(meso,3,1)?.exercicios[0]).toMatchObject({ rotulo: '', folgaPolimento: 4 })
   })
 })
 

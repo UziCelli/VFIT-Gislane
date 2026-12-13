@@ -77,6 +77,40 @@ test('adicionar, juntar, editar e tirar métodos por exercício', async ({ page 
   await expect(page.getByRole('button', { name: /^Dropset.*todas as semanas$/ })).toBeVisible()
 })
 
+test('Dropset na última série mantém etapas distintas depois de salvar e recarregar', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const alunoId = await criarAluno('Rita Última', 'rita.ultima@teste.com', 'senha123')
+  const linha = { w1: [10, 10, 10, null, null, null], w2: [10, 10, 10, 10, 10, null] }
+  const id = await criarMeso({
+    alunoId, nome: 'Meso Última', frequencia: 1, semanas: 2, inicio: hojeSaoPaulo(), pausaS: 60,
+    divisao: { t1: [{ slotId: 'a', nome: 'Supino Reto Barra' }] },
+    progressao: { principais: linha, auxiliares: linha }, metodos: [],
+  })
+
+  await page.goto('/')
+  await page.getByLabel('E-mail').fill(COACH.email)
+  await page.getByLabel('Senha').fill(COACH.senha)
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await page.goto(`/#/meso/${id}`)
+  await page.getByRole('button', { name: 'Métodos', exact: true }).click()
+  await page.getByRole('button', { name: 'Adicionar método em Supino Reto Barra' }).click()
+  const folha = page.getByRole('dialog')
+  await folha.getByRole('button', { name: 'Dropset', exact: true }).click()
+  await folha.getByRole('button', { name: 'Última série', exact: true }).click()
+  await folha.getByRole('button', { name: 'Ajustar etapas por semana' }).click()
+  const etapasDaSemana2 = folha.locator('label').filter({ hasText: 'Semana 2' }).locator('select')
+  await etapasDaSemana2.selectOption('3')
+  await folha.getByRole('button', { name: 'Pronto' }).click()
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click()
+  await expect(page.getByText('Salvo', { exact: true })).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Métodos', exact: true }).click()
+  await page.getByRole('button', { name: /^Dropset · última série/ }).click()
+  await folha.getByRole('button', { name: 'Ajustar etapas por semana' }).click()
+  await expect(etapasDaSemana2).toHaveValue('3')
+})
+
 test('coach abre o guia de fisioterapia pelo seletor; aluno não vê o seletor e tem a aba Físio', async ({ page, browser }) => {
   await criarAluno('Bia Guia', 'bia.guia@teste.com', 'senha123')
   await page.goto('/')

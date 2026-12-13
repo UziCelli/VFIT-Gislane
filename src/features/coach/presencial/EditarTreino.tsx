@@ -1,6 +1,6 @@
 // Edição do treino do dia no presencial (só o coach). Cada toque grava na hora; o motor é `engine/editarSessao`.
 import { useState } from 'react'
-import { adicionarExercicio, adicionarMetodo, alternarSerieDropset, iniciarEdicao, removerExercicio, escoposPara, mudarSeries, removerMetodo, serieDoDrop, totalCerto, trocarExercicio, trocarMaquina } from '../../../engine'
+import { adicionarExercicio, adicionarMetodo, alternarSerieDropset, alternarUltimaSerieDropset, iniciarEdicao, removerExercicio, escoposPara, mudarSeries, removerMetodo, serieDoDrop, totalCerto, trocarExercicio, trocarMaquina } from '../../../engine'
 import type { MaquinaTreino, Escopo, Meso, Metodo, SessaoEditada } from '../../../engine'
 import { COR_METODO } from '../../../data/metodos'
 import { salvarSessaoEditada, voltarAoPlanejado } from '../../../lib/acoes'
@@ -16,8 +16,9 @@ export const MAX_EXERCICIOS = 10
 export const DIRETOS: Metodo[] = ['Dropset', 'Rest-pause', 'Clusterset']
 export const SEQUENCIA: Metodo[] = ['Biset', 'Triset', 'Superset', 'Circuito']
 
-export const opcoesSeries = (n: number): [string, Escopo, number?][] => [
+export const opcoesSeries = (n: number, metodo?: Metodo): [string, Escopo, number?][] => [
   ['Todas', 'Todas as séries'],
+  ...(metodo && DIRETOS.includes(metodo) ? [['Última série', 'Última série'] as [string, Escopo]] : []),
   ...Array.from({ length: n }, (_, k): [string, Escopo, number] => [`S${k + 1}`, 'Série específica', k + 1]),
   ...escoposPara(n).filter((e) => e !== 'Todas as séries' && e !== 'Série específica').map((e): [string, Escopo] => [e.replace(' séries', ''), e]),
 ]
@@ -30,12 +31,13 @@ export function EditarExercicio({ meso, mesoId, semana, treino, pos, nome, n, te
   const [seriesDe, setSeriesDe] = useState<Metodo | null>(null)
   const [juntando, setJuntando] = useState<Metodo | null>(null)
   const [parceiros, setParceiros] = useState<number[]>([])
+  const [fixaImplicita, setFixaImplicita] = useState(false)
   // Enquanto a folha está aberta, o próximo toque parte do último ajuste gravado (o snapshot pode não ter chegado).
   const [ultimo, setUltimo] = useState<SessaoEditada | null>(null)
   const s = ultimo ?? iniciarEdicao(meso, semana, treino)
   const atuais = s.metodos.filter((x) => x.exercicio === pos)
   const nomesAtuais = [...new Set(atuais.map((x) => x.metodo))]
-  const fechar = () => { setAberto(false); setSeriesDe(null); setJuntando(null); setParceiros([]); setUltimo(null) }
+  const fechar = () => { setAberto(false); setSeriesDe(null); setJuntando(null); setParceiros([]); setFixaImplicita(false); setUltimo(null) }
   const aplicar = (novo: SessaoEditada, fecha = false) => {
     if (novo === s) return
     grava(mesoId, novo)
@@ -48,7 +50,11 @@ export function EditarExercicio({ meso, mesoId, semana, treino, pos, nome, n, te
     aplicar(removerExercicio(s, pos), true)
   }
   const escolher = (m: Metodo) => {
-    if (!SEQUENCIA.includes(m)) return aplicar(adicionarMetodo(s, pos, m, n))
+    if (!SEQUENCIA.includes(m)) {
+      const novo = adicionarMetodo(s, pos, m, n)
+      if (m === 'Dropset' && novo !== s) setFixaImplicita(true)
+      return aplicar(novo)
+    }
     setJuntando(m)
     setParceiros([])
   }
@@ -82,15 +88,19 @@ export function EditarExercicio({ meso, mesoId, semana, treino, pos, nome, n, te
             {seriesDe === 'Dropset' && nomesAtuais.includes('Dropset') && (
               // Dropset: liga/desliga em cada série (drop em várias séries); a última ligada não desliga.
               <div className="mb-2 flex flex-wrap gap-1.5">
+                <Botao aria-pressed={atuais.some((x) => x.metodo === 'Dropset' && x.escopo === 'Última série')} onClick={() => {
+                  aplicar(fixaImplicita ? mudarSeries(s, pos, 'Dropset', 'Última série') : alternarUltimaSerieDropset(s, pos))
+                  setFixaImplicita(false)
+                }}>Última série</Botao>
                 {Array.from({ length: n }, (_, k) => k + 1).map((k) => {
-                  const ativo = atuais.some((x) => x.metodo === 'Dropset' && serieDoDrop(x, n) === k)
-                  return <Botao key={k} aria-pressed={ativo} tipo={ativo ? 'primario' : undefined} onClick={() => aplicar(alternarSerieDropset(s, pos, k, n))}>S{k}</Botao>
+                  const ativo = atuais.some((x) => x.metodo === 'Dropset' && x.escopo !== 'Última série' && serieDoDrop(x, n) === k)
+                  return <Botao key={k} aria-pressed={ativo} tipo={ativo ? 'primario' : undefined} onClick={() => { setFixaImplicita(false); aplicar(alternarSerieDropset(s, pos, k, n)) }}>S{k}</Botao>
                 })}
               </div>
             )}
             {seriesDe && seriesDe !== 'Dropset' && nomesAtuais.includes(seriesDe) && (
               <div className="mb-2 flex flex-wrap gap-1.5">
-                {opcoesSeries(n).map(([rotulo, escopo, serie]) => {
+                {opcoesSeries(n, seriesDe).map(([rotulo, escopo, serie]) => {
                   const a = atuais.find((x) => x.metodo === seriesDe)
                   const ativo = a?.escopo === escopo && (escopo !== 'Série específica' || a.serie === serie)
                   return <Botao key={rotulo} aria-pressed={ativo} tipo={ativo ? 'primario' : undefined} onClick={() => aplicar(mudarSeries(s, pos, seriesDe, escopo, serie))}>{rotulo}</Botao>

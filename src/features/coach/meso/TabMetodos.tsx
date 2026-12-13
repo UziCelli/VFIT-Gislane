@@ -1,7 +1,7 @@
 import { isometrico, mecanicaMetodo, ordemDoTreino } from '../../../engine'
 import { useMemo, useState } from 'react'
 import { posicoesAdicionadas, semanasCongeladas } from './util'
-import { emGrupo, linhasDoExercicio, METODOS, padraoMetodo, removerLinha, resumoLinha, salvarLinha, semanasTexto, serieDoDrop, alternarSerieDropset, seriesDoExercicio, totalCerto } from '../../../engine'
+import { emGrupo, linhasDoExercicio, METODOS, padraoMetodo, removerLinha, resumoLinha, salvarLinha, semanasTexto, serieDoDrop, alternarSerieDropset, alternarUltimaSerieDropset, mudarSeries, seriesDoExercicio, totalCerto } from '../../../engine'
 import type { AplicacaoMetodo, LinhaMetodo, Meso, Metodo } from '../../../engine'
 import type { RegistroDoc } from '../../../lib/conversores'
 import { COR_METODO } from '../../../data/metodos'
@@ -11,7 +11,7 @@ import { opcoesSeries } from '../presencial/EditarTreino'
 
 const TAMANHO_GRUPO: Partial<Record<Metodo, number>> = { Biset: 2, Triset: 3, Superset: 4 }
 
-interface Rascunho { metodo: Metodo | null; semanas: number[]; modelo: AplicacaoMetodo[]; parceiros: number[] }
+interface Rascunho { metodo: Metodo | null; semanas: number[]; modelo: AplicacaoMetodo[]; parceiros: number[]; etapasPorSemana?: Record<number, number> }
 type Aberta = { pos: number; linha?: LinhaMetodo }
 
 export default function TabMetodos({ meso, registros = [], onAtualizar }: { meso: Meso; registros?: RegistroDoc[]; onAtualizar: (patch: Partial<Meso>) => void }) {
@@ -19,6 +19,7 @@ export default function TabMetodos({ meso, registros = [], onAtualizar }: { meso
   const [treino, setTreino] = useState(1)
   const [aberta, setAberta] = useState<Aberta | null>(null)
   const sel = Math.min(treino, meso.frequencia)
+  const congeladas = semanasCongeladas(meso, registros, sel)
   const exercicios = meso.divisao[sel - 1] ?? []
   const adicionadas = posicoesAdicionadas(meso, sel) // exercícios de "Trocas e adições" (aba Divisão)
   const adicionada = (p: number) => adicionadas.find((a) => a.pos === p)
@@ -71,6 +72,7 @@ export default function TabMetodos({ meso, registros = [], onAtualizar }: { meso
               )}
             </div>
             {linhasDoExercicio(metodos, sel, pos).map((l) => {
+              const semanasEditaveis = l.semanas.filter((w) => !congeladas.includes(w))
               const texto = resumoLinha(l, { treino: sel, pos, n: seriesDoExercicio(meso, sel, pos, l.semanas), semanasTotal: meso.semanas, nome, ordens: l.semanas.map((w) => ordemDoTreino(meso, w, sel)) })
               return (
                 <div key={`${l.metodo}-${l.semanas.join()}-${l.parceiros.join()}-${l.modelo.map((e) => e.serie).join()}`} className="flex items-stretch gap-2">
@@ -78,7 +80,7 @@ export default function TabMetodos({ meso, registros = [], onAtualizar }: { meso
                     <IconeMetodo metodo={l.metodo} tamanho={16} />
                     <span className="min-w-0 break-words">{texto}</span>
                   </button>
-                  <Botao aria-label={`Tirar ${l.metodo} de ${nome(pos)}`} className="shrink-0" onClick={() => window.confirm(`Tirar ${l.metodo} de ${nome(pos)}?${emGrupo(l.metodo) ? ' O grupo inteiro sai.' : ''}`) && onAtualizar({ metodos: removerLinha(metodos, sel, pos, l) })}>
+                  <Botao aria-label={`Tirar ${l.metodo} de ${nome(pos)}`} className="shrink-0" disabled={!semanasEditaveis.length} onClick={() => window.confirm(`Tirar ${l.metodo} de ${nome(pos)}?${emGrupo(l.metodo) ? ' O grupo inteiro sai nas semanas editáveis.' : ''}`) && onAtualizar({ metodos: removerLinha(metodos, sel, pos, { ...l, semanas: semanasEditaveis }) })}>
                     ✕
                   </Botao>
                 </div>
@@ -95,7 +97,7 @@ export default function TabMetodos({ meso, registros = [], onAtualizar }: { meso
           aberta={aberta}
           nome={nome}
           semanasDoExercicio={adicionada(aberta.pos)?.semanas}
-          congeladas={semanasCongeladas(meso, registros, sel)}
+          congeladas={congeladas}
           outros={[...exercicios.map((_, i) => i + 1), ...adicionadas.map((a) => a.pos)].filter((p) => p !== aberta.pos)}
           onFechar={() => setAberta(null)}
           onAtualizar={onAtualizar}
@@ -110,15 +112,24 @@ function FolhaMetodo({ meso, treino, aberta, nome, semanasDoExercicio, congelada
   const iso = isometrico({ nome: nome(pos) })
   // Exercício adicionado só existe em algumas semanas: o método só pode ir nelas.
   const todas = semanasDoExercicio ?? Array.from({ length: meso.semanas }, (_, i) => i + 1)
-  const [r, setR] = useState<Rascunho>(linha ? { metodo: linha.metodo, semanas: linha.semanas.filter((w) => todas.includes(w)), modelo: linha.modelo, parceiros: linha.parceiros } : { metodo: null, semanas: todas, modelo: [], parceiros: [] })
+  const [r, setR] = useState<Rascunho>(linha ? { metodo: linha.metodo, semanas: linha.semanas.filter((w) => todas.includes(w)), modelo: linha.modelo, parceiros: linha.parceiros, etapasPorSemana: linha.etapasPorSemana } : { metodo: null, semanas: todas, modelo: [], parceiros: [] })
   const [mais, setMais] = useState(false)
+  const [ajustarEtapas, setAjustarEtapas] = useState(false)
+  const [fixaImplicita, setFixaImplicita] = useState(false)
   const n = seriesDoExercicio(meso, treino, pos, r.semanas.length ? r.semanas : todas) || 1
   const { metodo } = r
-  const m0 = r.modelo[0]
+  const ultima = r.modelo.find((e) => e.metodo === 'Dropset' && e.escopo === 'Última série')
+  const m0 = ultima ?? r.modelo[0]
   const todos = (patch: Partial<AplicacaoMetodo>) => setR({ ...r, modelo: r.modelo.map((e) => ({ ...e, ...patch })) })
-  const escolher = (m: Metodo) => setR({ ...r, metodo: m, modelo: [padraoMetodo(m, 1, treino, pos, n)], parceiros: [] })
+  const escolher = (m: Metodo) => {
+    setAjustarEtapas(false)
+    setFixaImplicita(m === 'Dropset')
+    setR({ ...r, metodo: m, modelo: [padraoMetodo(m, 1, treino, pos, n)], parceiros: [], etapasPorSemana: undefined })
+  }
   const alternarSemana = (w: number) => setR({ ...r, semanas: r.semanas.includes(w) ? r.semanas.filter((x) => x !== w) : [...r.semanas, w].sort((a, b) => a - b) })
   const etapas = m0?.etapas ?? 1
+  const usaEtapasSemanais = metodo === 'Dropset' && r.modelo.some((e) => e.escopo === 'Última série')
+  const etapasVisiveis = usaEtapasSemanais ? Math.max(etapas, ...r.semanas.map((w) => r.etapasPorSemana?.[w] ?? 0)) : etapas
   // Semanas escolhidas cujo treino já ficou como foi iniciado/ajustado: mudar o método não chega nelas (#361).
   const fixas = r.semanas.filter((w) => congeladas.includes(w))
   const fixasTexto = semanasTexto(fixas, meso.semanas)
@@ -157,16 +168,25 @@ function FolhaMetodo({ meso, treino, aberta, nome, semanasDoExercicio, congelada
             {metodo === 'Dropset' ? (
               <>
                 <div className="flex flex-wrap gap-1.5">
+                  {chip(r.modelo.some((e) => e.escopo === 'Última série'), 'Última série', () => {
+                    const s = { semana: 0, treino, exercicios: [], metodos: r.modelo }
+                    const modelo = (fixaImplicita ? mudarSeries(s, pos, 'Dropset', 'Última série') : alternarUltimaSerieDropset(s, pos)).metodos
+                    setFixaImplicita(false)
+                    if (modelo === r.modelo) return
+                    setAjustarEtapas(false)
+                    setR({ ...r, modelo, etapasPorSemana: undefined })
+                  })}
                   {Array.from({ length: n }, (_, i) => i + 1).map((k) =>
-                    chip(r.modelo.some((e) => serieDoDrop(e, n) === k), `S${k}`, () =>
-                      setR({ ...r, modelo: alternarSerieDropset({ semana: 0, treino, exercicios: [], metodos: r.modelo }, pos, k, n).metodos }),
-                    ),
+                    chip(r.modelo.some((e) => e.escopo !== 'Última série' && serieDoDrop(e, n) === k), `S${k}`, () => {
+                      setFixaImplicita(false)
+                      setR({ ...r, modelo: alternarSerieDropset({ semana: 0, treino, exercicios: [], metodos: r.modelo }, pos, k, n).metodos })
+                    }),
                   )}
                 </div>
               </>
             ) : (
               <div className="flex flex-wrap gap-1.5">
-                {opcoesSeries(n).map(([rotulo, escopo, serie]) =>
+                {opcoesSeries(n, metodo).map(([rotulo, escopo, serie]) =>
                   chip(m0.escopo === escopo && (escopo !== 'Série específica' || m0.serie === serie), rotulo, () => {
                     const { serie: _s, ...resto } = m0
                     setR({ ...r, modelo: [serie ? { ...resto, escopo, serie } : { ...resto, escopo }] })
@@ -192,14 +212,38 @@ function FolhaMetodo({ meso, treino, aberta, nome, semanasDoExercicio, congelada
             {metodo === 'Dropset' && (
               <>
                 <div className="text-sm text-slate-300">Etapas</div>
-                <div className="flex flex-wrap gap-1.5">{[1, 2, 3].map((e) => chip(etapas === e, String(e), () => todos({ etapas: e })))}</div>
+                <div className="flex flex-wrap gap-1.5">{[1, 2, 3].map((e) => chip(etapas === e, String(e), () => ultima ? setR({ ...r, modelo: r.modelo.map((m) => m === ultima ? { ...m, etapas: e } : m) }) : todos({ etapas: e })))}</div>
+                {usaEtapasSemanais && (
+                  <>
+                    <Botao aria-expanded={ajustarEtapas} onClick={() => setAjustarEtapas(!ajustarEtapas)}>Ajustar etapas por semana</Botao>
+                    <Painel aberto={ajustarEtapas} className="space-y-2">
+                      {r.semanas.filter((w) => !congeladas.includes(w)).map((w) => {
+                        const salvo = r.etapasPorSemana?.[w]
+                        return (
+                          <label key={w} className="flex min-h-11 items-center justify-between gap-2 text-sm">
+                            Semana {w}
+                            <select value={salvo ?? ''} onChange={(e) => {
+                              const porSemana = { ...r.etapasPorSemana }
+                              if (e.target.value) porSemana[w] = Number(e.target.value)
+                              else delete porSemana[w]
+                              setR({ ...r, etapasPorSemana: porSemana })
+                            }}>
+                              <option value="">Padrão ({etapas})</option>
+                              {[...new Set([1, 2, 3, ...(salvo && salvo > 3 ? [salvo] : [])])].map((e) => <option key={e} value={e}>{e}</option>)}
+                            </select>
+                          </label>
+                        )
+                      })}
+                    </Painel>
+                  </>
+                )}
               </>
             )}
             <div className="flex flex-wrap gap-2">
               {metodo === 'Dropset' && (
                 <>
                   <CampoNum rotulo="Redução por drop (%)" valor={m0.reducaoCarga ?? null} onChange={(v) => todos({ reducaoCarga: v })} />
-                  {Array.from({ length: etapas }, (_, i) => i + 1).map((e) => (
+                  {Array.from({ length: etapasVisiveis }, (_, i) => i + 1).map((e) => (
                     <CampoNum key={e} rotulo={`${iso ? 'Segundos' : 'Reps'} etapa ${e}`} valor={m0.repsEtapa?.[e - 1] ?? null} onChange={(v) => { const a = lista(m0.repsEtapa); a[e - 1] = v ?? null; todos({ repsEtapa: a }) }} />
                   ))}
                 </>
@@ -238,11 +282,11 @@ function FolhaMetodo({ meso, treino, aberta, nome, semanasDoExercicio, congelada
         </>
       )}
       <div className="flex gap-2">
-        <Botao tipo="primario" className="flex-1" disabled={!pronto} onClick={() => gravar(salvarLinha(meso.metodos, { treino, pos, metodo: metodo!, semanas: r.semanas, modelo: r.modelo, parceiros: r.parceiros }, linha?.semanas ?? []))}>
+        <Botao tipo="primario" className="flex-1" disabled={!pronto} onClick={() => gravar(salvarLinha(meso.metodos, { treino, pos, metodo: metodo!, semanas: r.semanas.filter((w) => !congeladas.includes(w)), modelo: r.modelo, parceiros: r.parceiros, etapasPorSemana: r.etapasPorSemana }, linha?.semanas.filter((w) => !congeladas.includes(w)) ?? []))}>
           Pronto
         </Botao>
         {linha && (
-          <Botao tipo="perigo" onClick={() => gravar(removerLinha(meso.metodos, treino, pos, linha))}>
+          <Botao tipo="perigo" onClick={() => gravar(removerLinha(meso.metodos, treino, pos, { ...linha, semanas: linha.semanas.filter((w) => !congeladas.includes(w)) }))}>
             Tirar
           </Botao>
         )}

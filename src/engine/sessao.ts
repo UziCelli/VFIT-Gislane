@@ -1,5 +1,5 @@
 import { isometrico, linhaIsometrica, LIMITE_ISOMETRIA_S } from './isometria'
-import { blocosClusterset, miniSeries, porBlocoClusterset, PAUSA_CIRCUITO_S, PAUSA_CLUSTER_S, PAUSA_REST_PAUSE_S, REPS_MINI_SERIE } from './metodo'
+import { blocosClusterset, miniSeries, porBlocoClusterset, PAUSA_CIRCUITO_S, PAUSA_CLUSTER_S, PAUSA_REST_PAUSE_S, REPS_MINI_SERIE, serieDoDrop } from './metodo'
 import type { AplicacaoMetodo, ExercicioPrescrito, Meso, PolimentoExercicio, Sessao, SlotSessao } from './tipos'
 
 // MAX da planilha: campos vazios valem 0 e MAX de nada é 0.
@@ -10,12 +10,14 @@ const max = (linhas: AplicacaoMetodo[], campo: (m: AplicacaoMetodo) => number | 
 export function cobre(m: AplicacaoMetodo, pos: number, n: number): boolean {
   if (m.escopo === 'Todas as séries') return true
   if (m.escopo === 'Série específica') return pos === m.serie
+  if (m.escopo === 'Última série') return n > 0 && pos === n
   const k = Number(m.escopo.split(' ')[1]) // 'Primeiras 2 séries' → 2
   return m.escopo.startsWith('Primeiras') ? pos <= k : pos > Math.max(0, n - k)
 }
 
 // §7 — sufixo do rótulo
-function sufixo(m: AplicacaoMetodo): string {
+function sufixo(m: AplicacaoMetodo, n: number): string {
+  if (m.escopo === 'Última série') return `S${n}`
   if (m.escopo === 'Todas as séries') return 'todas'
   if (m.escopo === 'Série específica') return `S${m.serie ?? ''}`
   return m.escopo.replace(' séries', '').toLowerCase() // 'Últimas 2 séries' → 'últimas 2'
@@ -130,44 +132,98 @@ export function slotsDaSessao(meso: Meso, semana: number, treino: number): SlotS
 
 // Linhas de método do dia (ativas ou não): as da sessão editada, senão as do plano.
 export const esforcoPolimento = (p?: Pick<PolimentoExercicio, 'folga' | 'degraus'>) => !!(p?.folga || p?.degraus)
-const intensificadorPolimento = (m: AplicacaoMetodo) => m.metodo === 'Dropset' || m.metodo === 'Rest-pause'
+export const metodoDeGrupo = (m: AplicacaoMetodo) => m.metodo in TAMANHO
 
-// Chamadores passam somente os métodos ativos de um exercício. Métodos mistos não entram no modo leve.
-export const podeSuspenderIntensificadores = (ativos: AplicacaoMetodo[]) =>
-  ativos.length > 0 && ativos.every(intensificadorPolimento)
+function metodosDoPlano(meso: Meso, semana: number, treino: number): AplicacaoMetodo[] {
+  // `meso.metodos` guarda a posição do plano; o dia usa a posição efetiva (mesma lista de `slotsDaSessao`).
+  const ordem = ordemDoTreino(meso, semana, treino)
+  const mudou = ordem.some((p, i) => p !== i + 1)
+  return meso.metodos.filter((m) => m.semana === semana && m.treino === treino)
+    .map((m) => (mudou && ordem.includes(m.exercicio) ? { ...m, exercicio: ordem.indexOf(m.exercicio) + 1 } : m))
+}
+
+const diaValido = (meso: Meso, semana: number, treino: number) =>
+  semana >= 1 && semana <= meso.semanas && treino >= 1 && treino <= meso.frequencia
+
+// Separa as linhas em blocos atômicos antes de suspender. Grupos legados de Biset/Triset sem
+// identificador seguem a divisão por posições do próprio estimador, em vez de juntar todos.
+function gruposDoPolimento(linhas: AplicacaoMetodo[]): AplicacaoMetodo[][] {
+  const grupos = new Map<string, AplicacaoMetodo[]>()
+  for (const m of linhas) {
+    if (!m.ativo || !metodoDeGrupo(m)) continue
+    const chave = `${m.metodo}|${m.grupo ?? ''}`
+    const grupo = grupos.get(chave) ?? []
+    grupo.push(m)
+    grupos.set(chave, grupo)
+  }
+  return [...grupos.values()].flatMap(grupo => {
+    const m = grupo[0]
+    const tamanho = m.grupo == null && TAMANHO[m.metodo]
+    if (!tamanho) return [grupo]
+    const pos = [...new Set(grupo.map(x => x.exercicio))].sort((a, b) => a - b)
+    return Array.from({ length: Math.ceil(pos.length / tamanho) }, (_, i) => {
+      const bloco = new Set(pos.slice(i * tamanho, (i + 1) * tamanho))
+      return grupo.filter(x => bloco.has(x.exercicio))
+    })
+  })
+}
 
 export function metodosDaSessao(meso: Meso, semana: number, treino: number): AplicacaoMetodo[] {
   const preservada = copiaDoDia(meso, semana, treino)
   if (preservada) return preservada.metodos
   const editada = meso.sessoes?.[`${semana}-${treino}`]
   if (editada) return editada.metodos
-  // `meso.metodos` guarda a posição do plano; o dia usa a posição efetiva (mesma lista de `slotsDaSessao`).
-  const ordem = ordemDoTreino(meso, semana, treino)
-  const mudou = ordem.some((p, i) => p !== i + 1)
-  const doTreino = meso.metodos.filter((m) => m.semana === semana && m.treino === treino)
-    .map((m) => (mudou && ordem.includes(m.exercicio) ? { ...m, exercicio: ordem.indexOf(m.exercicio) + 1 } : m))
+  const doTreino = metodosDoPlano(meso, semana, treino)
   const pol = meso.polimentos?.[`${semana}-${treino}`]
-  if (!pol) return doTreino
-  const slots = slotsDaSessao(meso, semana, treino)
-  // A mesma lista efetiva alimenta prescrição, contador, tela e a cópia histórica criada ao iniciar.
-  const suspensos = new Set<number>()
-  for (const [i, slot] of slots.entries()) {
-    const p = pol[slot.slotId]
-    if (p && esforcoPolimento(p) && p.nome === slot.nome && !isometrico(slot) &&
-      podeSuspenderIntensificadores(doTreino.filter(m => m.ativo && m.exercicio === i + 1))) suspensos.add(i + 1)
+  if (!pol || !diaValido(meso, semana, treino)) return doTreino
+  const afetados = new Set(planoDoDia(meso, semana, treino).flatMap((slot, i) =>
+    pol[slot.slotId]?.nome === slot.nome ? [i + 1] : []))
+  if (!afetados.size) return doTreino
+
+  const grupos = gruposDoPolimento(doTreino)
+  const candidatos = grupos.filter(g => g.some(m => afetados.has(m.exercicio)))
+  const suspensos = new Set([...candidatos.flat(), ...doTreino.filter(m =>
+    m.ativo && !metodoDeGrupo(m) && afetados.has(m.exercicio))])
+  const mantidos = new Set(doTreino.filter(m => !suspensos.has(m)))
+  const efetivos = () => doTreino.filter(m => mantidos.has(m))
+  const limite = meso.tempoLimiteMin
+  if (limite == null || !Number.isFinite(limite) || limite <= 0 || !candidatos.length) return efetivos()
+
+  let sessao = montarSessao(meso, semana, treino, efetivos())
+  const ocupados = new Set([...mantidos].filter(m => m.ativo && metodoDeGrupo(m)).map(m => m.exercicio))
+  for (const g of candidatos) {
+    if (sessao.tempoMin <= limite) break
+    // Sem identificador o estimador pode juntar o legado, mas a tela não o executa como grupo.
+    if (g[0].grupo == null) continue
+    const posicoes = new Set(g.map(m => m.exercicio))
+    const metodo = g[0].metodo
+    const tamanho = TAMANHO[metodo]
+    const completo = tamanho ? posicoes.size === tamanho : posicoes.size >= (metodo === 'Superset' ? 4 : 2)
+    if (!completo || [...posicoes].some(pos => ocupados.has(pos) || !(sessao.exercicios[pos - 1]?.n > 0))) continue
+    for (const m of g) mantidos.add(m)
+    const alternativa = montarSessao(meso, semana, treino, efetivos())
+    if (alternativa.tempoMin < sessao.tempoMin) {
+      sessao = alternativa
+      for (const pos of posicoes) ocupados.add(pos)
+    } else {
+      for (const m of g) mantidos.delete(m)
+    }
   }
-  return doTreino.filter(m => !m.ativo || !suspensos.has(m.exercicio))
+  return efetivos()
 }
 
 export function prescreverSessao(meso: Meso, semana: number, treino: number): Sessao | null {
   const preservada = copiaDoDia(meso, semana, treino)
   if (preservada) return structuredClone(preservada.sessao)
-  if (semana < 1 || semana > meso.semanas || treino < 1 || treino > meso.frequencia) return null
+  if (!diaValido(meso, semana, treino)) return null
+  return montarSessao(meso, semana, treino, metodosDaSessao(meso, semana, treino))
+}
 
+function montarSessao(meso: Meso, semana: number, treino: number, metodos: AplicacaoMetodo[]): Sessao {
   const [ano, mes, dia] = meso.inicio.slice(0, 10).split('-').map(Number)
   const inicioSemana = new Date(Date.UTC(ano, mes - 1, dia + 7 * (semana - 1))).toISOString().slice(0, 10)
   const editada = meso.sessoes?.[`${semana}-${treino}`]
-  const doTreino = metodosDaSessao(meso, semana, treino).filter((m) => m.ativo)
+  const doTreino = metodos.filter((m) => m.ativo)
 
   const exercicios = slotsDaSessao(meso, semana, treino).map(({ de: deGravado, origemSlotId, origemIsometrica, repsRegistradas, pausaRegistradaS, ...slot }, i): ExercicioPrescrito => {
     const pos = i + 1
@@ -184,7 +240,7 @@ export function prescreverSessao(meso: Meso, semana: number, treino: number): Se
       ? meso.progressaoExercicio?.[origemSlotId ?? slot.slotId]?.[semana - 1]
       : undefined
     const previsto = meso.polimentos?.[`${semana}-${treino}`]?.[slot.slotId]
-    const polimento = !editada && previsto?.nome === slot.nome && !doTreino.some(m => m.exercicio === pos && !['Biset', 'Triset', 'Superset', 'Circuito'].includes(m.metodo)) ? previsto : undefined
+    const polimento = !editada && previsto?.nome === slot.nome ? previsto : undefined
     // Linha própria do exercício que está na sessão: isométrico, ou troca de outra modalidade (a linha do planejado não
     // serve; a trava de tempo pode criar uma para segurar o avanço dela).
     const linha = polimento?.reps ?? (origemIsometrica === undefined || origemIsometrica === iso ? repsRegistradas : undefined) ?? (iso || (planejado && !mesmaUnidade) ? meso.progressaoExercicio?.[slot.slotId]?.[semana - 1] : undefined) ?? arquivada ?? (mesmaUnidade ? linhaPrescrita(meso, semana, treino, de!) : iso ? linhaIsometrica() : (meso.progressao.padrao ?? meso.progressao.auxiliares)[semana - 1] ?? [])
@@ -209,13 +265,9 @@ export function prescreverSessao(meso: Meso, semana: number, treino: number): Se
     // §5/§6 — etapas extras do dropset. Cada linha pendura as etapas numa série: a específica (limitada a n),
     // senão a última série que o escopo cobre (Todas/Últimas = n). Linhas da mesma série se juntam (MAX).
     // Colunas depois das séries, em ordem de série; com uma série só são as mesmas de antes (cargas antigas no lugar).
-    const serieDoDrop = (m: AplicacaoMetodo) =>
-      m.escopo === 'Série específica'
-        ? Math.min(m.serie || n, n)
-        : Math.max(0, ...Array.from({ length: n }, (_, i) => i + 1).filter((k) => cobre(m, k, n))) || n
     const drops: { serie: number; etapa: number; reducao?: number }[] = []
-    for (const serie of [...new Set(dropLinhas.map(serieDoDrop))].sort((a, b) => a - b)) {
-      const daSerie = dropLinhas.filter((m) => serieDoDrop(m) === serie)
+    for (const serie of [...new Set(dropLinhas.map((m) => serieDoDrop(m, n)))].filter((serie) => serie > 0).sort((a, b) => a - b)) {
+      const daSerie = dropLinhas.filter((m) => serieDoDrop(m, n) === serie)
       const et = max(daSerie, (m) => m.etapas)
       const padDrop = max(daSerie, (m) => m.repsPadrao)
       const reducao = daSerie.find((m) => m.reducaoCarga != null)?.reducaoCarga
@@ -229,7 +281,7 @@ export function prescreverSessao(meso: Meso, semana: number, treino: number): Se
 
     // Isometria: só o teto técnico (600 s); 75, 90, 180 s ou um antigo 40/50 s seguem como o coach prescreveu (#362).
     if (iso) for (let k = 0; k < reps.length; k++) reps[k] = Math.min(LIMITE_ISOMETRIA_S, Math.max(1, reps[k]))
-    const rotulo = linhas.map((m) => `${m.metodo} [${sufixo(m)}]`).join('; ')
+    const rotulo = linhas.map((m) => `${m.metodo} [${sufixo(m, n)}]`).join('; ')
     const pausaS = pausaRegistradaS ?? slot.pausaS ?? (de != null && de <= 2 ? (meso.pausaPrincipaisS ?? meso.pausaS) : meso.pausaS)
     return { pos, slot, n, reps, ...(polimento && { polimento: polimento.degraus, ...(polimento.folga != null && { folgaPolimento: polimento.folga }) }), repsBase: Array.from({ length: n }, (_, k) => base(k + 1)), rotulo, cargaSugerida, pausaS, drops }
   })

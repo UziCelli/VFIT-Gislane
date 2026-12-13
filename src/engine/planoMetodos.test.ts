@@ -211,3 +211,35 @@ describe('textos', () => {
     expect(seriesDoExercicio(meso, 1, 2, [1, 2])).toBe(4)
   })
 })
+
+
+describe('Dropset na última série', () => {
+  it('edita etapas de cada semana na mesma linha sem guardar uma série fixa', () => {
+    const antes = [1, 2, 3, 1].map((etapas, i) => m({ semana: i + 1, escopo: 'Última série', serie: undefined, etapas }))
+    const [linha, ...outras] = linhasDoExercicio(antes, 1, 1)
+    expect(outras).toEqual([])
+    expect(linha.etapasPorSemana).toEqual({ 2: 2, 3: 3 })
+    expect(seriesTexto(linha.modelo, 6)).toBe('última série')
+    const depois = salvarLinha(antes, { ...linha, treino: 1, pos: 1, etapasPorSemana: { ...linha.etapasPorSemana, 4: 2 } })
+    expect(depois.map((x) => x.etapas)).toEqual([1, 2, 3, 2])
+    expect(depois.every((x) => x.escopo === 'Última série' && !('serie' in x))).toBe(true)
+  })
+
+  it('reabre Última série e S2 na mesma linha sem alterar as etapas da fixa', () => {
+    const antes = [1, 2, 3, 1].flatMap((etapas, i) => [
+      m({ semana: i + 1, escopo: 'Última série', serie: undefined, etapas }),
+      m({ semana: i + 1, serie: 2, etapas: 2, reducaoCarga: 30 }),
+    ])
+    const linhas = linhasDoExercicio(antes, 1, 1)
+    expect(linhas).toHaveLength(1)
+    const [linha] = linhas
+    expect(linha.etapasPorSemana).toEqual({ 2: 2, 3: 3 })
+    const depois = salvarLinha(antes, { ...linha, treino: 1, pos: 1, etapasPorSemana: { ...linha.etapasPorSemana, 4: 3 } })
+    expect(depois.filter((x) => x.escopo === 'Última série').map((x) => x.etapas)).toEqual([1, 2, 3, 3])
+    expect(depois.filter((x) => x.escopo === 'Série específica')).toEqual(antes.filter((x) => x.escopo === 'Série específica'))
+    const reabertas = linhasDoExercicio(depois, 1, 1)
+    expect(reabertas).toHaveLength(1)
+    expect(reabertas[0].semanas).toEqual([1, 2, 3, 4])
+    expect(reabertas[0].etapasPorSemana).toEqual({ 2: 2, 3: 3, 4: 3 })
+  })
+})

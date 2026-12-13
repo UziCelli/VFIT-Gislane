@@ -582,3 +582,21 @@ describe('ordenarPlano (#366)', () => {
     expect(ordenarPlano([p('A'), p('B'), e('N'), e('M')], ['X', 'N', 'A', 'B'])).toEqual([3, 1, 2, 4])
   })
 })
+
+
+describe('escopo Última série', () => {
+  for (const metodo of ['Dropset', 'Rest-pause', 'Clusterset'] as const) {
+    it(`${metodo}: acompanha as 3 a 6 séries de cada semana`, () => {
+      const ns = [3, 4, 5, 6]
+      const principais = ns.map((n) => Array.from({ length: 6 }, (_, i) => i < n ? 10 : null))
+      const meso = com(ns.map((_, i) => met({ semana: i + 1, metodo, escopo: 'Última série', etapas: 2 })), {
+        semanas: 4, progressao: { ...base.progressao, principais },
+      })
+      for (const [i, n] of ns.entries()) {
+        const ex = ex1(meso, i + 1)
+        expect(ex.rotulo).toContain(`${metodo} [S${n}]`)
+        if (metodo === 'Dropset') expect(ex.drops?.map((x) => x.serie)).toEqual([n, n])
+      }
+    })
+  }
+})

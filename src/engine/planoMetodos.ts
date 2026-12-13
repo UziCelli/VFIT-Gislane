@@ -110,15 +110,38 @@ export function semanasTexto(semanas: number[], total: number): string {
   return `${ws.length === 1 ? 'semana' : 'semanas'} ${faixas.join(', ')}`
 }
 
-// Dropset: as séries em que o drop cai ("S1, S2 e S3"); os outros: o escopo ("S2", "últimas 2 séries").
+// Dropset: as séries em que o drop cai ("séries 1, 2 e 3"); os outros: o escopo ("série 2", "últimas 2 séries").
+// Por extenso, sem "S3": no editor e na prévia "S3" é a semana 3 (#361).
 export function seriesTexto(modelo: AplicacaoMetodo[], n: number): string {
   const m = modelo[0]
   if (!m) return ''
   if (m.metodo === 'Dropset') {
-    const ss = unicos(modelo.map((x) => (n > 0 ? serieDoDrop(x, n) : (x.serie ?? 1)))).map((s) => `S${s}`)
-    return ss.length > 1 ? `${ss.slice(0, -1).join(', ')} e ${ss[ss.length - 1]}` : ss[0]
+    const ss = unicos(modelo.map((x) => (n > 0 ? serieDoDrop(x, n) : (x.serie ?? 1))))
+    return ss.length > 1 ? `séries ${ss.slice(0, -1).join(', ')} e ${ss[ss.length - 1]}` : `série ${ss[0]}`
   }
-  return m.escopo === 'Série específica' ? `S${m.serie ?? 1}` : m.escopo.toLowerCase()
+  return m.escopo === 'Série específica' ? `série ${m.serie ?? 1}` : m.escopo.toLowerCase()
+}
+
+// Ordem de execução de um grupo (posições do plano) dada a ordem efetiva do treino em cada semana da linha
+// (`ordemDoTreino`: posição do plano em cada lugar do dia). Trocas e adições movidas na Divisão mudam essa ordem.
+// Sem ordens: a numérica. Semanas com ordens diferentes para o grupo: null (não há uma sequência única).
+export function ordemDoGrupo(grupo: number[], ordens?: number[][]): number[] | null {
+  const ps = unicos(grupo)
+  if (!ordens?.length) return ps
+  const lugar = (o: number[], p: number) => (o.includes(p) ? o.indexOf(p) : o.length + p)
+  const seqs = ordens.map((o) => [...ps].sort((a, b) => lugar(o, a) - lugar(o, b)))
+  return seqs.every((x) => x.join() === seqs[0].join()) ? seqs[0] : null
+}
+
+// Resumo da linha na aba Métodos: método, grupo na ordem em que o aluno faz ("este" = o exercício da linha),
+// séries, treino e semanas. Ex.: "Biset: 1. Supino → este · todas as séries · Treino 1 · semanas 3–4".
+// `ordens` = `ordemDoTreino` de cada semana da linha; se a ordem do grupo muda entre as semanas, sem setas (" + ").
+export function resumoLinha(l: LinhaMetodo, o: { treino: number; pos: number; n: number; semanasTotal: number; nome: (p: number) => string; ordens?: number[][] }): string {
+  const seq = ordemDoGrupo([o.pos, ...l.parceiros], o.ordens)
+  const rotulo = (p: number) => (p === o.pos ? 'este' : `${p}. ${o.nome(p)}`)
+  const grupo = l.parceiros.length ? `: ${seq ? seq.map(rotulo).join(' → ') : unicos([o.pos, ...l.parceiros]).map(rotulo).join(' + ')}` : ''
+  const desligado = l.modelo[0]?.ativo === false ? ' · desligado' : ''
+  return `${l.metodo}${grupo} · ${seriesTexto(l.modelo, o.n)} · Treino ${o.treino} · ${semanasTexto(l.semanas, o.semanasTotal)}${desligado}`
 }
 
 // Séries do exercício nas semanas escolhidas: o maior número de séries preenchidas (progressão própria vale).

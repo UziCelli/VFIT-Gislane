@@ -1,8 +1,9 @@
-import { isometrico, mecanicaMetodo } from '../../../engine'
+import { isometrico, mecanicaMetodo, ordemDoTreino } from '../../../engine'
 import { useMemo, useState } from 'react'
-import { posicoesAdicionadas } from './util'
-import { emGrupo, linhasDoExercicio, METODOS, padraoMetodo, removerLinha, salvarLinha, semanasTexto, serieDoDrop, alternarSerieDropset, seriesDoExercicio, seriesTexto, totalCerto } from '../../../engine'
+import { posicoesAdicionadas, semanasCongeladas } from './util'
+import { emGrupo, linhasDoExercicio, METODOS, padraoMetodo, removerLinha, resumoLinha, salvarLinha, semanasTexto, serieDoDrop, alternarSerieDropset, seriesDoExercicio, totalCerto } from '../../../engine'
 import type { AplicacaoMetodo, LinhaMetodo, Meso, Metodo } from '../../../engine'
+import type { RegistroDoc } from '../../../lib/conversores'
 import { COR_METODO } from '../../../data/metodos'
 import { Aviso, Botao, Campo, Folha, Painel } from '../../../ui'
 import IconeMetodo from '../../metodos/IconeMetodo'
@@ -13,7 +14,7 @@ const TAMANHO_GRUPO: Partial<Record<Metodo, number>> = { Biset: 2, Triset: 3, Su
 interface Rascunho { metodo: Metodo | null; semanas: number[]; modelo: AplicacaoMetodo[]; parceiros: number[] }
 type Aberta = { pos: number; linha?: LinhaMetodo }
 
-export default function TabMetodos({ meso, onAtualizar }: { meso: Meso; onAtualizar: (patch: Partial<Meso>) => void }) {
+export default function TabMetodos({ meso, registros = [], onAtualizar }: { meso: Meso; registros?: RegistroDoc[]; onAtualizar: (patch: Partial<Meso>) => void }) {
   const metodos = meso.metodos
   const [treino, setTreino] = useState(1)
   const [aberta, setAberta] = useState<Aberta | null>(null)
@@ -70,8 +71,7 @@ export default function TabMetodos({ meso, onAtualizar }: { meso: Meso; onAtuali
               )}
             </div>
             {linhasDoExercicio(metodos, sel, pos).map((l) => {
-              const n = seriesDoExercicio(meso, sel, pos, l.semanas)
-              const texto = `${l.metodo}${l.parceiros.length ? ` com ${l.parceiros.map((p) => `${p}. ${nome(p)}`).join(', ')}` : ''} · ${seriesTexto(l.modelo, n)} · ${semanasTexto(l.semanas, meso.semanas)}${l.modelo[0].ativo ? '' : ' · desligado'}`
+              const texto = resumoLinha(l, { treino: sel, pos, n: seriesDoExercicio(meso, sel, pos, l.semanas), semanasTotal: meso.semanas, nome, ordens: l.semanas.map((w) => ordemDoTreino(meso, w, sel)) })
               return (
                 <div key={`${l.metodo}-${l.semanas.join()}-${l.parceiros.join()}-${l.modelo.map((e) => e.serie).join()}`} className="flex items-stretch gap-2">
                   <button type="button" onClick={() => setAberta({ pos, linha: l })} className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ring-1 ${COR_METODO[l.metodo].selo}`}>
@@ -95,6 +95,7 @@ export default function TabMetodos({ meso, onAtualizar }: { meso: Meso; onAtuali
           aberta={aberta}
           nome={nome}
           semanasDoExercicio={adicionada(aberta.pos)?.semanas}
+          congeladas={semanasCongeladas(meso, registros, sel)}
           outros={[...exercicios.map((_, i) => i + 1), ...adicionadas.map((a) => a.pos)].filter((p) => p !== aberta.pos)}
           onFechar={() => setAberta(null)}
           onAtualizar={onAtualizar}
@@ -104,7 +105,7 @@ export default function TabMetodos({ meso, onAtualizar }: { meso: Meso; onAtuali
   )
 }
 
-function FolhaMetodo({ meso, treino, aberta, nome, semanasDoExercicio, outros, onFechar, onAtualizar }: { meso: Meso; treino: number; aberta: Aberta; nome: (p: number) => string; semanasDoExercicio?: number[]; outros: number[]; onFechar: () => void; onAtualizar: (patch: Partial<Meso>) => void }) {
+function FolhaMetodo({ meso, treino, aberta, nome, semanasDoExercicio, congeladas, outros, onFechar, onAtualizar }: { meso: Meso; treino: number; aberta: Aberta; nome: (p: number) => string; semanasDoExercicio?: number[]; congeladas: number[]; outros: number[]; onFechar: () => void; onAtualizar: (patch: Partial<Meso>) => void }) {
   const { pos, linha } = aberta
   const iso = isometrico({ nome: nome(pos) })
   // Exercício adicionado só existe em algumas semanas: o método só pode ir nelas.
@@ -118,6 +119,9 @@ function FolhaMetodo({ meso, treino, aberta, nome, semanasDoExercicio, outros, o
   const escolher = (m: Metodo) => setR({ ...r, metodo: m, modelo: [padraoMetodo(m, 1, treino, pos, n)], parceiros: [] })
   const alternarSemana = (w: number) => setR({ ...r, semanas: r.semanas.includes(w) ? r.semanas.filter((x) => x !== w) : [...r.semanas, w].sort((a, b) => a - b) })
   const etapas = m0?.etapas ?? 1
+  // Semanas escolhidas cujo treino já ficou como foi iniciado/ajustado: mudar o método não chega nelas (#361).
+  const fixas = r.semanas.filter((w) => congeladas.includes(w))
+  const fixasTexto = semanasTexto(fixas, meso.semanas)
   const lista = (v?: (number | null)[]) => [...(v ?? [])]
   const chip = (ativo: boolean, rotulo: string, onClick: () => void) => (
     <Botao key={rotulo} aria-pressed={ativo} tipo={ativo ? 'primario' : undefined} onClick={onClick}>{rotulo}</Botao>
@@ -142,6 +146,11 @@ function FolhaMetodo({ meso, treino, aberta, nome, semanasDoExercicio, outros, o
               {chip(r.semanas.length === todas.length, 'Todas', () => setR({ ...r, semanas: todas }))}
               {todas.map((w) => chip(r.semanas.includes(w), String(w), () => alternarSemana(w)))}
             </div>
+            {fixas.length > 0 && (
+              <p className="text-xs text-amber-300">
+                {fixasTexto[0].toUpperCase() + fixasTexto.slice(1)} {fixas.length > 1 ? 'ficam como estão' : 'fica como está'}: treino já iniciado ou ajustado no presencial.
+              </p>
+            )}
           </section>
           <section className="space-y-2">
             <div className="text-sm font-semibold text-slate-300">Em quais séries</div>

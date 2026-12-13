@@ -122,8 +122,8 @@ describe('push do descanso com vários cronômetros (presencial em grupo)', () =
     const fx = { agendar: vi.fn(), cancelar: vi.fn() }
     return { fx, push: criarDonoPush(fx) }
   }
-  const A = {}
-  const B = {}
+  const A = 'aluno:a'
+  const B = 'aluno:b'
 
   it('isometria (iniciar, pausar, parar) de um aluno não apaga o descanso de outro', () => {
     const { fx, push } = novo()
@@ -149,6 +149,13 @@ describe('push do descanso com vários cronômetros (presencial em grupo)', () =
     push.cancelar(A)
     expect(fx.cancelar).not.toHaveBeenCalled()
     push.cancelar(B)
+    expect(fx.cancelar).toHaveBeenCalledTimes(1)
+  })
+  it('Treino remontado do mesmo aluno (sair e voltar no presencial) ainda cancela o próprio alarme', () => {
+    const { fx, push } = novo()
+    push.agendar('aluno:a', 60_000) // instância antiga
+    push.assumir('aluno:a') // instância nova restaura o descanso salvo
+    push.cancelar('aluno:a') // Pular depois de voltar
     expect(fx.cancelar).toHaveBeenCalledTimes(1)
   })
   it('descanso restaurado assume o alarme só se ninguém agendou depois', () => {

@@ -71,20 +71,22 @@ export const avisaAoSair = (chave: string | null | undefined, fimEm: number | nu
 // O push do fim do descanso é um alarme só por conta neste aparelho (o último agendado vale). No presencial em grupo
 // cada aluno tem seu cronômetro: cancelar (pausar, Pular, isometria) só desfaz o push se ainda for o do próprio
 // cronômetro; antes, a isometria ou o Pular de um aluno apagava o aviso do descanso de outro.
+// O dono é a chave do aluno (não a instância do hook): o Treino remontado (sair e voltar ao mesmo aluno no
+// presencial) continua dono do alarme que ele mesmo agendou.
 export function criarDonoPush(fx: { agendar: (fimEm: number) => void; cancelar: () => void }) {
-  let dono: object | null = null
+  let dono: string | null = null
   return {
-    agendar: (quem: object, fimEm: number) => {
+    agendar: (quem: string, fimEm: number) => {
       dono = quem
       fx.agendar(fimEm)
     },
-    cancelar: (quem: object) => {
+    cancelar: (quem: string) => {
       if (dono !== quem) return
       dono = null
       fx.cancelar()
     },
     // Descanso restaurado (recarregou a página): o alarme agendado antes pode ser deste cronômetro.
-    assumir: (quem: object) => {
+    assumir: (quem: string) => {
       dono ??= quem
     },
     dono: () => dono,
@@ -218,7 +220,7 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
   const agendados = useRef<Oscs[]>([])
   const feitos = useRef(new Set<number>())
   const lock = useRef<WakeLockLike | null>(null)
-  const [eu] = useState(() => ({})) // identidade deste cronômetro como dono do push
+  const eu = `aluno:${alunoId ?? ''}` // dono do push: estável entre remontagens do mesmo aluno
 
   const cancelarSons = () => {
     for (const { o, g } of agendados.current)

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { aplicarNaBase, mesosIguais } from './receita'
+import { aplicarNaBase, mesosIguais, validarReceita } from './receita'
 import { planejarPolimento } from './polimento'
 import { prescreverSessao } from './sessao'
 import type { Meso, OpReceita } from './tipos'
-import type { TipoPolimento } from './volume'
+import { alvoDosTreinos, personalizadosIgnorados, type TipoPolimento } from './volume'
 
 // Casos do "Ajustar volume" do editor (issue #360), pelo mesmo caminho da tela:
 // progressão por `aplicarNaBase` e polimento por `planejarPolimento`.
@@ -97,5 +97,75 @@ describe('polimento: mínimo de séries', () => {
     const m: Meso = { ...base, progressaoExercicio: { c: Array.from({ length: 8 }, () => [10, 10, null, null, null, null]) } }
     const r = polir(m, 'degrau', 3)
     for (const w of [6, 7, 8]) expect(exercicios(r.meso, w).find((e) => e.slot.slotId === 'c')!.n).toBe(2)
+  })
+})
+
+describe('onde: vários treinos no mesmo ajuste', () => {
+  // 8 semanas, 5 treinos; cada treino com um principal e um auxiliar 4×10.
+  const cinco: Meso = {
+    ...base, frequencia: 5, dias: [1, 2, 3, 4, 5],
+    divisao: [1, 2, 3, 4, 5].map((t) => [{ slotId: `p${t}`, nome: `Principal ${t}` }, { slotId: `x${t}`, nome: `Auxiliar ${t}` }]),
+  }
+  const prog = (alvo: OpReceita['alvo'], pausas: number[] = []): OpReceita => ({ tipo: 'prog', pct: 10, de: 2, ate: 8, pausas, alvo, limite: 15 })
+  const sessao = (m: Meso, w: number, t: number) => JSON.stringify(prescreverSessao(m, w, t))
+  const movTreino = (m: Meso, t: number) => Array.from({ length: 8 }, (_, w) => prescreverSessao(m, w + 1, t)!.exercicios.reduce((s, e) => s + e.reps.reduce((a, b) => a + b, 0), 0))
+  const subida = [80, 88, 98, 108, 120, 132, 146, 162] // 2 exercícios: 40 → 44 → 49 → 54 → 60 → 66 → 73 → 81
+  const iguaisABase = (m: Meso, treinos: number[]) => {
+    for (const t of treinos) for (let w = 1; w <= 8; w++) expect(sessao(m, w, t)).toBe(sessao(cinco, w, t))
+  }
+
+  it('seleção vira alvo: um treino continua "treino" (como nas receitas salvas); vários, em ordem e sem repetir', () => {
+    expect(alvoDosTreinos([3])).toEqual({ tipo: 'treino', treino: 3 })
+    expect(alvoDosTreinos([5, 3, 5])).toEqual({ tipo: 'treinos', treinos: [3, 5] })
+    expect(alvoDosTreinos([])).toBeNull()
+  })
+
+  it('treino único: só ele sobe', () => {
+    const m = aplicarNaBase(cinco, prog(alvoDosTreinos([3])!))
+    expect(movTreino(m, 3)).toEqual(subida)
+    iguaisABase(m, [1, 2, 4, 5])
+  })
+
+  it('treinos 3 e 5 (não seguidos): os dois sobem igual ao ajuste de um treino; os outros ficam idênticos', () => {
+    const m = aplicarNaBase(cinco, prog(alvoDosTreinos([3, 5])!))
+    const so3 = aplicarNaBase(cinco, prog(alvoDosTreinos([3])!))
+    expect(movTreino(m, 3)).toEqual(subida)
+    expect(movTreino(m, 5)).toEqual(subida)
+    for (let w = 1; w <= 8; w++) expect(sessao(m, w, 3)).toBe(sessao(so3, w, 3))
+    iguaisABase(m, [1, 2, 4])
+    expect(m.receita!.ops).toHaveLength(1)
+    expect(personalizadosIgnorados(m, { tipo: 'treinos', treinos: [3, 5] })).toBe(4) // as linhas criadas agora
+  })
+
+  it('todos os treinos marcados dá o mesmo volume de "Todos os exercícios"', () => {
+    const marcados = aplicarNaBase(cinco, prog(alvoDosTreinos([1, 2, 3, 4, 5])!))
+    const todos = aplicarNaBase(cinco, prog({ tipo: 'todos' }))
+    for (let t = 1; t <= 5; t++) expect(movTreino(marcados, t)).toEqual(movTreino(todos, t))
+  })
+
+  it('pausa e retomada valem nos treinos marcados; fora deles nada muda', () => {
+    const m = aplicarNaBase(cinco, prog(alvoDosTreinos([3, 5])!, [4, 5]))
+    for (const t of [3, 5]) expect(movTreino(m, t)).toEqual([80, 88, 98, 98, 98, 108, 120, 132])
+    iguaisABase(m, [1, 2, 4])
+  })
+
+  it('redução com volta gradual também respeita a seleção', () => {
+    const m = aplicarNaBase(cinco, { tipo: 'red', pct: 20, de: 4, ate: 5, retorno: 2, alvo: alvoDosTreinos([2, 4])!, limite: 15, prog: 5 })
+    for (const t of [2, 4]) expect(movTreino(m, t).slice(3, 5)).toEqual([64, 64])
+    iguaisABase(m, [1, 3, 5])
+  })
+
+  it('receita antiga com alvo de um treino continua valendo e é substituída pela mesma seleção', () => {
+    const antiga = aplicarNaBase(cinco, { ...prog({ tipo: 'treino', treino: 3 }), ate: 5 })
+    expect(validarReceita(antiga)).toBe(antiga) // refazer dá o que está salvo
+    const nova = aplicarNaBase(antiga, prog(alvoDosTreinos([3])!))
+    expect(nova.receita!.ops).toEqual([prog({ tipo: 'treino', treino: 3 })])
+    expect(movTreino(nova, 3)).toEqual(subida)
+  })
+
+  it('polimento só nos treinos marcados', () => {
+    const r = planejarPolimento(cinco, { pct: 30, semanas: [8], alvo: alvoDosTreinos([3, 5])!, tipo: 'degrau', degraus: 0, hoje: HOJE, historico: historico(cinco) })
+    expect(Object.keys(r.meso.polimentos ?? {}).sort()).toEqual(['8-3', '8-5'])
+    iguaisABase(r.meso, [1, 2, 4])
   })
 })

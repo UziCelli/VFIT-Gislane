@@ -21,6 +21,7 @@ const linha = z.array(repsSchema).min(1).max(12)
 const alvoReceita = z.union([
   z.object({ tipo: z.literal('todos') }).strict(),
   z.object({ tipo: z.literal('treino'), treino: inteiro(1, 7) }).strict(),
+  z.object({ tipo: z.literal('treinos'), treinos: z.array(inteiro(1, 7)).min(1).max(7) }).strict(),
   z.object({ tipo: z.literal('exercicio'), treino: inteiro(1, 7), pos: inteiro(1, 10) }).strict(),
   z.object({ tipo: z.literal('exercicio'), slotId: idSchema }).strict(),
   z.object({ tipo: z.literal('exercicios'), slotIds: z.array(idSchema).max(70) }).strict(),

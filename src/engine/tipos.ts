@@ -106,6 +106,7 @@ export type OpReceita =
 export type AlvoVolume =
   | { tipo: 'todos' }
   | { tipo: 'treino'; treino: number }
+  | { tipo: 'treinos'; treinos: number[] } // vários treinos, não precisam ser seguidos (um só continua gravado como 'treino')
   | { tipo: 'exercicio'; treino: number; pos: number }
   | { tipo: 'exercicio'; slotId: string }
   | { tipo: 'exercicios'; slotIds: string[] } // vários exercícios (proposta Físio: os que carregam a região com dor)

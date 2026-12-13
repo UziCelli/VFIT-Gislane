@@ -182,9 +182,9 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
     const reconciliar = (m: Meso) => (historicoPronto ? reconciliarPolimento(meso, m, historico, hoje) : m)
     const novo =
       modo === 'prog'
-        ? reconciliar(aplicarNaBase(meso, { tipo: 'prog', pct: pctSemana, de: Math.max(+de, 2), ate: +ate, pausas, alvo, limite: meso.limiteReps ?? 15 }))
+        ? reconciliar(aplicarNaBase(meso, { tipo: 'prog', pct: pctSemana, de: Math.max(+de, 2), ate: +ate, pausas, alvo, limite: meso.limiteReps ?? 15, ...(meso.tetoSeries != null && { teto: meso.tetoSeries }) }))
         : modo === 'red'
-          ? reconciliar(aplicarNaBase(meso, { tipo: 'red', pct: Number(reducao) || 0, de: Math.max(+de, 2), ate: +ate, retorno: +retorno, alvo, limite: meso.limiteReps ?? 15, prog: pctSemana }))
+          ? reconciliar(aplicarNaBase(meso, { tipo: 'red', pct: Number(reducao) || 0, de: Math.max(+de, 2), ate: +ate, retorno: +retorno, alvo, limite: meso.limiteReps ?? 15, prog: pctSemana, ...(meso.tetoSeries != null && { teto: meso.tetoSeries }) }))
           : pol?.meso ?? meso
     const fonte = modo === 'pol' && historicoPronto ? historico.meso : undefined
     const depois = resumo(novo, fonte)
@@ -254,6 +254,8 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
           <>
             <CampoNumero rotulo="% por semana" min={0} valor={pctSemana} onConfirmar={(n) => onAtualizar({ progressaoPct: n })} />
             <CampoNumero rotulo="Limite de reps por série" min={1} valor={meso.limiteReps ?? 15} onConfirmar={(n) => onAtualizar({ limiteReps: n })} />
+            <CampoNumero rotulo="Teto de séries por exercício" min={1} max={6} valor={meso.tetoSeries ?? 6} onConfirmar={(n) => onAtualizar({ tetoSeries: n })} />
+            <p className="col-span-2 text-xs text-slate-400">{meso.tetoSeries == null ? 'Sem teto definido: a progressão distribui como antes (até 6 séries). Escolha um valor para usar séries com reps iguais ou pares. ' : 'Ficha com mais séries que o teto é mantida: só não ganha série nova. '}Vale no próximo cálculo; o que já foi aplicado não muda.</p>
           </>
         )}
         {modo === 'red' && (

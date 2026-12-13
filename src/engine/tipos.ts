@@ -85,6 +85,9 @@ export interface Meso {
   metodos: AplicacaoMetodo[]
   progressaoPct?: number // % de volume por semana (padrão 5)
   limiteReps?: number // máximo de reps por série (padrão 15)
+  // Teto de séries por exercício (1–6) para a progressão automática. Sem valor = ficha anterior ao teto: distribuição e
+  // limite de 6 séries de sempre. Ficha com mais séries que o teto é mantida; só não ganha série nova.
+  tetoSeries?: number
   tempoLimiteMin?: number // sem valor = sem aviso de tempo
   // Dias da semana de treino (0 = domingo … 6 = sábado), ordenados, um por treino (tamanho = frequencia).
   // Sem valor = sem agenda: o app sugere o próximo treino não feito da semana.
@@ -102,8 +105,8 @@ export interface Meso {
 export type OpReceita =
   // `limite` e `prog` são os valores vigentes quando a operação foi aplicada: mudar "limite de reps" ou
   // "% por semana" depois não pode alterar o que a receita já fez (sem valor = o do meso, p.ex. receita antiga).
-  | { tipo: 'prog'; pct: number; de: number; ate: number; pausas: number[]; alvo: AlvoVolume; limite?: number }
-  | { tipo: 'red'; pct: number; de: number; ate: number; retorno: number; alvo: AlvoVolume; limite?: number; prog?: number }
+  | { tipo: 'prog'; pct: number; de: number; ate: number; pausas: number[]; alvo: AlvoVolume; limite?: number; teto?: number }
+  | { tipo: 'red'; pct: number; de: number; ate: number; retorno: number; alvo: AlvoVolume; limite?: number; prog?: number; teto?: number }
 
 // Onde um ajuste de volume se aplica.
 export type AlvoVolume =

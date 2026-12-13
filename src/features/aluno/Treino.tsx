@@ -962,7 +962,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   {partesMetodo.filter((p) => p.serie === k + 1).map((p) => {
                     const chaveP = `${p.metodo}-${p.serie}`
                     const aberta = partesAbertas[chaveP] ?? p.passos.some((x) => x.tipo === 'esforco' && x.coluna != null && (colunasCargas[x.coluna] != null || colunasReps[x.coluna] != null))
-                    return <PartesDaSerie key={chaveP} partes={p} linha={linha} aberto={aberta} alternar={() => setPartesAbertas((a) => ({ ...a, [chaveP]: !a[chaveP] }))} />
+                    return <PartesDaSerie key={chaveP} partes={p} linha={linha} aberto={aberta} alternar={() => setPartesAbertas((a) => ({ ...a, [chaveP]: !aberta }))} />
                   })}
                 </Fragment>
               )

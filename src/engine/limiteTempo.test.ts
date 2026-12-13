@@ -252,3 +252,25 @@ describe('limite de tempo com troca de isométrico por dinâmico', () => {
     expect(validarReceita(a)).toBe(a)
   })
 })
+
+describe('limite de tempo com troca entre isométricos, alvo por treino', () => {
+  // A e a prancha frontal na divisão; a frontal trocada pela lateral nas quatro semanas, sem linha própria: a
+  // sessão usa a linha da frontal, que a operação por treino aumenta.
+  const frontal: Slot = { slotId: 'F', nome: 'Prancha Frontal Isométrica (cotovelos)' }
+  const lateral: Slot = { slotId: 'L', nome: 'Prancha Lateral Isométrica' }
+  const trocas = Object.fromEntries(Array.from({ length: 4 }, (_, k) => [`${k + 1}-1-2`, lateral]))
+  const m: Meso = { ...mesoABC({ trocas }), divisao: [[slot('A'), frontal]] }
+  const treino1: AlvoVolume = { tipo: 'treino', treino: 1 }
+  const sem = progressaoAutomatica(m, { pct: 100, de: 2, ate: 4, alvo: treino1 })
+  const limite = tempoDoPlano(m, 1, 1) + 0.5
+
+  it('segura o avanço da linha herdada e as semanas cabem no limite', () => {
+    expect(sem.progressaoExercicio?.L).toBeUndefined()
+    expect(tempoDoPlano(sem, 2, 1)).toBeGreaterThan(limite)
+    const r = limitarPorTempo(sem, { pct: 100, de: 2, ate: 4, alvo: treino1, limiteMin: limite })
+    for (let w = 1; w <= 4; w++) expect(tempoDoPlano(r, w, 1)).toBeLessThanOrEqual(limite)
+    expect(cortesDeTempo(sem, r, limite).segurados.some((s) => s.semana === 2 && s.nome === lateral.nome)).toBe(true)
+    const a = aplicarNaBase(m, prog({ pct: 100, alvo: treino1, tempo: limite }))
+    expect(validarReceita(a)).toBe(a)
+  })
+})

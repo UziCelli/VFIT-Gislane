@@ -37,7 +37,9 @@ type Exercicio = { slot: Slot; pos?: number; troca?: true }
 const exerciciosDoTreino = (m: Meso, semana: number, treino: number): Exercicio[] => [
   ...(m.divisao[treino - 1] ?? []).map((slot, i): Exercicio => {
     const troca = m.trocas?.[`${semana}-${treino}-${i + 1}`]
-    return troca && (isometrico(troca) || isometrico(slot)) ? { slot: troca, pos: i + 1, troca: true } : { slot, pos: i + 1 }
+    // Troca entre isométricos sem linha própria herda a do exercício da divisão: segue como ele (mesmo alvo e linha).
+    const herda = troca && isometrico(troca) && isometrico(slot) && !m.progressaoExercicio?.[troca.slotId]
+    return troca && !herda && (isometrico(troca) || isometrico(slot)) ? { slot: troca, pos: i + 1, troca: true } : { slot, pos: i + 1 }
   }),
   ...(m.adicoes?.[`${semana}-${treino}`] ?? []).map((slot) => ({ slot })),
 ]

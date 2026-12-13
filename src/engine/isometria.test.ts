@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isometrico } from './isometria'
+import { isometrico, LIMITE_ISOMETRIA_S, limiteIsometria, OPCOES_ISOMETRIA_S } from './isometria'
 import { linhaPrescrita, prescreverSessao } from './sessao'
 import { metricasSessao, metricasSemana } from './metricas'
 import { progressaoAutomatica, reduzirVolume, polimento } from './volume'
@@ -40,6 +40,29 @@ describe('isometria', () => {
     for(const novo of [progressaoAutomatica(m,{pct:100,de:2,ate:3,alvo:{tipo:'todos'}}),reduzirVolume(m,{pct:10,de:2,ate:2,alvo:{tipo:'todos'}}),polimento(m,{pct:10,semanas:[2],alvo:{tipo:'todos'}})]) {
       expect(prescreverSessao(novo,2,1)!.exercicios[1].reps.every(s=>s<=60)).toBe(true)
     }
+  })
+  it('prescrição acima de 60 s vale como o coach escreveu; antigas (40, 50 s) não são arredondadas (#362)', () => {
+    for (const l of [[75,90,105],[120,120],[180],[40,50,45]]) {
+      const m=base(); m.progressaoExercicio={p:[l]}
+      expect(prescreverSessao(m,1,1)!.exercicios[1].reps).toEqual(l)
+    }
+    const m=base(); m.progressaoExercicio={p:[[900]]}
+    expect(prescreverSessao(m,1,1)!.exercicios[1].reps).toEqual([LIMITE_ISOMETRIA_S]) // só o teto técnico
+  })
+  it('opções do editor de 15 em 15 s, sem teto em 180 s', () => {
+    expect(OPCOES_ISOMETRIA_S).toEqual([15,30,45,60,75,90,105,120,180])
+    expect(OPCOES_ISOMETRIA_S.every(s=>s%15===0)).toBe(true)
+    expect(LIMITE_ISOMETRIA_S).toBeGreaterThan(180)
+  })
+  it('progressão de linha acima de 60 s aumenta os segundos sem picar em séries; até 60 s ainda abre série', () => {
+    expect(limiteIsometria([[30,30,30]])).toBe(60)
+    expect(limiteIsometria([[30,30,30],[90,90,90]])).toBe(LIMITE_ISOMETRIA_S)
+    const m=base(); m.progressaoExercicio={p:[[90,90,90],[90,90,90],[90,90,90]]}
+    const novo=progressaoAutomatica(m,{pct:10,de:2,ate:3,alvo:{tipo:'exercicio',slotId:'p'}})
+    expect(prescreverSessao(novo,2,1)!.exercicios[1].reps).toEqual([99,99,99])
+    expect(prescreverSessao(novo,3,1)!.exercicios[1].reps).toEqual([109,109,109])
+    const red=reduzirVolume(m,{pct:10,de:2,ate:2,alvo:{tipo:'exercicio',slotId:'p'}})
+    expect(prescreverSessao(red,2,1)!.exercicios[1].reps).toEqual([81,81,81])
   })
   it('isometria em adição, troca e edição do dia não herda número de repetições', () => {
     const m=base(); m.adicoes={'1-1':[{...prancha,slotId:'extra'}]}

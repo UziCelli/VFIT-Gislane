@@ -130,6 +130,6 @@ Para um exercício escolhido, cada ocorrência dele no meso (em ordem de semana/
 
 ## Isometria — extensão do aplicativo (13/11/2026)
 
-Isométricos do catálogo usam segundos no vetor de progressão e em `reps` realizadas. Padrão próprio: 3×30 s; limite de progressão: 60 s por série. O ajuste percentual redistribui o total em até seis séries; 360 s é o teto do conjunto quando as seis já têm 60 s. Exercícios dinâmicos mantêm as fórmulas anteriores.
+Isométricos do catálogo usam segundos no vetor de progressão e em `reps` realizadas. Padrão próprio: 3×30 s. Sem teto de 60 s na prescrição (#362, 13/12/2026): o coach prescreve 75, 90, 120, 180 s… (atalhos de 15 em 15 s no editor); `LIMITE_ISOMETRIA_S` = 600 s é só teto técnico. Na progressão automática, linha até 60 s redistribui o total em até seis séries (60 s/série, 360 s no conjunto); linha que já tem mais de 60 s cresce em segundos, sem ser picada. Exercícios dinâmicos mantêm as fórmulas anteriores.
 
 Para isometria: movimentos = 0, volume de carga = vazio, tempo sob tensão = soma dos segundos feitos (quando presentes, inclusive zero) ou prescritos. Sessão/semana/ciclo somam tempo sob tensão separadamente; a carga opcional continua disponível para acompanhamento, sem multiplicar kg por segundos no volume de repetições. O gráfico de movimentos ignora isometria. Tempo previsto do treino inclui os segundos de execução, como já fazia para a duração de repetições.

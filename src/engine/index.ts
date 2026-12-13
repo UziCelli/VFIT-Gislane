@@ -1,5 +1,5 @@
 export * from './tipos'
-export { isometrico, LIMITE_ISOMETRIA_S, linhaIsometrica, progressaoIsometrica } from './isometria'
+export { isometrico, LIMITE_ISOMETRIA_S, limiteIsometria, linhaIsometrica, OPCOES_ISOMETRIA_S, PROGRESSAO_ISOMETRIA_S, progressaoIsometrica } from './isometria'
 export { cargaDoDrop, limparMetodo, mecanicaMetodo, mecanicasDoExercicio } from './metodo'
 export { copiaDoDia, copiaVazia, prescreverSessao, linhaPrescrita, metodosDaSessao, ordemDoTreino, ordenarPlano, planoDoDia, slotsDaSessao } from './sessao'
 export { ALVO_ABERTO, partesDoExercicio } from './partesMetodo'

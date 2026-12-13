@@ -223,6 +223,7 @@ export function prescreverSessao(meso: Meso, semana: number, treino: number): Se
       }
     }
 
+    // Isometria: só o teto técnico (600 s); 75, 90, 180 s ou um antigo 40/50 s seguem como o coach prescreveu (#362).
     if (iso) for (let k = 0; k < reps.length; k++) reps[k] = Math.min(LIMITE_ISOMETRIA_S, Math.max(1, reps[k]))
     const rotulo = linhas.map((m) => `${m.metodo} [${sufixo(m)}]`).join('; ')
     const pausaS = pausaRegistradaS ?? slot.pausaS ?? (de != null && de <= 2 ? (meso.pausaPrincipaisS ?? meso.pausaS) : meso.pausaS)

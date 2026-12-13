@@ -172,8 +172,8 @@ describe('descreverAcao', () => {
   })
 })
 
-it('isometria aceita 60 segundos; exercícios comuns conservam teto de 50 repetições', () => {
+it('isometria aceita mais de 60 segundos (#362); exercícios comuns conservam teto de 50 repetições', () => {
   const nome='Prancha Frontal Isométrica (cotovelos)'
-  const r=lerResposta(resposta([{acao:'progressao',treino:1,exercicio:nome,reps:[60,60,60]},{acao:'progressao',treino:1,exercicio:'Supino',reps:[60]}]),[[nome,'Supino']])
-  expect(r.acoes).toEqual([{tipo:'progressao',treino:1,exercicio:nome,semanas:[],reps:[60,60,60]}])
+  const r=lerResposta(resposta([{acao:'progressao',treino:1,exercicio:nome,reps:[90,120,180]},{acao:'progressao',treino:1,exercicio:'Supino',reps:[60]}]),[[nome,'Supino']])
+  expect(r.acoes).toEqual([{tipo:'progressao',treino:1,exercicio:nome,semanas:[],reps:[90,120,180]}])
 })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ALVO_ABERTO, partesDoExercicio } from './partesMetodo'
 import { metodosDaSessao, prescreverSessao } from './sessao'
+import { LIMITE_ISOMETRIA_S } from './isometria'
 import type { AplicacaoMetodo, Meso } from './tipos'
 
 const met = (m: Partial<AplicacaoMetodo>): AplicacaoMetodo => ({ ativo: true, semana: 1, treino: 1, exercicio: 1, metodo: 'Clusterset', escopo: 'Todas as séries', ...m })
@@ -74,9 +75,12 @@ describe('partesDoExercicio', () => {
     expect(l.passos).toEqual([{ tipo: 'esforco', rotulo: 'S1', alvo: '8 reps' }, { tipo: 'pausa', segundos: 0 }, { tipo: 'esforco', rotulo: 'Mini 1', alvo: 'máx. reps' }])
   })
 
-  it('isometria: segundos, e no Clusterset o total da série não passa de 60 s (mesma conta do alvo)', () => {
-    const [c] = partesDoExercicio([met({ blocos: 3, repsPorBloco: 40, pausaInternaS: 10 })], 1, 1, true, [60])
-    expect(c.passos.filter((x) => x.tipo === 'esforco').map((x) => x.tipo === 'esforco' && x.alvo)).toEqual(['20 s', '20 s', '20 s'])
+  it('isometria: segundos, e no Clusterset o total da série não passa de LIMITE_ISOMETRIA_S (mesma conta do alvo, #362)', () => {
+    const [c] = partesDoExercicio([met({ blocos: 3, repsPorBloco: 40, pausaInternaS: 10 })], 1, 1, true, [120])
+    expect(c.passos.filter((x) => x.tipo === 'esforco').map((x) => x.tipo === 'esforco' && x.alvo)).toEqual(['40 s', '40 s', '40 s'])
+    const [t] = partesDoExercicio([met({ blocos: 3, repsPorBloco: 300 })], 1, 1, true, [LIMITE_ISOMETRIA_S])
+    const teto = `${Math.floor(LIMITE_ISOMETRIA_S / 3)} s`
+    expect(t.passos.filter((x) => x.tipo === 'esforco').map((x) => x.tipo === 'esforco' && x.alvo)).toEqual([teto, teto, teto])
     const [r] = partesDoExercicio([met({ metodo: 'Rest-pause', blocos: 2 })], 1, 1, true, [30])
     expect(r.passos.filter((x) => x.tipo === 'esforco').map((x) => x.tipo === 'esforco' && x.alvo)).toEqual(['30 s', 'máx. tempo'])
   })

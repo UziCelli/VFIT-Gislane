@@ -146,10 +146,11 @@ describe('prescreverSessao — escopo e reps (AvRep)', () => {
     expect(ex1(com([met({ repsPadrao: 0, repsPorBloco: 4 })])).reps).toEqual([10, 9, 8, 7]) // repsPorBloco só vale no Clusterset
   })
 
-  it('Clusterset isométrico: o total é limitado a LIMITE_ISOMETRIA_S', () => {
+  it('Clusterset isométrico: o total passa de 60 s e só é limitado ao teto técnico LIMITE_ISOMETRIA_S (#362)', () => {
     const iso: Meso = { ...base, divisao: [[slot('A', 'Afundo Isométrico'), slot('B'), slot('C')], base.divisao[1]], metodos: [met({ metodo: 'Clusterset', blocos: 3, repsPorBloco: 40 })] }
-    expect(ex1(iso).reps.every((r) => r === LIMITE_ISOMETRIA_S)).toBe(true)
-    expect(ex1({ ...iso, metodos: [met({ metodo: 'Clusterset', blocos: 7, repsPorBloco: 40 })] }).reps.every((r) => r === 56)).toBe(true) // 7 × 8 s: o mesmo que o texto
+    expect(ex1(iso).reps.every((r) => r === 120)).toBe(true) // 3 × 40 s
+    expect(ex1({ ...iso, metodos: [met({ metodo: 'Clusterset', blocos: 7, repsPorBloco: 100 })] }).reps.every((r) => r === 595)).toBe(true) // 7 × 85 s: o mesmo que o texto
+    expect(ex1({ ...iso, metodos: [met({ metodo: 'Clusterset', blocos: 3, repsPorBloco: 300 })] }).reps.every((r) => r === LIMITE_ISOMETRIA_S)).toBe(true)
   })
 
   it('várias linhas no mesmo exercício combinam com MAX só entre as que cobrem a série', () => {

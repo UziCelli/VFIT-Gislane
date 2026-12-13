@@ -305,18 +305,21 @@ test('treino acima do tempo: aviso, sugestão de biset e progressão por exercí
   await expect(page.getByRole('heading', { name: 'Progressão padrão' })).toBeVisible()
   await expect(page.getByRole('heading', { name: /Principais|Auxiliares/ })).toHaveCount(0)
   await page.getByRole('button', { name: 'Personalizar' }).first().click()
-  await expect(page.getByRole('button', { name: 'Voltar ao padrão' })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Voltar ao padrão', exact: true })).toHaveCount(1)
   // Abrir e fechar sem editar não personaliza nem deixa alterações pendentes (#368)
   await page.getByRole('button', { name: 'Fechar', exact: true }).click()
   await expect(page.getByText('Personalizado', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Alterações não salvas')).toHaveCount(0)
-  // Editar de fato personaliza; "Voltar ao padrão" apaga
+  await expect(page.getByRole('button', { name: 'Voltar ao padrão geral' })).toHaveCount(0)
+  // Editar de fato personaliza; aí aparecem também os de treino e geral (#367)
   await page.getByRole('button', { name: 'Personalizar' }).first().click()
   await page.getByLabel('Supino Reto Barra, semana 1, série 1, reps').fill('12')
   await expect(page.getByText('Alterações não salvas')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Voltar ao padrão neste treino' })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Voltar ao padrão geral' })).toHaveCount(1)
   page.once('dialog', (d) => d.accept()) // "Voltar ao padrão" confirma antes de apagar a personalização
-  await page.getByRole('button', { name: 'Voltar ao padrão' }).click()
-  await expect(page.getByRole('button', { name: 'Voltar ao padrão' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Voltar ao padrão', exact: true }).click()
+  await expect(page.getByRole('button', { name: /Voltar ao padrão/ })).toHaveCount(0)
 
   // Alertas: cartão com aluno, semana, treino e tempo; Início só mostra o banner
   page.once('dialog', (d) => d.accept()) // editor com mudanças não salvas avisa ao sair

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cortesDeTempo, limitarPorTempo, tempoDoPlano } from './limiteTempo'
-import { aplicarNaBase, linhasDaTrava, mesosIguais, removerDaReceita, validarReceita } from './receita'
+import { aplicarNaBase, conferirTrava, linhasDaTrava, mesosIguais, removerDaReceita, validarReceita } from './receita'
 import { linhaPrescrita } from './sessao'
 import type { AlvoVolume, Meso, OpReceita, Slot } from './tipos'
 import { personalizadosIgnorados, progressaoAutomatica } from './volume'
@@ -154,6 +154,25 @@ describe('trava de tempo na receita', () => {
     expect(r.receita).toBeUndefined()
     expect(r.progressaoExercicio?.C).toBeUndefined()
     expect(r.progressao).toEqual(m.progressao)
+  })
+
+  it('mudar o descanso depois de aplicar com trava fixa a progressão atual e não refaz as operações antigas', () => {
+    const a = aplicarNaBase(m, prog({ tempo: limite }))
+    const editado = conferirTrava({ ...a, pausaS: 120 })
+    expect(editado.receita).toBeUndefined()
+    expect(editado.progressao).toEqual(a.progressao)
+    expect(editado.progressaoExercicio).toEqual(a.progressaoExercicio)
+    // Uma operação nova só em A não devolve B à progressão de antes.
+    const r = aplicarNaBase(editado, { tipo: 'red', pct: 20, de: 2, ate: 4, retorno: 0, alvo: { tipo: 'exercicios', slotIds: ['A'] }, limite: 15 })
+    for (const w of [2, 3, 4]) expect(linha(r, w, 'B')).toEqual(linha(a, w, 'B'))
+  })
+
+  it('mudança que não altera o refeito mantém a receita (e receita sem trava nunca é conferida)', () => {
+    const a = aplicarNaBase(m, prog({ tempo: limite }))
+    const data = { ...a, inicio: '2026-10-12' }
+    expect(conferirTrava(data)).toBe(data)
+    const semTrava = { ...aplicarNaBase(m, prog()), pausaS: 120 }
+    expect(conferirTrava(semTrava)).toBe(semTrava)
   })
 
   it('trocar a operação com trava por uma sem trava volta à progressão de sempre', () => {

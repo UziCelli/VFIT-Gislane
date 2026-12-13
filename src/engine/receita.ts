@@ -127,6 +127,14 @@ export function validarReceita(meso: Meso): Meso {
   return igual ? meso : fixarReceita(meso)
 }
 
+// A trava de tempo refaz as operações com a estimativa de tempo do meso de agora. Mudar o que entra nessa conta
+// (descanso, métodos) mudaria em silêncio o que as operações já aplicadas deram: se refazer não dá mais o que está
+// na tela, a progressão atual fica como novo normal e a receita sai. Sem operação com trava, nada muda.
+export function conferirTrava(meso: Meso): Meso {
+  if (!meso.receita?.ops?.some((o) => o.tipo === 'prog' && o.tempo != null)) return meso
+  return validarReceita(meso)
+}
+
 // Mesmo conteúdo, ignorando a ordem das chaves e `progressaoExercicio` ausente = vazio (o editor grava {}).
 export const mesosIguais = (a: Meso, b: Meso) =>
   estavel({ ...a, progressaoExercicio: a.progressaoExercicio ?? {} }) === estavel({ ...b, progressaoExercicio: b.progressaoExercicio ?? {} })

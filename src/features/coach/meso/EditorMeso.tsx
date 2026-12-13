@@ -2,7 +2,7 @@ import { AnimatePresence, m } from 'motion/react'
 import { agil, saida, suave } from '../../../movimento'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { collection, doc, query, where } from 'firebase/firestore'
-import { fixarReceita, migrarProgressao, validarReceita } from '../../../engine'
+import { conferirTrava, fixarReceita, migrarProgressao, validarReceita } from '../../../engine'
 import type { Meso } from '../../../engine'
 import { marcarAdaptado, salvarMeso } from '../../../lib/acoes'
 import { registrarErro } from '../../../lib/log'
@@ -104,7 +104,8 @@ export default function EditorMeso({ id }: { id: string }) {
   function atualizar(patch: Partial<Meso>) {
     // Mexer na progressão à mão (ou na estrutura) fixa o que está na tela como novo normal: a receita sai.
     const estrutura = 'progressao' in patch || 'progressaoExercicio' in patch || 'divisao' in patch || 'semanas' in patch
-    setMeso((m) => (m ? (estrutura && !('receita' in patch) ? fixarReceita({ ...m, ...patch }) : { ...m, ...patch }) : m))
+    // Com a trava de tempo, mudar o descanso ou os métodos também fixa a progressão se refazer a receita daria outra.
+    setMeso((m) => (m ? ('receita' in patch ? { ...m, ...patch } : estrutura ? fixarReceita({ ...m, ...patch }) : conferirTrava({ ...m, ...patch })) : m))
     setDirty(true)
   }
 

@@ -8,6 +8,7 @@ import {
   migrarProgressao,
   METODOS,
   padraoMetodo,
+  planoDoDia,
   progressaoAutomatica,
   reduzirVolume,
   salvarLinha,
@@ -50,7 +51,19 @@ export function limitarPlanejamento(meso: Meso): Meso {
     ...(meso.trocas && { trocas: Object.fromEntries(Object.entries(meso.trocas).filter(([k]) => dentro(k))) }),
     ...(meso.polimentos && { polimentos: Object.fromEntries(Object.entries(meso.polimentos).filter(([k]) => dentro(k))) }),
     ...(meso.adicoes && { adicoes: Object.fromEntries(Object.entries(meso.adicoes).filter(([k]) => dentro(k))) }),
+    ...(meso.ordens && { ordens: limparOrdens(meso, dentro) }),
   }
+}
+
+// Ordens (#366) que ainda mudam algo: dentro do meso e diferentes da ordem de sempre (troca ou adição removida
+// deixa a ordem sem efeito). Sem esta limpeza, "voltar ao lugar" deixaria uma chave inútil no documento.
+function limparOrdens(meso: Meso, dentro: (chave: string) => boolean): Record<string, string[]> {
+  return Object.fromEntries(Object.entries(meso.ordens ?? {}).filter(([k]) => {
+    if (!dentro(k)) return false
+    const [w, t] = k.split('-').map(Number)
+    const ids = (m: Meso) => planoDoDia(m, w, t).map((x) => x.slotId).join('|')
+    return ids(meso) !== ids({ ...meso, ordens: undefined })
+  }))
 }
 
 // Semanas (1..meso.semanas) em que a posição `pos` do treino `t` tem alguma carga registrada,
@@ -118,6 +131,37 @@ export function aplicarAdicao(meso: Meso, t: number, de: number, ate: number, sl
   const adicoes = { ...meso.adicoes }
   for (const w of semanasDe(de, ate)) adicoes[`${w}-${t}`] = [...(adicoes[`${w}-${t}`] ?? []), slot]
   return adicoes
+}
+
+// Posição de uma troca/adição na ordem efetiva do treino, em cada semana do grupo (0 = não está naquela semana).
+export function posicoesDoGrupo(meso: Meso, g: Pick<GrupoTroca, 't' | 'slot' | 'de' | 'ate'>): { w: number; pos: number; total: number }[] {
+  return semanasDe(g.de, g.ate).map((w) => {
+    const ids = planoDoDia(meso, w, g.t).map((x) => x.slotId)
+    return { w, pos: ids.indexOf(g.slot.slotId) + 1, total: ids.length }
+  })
+}
+
+// Sobe (-1) ou desce (+1) uma troca/adição uma casa na ordem efetiva, em cada semana do grupo (#366). Pode passar por
+// exercícios planejados. Só mexe em `ordens` dessas semanas: a troca continua presa à posição original (`trocas`,
+// progressão e pausa dela), métodos ficam na posição do plano e as outras semanas mantêm a ordem.
+export function moverEditado(meso: Meso, g: Pick<GrupoTroca, 't' | 'slot' | 'de' | 'ate'>, passo: -1 | 1): Partial<Meso> {
+  const ordens = { ...meso.ordens }
+  for (const w of semanasDe(g.de, g.ate)) {
+    const ids = planoDoDia(meso, w, g.t).map((x) => x.slotId)
+    const i = ids.indexOf(g.slot.slotId)
+    const j = i + passo
+    if (i < 0 || j < 0 || j >= ids.length) continue
+    ;[ids[i], ids[j]] = [ids[j], ids[i]]
+    const chave = `${w}-${g.t}`
+    const lista = (o?: string[]) => planoDoDia({ ...meso, ordens: o && { [chave]: o } }, w, g.t).map((x) => x.slotId).join('|')
+    if (ids.join('|') === lista()) { delete ordens[chave]; continue }
+    // Grava só os planejados e as trocas/adições já movidas (assim uma troca não movida acompanha a divisão);
+    // se isso não reproduzir a ordem, grava a lista inteira.
+    const planejados = new Set(meso.divisao[g.t - 1]?.filter((_, k) => !meso.trocas?.[`${w}-${g.t}-${k + 1}`]).map((x) => x.slotId))
+    const enxuta = ids.filter((id) => planejados.has(id) || id === g.slot.slotId || meso.ordens?.[chave]?.includes(id))
+    ordens[chave] = lista(enxuta) === ids.join('|') ? enxuta : ids
+  }
+  return { ordens }
 }
 
 // Posições do treino `t` criadas em "Trocas e adições": vêm depois da divisão, só nas semanas da adição.

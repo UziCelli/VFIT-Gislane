@@ -273,11 +273,12 @@ export function prescreverSessao(meso: Meso, semana: number, treino: number): Se
   const pausas = comSeries.reduce((s, b) => s + (b.rodadas - (b.ordem === ultimo ? 1 : 0)) * b.pausa, 0)
   // Execução: SEGUNDOS_POR_REP por repetição (na isometria o número já é segundos). Calibrar com treinos reais (#386).
   const somaReps = exercicios.reduce((s, e) => s + e.reps.reduce((a, r) => a + r, 0) * (isometrico(e.slot) ? 1 : SEGUNDOS_POR_REP), 0)
-  // Circuito: pausa entre os exercícios do bloco em cada rodada. Rest-pause, Clusterset e Dropset: em cada série coberta.
+  // Circuito: pausa entre os exercícios do bloco em cada rodada. Rest-pause e Clusterset: em cada série coberta.
+  // Dropset: as etapas ficam numa série só (`serieDoDrop`), então conta uma vez, se o exercício está no treino.
   const extraCircuito = circuitos.reduce((s, c) => s + c.pausaInterna * Math.max(0, c.posicoes.length - 1) * Math.max(0, ...c.posicoes.map((p) => exercicios[p - 1]?.n ?? 0)), 0)
   const extras = doTreino.reduce((s, m) => {
     const n = exercicios[m.exercicio - 1]?.n ?? 0
-    const vezes = Array.from({ length: n }, (_, k) => k + 1).filter((k) => cobre(m, k, n)).length
+    const vezes = m.metodo === 'Dropset' ? Math.min(1, n) : Array.from({ length: n }, (_, k) => k + 1).filter((k) => cobre(m, k, n)).length
     return s + extraTempo(m) * vezes
   }, 0) + extraCircuito
   const tempoMin = AQUECIMENTO_MIN + (somaReps + pausas + extras) / 60

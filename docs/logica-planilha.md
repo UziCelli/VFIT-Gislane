@@ -78,9 +78,9 @@ tempo = 10 + ( Σ reps · 1 s
 - **Pausa** de cada exercício = a do slot, senão `pausaPrincipaisS` nas posições 1–2, senão a `pausaS` do meso (`ExercicioPrescrito.pausaS`). No bloco vale a maior.
 - **Execução** = 1 s por repetição (`SEGUNDOS_POR_REP`; na isometria o número já é segundos). **[DECIDIDO pelo Celli, 13/12/2026]** manter 1 s até calibrar com a duração real dos treinos.
 - **10 min** fixos de aquecimento e preparação (`AQUECIMENTO_MIN`).
-- `extraMetodos` (`AvTempo`), com `p = pausaInternaS`, `b = blocos`, `et = etapas`, contado por série coberta pela linha (só se o exercício está no treino):
+- `extraMetodos` (`AvTempo`), com `p = pausaInternaS`, `b = blocos`, `et = etapas`, contado só se o exercício está no treino:
   - Clusterset: `p·(b−1)` por série (as reps já entram no total da série, §5). **[CORRIGIDO]** a planilha testa `"Cluster"`, nome que não existe na lista.
-  - Dropset: `10 s · et` por série (troca de carga sem descanso).
+  - Dropset: `10 s · et`, uma vez (as etapas ficam numa série só, §5; troca de carga sem descanso).
   - Rest-pause: `k = max(1, b−1)` mini-séries; `p·k + k·(repsPorBloco || 3 s)` por série.
   - Circuito: `p·(exercícios do bloco − 1)` por rodada.
   - Biset, Triset, Superset: 0 (o ganho vem do descanso dividido).

@@ -297,10 +297,10 @@ describe('prescreverSessao — tempo da sessão', () => {
 
   it('sem métodos', () => expect(tempo()).toBeCloseTo(12.5, 6))
 
-  it('Dropset: 10 s·et em cada série coberta (+ reps das etapas)', () => {
-    // etapas 2×base(3)=10 → +20 reps; extra = 10·2 = 20 em cada uma das 2 últimas séries = 40 → 10 + (50+120+40)/60 = 10 + 210/60
+  it('Dropset: 10 s·et uma vez, na série que recebe as etapas (+ reps das etapas)', () => {
+    // as etapas ficam só na última série coberta: 2×base(3)=10 → +20 reps; extra = 10·2 = 20 → 10 + (50+120+20)/60 = 10 + 190/60
     expect(tempo({ metodo: 'Dropset', escopo: 'Últimas 2 séries', pausaInternaS: 10, etapas: 2 })).toBeCloseTo(
-      10 + 210 / 60,
+      10 + 190 / 60,
       6,
     )
   })

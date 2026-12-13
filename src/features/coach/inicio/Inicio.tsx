@@ -23,6 +23,7 @@ import QrCadastro from '../alunos/QrCadastro'
 import { EscolherAluno } from '../presencial/Presencial'
 import { anamnesesNovas, anamnesesPendentes, lerAnamnese, pausadoSaude, sinaisAtencao, type Anamnese } from '../../../lib/anamnese'
 import { Quadro } from '../../../vidro'
+import { usePlanos } from '../../../lib/usePlanos'
 import { useDores } from '../../fisio/useDores'
 import { useOrientacoes } from '../../fisio/useOrientacoes'
 import { prioridadesTreino } from './prioridades'
@@ -39,8 +40,10 @@ const saudacao = (d: Date) => {
 export default function Inicio({ nome }: { nome: string }) {
   const [escolher, setEscolher] = useState(false)
   const [qr, setQr] = useState(false)
+  const planos = usePlanos()
   const alunos = useLista<Usuario>(useMemo(() => query(collection(db, 'usuarios'), where('papel', '==', 'aluno')), []))
   const mesos = useLista<MesoSalvo & { id: string }>(useMemo(() => query(collection(db, 'mesos')), []))
+  const prox = useProximoMeso((alunoId) => mesos.dados.filter((d) => d.alunoId === alunoId).length)
   const agora = new Date()
   const chave = inicioJanela(agora, 14)
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -88,6 +91,7 @@ export default function Inicio({ nome }: { nome: string }) {
   const avisosPix = alunos.dados.filter((a) => a.pagamentoInformadoEm && a.status === 'ativo' && !a.presencial).length
   const fila = montarFila({
     alunos: alunos.dados.filter((a) => nomeDe.has(a.id)),
+    planos: planos.dados,
     pausados: pausados.map((a) => a.id),
     anamnesesNovas: novasAnam.map((a) => ({ alunoId: a.alunoId, atencao: sinaisAtencao(a.r).length > 0 })),
     anamnesesPendentes: pendentesAnam,
@@ -95,6 +99,12 @@ export default function Inicio({ nome }: { nome: string }) {
     acabando,
     pixAtivo: !!PIX,
   })
+  // A fila só tem ativos; o que sobra (aguardando, bloqueado...) continua nos cartões abaixo, sem repetir quem já está na fila.
+  const naFila = new Set(fila.map((l) => l.alunoId))
+  const acabandoFora = acabando.filter((x) => !naFila.has(x.alunoId))
+  const pausadosFora = pausados.filter((a) => !naFila.has(a.id))
+  const novasFora = novasAnam.filter((a) => !naFila.has(a.alunoId))
+  const pendentesFora = pendentesAnam.filter((x) => !naFila.has(x.alunoId))
   const blocos: [string, AlunoComId[], string, boolean?][] = [
     ['Aguardando aprovação', r.aguardando, 'Ninguém aguardando.'],
     ['Vencendo em 7 dias', r.vencendo, 'Ninguém vencendo.'],
@@ -109,39 +119,20 @@ export default function Inicio({ nome }: { nome: string }) {
   const kpis: [number, string, string, boolean][] = [
     [alunos.dados.filter((a) => a.status === 'ativo').length, 'Alunos ativos', 'text-white', alunos.carregando],
     [r.treinaramHoje.length, 'Treinaram hoje', 'text-emerald-400', semRegistros],
-    [alertas.total, 'Alertas', 'text-rose-400', semRegistros || mesos.carregando || arquivados.carregando],
+    [alertas.total, 'Alertas de treino', 'text-rose-400', semRegistros || mesos.carregando || arquivados.carregando],
     [r.vencendo.length, 'Vencem em 7 dias', 'text-amber-300', alunos.carregando],
   ]
   return (
     <Pagina titulo={<><span className="sr-only">Início</span><span className="block text-[15px] font-normal text-slate-300">{agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' })}</span>{saudacao(agora)}, {nome.split(' ')[0]}</>}>
-      <FilaAgora fila={fila} carregando={prioridadesCarregando || anamneses.carregando} erro={!!(prioridadesErro || anamneses.erro)} />
-      {acabando.length > 0 && <MesosAcabando lista={acabando} qtdMesos={(alunoId) => mesos.dados.filter((d) => d.alunoId === alunoId).length} />}
-      <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {kpis.map(([n, rotulo, cor, esperando]) => (
-          <Quadro key={rotulo} className="!p-3">
-            <p className={`font-display text-3xl font-extrabold leading-none lg:text-5xl ${esperando ? 'text-slate-600' : cor}`}>{esperando ? '–' : <Contar n={n} />}</p>
-            <p className="mt-1.5 text-[15px] leading-tight text-slate-300 lg:text-base">{rotulo}</p>
-          </Quadro>
-        ))}
-      </div>
-      {/* Atalho do dia a dia: escolher o aluno e cair no treino de hoje (2 toques). */}
-      <Botao tipo="destaque" tamanho="lg" className="mb-3 flex w-full items-center justify-center gap-2 lg:max-w-md" onClick={() => setEscolher(true)}>
-        <IcPlay className="size-5" /> Treino presencial
-      </Botao>
-      {escolher && <EscolherAluno titulo="Treino presencial: qual aluno?" onEscolher={(uid) => ir(`/aluno/${uid}/presencial`)} onFechar={() => setEscolher(false)} />}
       <div className="mb-3 grid grid-cols-2 gap-3 lg:max-w-md">
-        <Botao tipo="primario" className="flex min-w-0 items-center justify-center gap-2" onClick={() => ir('/alunos/novo')}>
-          <IcMais className="size-5" /> Novo aluno
+        {/* Atalho do dia a dia: escolher o aluno e cair no treino de hoje (2 toques). */}
+        <Botao tipo="destaque" tamanho="lg" className="flex min-w-0 items-center justify-center gap-2 leading-tight" onClick={() => setEscolher(true)}>
+          <IcPlay className="size-5 shrink-0" /> Treino presencial
         </Botao>
-        <a href="#/ranking" className={classesBotao('vidro', 'md', 'grid min-w-0 place-items-center text-center leading-tight')}>
-          Ranking de evolução
-        </a>
+        <a href="#/agenda" className={classesBotao('vidro', 'lg', 'grid min-w-0 place-items-center text-center leading-tight')}>Agenda de hoje</a>
       </div>
-      <Botao className="mb-3 flex w-full items-center justify-center gap-2 lg:max-w-md" onClick={() => setQr(true)}>
-        <IcQr className="size-5" /> QR Code de cadastro
-      </Botao>
-      {qr && <QrCadastro onFechar={() => setQr(false)} />}
-      {CONECTOR_URL && <a href="#/confirmar-treino-mcp" className={classesBotao('secundario', 'md', 'mb-3 flex w-full items-center justify-center gap-2 lg:max-w-md')}>Treinos do assistente (Claude/ChatGPT)</a>}
+      {escolher && <EscolherAluno titulo="Treino presencial: qual aluno?" onEscolher={(uid) => ir(`/aluno/${uid}/presencial`)} onFechar={() => setEscolher(false)} />}
+      <FilaAgora fila={fila} carregando={prioridadesCarregando || anamneses.carregando} erro={!!(prioridadesErro || anamneses.erro)} acab={new Map(acabando.map((x) => [x.alunoId, x]))} prox={prox} />
       {doresNovas.some((d) => nomeDe.has(d.alunoId)) && (
         <section className="mb-3 space-y-2 rounded-3xl border border-amber-600 bg-amber-950/50 p-4">
           <h2 className="font-semibold">Físio · relatos de dor novos</h2>
@@ -160,6 +151,54 @@ export default function Inicio({ nome }: { nome: string }) {
           ))}
         </section>
       )}
+      {pausadosFora.length > 0 && (
+        <section className="mb-3 space-y-2 rounded-3xl border border-amber-400/60 bg-amber-950/40 p-4">
+          <h2 className="font-semibold">
+            Pausados por saúde <span className="font-display text-lg font-bold text-amber-300">({pausadosFora.length})</span>
+          </h2>
+          <ul className="flex flex-wrap gap-2">
+            {pausadosFora.map((a) => (
+              <li key={a.id} className="max-w-full min-w-0">
+                <a href={`#/aluno/${a.id}/anamnese`} className="block min-h-11 min-w-0 max-w-full truncate rounded-full border border-amber-400/40 bg-white/10 px-4 py-2.5 text-sm hover:bg-white/15">{a.nome}</a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {(novasFora.length > 0 || pendentesFora.length > 0) && (
+        <section className="mb-3 space-y-2 rounded-3xl border border-marca-500/60 bg-marca-900/40 p-4">
+          <h2 className="font-semibold">
+            Outras anamneses <span className="font-display text-lg font-bold text-marca-300">{novasFora.length + pendentesFora.length}</span>
+          </h2>
+          <ul className="flex flex-wrap gap-2">
+            {novasFora.map((a) => (
+              <li key={a.id} className="max-w-full min-w-0">
+                <a href={`#/aluno/${a.alunoId}/anamnese`} className="block min-h-11 min-w-0 max-w-full truncate vidro-leve rounded-full px-4 py-2.5 text-sm">
+                  {nomeDe.get(a.alunoId)} · nova{sinaisAtencao(a.r).length > 0 && ' · Atenção'}
+                </a>
+              </li>
+            ))}
+            {pendentesFora.map((x) => (
+              <li key={x.alunoId} className="max-w-full min-w-0">
+                <a href={`#/aluno/${x.alunoId}/anamnese`} className="block min-h-11 min-w-0 max-w-full truncate vidro-leve rounded-full px-4 py-2.5 text-sm text-slate-300">
+                  {x.nome} · {x.motivo === 'primeira' ? 'não respondeu' : 'atualizar'}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {acabandoFora.length > 0 && <MesosAcabando lista={acabandoFora} prox={prox} />}
+      <h2 className="mt-5 text-lg font-bold">Indicadores</h2>
+      <p className="mb-3 text-xs text-slate-400">Números do dia, não pedem ação imediata.</p>
+      <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {kpis.map(([n, rotulo, cor, esperando]) => (
+          <Quadro key={rotulo} className="!p-3">
+            <p className={`font-display text-3xl font-extrabold leading-none lg:text-5xl ${esperando ? 'text-slate-600' : cor}`}>{esperando ? '–' : <Contar n={n} />}</p>
+            <p className="mt-1.5 text-[15px] leading-tight text-slate-300 lg:text-base">{rotulo}</p>
+          </Quadro>
+        ))}
+      </div>
       {VIDEOS_PRIVADOS && <CartaoExecucoes />}
       {fb.dados.length > 0 && (
         <a href="#/feedbacks" className="mb-3 flex items-center gap-3 rounded-3xl bg-white/10 p-4 ring-1 ring-white/20 lg:max-w-md">
@@ -222,47 +261,10 @@ export default function Inicio({ nome }: { nome: string }) {
           </ul>
         </section>
       )}
-      {pausados.length > 0 && (
-        <section className="mb-3 space-y-2 rounded-3xl border border-amber-400/60 bg-amber-950/40 p-4">
-          <h2 className="font-semibold">
-            Pausados por saúde <span className="font-display text-lg font-bold text-amber-300">({pausados.length})</span>
-          </h2>
-          <ul className="flex flex-wrap gap-2">
-            {pausados.map((a) => (
-              <li key={a.id} className="max-w-full min-w-0">
-                <a href={`#/aluno/${a.id}/anamnese`} className="block min-h-11 min-w-0 max-w-full truncate rounded-full border border-amber-400/40 bg-white/10 px-4 py-2.5 text-sm hover:bg-white/15">{a.nome}</a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {(novasAnam.length > 0 || pendentesAnam.length > 0) && (
-        <section className="mb-3 space-y-2 rounded-3xl border border-marca-500/60 bg-marca-900/40 p-4">
-          <h2 className="font-semibold">
-            Anamneses <span className="font-display text-lg font-bold text-marca-300">{novasAnam.length + pendentesAnam.length}</span>
-          </h2>
-          <ul className="flex flex-wrap gap-2">
-            {novasAnam.map((a) => (
-              <li key={a.id} className="max-w-full min-w-0">
-                <a href={`#/aluno/${a.alunoId}/anamnese`} className="block min-h-11 min-w-0 max-w-full truncate vidro-leve rounded-full px-4 py-2.5 text-sm">
-                  {nomeDe.get(a.alunoId)} · nova{sinaisAtencao(a.r).length > 0 && ' · Atenção'}
-                </a>
-              </li>
-            ))}
-            {pendentesAnam.map((x) => (
-              <li key={x.alunoId} className="max-w-full min-w-0">
-                <a href={`#/aluno/${x.alunoId}/anamnese`} className="block min-h-11 min-w-0 max-w-full truncate vidro-leve rounded-full px-4 py-2.5 text-sm text-slate-300">
-                  {x.nome} · {x.motivo === 'primeira' ? 'não respondeu' : 'atualizar'}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
       {alertas.total > 0 && (
         <a href="#/alertas" className="mb-3 flex items-center justify-between gap-3 rounded-3xl border border-rose-500/60 bg-rose-950/70 p-4 text-rose-100">
           <span className="font-semibold">
-            <span className="font-display text-3xl font-bold text-rose-300">{alertas.total}</span> {alertas.total === 1 ? 'alerta' : 'alertas'}
+            <span className="font-display text-3xl font-bold text-rose-300">{alertas.total}</span> {alertas.total === 1 ? 'alerta de treino' : 'alertas de treino'}
           </span>
           <span className="font-semibold underline">Ver alertas</span>
         </a>
@@ -309,20 +311,36 @@ export default function Inicio({ nome }: { nome: string }) {
           )
         })}
       </m.div>
+      <h2 className="mt-5 mb-3 text-lg font-bold">Atalhos</h2>
+      <div className="mb-3 grid grid-cols-2 gap-3 lg:max-w-md">
+        <Botao tipo="primario" className="flex min-w-0 items-center justify-center gap-2" onClick={() => ir('/alunos/novo')}>
+          <IcMais className="size-5" /> Novo aluno
+        </Botao>
+        <a href="#/ranking" className={classesBotao('vidro', 'md', 'grid min-w-0 place-items-center text-center leading-tight')}>
+          Ranking de evolução
+        </a>
+      </div>
+      <Botao className="mb-3 flex w-full items-center justify-center gap-2 lg:max-w-md" onClick={() => setQr(true)}>
+        <IcQr className="size-5" /> QR Code de cadastro
+      </Botao>
+      {qr && <QrCadastro onFechar={() => setQr(false)} />}
+      {CONECTOR_URL && <a href="#/confirmar-treino-mcp" className={classesBotao('secundario', 'md', 'mb-3 flex w-full items-center justify-center gap-2 lg:max-w-md')}>Treinos do assistente (Claude/ChatGPT)</a>}
     </Pagina>
   )
 }
 
-// Topo do Início: ciclo que termina em até 14 dias (ou já terminou) sem o próximo montado. "Montar próximo" faz o
-// mesmo que a ficha do aluno: copia o ciclo atual para começar no dia seguinte ao fim e abre o editor.
+// Ciclo que termina em até 14 dias (ou já terminou) sem o próximo montado. "Montar próximo" faz o mesmo que a ficha
+// do aluno: copia o ciclo atual para começar no dia seguinte ao fim e abre o editor.
 // Se o novo ciclo começar hoje (atual já vencido), o aluno vê a cópia na hora: o app pede confirmação antes de
 // gravar, e Cancelar não grava nada. A data confirmada vai junto e é conferida na gravação (CICLO_MUDOU).
-function MesosAcabando({ lista, qtdMesos }: { lista: ReturnType<typeof mesosAcabando>; qtdMesos: (alunoId: string) => number }) {
+// O hook é único na tela: a fila e o cartão "Mesos acabando" usam o mesmo estado e a mesma trava contra toque duplo.
+type Acabando = ReturnType<typeof mesosAcabando>[number]
+function useProximoMeso(qtdMesos: (alunoId: string) => number) {
   const [montando, setMontando] = useState<string | null>(null)
   const [confirmando, setConfirmando] = useState<{ alunoId: string; inicio: string } | null>(null)
   const [erro, setErro] = useState('')
   const criando = useRef(false)
-  const gravar = (x: (typeof lista)[number], inicio: string) => {
+  const gravar = (x: Acabando, inicio: string) => {
     if (criando.current) return
     criando.current = true
     setConfirmando(null)
@@ -336,20 +354,42 @@ function MesosAcabando({ lista, qtdMesos }: { lista: ReturnType<typeof mesosAcab
         criando.current = false
       })
   }
-  const montar = (x: (typeof lista)[number]) => {
+  const montar = (x: Acabando) => {
     setErro('')
     const hoje = hojeMaisDias(0)
     const inicio = inicioDoProximo(x.fim, hoje)
     if (inicio === hoje) setConfirmando({ alunoId: x.alunoId, inicio })
     else gravar(x, inicio)
   }
+  return { montando, confirmando, setConfirmando, erro, gravar, montar }
+}
+type Prox = ReturnType<typeof useProximoMeso>
+
+function ConfirmarCiclo({ x, prox }: { x: Acabando; prox: Prox }) {
+  if (prox.confirmando?.alunoId !== x.alunoId) return null
+  return (
+    <div role="group" aria-label={`Confirmar novo ciclo de ${x.nome}`} className="mt-2 space-y-2 pr-1 pb-1">
+      <p className="text-sm">O novo ciclo começa hoje. {x.nome} já vê a cópia do treino anterior, antes da sua edição.</p>
+      <div className="flex flex-wrap gap-2">
+        <Botao tipo="primario" onClick={() => prox.gravar(x, prox.confirmando!.inicio)}>Criar e abrir editor</Botao>
+        <Botao onClick={() => prox.setConfirmando(null)}>Cancelar</Botao>
+      </div>
+    </div>
+  )
+}
+
+const BotaoProximo = ({ x, prox }: { x: Acabando; prox: Prox }) => prox.confirmando?.alunoId === x.alunoId ? null : (
+  <Botao tipo="primario" className="shrink-0" disabled={!!prox.montando} carregando={prox.montando === x.alunoId} onClick={() => prox.montar(x)}>Montar próximo</Botao>
+)
+
+function MesosAcabando({ lista, prox }: { lista: Acabando[]; prox: Prox }) {
   return (
     <section className="mb-3 space-y-2 rounded-3xl border border-amber-400/60 bg-amber-950/40 p-4" aria-labelledby="mesos-acabando">
       <h2 id="mesos-acabando" className="font-semibold">
         Mesos acabando <span className="font-display text-lg font-bold text-amber-300">{lista.length}</span>
       </h2>
       <p className="text-sm text-slate-300">Termina em até {JANELA_FIM_MESO} dias, sem o próximo montado.</p>
-      {erro && <p role="alert" className="text-sm text-red-300">{erro}</p>}
+      {prox.erro && <p role="alert" className="text-sm text-red-300">{prox.erro}</p>}
       <ul className="space-y-2">
         {lista.map((x) => (
           <li key={x.alunoId} className="vidro-leve rounded-2xl p-2 pl-3">
@@ -358,21 +398,9 @@ function MesosAcabando({ lista, qtdMesos }: { lista: ReturnType<typeof mesosAcab
                 <span className="truncate font-semibold underline">{x.nome}</span>
                 <span className={`text-sm ${x.dias < 0 ? 'text-red-300' : 'text-amber-200'}`}>{x.texto}</span>
               </a>
-              {confirmando?.alunoId !== x.alunoId && (
-                <Botao tipo="primario" className="shrink-0" disabled={!!montando} carregando={montando === x.alunoId} onClick={() => montar(x)}>
-                  Montar próximo
-                </Botao>
-              )}
+              <BotaoProximo x={x} prox={prox} />
             </div>
-            {confirmando?.alunoId === x.alunoId && (
-              <div role="group" aria-label={`Confirmar novo ciclo de ${x.nome}`} className="mt-2 space-y-2 pr-1 pb-1">
-                <p className="text-sm">O novo ciclo começa hoje. {x.nome} já vê a cópia do treino anterior, antes da sua edição.</p>
-                <div className="flex flex-wrap gap-2">
-                  <Botao tipo="primario" onClick={() => gravar(x, confirmando.inicio)}>Criar e abrir editor</Botao>
-                  <Botao onClick={() => setConfirmando(null)}>Cancelar</Botao>
-                </div>
-              </div>
-            )}
+            <ConfirmarCiclo x={x} prox={prox} />
           </li>
         ))}
       </ul>
@@ -395,7 +423,7 @@ function CartaoExecucoes() {
 // Topo do Início: as 3 ações mais urgentes, uma linha por aluno (fila.ts decide a ordem). O resto fica em "Ver todas";
 // os avisos detalhados continuam mais abaixo. Destaque neutro: a cor fica para os avisos de origem.
 const MODALIDADES: [Modalidade, string][] = [['todos', 'Todos'], ['presencial', 'Presencial'], ['online', 'Online']]
-function FilaAgora({ fila, carregando, erro }: { fila: LinhaFila[]; carregando: boolean; erro: boolean }) {
+function FilaAgora({ fila, carregando, erro, acab, prox }: { fila: LinhaFila[]; carregando: boolean; erro: boolean; acab: Map<string, Acabando>; prox: Prox }) {
   const [modo, setModo] = useState<Modalidade>('todos')
   const [todas, setTodas] = useState(false)
   const lista = filtrarFila(fila, modo)
@@ -412,21 +440,25 @@ function FilaAgora({ fila, carregando, erro }: { fila: LinhaFila[]; carregando: 
               className={classesOpcao(modo === k, 'min-h-11 rounded-full px-4 text-sm')}>{t}</button>)}
           </div>
           {lista.length === 0 ? <p className="text-sm text-slate-300">Nada pendente neste filtro.</p>
-            : <ol className="space-y-2">
+            : <>{prox.erro && visiveis.some((l) => l.acoes[0].rotulo === 'Montar próximo') && <p role="alert" className="text-sm text-red-300">{prox.erro}</p>}
+              <ol className="space-y-2">
               {visiveis.map((l) => {
                 const [principal, ...outras] = l.acoes
-                return <li key={l.alunoId} className="min-w-0">
-                  <a href={principal.href} className="flex min-h-11 min-w-0 items-center justify-between gap-3 vidro-leve rounded-2xl p-3">
-                    <span className="min-w-0">
+                const x = principal.rotulo === 'Montar próximo' ? acab.get(l.alunoId) : undefined
+                return <li key={l.alunoId} className="min-w-0 vidro-leve rounded-2xl p-3">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <a href={principal.href} className="flex min-h-11 min-w-0 flex-1 basis-40 flex-col justify-center">
                       <span className="block truncate font-semibold">{l.nome}</span>
                       <span className="block text-sm text-slate-200 wrap-anywhere">{principal.texto}</span>
                       {outras.length > 0 && <span className="block text-xs text-slate-400 wrap-anywhere">+ {outras.map((o) => o.texto).join(' · ')}</span>}
-                    </span>
-                    <span className="shrink-0 text-sm font-semibold underline">Abrir</span>
-                  </a>
+                    </a>
+                    {x ? <BotaoProximo x={x} prox={prox} />
+                      : <a href={principal.href} className="flex min-h-11 shrink-0 items-center text-sm font-semibold underline">{principal.rotulo}</a>}
+                  </div>
+                  {x && <ConfirmarCiclo x={x} prox={prox} />}
                 </li>
               })}
-            </ol>}
+            </ol></>}
           {lista.length > 3 && <Botao className="w-full" aria-expanded={todas} onClick={() => setTodas(!todas)}>{todas ? 'Mostrar só as 3 primeiras' : `Ver todas (${lista.length})`}</Botao>}
         </>}
     </section>

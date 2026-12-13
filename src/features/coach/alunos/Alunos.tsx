@@ -11,6 +11,7 @@ import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useHoje, useLista, useSemInternet, useValorAtrasado } from '../../../lib/hooks'
 import { ir, trocarRota, useConsulta } from '../../../rota'
 import { usePlanos } from '../../../lib/usePlanos'
+import { modalidadeAluno, type ModalidadeAluno } from '../../../lib/modalidade'
 import { aulasDoAluno, temAulas, textoPacoteCoach, tipoDoPlano, type PlanoComId } from '../../../lib/planos'
 import { DURACAO_PADRAO, anoMesSP, aulasDoPacote, lerPacote, aulasNoMes, nomeMes, rotuloDia, situacaoPacote } from '../../../lib/aulas'
 import { useDesmarcacoes, useHorariosCoach, useReposicoes, useSincronizarOcupacao, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
@@ -87,6 +88,12 @@ const FILTROS: [FiltroMeso, string][] = [
   ['semProximo', 'Sem próximo meso'],
 ]
 
+// Pendência: os filtros de mesociclo mais acesso (aguardando, bloqueado ou vencido) e Pix informado (só com Pix ligado).
+type Pendencia = FiltroMeso | 'acesso' | 'pix'
+const PENDENCIAS: [Pendencia, string][] = [...FILTROS, ['acesso', 'Acesso'], ...(PIX ? [['pix', 'Pix informado'] as [Pendencia, string]] : [])]
+const ehMeso = (p: Pendencia): p is FiltroMeso => FILTROS.some(([f]) => f === p)
+const MODALIDADES: [ModalidadeAluno | 'todos', string][] = [['todos', 'Todos'], ['presencial', 'Presencial'], ['online', 'Online']]
+
 function comparar(a: Aluno, b: Aluno) {
   if (ordem[a.status] !== ordem[b.status]) return ordem[a.status] - ordem[b.status]
   if (a.status === 'ativo' && a.pagoAte && b.pagoAte) return a.pagoAte.toMillis() - b.pagoAte.toMillis()
@@ -103,7 +110,9 @@ export default function Alunos() {
   const agora = useHoje()
   useSincronizarOcupacao(agora.getTime())
   const fimDe = new Map<string, FimMeso>(alunos.map((a) => [a.id, fimDoMeso(a.id, ciclos, agora)]))
-  const [filtro, setFiltro] = useState<FiltroMeso | null>(null)
+  const [filtro, setFiltro] = useState<Pendencia | null>(null)
+  const [modalidade, setModalidade] = useState<ModalidadeAluno | 'todos'>('todos')
+  const [gerenciar, setGerenciar] = useState(false)
   const semInternet = useSemInternet()
   const planos = usePlanos().dados
   const nomePlano = new Map(planos.map((p) => [p.id, p.nome]))
@@ -185,6 +194,7 @@ export default function Alunos() {
     // Busca, filtro e lista de arquivados podem esconder a linha: deixa o aluno do aviso visível.
     setBusca('')
     setFiltro(null)
+    setModalidade('todos')
     setArquivados(alvoArquivado)
     setAberto(alvo)
     trocarRota('/alunos')
@@ -212,11 +222,22 @@ export default function Alunos() {
   const termo = useValorAtrasado(busca, ESPERA_BUSCA_MS).trim().toLowerCase()
 
   const marcas = (a: Aluno) => filtrosMeso(a, fimDe.get(a.id)!)
-  const contagem = Object.fromEntries(FILTROS.map(([f]) => [f, alunos.filter((a) => marcas(a)[f]).length])) as Record<FiltroMeso, number>
-  const filtroAtivo = !arquivados && !mesos.carregando ? filtro : null
+  const marcaPendencia = (a: Aluno, f: Pendencia) => {
+    if (ehMeso(f)) return marcas(a)[f]
+    if (f === 'pix') return !!a.pagamentoInformadoEm && a.status === 'ativo' && !a.presencial
+    const t = statusAluno(a).texto
+    return t === 'Aguardando' || t === 'Bloqueado' || (!a.presencial && t === 'Vencido')
+  }
+  const modalidadeDe = (a: Aluno) => modalidadeAluno(a, planos)
+  const contagem = Object.fromEntries(PENDENCIAS.map(([f]) => [f, alunos.filter((a) => a.status !== 'arquivado' && marcaPendencia(a, f)).length])) as Record<Pendencia, number>
+  const contagemModalidade = { todos: 0, presencial: 0, online: 0 }
+  for (const a of alunos) if (a.status !== 'arquivado') { contagemModalidade.todos++; contagemModalidade[modalidadeDe(a)]++ }
+  const filtroAtivo = !arquivados && !(mesos.carregando && filtro && ehMeso(filtro)) ? filtro : null
+  const modalidadeAtiva = arquivados ? 'todos' : modalidade
   const filtrados = alunos
     .filter((a) => (a.status === 'arquivado') === arquivados)
-    .filter((a) => !filtroAtivo || marcas(a)[filtroAtivo])
+    .filter((a) => modalidadeAtiva === 'todos' || modalidadeDe(a) === modalidadeAtiva)
+    .filter((a) => !filtroAtivo || marcaPendencia(a, filtroAtivo))
     .filter((a) => !termo || a.nome.toLowerCase().includes(termo) || a.email.toLowerCase().includes(termo))
     .sort(comparar)
 
@@ -299,6 +320,9 @@ export default function Alunos() {
   const linhaAcao = 'flex h-11 w-full items-center text-left text-sm font-semibold'
   const acoes = (a: Aluno) => {
     const arq = a.status === 'arquivado'
+    // Uma ação principal por linha: a específica (Liberar, Confirmar pagamento) ou, na falta dela, Abrir Presencial / Abrir ficha.
+    const especifica = (a.status === 'aguardando' && !a.presencial) || !!(PIX && a.pagamentoInformadoEm && a.status === 'ativo' && !a.presencial)
+    const presencialPrincipal = !arq && !especifica && modalidadeDe(a) === 'presencial'
     const lista = arq ? (
       <>
         <button className={linhaAcao} onClick={() => reativar(a.id)}>Reativar</button>
@@ -306,6 +330,7 @@ export default function Alunos() {
       </>
     ) : (
       <>
+        {!presencialPrincipal && <button className={linhaAcao} onClick={() => ir('/aluno/' + a.id + '/presencial')}>Treino presencial</button>}
         {!a.presencial && a.status === 'bloqueado' && <button className={linhaAcao} onClick={() => setEditando(a.id)}>Liberar</button>}
         {!a.presencial && a.status === 'ativo' && <button className={linhaAcao} onClick={() => { abrir(null); confirmarPix(a.id, a.pagoAte) }}>Renovar</button>}
         {!a.presencial && a.status === 'ativo' && <button className={linhaAcao} onClick={() => setEditando(a.id)}>Mudar data ou mensalidade</button>}
@@ -323,12 +348,13 @@ export default function Alunos() {
     return (
       <div className="w-full">
         <div className="flex flex-wrap items-center gap-2">
-          {!arq && (
+          {presencialPrincipal && (
             <Botao tipo="destaque" className="inline-flex items-center gap-1.5" onClick={() => ir('/aluno/' + a.id + '/presencial')}>
               <IcPlay className="size-4" />
-              Treino presencial
+              Abrir Presencial
             </Botao>
           )}
+          {!arq && !especifica && !presencialPrincipal && <Botao tipo="primario" onClick={() => ir('/aluno/' + a.id)}>Abrir ficha</Botao>}
           {a.status === 'aguardando' && !a.presencial && (
             <Botao tipo="primario" onClick={() => { setAberto(a.id); setConfirmando(null); setEditando(a.id) }}>Liberar</Botao>
           )}
@@ -379,24 +405,42 @@ export default function Alunos() {
   }
 
   return (
-    <Pagina titulo="Alunos" acoes={<><Botao onClick={() => ir('/planos')}>Planos</Botao><Botao onClick={() => ir('/agenda')}>Agenda</Botao><Botao onClick={() => ir('/leads')}>{nLeads > 0 ? `Leads (${nLeads})` : 'Leads e demo grátis'}</Botao><Botao tipo="primario" onClick={() => ir('/alunos/novo')}>Novo aluno</Botao></>}>
+    <Pagina titulo="Alunos" acoes={<><Botao onClick={() => ir('/agenda')}>Agenda</Botao><Botao aria-expanded={gerenciar} onClick={() => setGerenciar((v) => !v)}>Gerenciar</Botao><Botao tipo="primario" onClick={() => ir('/alunos/novo')}>Novo aluno</Botao></>}>
+      {gerenciar && (
+        <Cartao className="mb-4 flex flex-wrap gap-2">
+          <Botao onClick={() => ir('/planos')}>Planos</Botao>
+          <Botao onClick={() => ir('/leads')}>{nLeads > 0 ? `Leads (${nLeads})` : 'Leads e demo grátis'}</Botao>
+          {!arquivados && ativosApp.length > 0 && <Botao onClick={() => { setAvisando('todos'); setGerenciar(false) }}>Aviso para todos</Botao>}
+        </Cartao>
+      )}
       <div className="mb-4">
         <Campo rotulo="Buscar" placeholder="Nome ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)} />
       </div>
       {!arquivados && alunos.length > 0 && (
-        <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filtrar pelo mesociclo">
-          {FILTROS.map(([f, rotulo]) => (
-            <button
-              key={f}
-              type="button"
-              aria-pressed={filtro === f}
-              disabled={mesos.carregando}
-              onClick={() => setFiltro((v) => (v === f ? null : f))}
-              className={classesOpcao(filtro === f, 'min-h-11 rounded-full px-4 text-sm disabled:opacity-50')}
-            >
-              {rotulo} {!mesos.carregando && <span className="font-display">({contagem[f]})</span>}
-            </button>
-          ))}
+        <div className="mb-4 space-y-3">
+          <div>
+            <p className="mb-1 text-xs text-slate-400">Modalidade</p>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por modalidade">
+              {MODALIDADES.map(([k, rotulo]) => (
+                <button key={k} type="button" aria-pressed={modalidade === k} onClick={() => setModalidade(k)} className={classesOpcao(modalidade === k, 'min-h-11 rounded-full px-4 text-sm')}>
+                  {rotulo} <span className="font-display">({contagemModalidade[k]})</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="mb-1 text-xs text-slate-400">Pendência</p>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por pendência">
+              {PENDENCIAS.map(([f, rotulo]) => {
+                const espera = ehMeso(f) && mesos.carregando
+                return (
+                  <button key={f} type="button" aria-pressed={filtro === f} disabled={espera} onClick={() => setFiltro((v) => (v === f ? null : f))} className={classesOpcao(filtro === f, 'min-h-11 rounded-full px-4 text-sm disabled:opacity-50')}>
+                    {rotulo} {!espera && <span className="font-display">({contagem[f]})</span>}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
         </div>
       )}
       {(nArquivados > 0 || arquivados) && (
@@ -404,16 +448,10 @@ export default function Alunos() {
           <Botao onClick={() => setArquivados((v) => !v)}>{arquivados ? 'Voltar aos alunos' : `Arquivados (${nArquivados})`}</Botao>
         </div>
       )}
-      {!arquivados && ativosApp.length > 0 && (
-        <div className="mb-4">
-          {avisando === 'todos' ? (
-            <Cartao>
-              <EnviarAviso ids={ativosApp} para={`todos os alunos ativos (${ativosApp.length})`} onFechar={() => setAvisando(null)} />
-            </Cartao>
-          ) : (
-            <Botao onClick={() => setAvisando('todos')}>Aviso para todos</Botao>
-          )}
-        </div>
+      {!arquivados && avisando === 'todos' && ativosApp.length > 0 && (
+        <Cartao className="mb-4">
+          <EnviarAviso ids={ativosApp} para={`todos os alunos ativos (${ativosApp.length})`} onFechar={() => setAvisando(null)} />
+        </Cartao>
       )}
       {arquivados && <p className="mb-4 text-sm text-slate-400">Apagar de vez apaga tudo do aluno, inclusive o login e as cópias de segurança (em até 24 h).</p>}
       <Msg>{ok && <p className="mb-4 text-sm text-emerald-400">{ok}</p>}</Msg>
@@ -443,7 +481,7 @@ export default function Alunos() {
       ) : filtrados.length === 0 ? (
         <Cartao className="space-y-3 text-slate-400">
           <p>Nenhum aluno encontrado.</p>
-          {filtroAtivo && <Botao onClick={() => setFiltro(null)}>Ver todos</Botao>}
+          {(filtroAtivo || modalidadeAtiva !== 'todos') && <Botao onClick={() => { setFiltro(null); setModalidade('todos') }}>Ver todos</Botao>}
         </Cartao>
       ) : (
         <>

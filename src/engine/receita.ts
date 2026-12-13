@@ -1,5 +1,6 @@
+import { limitarPorTempo } from './limiteTempo'
 import type { AlvoVolume, Meso, OpReceita } from './tipos'
-import { progressaoAutomatica, reduzirVolume } from './volume'
+import { progressaoAutomatica, reduzirVolume, treinosDoAlvo } from './volume'
 
 // Receita da progressão: tudo parte da semana base (a semana 1 do mesociclo, que no ciclo 2 em diante
 // já nasce do pico do anterior). `antes` guarda a progressão como estava antes da primeira operação;
@@ -19,23 +20,67 @@ const sobre = (meso: Meso, antes: NonNullable<Meso['receita']>['antes']): Meso =
   return { ...resto, progressao: structuredClone(antes.progressao), ...(antes.progressaoExercicio && { progressaoExercicio: structuredClone(antes.progressaoExercicio) }) }
 }
 
-function executar(meso: Meso, op: OpReceita): Meso {
+// slotIds da divisão que o alvo nomeia (treinos ou exercícios); "todos" não nomeia nenhum.
+function nomeados(m: Meso, alvo: AlvoVolume): string[] {
+  if (alvo.tipo === 'todos') return []
+  if (alvo.tipo === 'treino' || alvo.tipo === 'treinos') return treinosDoAlvo(alvo).flatMap((t) => (m.divisao[t - 1] ?? []).map((s) => s.slotId))
+  if (alvo.tipo === 'exercicios') return alvo.slotIds
+  const id = 'slotId' in alvo ? alvo.slotId : m.divisao[alvo.treino - 1]?.[alvo.pos - 1]?.slotId
+  return id ? [id] : []
+}
+
+// `travados`: linhas próprias que a trava de tempo de uma operação anterior criou (não são personalização do coach).
+// Devolve o meso e as linhas que a trava desta operação criou.
+function executar(meso: Meso, op: OpReceita, travados: ReadonlySet<string>): { meso: Meso; travados: string[] } {
   const de = Math.max(2, op.de)
   // Roda com os parâmetros guardados na operação; o meso devolvido mantém os valores atuais de limite e %.
   // `teto` ausente na operação = receita antiga: roda com a distribuição original, sem teto, até um novo cálculo.
   const { tetoSeries: _t0, ...semTeto } = meso
   const base: Meso = { ...semTeto, ...(op.limite != null && { limiteReps: op.limite }), ...(op.teto != null && { tetoSeries: op.teto }), ...(op.tipo === 'red' && op.prog != null && { progressaoPct: op.prog }) }
-  const r = op.tipo === 'prog'
-    ? progressaoAutomatica(base, { pct: op.pct, de, ate: op.ate, alvo: op.alvo, pausas: op.pausas })
-    : reduzirVolume(base, { pct: op.pct, de, ate: op.ate, retorno: op.retorno, alvo: op.alvo })
+  const rodar = (m: Meso, alvo: AlvoVolume) => op.tipo === 'prog'
+    ? progressaoAutomatica(m, { pct: op.pct, de, ate: op.ate, alvo, pausas: op.pausas })
+    : reduzirVolume(m, { pct: op.pct, de, ate: op.ate, retorno: op.retorno, alvo })
+  const proprias = Object.keys(base.progressaoExercicio ?? {})
+  let r = rodar(base, op.alvo)
+  // Em "todos" e por treino, `aplicar` pula linha própria; a criada pela trava continua no alvo, partindo dela.
+  const doAlvo = op.alvo.tipo === 'todos' ? null : new Set(nomeados(base, op.alvo))
+  const tambem = op.alvo.tipo === 'exercicio' || op.alvo.tipo === 'exercicios' ? [] : proprias.filter((id) => travados.has(id) && (!doAlvo || doAlvo.has(id)))
+  if (tambem.length) r = rodar(r, { tipo: 'exercicios', slotIds: tambem })
+  let novos: string[] = []
+  // Trava de tempo só quando a operação guardou o limite (`tempo` ausente = receita antiga ou trava desligada).
+  if (op.tipo === 'prog' && op.tempo != null) {
+    const antes = new Set(Object.keys(r.progressaoExercicio ?? {}))
+    r = limitarPorTempo(r, { pct: op.pct, de, ate: op.ate, pausas: op.pausas, alvo: op.alvo, limiteMin: op.tempo, ignorar: proprias.filter((id) => !travados.has(id)) })
+    novos = Object.keys(r.progressaoExercicio ?? {}).filter((id) => !antes.has(id))
+  }
   const { limiteReps: _l, progressaoPct: _p, tetoSeries: _t, ...resto } = r
-  return { ...resto, ...(meso.tetoSeries != null && { tetoSeries: meso.tetoSeries }), ...(meso.limiteReps != null && { limiteReps: meso.limiteReps }), ...(meso.progressaoPct != null && { progressaoPct: meso.progressaoPct }) }
+  return {
+    meso: { ...resto, ...(meso.tetoSeries != null && { tetoSeries: meso.tetoSeries }), ...(meso.limiteReps != null && { limiteReps: meso.limiteReps }), ...(meso.progressaoPct != null && { progressaoPct: meso.progressaoPct }) },
+    travados: novos,
+  }
 }
 
-function refazer(meso: Meso, antes: NonNullable<Meso['receita']>['antes'], ops: OpReceita[]): Meso {
+function refazerTudo(meso: Meso, antes: NonNullable<Meso['receita']>['antes'], ops: OpReceita[]): { meso: Meso; travados: Set<string> } {
   let m = sobre(meso, antes)
-  for (const op of ops) m = executar(m, op)
-  return { ...m, receita: { antes, ops } }
+  const travados = new Set<string>()
+  for (const op of ops) {
+    const r = executar(m, op, travados)
+    // Operação que nomeia o exercício (treino ou exercício) faz da linha uma personalização como outra qualquer.
+    for (const id of nomeados(m, op.alvo)) travados.delete(id)
+    for (const id of r.travados) travados.add(id)
+    m = r.meso
+  }
+  return { meso: { ...m, receita: { antes, ops } }, travados }
+}
+
+const refazer = (meso: Meso, antes: NonNullable<Meso['receita']>['antes'], ops: OpReceita[]): Meso => refazerTudo(meso, antes, ops).meso
+
+// Exercícios cuja linha própria nasceu só da trava de tempo da receita: as operações em "todos" ou por treino continuam
+// valendo para eles, então não contam como personalizados ignorados.
+export function linhasDaTrava(meso: Meso): string[] {
+  const r = meso.receita
+  if (!r?.antes?.progressao || !Array.isArray(r.ops) || !r.ops.some((o) => o.tipo === 'prog' && o.tempo != null)) return []
+  return [...refazerTudo(meso, r.antes, r.ops).travados].filter((id) => id in (meso.progressaoExercicio ?? {}))
 }
 
 // Aplica uma operação a partir da base. Sem receita, a progressão atual vira o ponto de partida.

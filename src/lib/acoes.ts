@@ -382,7 +382,8 @@ export function salvarMeso(mesoId: string | null, alunoId: string, nome: string,
   // Sem receita no editor, apaga a do documento (updateDoc não mescla mapas, mas não remove campo ausente).
   // Idem para a ordem de trocas e adições (#366): sem ordem, o campo sai do documento.
   // Idem para o teto de séries (#383): campo vazio = sem teto, que precisa sair do documento.
-  if (mesoId) return { id: mesoId, gravado: updateDoc(doc(db, 'mesos', mesoId), { ...dados, ...(!meso.receita && { receita: deleteField() }), ...(!dados.ordens && { ordens: deleteField() }), ...(meso.tetoSeries == null && { tetoSeries: deleteField() }) }) }
+  // Idem para o tempo limite (vazio = sem limite) e a trava de tempo (desligada = sem o campo).
+  if (mesoId) return { id: mesoId, gravado: updateDoc(doc(db, 'mesos', mesoId), { ...dados, ...(!meso.receita && { receita: deleteField() }), ...(!dados.ordens && { ordens: deleteField() }), ...(meso.tetoSeries == null && { tetoSeries: deleteField() }), ...(meso.tempoLimiteMin == null && { tempoLimiteMin: deleteField() }), ...(meso.tempoTrava !== true && { tempoTrava: deleteField() }) }) }
   const ref = doc(collection(db, 'mesos'))
   return { id: ref.id, gravado: setDoc(ref, { ...dados, alunoId, criadoEm: serverTimestamp() }) }
 }

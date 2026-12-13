@@ -1,8 +1,8 @@
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import type { PropostaFisio } from '../../fisio/propostaEditor'
 import { acimaDoLimite, fmtMin } from '../../../lib/tempo'
-import { alvoDosTreinos, isometrico, LIMITE_ISOMETRIA_S, linhaIsometrica, OPCOES_ISOMETRIA_S, progressaoIsometrica, analisarProgressao, personalizadosIgnorados, prescreverSessao, preencherSemanas, aplicarNaBase, mesosIguais, removerDaReceita } from '../../../engine'
-import type { AlvoVolume, Meso, TipoPolimento } from '../../../engine'
+import { alvoDosTreinos, isometrico, LIMITE_ISOMETRIA_S, linhaIsometrica, OPCOES_ISOMETRIA_S, progressaoIsometrica, analisarProgressao, personalizadosIgnorados, prescreverSessao, preencherSemanas, aplicarNaBase, mesosIguais, removerDaReceita, cortesDeTempo, linhasDaTrava } from '../../../engine'
+import type { AlvoVolume, CortesDeTempo, Meso, OpReceita, TipoPolimento } from '../../../engine'
 import { metasPolimento, planejarPolimento, reconciliarPolimento, removerPolimento } from '../../../engine/polimento'
 import { personalizados, voltarAoPadrao, type AlcancePadrao } from '../../../engine/personalizacao'
 import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
@@ -20,6 +20,7 @@ import GraficoVolumeHistorico from './GraficoVolumeHistorico'
 import { blocosHistorico, escopoAjuste, mudancasPrevia, nomeTreinos, resumo, tambemMuda } from './resumoVolume'
 import { Botao, campoBase, Cartao, CampoNumero } from '../../../ui'
 import { gravarPropria, linhasDoPadrao } from './progressaoPropria'
+import { Chave } from '../../conta/ChavesAvisos'
 
 type Modo = 'prog' | 'red' | 'pol'
 
@@ -148,6 +149,8 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
   // Treinos marcados que existem (a frequência pode ter caído depois de marcar).
   const treinosMarcados = useMemo(() => treinosSel.filter((t) => t <= meso.frequencia), [treinosSel, meso.frequencia])
   const semTreino = onde === 'treinos' && treinosMarcados.length === 0
+  // Limite de tempo como trava (#383): só na progressão, com limite definido e a chave ligada. Desligada = só aviso.
+  const limiteTrava = modo === 'prog' && meso.tempoTrava && meso.tempoLimiteMin != null ? meso.tempoLimiteMin : undefined
 
   const historico = useMemo(() => {
     const congelado = comPrescricoesRegistradas(meso, registros)
@@ -175,21 +178,25 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
     if (!alvo) {
       // Seleção de treinos vazia: nada a aplicar (a prévia mostra o meso como está).
       const atual = resumo(meso)
-      return { antes: atual, depois: atual, novo: meso, ignorados: 0, pol: [], igual: true, polSai: 0, analise: analisarProgressao(atual.map((x) => x.mov)), mudam: { semanas: [], treinos: [], exercicios: [] } }
+      return { antes: atual, depois: atual, novo: meso, ignorados: 0, pol: [], igual: true, polSai: 0, analise: analisarProgressao(atual.map((x) => x.mov)), mudam: { semanas: [], treinos: [], exercicios: [] }, cortes: null }
     }
     const pol = modo === 'pol' && historicoPronto ? planejarPolimento(meso, { pct: Number(reducaoPol) || 0, semanas: semPol, alvo, tipo: tipoPol, degraus, folga, historico, hoje, pctPorSemana: pctManual, minSeries, minReps }) : null
     // Mudou a progressão: o polimento que partiu da versão antiga sai das semanas ainda não treinadas; reaplique-o a partir da nova base.
     const reconciliar = (m: Meso) => (historicoPronto ? reconciliarPolimento(meso, m, historico, hoje) : m)
+    // Trava de tempo ligada: a operação guarda o limite e a prévia compara com a mesma ação sem a trava.
+    const opProg: Extract<OpReceita, { tipo: 'prog' }> = { tipo: 'prog', pct: pctSemana, de: Math.max(+de, 2), ate: +ate, pausas, alvo, limite: meso.limiteReps ?? 15, ...(meso.tetoSeries != null && { teto: meso.tetoSeries }) }
+    const comTrava = modo === 'prog' && limiteTrava != null ? aplicarNaBase(meso, { ...opProg, tempo: limiteTrava }) : null
+    const cortes: CortesDeTempo | null = comTrava && limiteTrava != null ? cortesDeTempo(aplicarNaBase(meso, opProg), comTrava, limiteTrava) : null
     const novo =
       modo === 'prog'
-        ? reconciliar(aplicarNaBase(meso, { tipo: 'prog', pct: pctSemana, de: Math.max(+de, 2), ate: +ate, pausas, alvo, limite: meso.limiteReps ?? 15, ...(meso.tetoSeries != null && { teto: meso.tetoSeries }) }))
+        ? reconciliar(comTrava ?? aplicarNaBase(meso, opProg))
         : modo === 'red'
           ? reconciliar(aplicarNaBase(meso, { tipo: 'red', pct: Number(reducao) || 0, de: Math.max(+de, 2), ate: +ate, retorno: +retorno, alvo, limite: meso.limiteReps ?? 15, prog: pctSemana, ...(meso.tetoSeries != null && { teto: meso.tetoSeries }) }))
           : pol?.meso ?? meso
     const fonte = modo === 'pol' && historicoPronto ? historico.meso : undefined
     const depois = resumo(novo, fonte)
-    return { antes: resumo(meso, fonte), depois, novo, ignorados: modo === 'pol' ? 0 : personalizadosIgnorados(meso, alvo), pol: pol?.linhas ?? [], igual: mesosIguais(novo, meso), polSai: modo === 'pol' ? 0 : Object.keys(meso.polimentos ?? {}).length - Object.keys(novo.polimentos ?? {}).length, analise: analisarProgressao(depois.map((x) => x.mov)), mudam: mudancasPrevia(meso, novo) }
-  }, [meso, modo, pctSemana, reducao, reducaoPol, pausas, semPol, tipoPol, de, ate, retorno, onde, treinosMarcados, slotId, proposta, degraus, folga, historico, historicoPronto, hoje, pctManual, minSeries, minReps])
+    return { antes: resumo(meso, fonte), depois, novo, ignorados: modo === 'pol' ? 0 : personalizadosIgnorados(meso, alvo, linhasDaTrava(meso)), pol: pol?.linhas ?? [], igual: mesosIguais(novo, meso), polSai: modo === 'pol' ? 0 : Object.keys(meso.polimentos ?? {}).length - Object.keys(novo.polimentos ?? {}).length, analise: analisarProgressao(depois.map((x) => x.mov)), mudam: mudancasPrevia(meso, novo), cortes }
+  }, [meso, modo, limiteTrava, pctSemana, reducao, reducaoPol, pausas, semPol, tipoPol, de, ate, retorno, onde, treinosMarcados, slotId, proposta, degraus, folga, historico, historicoPronto, hoje, pctManual, minSeries, minReps])
 
   // Chips de semana (como o seletor de séries do drop set): um clique liga/desliga.
   const alternar = (lista: number[], w: number) => (lista.includes(w) ? lista.filter((x) => x !== w) : [...lista, w].sort((a, b) => a - b))
@@ -210,7 +217,8 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
   function aplicar() {
     const limite = meso.tempoLimiteMin
     const pior = Math.max(...previa.depois.map((x) => x.tempo))
-    if (limite && pior > limite && !confirm(`Vai passar do tempo limite: treino previsto ${fmtMin(pior)} (limite ${limite}). Aplicar mesmo assim?`)) return
+    // Com a trava, a prévia já mostra o que ficou de fora e o que continua acima: sem confirmação extra.
+    if (limiteTrava == null && limite && pior > limite && !confirm(`Vai passar do tempo limite: treino previsto ${fmtMin(pior)} (limite ${limite}). Aplicar mesmo assim?`)) return
     onAtualizar({ ...previa.novo, receita: previa.novo.receita, progressaoExercicio: previa.novo.progressaoExercicio ?? {} }) // `receita` explícito: some do editor quando não há
   }
 
@@ -257,6 +265,15 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
             <CampoNumero rotulo="Teto de séries por exercício — vazio = sem teto" min={1} max={6} vazio="undefined" valor={meso.tetoSeries} onConfirmar={(n) => onAtualizar({ tetoSeries: n })} />
             <p className="col-span-2 text-xs text-slate-400">{meso.tetoSeries == null ? 'Sem teto definido: a progressão distribui como antes (até 6 séries). Escolha um valor para usar séries com reps iguais ou pares. ' : 'Ficha com mais séries que o teto é mantida: só não ganha série nova. '}Vale no próximo cálculo; o que já foi aplicado não muda.</p>
           </>
+        )}
+        {modo === 'prog' && meso.tempoLimiteMin != null && (
+          <div className="col-span-2 flex min-h-11 items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-slate-100">Limite de tempo trava a progressão</p>
+              <p className="text-xs text-slate-400">{meso.tempoLimiteMin} min. Desligado: só avisa. Ligado: avanços que não cabem ficam de fora, sem cortar o que já existe.</p>
+            </div>
+            <Chave ligada={!!meso.tempoTrava} rotulo="Limite de tempo trava a progressão" onChange={(v) => onAtualizar({ tempoTrava: v ? true : undefined })} />
+          </div>
         )}
         {modo === 'red' && (
           <>
@@ -429,6 +446,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
           </tr>
         </tbody>
       </table>
+      {previa.cortes && limiteTrava != null && <CortesTempo cortes={previa.cortes} limite={limiteTrava} />}
       {previa.ignorados > 0 && <p className="mt-3 text-xs text-slate-400">{previa.ignorados} {previa.ignorados === 1 ? 'exercício personalizado não foi alterado' : 'exercícios personalizados não foram alterados'}.</p>}
       <p className={`mt-3 text-sm ${semTreino ? 'text-amber-200' : previa.igual ? 'text-slate-400' : ''}`} data-testid="escopo-ajuste" aria-live="polite">
         {semTreino ? 'Marque ao menos um treino para aplicar.' : previa.igual ? 'Nada muda com essas opções.' : escopo}
@@ -443,7 +461,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
             <ul className="mt-1 space-y-1">
               {meso.receita!.ops.map((o, i) => (
                 <li key={i} className="flex items-center justify-between gap-2">
-                  <span>{o.tipo === 'prog' ? `Progressão ${o.pct}% · S${o.de}–S${o.ate}${o.pausas.length ? ` · pausa ${o.pausas.map((w) => `S${w}`).join(', ')}` : ''}` : `Redução ${o.pct}% · S${o.de}–S${o.ate} · volta ${o.retorno} sem.`}{o.alvo.tipo === 'treino' ? ` · T${o.alvo.treino}` : o.alvo.tipo === 'treinos' ? ` · ${nomeTreinos(o.alvo.treinos)}` : ''}</span>
+                  <span>{o.tipo === 'prog' ? `Progressão ${o.pct}% · S${o.de}–S${o.ate}${o.pausas.length ? ` · pausa ${o.pausas.map((w) => `S${w}`).join(', ')}` : ''}${o.tempo != null ? ` · até ${o.tempo} min` : ''}` : `Redução ${o.pct}% · S${o.de}–S${o.ate} · volta ${o.retorno} sem.`}{o.alvo.tipo === 'treino' ? ` · T${o.alvo.treino}` : o.alvo.tipo === 'treinos' ? ` · ${nomeTreinos(o.alvo.treinos)}` : ''}</span>
                   <Botao disabled={!historicoPronto && Object.keys(meso.polimentos ?? {}).length > 0} onClick={() => { const n = historicoPronto ? reconciliarPolimento(meso, removerDaReceita(meso, i), historico, hoje) : removerDaReceita(meso, i); onAtualizar({ ...n, receita: n.receita, progressaoExercicio: n.progressaoExercicio ?? {} }) }}>Desfazer</Botao>
                 </li>
               ))}
@@ -457,6 +475,49 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
         )}
       </div>
     </Cartao>
+  )
+}
+
+// Prévia da trava de tempo: avanços que ficaram de fora (agrupados por semana e treino) e treinos que já passam do
+// limite. Listas curtas: o resto vira "e mais N".
+const MAX_LINHAS = 6
+function CortesTempo({ cortes, limite }: { cortes: CortesDeTempo; limite: number }) {
+  const grupos = new Map<string, { semana: number; treino: number; nomes: string[] }>()
+  for (const s of cortes.segurados) {
+    const k = `${s.semana}-${s.treino}`
+    const g = grupos.get(k) ?? { semana: s.semana, treino: s.treino, nomes: [] }
+    g.nomes.push(s.nome)
+    grupos.set(k, g)
+  }
+  const segurados = [...grupos.values()]
+  const mais = (n: number) => n > MAX_LINHAS && <li>e mais {n - MAX_LINHAS}</li>
+  return (
+    <div className="mt-3 space-y-2" data-testid="trava-tempo" aria-live="polite">
+      <p className="text-sm font-semibold">Limite de {limite} min</p>
+      {!segurados.length && !cortes.acima.length && <p className="text-xs text-slate-400">Todos os avanços cabem no limite.</p>}
+      {segurados.length > 0 && (
+        <div>
+          <p className="text-sm">Avanços que ficaram de fora</p>
+          <ul className="mt-1 space-y-1 text-xs text-slate-400">
+            {segurados.slice(0, MAX_LINHAS).map((g) => (
+              <li key={`${g.semana}-${g.treino}`}>Semana {g.semana} · Treino {g.treino}: {g.nomes.join(', ')} sem avanço para caber em {limite} min</li>
+            ))}
+            {mais(segurados.length)}
+          </ul>
+        </div>
+      )}
+      {cortes.acima.length > 0 && (
+        <div>
+          <p className="text-sm text-amber-200">Já passam do limite. Nada foi cortado.</p>
+          <ul className="mt-1 space-y-1 text-xs text-slate-400">
+            {cortes.acima.slice(0, MAX_LINHAS).map((a) => (
+              <li key={`${a.semana}-${a.treino}`}>Semana {a.semana} · Treino {a.treino}: {fmtMin(a.tempo)}, {a.excesso} min acima do limite</li>
+            ))}
+            {mais(cortes.acima.length)}
+          </ul>
+        </div>
+      )}
+    </div>
   )
 }
 

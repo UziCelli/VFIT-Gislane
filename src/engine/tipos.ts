@@ -89,6 +89,9 @@ export interface Meso {
   // limite de 6 séries de sempre. Ficha com mais séries que o teto é mantida; só não ganha série nova.
   tetoSeries?: number
   tempoLimiteMin?: number // sem valor = sem aviso de tempo
+  // true = o limite de tempo trava a progressão automática (avanço que não cabe fica de fora, ver limiteTempo.ts);
+  // ausente = o limite é só aviso. Sem `tempoLimiteMin` não faz nada.
+  tempoTrava?: boolean
   // Dias da semana de treino (0 = domingo … 6 = sábado), ordenados, um por treino (tamanho = frequencia).
   // Sem valor = sem agenda: o app sugere o próximo treino não feito da semana.
   dias?: number[]
@@ -105,7 +108,10 @@ export interface Meso {
 export type OpReceita =
   // `limite` e `prog` são os valores vigentes quando a operação foi aplicada: mudar "limite de reps" ou
   // "% por semana" depois não pode alterar o que a receita já fez (sem valor = o do meso, p.ex. receita antiga).
-  | { tipo: 'prog'; pct: number; de: number; ate: number; pausas: number[]; alvo: AlvoVolume; limite?: number; teto?: number }
+  // `tempo` (só na progressão): limite em minutos vigente quando aplicada com a trava de tempo ligada; sem valor = sem
+  // trava (receita antiga ou trava desligada). A redução não leva: ela tira volume e volta à semana de antes dela;
+  // as semanas em que ela retoma a progressão não são travadas (passar do limite ali só aparece como aviso).
+  | { tipo: 'prog'; pct: number; de: number; ate: number; pausas: number[]; alvo: AlvoVolume; limite?: number; teto?: number; tempo?: number }
   | { tipo: 'red'; pct: number; de: number; ate: number; retorno: number; alvo: AlvoVolume; limite?: number; prog?: number; teto?: number }
 
 // Onde um ajuste de volume se aplica.

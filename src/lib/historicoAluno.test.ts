@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Timestamp } from 'firebase/firestore'
 import { diaNumero } from './cardio'
 import type { Checkin } from './checkin'
-import { faixaNota, resumoCardio, resumoCheckins, segundaDe, tendencia } from './historicoAluno'
+import { faixaMedia, faixaNota, palavraFaixa, resumoCardio, resumoCheckins, segundaDe, tendencia } from './historicoAluno'
 
 const DIA = 86_400_000
 const AGORA = Date.parse('2026-12-01T12:00:00-03:00')
@@ -41,6 +41,18 @@ describe('resumoCheckins', () => {
 
 describe('faixa da nota', () => {
   it('1–2 baixa, 3 média, 4–5 boa', () => expect([1, 2, 3, 4, 5].map(faixaNota)).toEqual(['baixa', 'baixa', 'media', 'boa', 'boa']))
+  it('média: corta em 2,5 e 3,5 (na escala 1–5)', () => {
+    expect([2.2, 2.5, 3.4, 3.5, 4.8].map((m) => faixaMedia(m, 5))).toEqual(['baixa', 'media', 'media', 'boa', 'boa'])
+  })
+  it('recuperação (3–15) usa a mesma régua dividida por 3', () => {
+    expect([7, 8, 10, 10.5, 15].map((m) => faixaMedia(m, 15))).toEqual(['baixa', 'media', 'media', 'boa', 'boa'])
+  })
+  it('sem média não tem faixa', () => expect(faixaMedia(null, 5)).toBeNull())
+  it('estresse com nota baixa é estresse alto (1 = ruim)', () => {
+    expect(palavraFaixa('estresse', faixaNota(2))).toBe('estresse alto')
+    expect(palavraFaixa('estresse', faixaNota(5))).toBe('tranquilo')
+    expect(palavraFaixa('sono', 'baixa')).toBe('dormindo mal')
+  })
 })
 
 describe('resumoCardio', () => {

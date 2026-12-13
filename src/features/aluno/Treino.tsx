@@ -45,6 +45,7 @@ import { versaoAjustes } from '../../data/catalogo'
 import { Botao, classesBotao, cascata, Centro, item, Modal, Painel, sobe, useDepoisDaEntrada, useMontou, mexe } from '../../ui'
 import { BrilhoBorda } from '../../vidro'
 import { BotaoVoltar } from '../../voltar'
+import { lembrarSemana } from './semanaVista'
 import { acimaDoLimite, fmtMin } from '../../lib/tempo'
 import { diaCurto } from './mesoAtual'
 import { fmt, fmtData } from '../coach/semana/format'
@@ -1019,7 +1020,12 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const midias = useLista<DocMidia>(useMemo(() => (VIDEOS_PRIVADOS ? query(collection(db, 'midias'), where('alunoId', '==', uid)) : null), [uid]))
   const videosPorEx = useMemo(() => (VIDEOS_PRIVADOS ? resumoPorExercicio(midias.dados) : null), [midias.dados])
   // Presencial: sempre à lista do aluno (a pilha mistura alunos do grupo). Aluno: à tela de onde veio (Início ou Treino).
+  // A lista volta na semana deste treino, não na padrão (semanaVista.ts): vale também para o voltar do sistema/gesto.
   const sair = () => (coach ? ir(base) : voltar('/treino'))
+  useEffect(() => {
+    lembrarSemana(uid, mesoId, semana)
+    return () => lembrarSemana(uid, mesoId, semana) // de novo ao sair: um treino longo não deixa a lembrança vencer
+  }, [uid, mesoId, semana])
   const [pcLocal, setPcLocal] = useState<Record<string, number>>({}) // vale até o Firestore confirmar
   const { dados: perfil } = useDoc<Usuario>(doc(db, 'usuarios', uid))
   // Mesma tela e mesmas funções para aluno e coach (presencial); só a voz muda (ver voz.ts).

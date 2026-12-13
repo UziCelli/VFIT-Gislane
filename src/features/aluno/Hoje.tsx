@@ -15,6 +15,7 @@ import { Botao, cascata, Centro, Deslizar, item, sobe, mexe } from '../../ui'
 import { BrilhoBorda, Chip, Quadro } from '../../vidro'
 import { fmtData } from '../coach/semana/format'
 import { semanaParaAbrir } from '../../lib/semana'
+import { lembrarSemana, semanaLembrada } from './semanaVista'
 import { semanaAtual } from '../../lib/treino'
 import { acimaDoLimite, fmtMin } from '../../lib/tempo'
 import { dataSP, diaCurto, mesoAtual, quando } from './mesoAtual'
@@ -55,7 +56,9 @@ function Semana({ uid, base, coach, abrirHoje, mesoId, nome, meso, hoje }: { uid
   )
   if (carregando) return <Centro>Carregando…</Centro>
   if (erro) return <ErroCarregar tentar={recarregar} />
-  return <SemanaCarregada key={mesoId} base={base} coach={coach} abrirHoje={abrirHoje} mesoId={mesoId} nome={nome} meso={meso} registros={registros} hoje={hoje} semanaInicial={coach ? semanaParaAbrir(meso, registros, hoje) : Math.min(semanaParaAbrir(meso, registros, hoje), semanaAtual(meso, hoje).semana)} /> // aluno: nunca abre numa semana que ainda não começou
+  // Volta de um treino: abre na semana que estava à vista (semanaVista.ts). Senão, a padrão; aluno nunca abre numa semana que ainda não começou.
+  const padrao = coach ? semanaParaAbrir(meso, registros, hoje) : Math.min(semanaParaAbrir(meso, registros, hoje), semanaAtual(meso, hoje).semana)
+  return <SemanaCarregada key={mesoId} uid={uid} base={base} coach={coach} abrirHoje={abrirHoje} mesoId={mesoId} nome={nome} meso={meso} registros={registros} hoje={hoje} semanaInicial={semanaLembrada(uid, mesoId, meso.semanas) ?? padrao} />
 }
 
 // Aviso de reps abaixo da meta nos últimos 7 dias; "Entendi" guarda no aparelho (sem armazenamento, volta no próximo acesso).
@@ -81,8 +84,12 @@ function AvisoReps({ meso, mesoId, registros }: { meso: Meso; mesoId: string; re
   )
 }
 
-function SemanaCarregada({ base, coach, abrirHoje, meso, mesoId, nome, registros, hoje, semanaInicial }: { base: string; coach?: boolean; abrirHoje?: (rota: string) => void; mesoId: string; nome: string; meso: Meso; registros: RegistroFlag[]; hoje: Date; semanaInicial: number }) {
-  const [semana, setSemana] = useState(semanaInicial)
+function SemanaCarregada({ uid, base, coach, abrirHoje, meso, mesoId, nome, registros, hoje, semanaInicial }: { uid: string; base: string; coach?: boolean; abrirHoje?: (rota: string) => void; mesoId: string; nome: string; meso: Meso; registros: RegistroFlag[]; hoje: Date; semanaInicial: number }) {
+  const [semana, setSemanaEstado] = useState(semanaInicial)
+  const setSemana = (w: number) => {
+    setSemanaEstado(w)
+    lembrarSemana(uid, mesoId, w)
+  }
   const [aviso, setAviso] = useState<number | null>(null) // semana travada tocada
   const tremer = useAnimationControls()
   const quieto = useReducedMotion()

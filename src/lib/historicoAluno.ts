@@ -52,6 +52,24 @@ export function resumoCheckins(lista: Checkin[], agora: number): ResumoCheckins 
 export type Faixa = 'baixa' | 'media' | 'boa'
 export const faixaNota = (n: number): Faixa => (n <= 2 ? 'baixa' : n === 3 ? 'media' : 'boa')
 
+// Faixa de uma média (13/12/2026, check-in mais visual): na escala 1–5 de cada nota; a recuperação (3–15) é dividida por 3.
+// Abaixo de 2,5 baixa, abaixo de 3,5 média, senão boa (mesmo corte da nota inteira: 2 baixa, 3 média, 4 boa). Sem média: null.
+export function faixaMedia(media: number | null, max: number): Faixa | null {
+  if (media == null || !Number.isFinite(media)) return null
+  const v = max === 15 ? media / 3 : media
+  return v < 2.5 ? 'baixa' : v < 3.5 ? 'media' : 'boa'
+}
+
+// Palavra da faixa em cada pergunta, para a cor nunca falar sozinha. Estresse: nota baixa = estresse ALTO (1 = ruim).
+const PALAVRAS: Record<LinhaResumo['id'], Record<Faixa, string>> = {
+  recuperacao: { baixa: 'recuperação baixa', media: 'recuperação média', boa: 'recuperação boa' },
+  sono: { baixa: 'dormindo mal', media: 'sono regular', boa: 'dormindo bem' },
+  estresse: { baixa: 'estresse alto', media: 'estresse médio', boa: 'tranquilo' },
+  cansaco: { baixa: 'cansado', media: 'um pouco cansado', boa: 'descansado' },
+  alimentacao: { baixa: 'comendo mal', media: 'alimentação regular', boa: 'comendo bem' },
+}
+export const palavraFaixa = (id: LinhaResumo['id'], f: Faixa) => PALAVRAS[id][f]
+
 export type SemanaCardio = { inicio: number; min: number; dias: number } // inicio = segunda (dia numérico)
 export type ResumoCardio = { semanas: SemanaCardio[]; min4s: number; dias4s: number; semMinutos4s: number; tipoMaisFeito: TipoCardio | null; lista: CardioDoc[] }
 

@@ -204,3 +204,31 @@ describe('limite de tempo com exercício adicionado', () => {
     expect(soma(r.progressaoExercicio!.X[3]!)).toBeGreaterThan(soma(r.progressaoExercicio!.X[0]!))
   })
 })
+
+describe('limite de tempo com troca isométrica', () => {
+  // A e B na divisão; B trocado pela prancha nas quatro semanas. A sessão usa a linha própria da prancha.
+  const prancha: Slot = { slotId: 'P', nome: 'Prancha Frontal Isométrica (cotovelos)' }
+  const trocas = Object.fromEntries(Array.from({ length: 4 }, (_, k) => [`${k + 1}-1-2`, prancha]))
+  const m: Meso = { ...mesoABC({ trocas }), divisao: [[slot('A'), slot('B')]] }
+  const sem = progressaoAutomatica(m, { pct: 100, de: 2, ate: 4, alvo: todos })
+  const limite = tempoDoPlano(m, 1, 1) + 1
+
+  it('cenário: a prancha tem linha própria e a semana 2 passa do limite', () => {
+    expect(sem.progressaoExercicio?.P).toBeDefined()
+    expect(tempoDoPlano(sem, 2, 1)).toBeGreaterThan(limite)
+  })
+
+  it('segura o avanço da troca (não o do exercício trocado) e as semanas cabem no limite', () => {
+    const r = limitarPorTempo(sem, { pct: 100, de: 2, ate: 4, alvo: todos, limiteMin: limite })
+    expect(r.progressaoExercicio?.P?.[1]).toEqual(r.progressaoExercicio?.P?.[0])
+    expect(r.progressaoExercicio?.B).toBeUndefined()
+    for (let w = 1; w <= 4; w++) expect(tempoDoPlano(r, w, 1)).toBeLessThanOrEqual(limite)
+    expect(cortesDeTempo(sem, r, limite).segurados.some((s) => s.slotId === 'P' && s.semana === 2 && s.nome === prancha.nome)).toBe(true)
+  })
+
+  it('na receita, refazer dá o mesmo meso', () => {
+    const a = aplicarNaBase(m, prog({ pct: 100, tempo: limite }))
+    expect(a.progressaoExercicio?.P?.[1]).toEqual(a.progressaoExercicio?.P?.[0])
+    expect(validarReceita(a)).toBe(a)
+  })
+})

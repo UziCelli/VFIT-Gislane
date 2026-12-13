@@ -97,19 +97,40 @@ export function escopoAjuste(op: OpEscopo, total: number, onde: string, real?: n
   ].join(' · ')
 }
 
-// Semanas e treinos (1-based) cuja prescrição muda do meso de agora para o da prévia (polimento incluído).
-// É a verdade da prévia: inclui o que volta ao normal quando uma operação anterior é substituída.
-export function mudancasPrevia(antes: Meso, depois: Meso): { semanas: number[]; treinos: number[] } {
+export interface ExercicioMudado { slotId: string; nome: string; treino: number }
+
+// Semanas e treinos (1-based) cuja prescrição muda do meso de agora para o da prévia (polimento incluído),
+// e os exercícios que mudam em cada treino. É a verdade da prévia: inclui o que volta ao normal quando uma
+// operação anterior é substituída, mesmo fora do alvo escolhido (ex.: polimento de outro exercício).
+export function mudancasPrevia(antes: Meso, depois: Meso): { semanas: number[]; treinos: number[]; exercicios: ExercicioMudado[] } {
   const semanas = new Set<number>()
   const treinos = new Set<number>()
+  const exercicios = new Map<string, ExercicioMudado>()
   const nSem = Math.max(antes.semanas, depois.semanas)
   const nTreinos = Math.max(antes.frequencia, depois.frequencia)
   for (let w = 1; w <= nSem; w++)
-    for (let t = 1; t <= nTreinos; t++)
-      if (JSON.stringify(prescreverSessao(antes, w, t) ?? null) !== JSON.stringify(prescreverSessao(depois, w, t) ?? null)) {
-        semanas.add(w)
-        treinos.add(t)
+    for (let t = 1; t <= nTreinos; t++) {
+      const a = prescreverSessao(antes, w, t) ?? null
+      const d = prescreverSessao(depois, w, t) ?? null
+      if (JSON.stringify(a) === JSON.stringify(d)) continue
+      semanas.add(w)
+      treinos.add(t)
+      const porSlot = (s: typeof a) => new Map((s?.exercicios ?? []).map((e) => [e.slot.slotId, e]))
+      const ma = porSlot(a)
+      const md = porSlot(d)
+      for (const id of new Set([...ma.keys(), ...md.keys()])) {
+        const ea = ma.get(id)
+        const ed = md.get(id)
+        if (JSON.stringify(ea ?? null) !== JSON.stringify(ed ?? null) && !exercicios.has(`${t}:${id}`))
+          exercicios.set(`${t}:${id}`, { slotId: id, nome: (ed ?? ea)!.slot.nome, treino: t })
       }
+    }
   const ordem = (x: Set<number>) => [...x].sort((a, b) => a - b)
-  return { semanas: ordem(semanas), treinos: ordem(treinos) }
+  return { semanas: ordem(semanas), treinos: ordem(treinos), exercicios: [...exercicios.values()].sort((x, y) => x.treino - y.treino) }
+}
+
+// Exercícios que a prévia muda fora do alvo escolhido, para a linha não dizer "só X" escondendo os outros.
+export function tambemMuda(mudados: ExercicioMudado[], dentroDoAlvo: (e: ExercicioMudado) => boolean): string {
+  const fora = mudados.filter((e) => !dentroDoAlvo(e))
+  return fora.length ? `também muda ${fora.map((e) => `${e.nome} (T${e.treino})`).join(', ')}` : ''
 }

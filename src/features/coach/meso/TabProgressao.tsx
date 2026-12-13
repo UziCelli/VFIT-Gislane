@@ -16,7 +16,7 @@ import { docParaMesoSeguro, type MesoSalvo } from '../../../lib/conversores'
 import type { RegistroEvolucao } from '../../../lib/evolucao'
 import GraficoVolume from './GraficoVolume'
 import GraficoVolumeHistorico from './GraficoVolumeHistorico'
-import { blocosHistorico, escopoAjuste, mudancasPrevia, nomeTreinos, resumo } from './resumoVolume'
+import { blocosHistorico, escopoAjuste, mudancasPrevia, nomeTreinos, resumo, tambemMuda } from './resumoVolume'
 import { Botao, campoBase, Cartao, CampoNumero } from '../../../ui'
 import { gravarPropria, linhasDoPadrao } from './progressaoPropria'
 
@@ -157,7 +157,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
     if (!alvo) {
       // Seleção de treinos vazia: nada a aplicar (a prévia mostra o meso como está).
       const atual = resumo(meso)
-      return { antes: atual, depois: atual, novo: meso, ignorados: 0, pol: [], igual: true, polSai: 0, analise: analisarProgressao(atual.map((x) => x.mov)), mudam: { semanas: [], treinos: [] } }
+      return { antes: atual, depois: atual, novo: meso, ignorados: 0, pol: [], igual: true, polSai: 0, analise: analisarProgressao(atual.map((x) => x.mov)), mudam: { semanas: [], treinos: [], exercicios: [] } }
     }
     const pol = modo === 'pol' && historicoPronto ? planejarPolimento(meso, { pct: Number(reducaoPol) || 0, semanas: semPol, alvo, tipo: tipoPol, degraus, folga, historico, hoje, pctPorSemana: pctManual, minSeries, minReps }) : null
     // Mudou a progressão: o polimento que partiu da versão antiga sai das semanas ainda não treinadas; reaplique-o a partir da nova base.
@@ -197,9 +197,13 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
   }
 
   // Uma linha antes de aplicar: quais semanas, onde e a partir de qual semana.
-  const ondeTexto = onde === 'fisio' && proposta
+  const ondeAlvo = onde === 'fisio' && proposta
     ? `${proposta.slotIds.length} ${proposta.slotIds.length === 1 ? 'exercício' : 'exercícios'} da proposta Físio`
     : onde === 'todos' ? 'todos os treinos' : onde === 'treinos' ? `só ${treinosMarcados.length === 1 ? 'o ' : ''}${nomeTreinos(treinosMarcados)}` : `só ${slots.find((x) => x.slotId === slotId)?.nome ?? 'o exercício'} (T${treino})`
+  // Substituir a receita pode devolver ao normal exercícios fora do alvo (polimento de outros): a linha diz quais.
+  const tambem = onde === 'todos' ? '' : tambemMuda(previa.mudam.exercicios, (e) =>
+    onde === 'fisio' && proposta ? proposta.slotIds.includes(e.slotId) : onde === 'treinos' ? treinosMarcados.includes(e.treino) : e.slotId === slotId)
+  const ondeTexto = tambem ? `${ondeAlvo} · ${tambem}` : ondeAlvo
   // Semanas da linha = as que a prévia de fato muda (inclui o ajuste anterior que sai ao substituir a receita).
   const escopo = escopoAjuste(
     modo === 'prog' ? { modo, de: +de, ate: +ate, pausas }

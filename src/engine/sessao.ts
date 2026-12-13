@@ -193,6 +193,8 @@ export function metodosDaSessao(meso: Meso, semana: number, treino: number): Apl
   const ocupados = new Set([...mantidos].filter(m => m.ativo && metodoDeGrupo(m)).map(m => m.exercicio))
   for (const g of candidatos) {
     if (sessao.tempoMin <= limite) break
+    // Sem identificador o estimador pode juntar o legado, mas a tela não o executa como grupo.
+    if (g[0].grupo == null) continue
     const posicoes = new Set(g.map(m => m.exercicio))
     const metodo = g[0].metodo
     const tamanho = TAMANHO[metodo]

@@ -127,6 +127,20 @@ export function mudarSeries(s: SessaoEditada, pos: number, metodo: Metodo, escop
   }
 }
 
+// Liga/desliga a última série sem remover os drops já escolhidos em séries fixas.
+export function alternarUltimaSerieDropset(s: SessaoEditada, pos: number): SessaoEditada {
+  const eDrop = (m: AplicacaoMetodo) => m.exercicio === pos && m.metodo === 'Dropset'
+  const drops = s.metodos.filter(eDrop)
+  if (!drops.length) return s
+  const fixas = drops.filter((m) => m.escopo !== 'Última série')
+  if (fixas.length < drops.length) {
+    if (!fixas.length) return s
+    return { ...s, metodos: s.metodos.filter((m) => !eDrop(m) || m.escopo !== 'Última série') }
+  }
+  const { serie: _serie, ...modelo } = drops[0]
+  return { ...s, metodos: [...s.metodos, { ...modelo, escopo: 'Última série' }] }
+}
+
 // Liga/desliga o drop numa série do exercício (drop em várias séries). A série nova copia os ajustes do
 // primeiro drop (etapas, redução, pausa). Drops em outros escopos viram "Série específica" onde já caíam.
 // Nunca tira o último: para tirar o Dropset todo, removerMetodo.

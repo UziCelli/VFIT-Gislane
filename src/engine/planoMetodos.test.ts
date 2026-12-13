@@ -224,4 +224,22 @@ describe('Dropset na última série', () => {
     expect(depois.map((x) => x.etapas)).toEqual([1, 2, 3, 2])
     expect(depois.every((x) => x.escopo === 'Última série' && !('serie' in x))).toBe(true)
   })
+
+  it('reabre Última série e S2 na mesma linha sem alterar as etapas da fixa', () => {
+    const antes = [1, 2, 3, 1].flatMap((etapas, i) => [
+      m({ semana: i + 1, escopo: 'Última série', serie: undefined, etapas }),
+      m({ semana: i + 1, serie: 2, etapas: 2, reducaoCarga: 30 }),
+    ])
+    const linhas = linhasDoExercicio(antes, 1, 1)
+    expect(linhas).toHaveLength(1)
+    const [linha] = linhas
+    expect(linha.etapasPorSemana).toEqual({ 2: 2, 3: 3 })
+    const depois = salvarLinha(antes, { ...linha, treino: 1, pos: 1, etapasPorSemana: { ...linha.etapasPorSemana, 4: 3 } })
+    expect(depois.filter((x) => x.escopo === 'Última série').map((x) => x.etapas)).toEqual([1, 2, 3, 3])
+    expect(depois.filter((x) => x.escopo === 'Série específica')).toEqual(antes.filter((x) => x.escopo === 'Série específica'))
+    const reabertas = linhasDoExercicio(depois, 1, 1)
+    expect(reabertas).toHaveLength(1)
+    expect(reabertas[0].semanas).toEqual([1, 2, 3, 4])
+    expect(reabertas[0].etapasPorSemana).toEqual({ 2: 2, 3: 3, 4: 3 })
+  })
 })

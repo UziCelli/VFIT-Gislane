@@ -41,13 +41,14 @@ export function linhasDoExercicio(metodos: AplicacaoMetodo[], treino: number, po
   }
   const linhas = new Map<string, LinhaMetodo>()
   for (const u of [...unidades.values()].sort((a, b) => a.semana - b.semana)) {
-    const dinamico = u.metodo === 'Dropset' && u.entradas.length === 1 && u.entradas[0].escopo === 'Última série'
-    const chave = `${u.metodo}|${u.parceiros.join(',')}|${u.entradas.map((e) => assinatura(dinamico ? { ...e, etapas: undefined } : e)).sort().join('|')}`
+    const ultimas = u.metodo === 'Dropset' ? u.entradas.filter((e) => e.escopo === 'Última série') : []
+    const dinamico = ultimas.length === 1 ? ultimas[0] : undefined
+    const chave = `${u.metodo}|${u.parceiros.join(',')}|${u.entradas.map((e) => assinatura(e === dinamico ? { ...e, etapas: undefined } : e)).sort().join('|')}`
     const l = linhas.get(chave)
     if (l) {
       l.semanas.push(u.semana)
-      const etapas = u.entradas[0].etapas ?? 1
-      if (dinamico && l.etapasPorSemana && etapas !== (l.modelo[0].etapas ?? 1)) l.etapasPorSemana[u.semana] = etapas
+      const etapas = dinamico?.etapas ?? 1
+      if (dinamico && l.etapasPorSemana && etapas !== (l.modelo.find((e) => e.escopo === 'Última série')?.etapas ?? 1)) l.etapasPorSemana[u.semana] = etapas
     } else {
       linhas.set(chave, { metodo: u.metodo, semanas: [u.semana], modelo: [...u.entradas].sort((a, b) => (a.serie ?? 0) - (b.serie ?? 0)), parceiros: u.parceiros, ...(dinamico && { etapasPorSemana: {} }) })
     }

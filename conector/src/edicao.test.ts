@@ -97,4 +97,12 @@ describe('edição completa pelo MCP', () => {
     expect(r.metodos[0]).not.toHaveProperty('serie')
     expect(aplicarAlteracoes(r, [{ tipo: 'metodo', slotIds: ['a'], semanas: [1], metodo: 'Dropset', remover: true }]).metodos).toHaveLength(0)
   })
+  it('aplica Última série só a métodos individuais e não grava um número de série', () => {
+    const base = { ...mesoPadrao(), divisao: [[{ slotId: 'a', nome: 'Supino Reto Barra' }, { slotId: 'b', nome: 'Remada Curvada com Barra' }], [], []] }
+    const r = aplicarAlteracoes(base, [{ tipo: 'metodo', slotIds: ['a'], semanas: [1], metodo: 'Dropset', escopo: 'Última série', ajustes: { etapas: 2 } }])
+    expect(r.metodos[0]).toMatchObject({ escopo: 'Última série', etapas: 2 })
+    expect(r.metodos[0]).not.toHaveProperty('serie')
+    expect(prescreverSessao(r, 1, 1)?.exercicios[0].drops.map((d) => d.serie)).toEqual([3, 3])
+    expect(() => aplicarAlteracoes(base, [{ tipo: 'metodo', slotIds: ['a', 'b'], semanas: [1], metodo: 'Biset', escopo: 'Última série' }])).toThrow(/última série/i)
+  })
 })

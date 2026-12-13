@@ -3,6 +3,7 @@ import {
   adicionarExercicio,
   adicionarMetodo,
   alternarSerieDropset,
+  alternarUltimaSerieDropset,
   escoposPara,
   iniciarEdicao,
   mudarSeries,
@@ -227,4 +228,15 @@ it('alternar Dropset fixo não converte a última série em número', () => {
   const metodo = met({ escopo: 'Última série', serie: undefined })
   const editada = alternarSerieDropset({ ...origem, metodos: [metodo] }, 1, 2, 4)
   expect(editada.metodos.map(({ escopo, serie }) => [escopo, serie])).toEqual([['Última série', undefined], ['Série específica', 2]])
+})
+
+it('liga e desliga a última série sem alterar Dropsets fixos existentes', () => {
+  const origem = iniciarEdicao(base, 1, 1)
+  const fixas = [met({ serie: 2, etapas: 1 }), met({ serie: 3, etapas: 2 })]
+  const inicial = { ...origem, metodos: fixas }
+  const ligado = alternarUltimaSerieDropset(inicial, 1)
+  expect(ligado.metodos.slice(0, 2)).toEqual(fixas)
+  expect(ligado.metodos[2]).toMatchObject({ escopo: 'Última série', etapas: 1 })
+  expect(ligado.metodos[2]).not.toHaveProperty('serie')
+  expect(alternarUltimaSerieDropset(ligado, 1).metodos).toEqual(fixas)
 })

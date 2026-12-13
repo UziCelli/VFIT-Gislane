@@ -96,6 +96,20 @@ it('só mantém um Biset completo se a sessão polida exceder o limite e o Biset
   expect(polido.metodos).toBe(m.metodos)
 })
 
+it.each([['Biset', 2], ['Triset', 3]] as const)(
+  'não reintroduz %s legado sem grupo mesmo se a estimativa exceder o limite',
+  (metodo, n) => {
+    const m = mesoBiset({ tempoLimiteMin: 10 }, Array.from({ length: n }, (_, i) => ({
+      ativo: true, semana: 4, treino: 1, exercicio: i + 1, metodo, escopo: 'Todas as séries',
+    })))
+    const { meso } = plan(m)
+    expect(prescreverSessao(meso, 4, 1)!.tempoMin).toBeGreaterThan(10)
+    expect(metodosDaSessao(meso, 4, 1)).toEqual([])
+    expect(metodosDaSessao({ ...meso, metodos: m.metodos.map(x => ({ ...x, grupo: 1 })) }, 4, 1)).toHaveLength(n)
+    expect(metodosDaSessao({ ...meso, polimentos: {} }, 4, 1)).toEqual(m.metodos)
+  },
+)
+
 it('não volta com um Circuito cuja pausa interna anule a economia de tempo', () => {
   const m = mesoBiset({ tempoLimiteMin: 10 }, [1, 2].map(exercicio => ({
     ativo: true, semana: 4, treino: 1, exercicio, metodo: 'Circuito', escopo: 'Todas as séries', grupo: 1, pausaInternaS: 120,

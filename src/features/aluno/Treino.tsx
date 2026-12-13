@@ -601,9 +601,11 @@ function LinhaPesoCorpo({ ligado, corpo, pesoKg, frac, vemLigado, desabilitada, 
   )
 }
 
-// Blocos do Clusterset ou mini-séries do Rest-pause de uma série, só para ler (#369): mesma chavinha do drop, fechada.
-// Não são séries nem colunas de registro; o alvo aberto pelo coach fica "—" (ou "máx."), nunca um número inventado.
-function PartesDaSerie({ partes: p, aberto, alternar }: { partes: PartesSerie; aberto: boolean; alternar: () => void }) {
+// Blocos do Clusterset ou mini-séries do Rest-pause de uma série: mesma chavinha do drop, fechada. Os blocos são só para
+// ler; cada mini do Rest-pause com coluna (#381) vira uma linha de carga e reps (`linha`), depois dos drops no registro.
+// O alvo aberto pelo coach fica "—" (ou "máx."), nunca um número inventado.
+type LinhaMini = (k: number, mini: { rotulo: string; alvo: string; serie: number }) => ReactNode
+function PartesDaSerie({ partes: p, aberto, alternar, linha }: { partes: PartesSerie; aberto: boolean; alternar: () => void; linha: LinhaMini }) {
   const cor = COR_METODO[p.metodo]
   const esforcos = p.passos.filter((x) => x.tipo === 'esforco').length
   const minis = esforcos - 1
@@ -625,6 +627,8 @@ function PartesDaSerie({ partes: p, aberto, alternar }: { partes: PartesSerie; a
                   <IcRelogio className="size-3.5 shrink-0" />
                   {x.segundos > 0 ? `${x.segundos} s de pausa` : 'sem pausa'}
                 </li>
+              ) : x.coluna != null ? (
+                <li key={i}>{linha(x.coluna, { rotulo: x.rotulo, alvo: x.alvo, serie: p.serie })}</li>
               ) : (
                 <li key={i} className="flex items-baseline gap-2 text-sm">
                   <span className={`w-14 shrink-0 text-xs font-bold ${cor.texto}`}>{x.rotulo}</span>
@@ -796,15 +800,15 @@ const CartaoExercicio = memo(function CartaoExercicio({
         // Colunas do drop pendurado na série s (1-based); drop sem série (exercício sem séries) vai para o fim.
         const dropsDa = (s: number) => e.drops.flatMap((d, j) => (d.serie === s ? [e.n + j] : []))
         const soltos = e.drops.flatMap((d, j) => (d.serie >= 1 && d.serie <= e.n ? [] : [e.n + j]))
-        const linha = (k: number) => {
+        const linha = (k: number, mini?: { rotulo: string; alvo: string; serie: number }) => {
           const repAlvo = e.reps[k]
-          const dropStage = k >= e.n
-          const rotuloCol = dropStage ? `D${e.drops[k - e.n]?.etapa ?? k - e.n + 1}` : `S${k + 1}`
+          const dropStage = !mini && k >= e.n
+          const rotuloCol = mini ? `${mini.rotulo} da S${mini.serie}` : dropStage ? `D${e.drops[k - e.n]?.etapa ?? k - e.n + 1}` : `S${k + 1}`
           const chaveDrop = `${slot}-${k + 1}`
-          const temDrop = !dropStage && dropsDa(k + 1).length > 0
+          const temDrop = !mini && !dropStage && dropsDa(k + 1).length > 0
           const pv = (n: number) => fmt(volta ? cargaVolta(n) : n)
-          const antE = dropStage ? anterior?.drops[k - e.n] : anterior?.series[k]
-          const antD = dropStage ? anterior?.dir?.drops[k - e.n] : anterior?.dir?.series[k]
+          const antE = mini ? null : dropStage ? anterior?.drops[k - e.n] : anterior?.series[k]
+          const antD = mini ? null : dropStage ? anterior?.dir?.drops[k - e.n] : anterior?.dir?.series[k]
           // Carga do drop: carga anotada na série × (1 − redução)^etapa, no aparelho do exercício (cada lado, se por lado).
           // Cópia antiga com carga do drop congelada (cargaSugerida) mantém a carga prescrita naquele dia.
           const drop = dropStage && e.cargaSugerida[k] == null ? e.drops[k - e.n] : undefined
@@ -813,18 +817,23 @@ const CartaoExercicio = memo(function CartaoExercicio({
           const celSerie = drop && dois && cargaSerie != null ? celula(drop.serie - 1) : null
           const dropE = !drop ? null : dois ? doDrop(celSerie?.esq) : doDrop(cargaSerie != null ? Math.max(0, Math.round((cargaSerie - corpo) * 100) / 100) : null)
           const dropD = dois ? doDrop(celSerie?.dir) : null
-          const placeholderKg = dropStage
+          // Mini do Rest-pause: carga sugerida = a da série principal (sem o corpo); sem cálculo de drop nem "Confere?".
+          const celPrincipal = mini && dois && colunasCargas[mini.serie - 1] != null ? celula(mini.serie - 1) : null
+          const cargaPrincipal = mini && colunasCargas[mini.serie - 1] != null ? Math.max(0, Math.round((colunasCargas[mini.serie - 1]! - corpo) * 100) / 100) : null
+          const placeholderKg = mini
+            ? dois ? (celPrincipal?.esq != null ? fmt(celPrincipal.esq) : null) : cargaPrincipal != null ? fmt(cargaPrincipal) : null
+            : dropStage
             ? (dropE != null ? (dois && dropD != null && dropD !== dropE && !ed ? `${fmt(dropE)}/${fmt(dropD)}` : fmt(dropE)) : (e.cargaSugerida[k] ?? (antE != null ? pv(antE) : null))) // cargaSugerida: só cópias antigas
             : antE != null
               ? dois && antD != null && antD !== antE && !ed ? `${pv(antE)}/${pv(antD)}` : pv(antE)
               : null
-          const placeholderD = dropD != null ? fmt(dropD) : antD != null ? pv(antD) : null
+          const placeholderD = mini ? (celPrincipal?.dir != null ? fmt(celPrincipal.dir) : null) : dropD != null ? fmt(dropD) : antD != null ? pv(antD) : null
           // "Confere?": referência numérica do número cinza (a mesma que o aluno vê), para pedir confirmação de carga bem diferente.
           const refNum = (n: number | null | undefined) => (n == null ? null : volta ? cargaVolta(n) : n)
-          const referenciaE = dropE ?? (dropStage && e.cargaSugerida[k] != null ? e.cargaSugerida[k] : refNum(antE))
-          const referenciaD = dropD ?? refNum(antD)
+          const referenciaE = mini ? null : dropE ?? (dropStage && e.cargaSugerida[k] != null ? e.cargaSugerida[k] : refNum(antE))
+          const referenciaD = mini ? null : dropD ?? refNum(antD)
           // Uma faixa colorida por método que cobre esta série (etapas do drop = Dropset).
-          const cores = [...new Set(partes.filter(({ p, mt }) => mt && (dropStage ? mt === 'Dropset' : seriesDoRotulo(p, e.n).includes(k + 1))).map(({ mt }) => mt!))]
+          const cores = mini ? (['Rest-pause'] as Metodo[]) : [...new Set(partes.filter(({ p, mt }) => mt && (dropStage ? mt === 'Dropset' : seriesDoRotulo(p, e.n).includes(k + 1))).map(({ mt }) => mt!))]
           // Efeitos comuns a toda carga gravada (total já com o corpo).
           const aposGravar = (total: number | null) => {
             if (auto && total != null) gravaPc(corpo) // fixa a escolha antes da 1ª carga
@@ -833,7 +842,9 @@ const CartaoExercicio = memo(function CartaoExercicio({
           }
           // OK da série (#370): o rótulo S1, S2… é o botão (checkbox de alvo ≥ 44 px). Drop não tem OK: vale o da série.
           const feita = !dropStage && ok[k] === true
-          const rotulo = dropStage ? (
+          const rotulo = mini ? (
+            <span className={`text-xs font-bold ${COR_METODO['Rest-pause'].texto}`}>{mini.rotulo}<span className="sr-only"> da S{mini.serie}</span></span>
+          ) : dropStage ? (
             <span className={`text-xs ${cores[0] ? `font-bold ${COR_METODO[cores[0]].texto}` : 'text-slate-400'}`}>{rotuloCol}</span>
           ) : (
             <button
@@ -849,8 +860,8 @@ const CartaoExercicio = memo(function CartaoExercicio({
             </button>
           )
           return (
-            <div key={k} className={`relative grid grid-cols-[2.75rem_3.5rem_minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-1.5 ${dropStage ? 'pl-6' : e.rotulo ? 'pl-3' : ''}`}>
-              {cores.length > 0 && (
+            <div key={k} className={`relative grid grid-cols-[2.75rem_3.5rem_minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-1.5 ${mini ? '' : dropStage ? 'pl-6' : e.rotulo ? 'pl-3' : ''}`}>
+              {!mini && cores.length > 0 && (
                 <span aria-hidden className="absolute inset-y-0 left-0 flex gap-0.5">
                   {cores.map((c) => (
                     <span key={c} className={`w-1 rounded-full ${COR_METODO[c].faixa}`} />
@@ -858,7 +869,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 </span>
               )}
               {rotulo}
-              {iso ? (
+              {iso && !mini ? (
                 // Isometria: o cronômetro da série (alvo · ícone) fica na 2ª coluna, ao lado do OK (alvo de toque ≥ 44 px).
                 // Ícone de relógio = iniciar a série (o mesmo do selo "isométrico"); pausa/play = série ativa. Descanso fica no botão "Descanso".
                 <button
@@ -873,7 +884,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   {isoAtivo === k ? (isoRodando ? <IcPausa className="size-4 shrink-0" /> : <IcPlay className="size-4 shrink-0" />) : <IcRelogio className="size-4 shrink-0" />}
                 </button>
               ) : (
-                <span className="truncate text-xs text-slate-400">{repAlvo} reps</span>
+                <span className="truncate text-xs text-slate-400">{mini ? mini.alvo : `${repAlvo} reps`}</span>
               )}
               {dois ? (
                 <CampoLados
@@ -897,6 +908,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   className="w-full min-w-0"
                   proximo
                   disabled={travado}
+                  ariaLabel={mini ? `Carga da ${rotuloCol}: ${e.slot.nome}` : undefined}
                   valor={colunasCargas[k] != null ? Math.max(0, Math.round((colunasCargas[k]! - corpo) * 100) / 100) : null}
                   placeholder={placeholderKg}
                   referencia={referenciaE}
@@ -915,7 +927,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 disabled={travado}
                 ariaLabel={`${e.slot.nome}, ${rotuloCol}, ${iso ? 'segundos feitos' : 'repetições feitas'}`}
                 valor={colunasReps[k] ?? null}
-                placeholder={repAlvo}
+                placeholder={mini ? null : repAlvo}
                 onSalvar={(v) => { registrarReps(mesoId, uid, semana, treino, e.slot.slotId, k, v) }}
               />
               <span className="text-xs text-slate-600">{iso ? 's feitos' : 'feitas'}</span>
@@ -946,15 +958,16 @@ const CartaoExercicio = memo(function CartaoExercicio({
                       <IcVoltar className={`size-4 transition-transform ${aberto ? 'rotate-90' : '-rotate-90'}`} />
                     </button>
                   )}
-                  {aberto && cols.map(linha)}
+                  {aberto && cols.map((c) => linha(c))}
                   {partesMetodo.filter((p) => p.serie === k + 1).map((p) => {
                     const chaveP = `${p.metodo}-${p.serie}`
-                    return <PartesDaSerie key={chaveP} partes={p} aberto={!!partesAbertas[chaveP]} alternar={() => setPartesAbertas((a) => ({ ...a, [chaveP]: !a[chaveP] }))} />
+                    const aberta = partesAbertas[chaveP] ?? p.passos.some((x) => x.tipo === 'esforco' && x.coluna != null && (colunasCargas[x.coluna] != null || colunasReps[x.coluna] != null))
+                    return <PartesDaSerie key={chaveP} partes={p} linha={linha} aberto={aberta} alternar={() => setPartesAbertas((a) => ({ ...a, [chaveP]: !a[chaveP] }))} />
                   })}
                 </Fragment>
               )
             })}
-            {soltos.map(linha)}
+            {soltos.map((c) => linha(c))}
           </>
         )
         })()}
@@ -1403,7 +1416,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               // Mesma lista e ordem que geraram e.rotulo: o selo "Dropset [S3]" explica a regra da S3, não a da S1.
               mecanicasSelos={((ls) => (ls.length === (e.rotulo ? e.rotulo.split('; ').length : 0) ? ls.map((m) => mecanicaMetodo(m, isometrico(e.slot))) : []))(metodosDia.filter((m) => m.ativo && m.exercicio === e.pos))}
               // Cópias anteriores a `drops[].reducao`: a redução vem da linha Dropset da série, gravada junto na cópia.
-              partesMetodo={partesDoExercicio(metodosDia, e.pos, e.n, isometrico(e.slot), e.reps)}
+              partesMetodo={partesDoExercicio(metodosDia, e.pos, e.n, isometrico(e.slot), e.reps, e.drops.length)}
               reducoesDrop={e.drops.map((d) => d.reducao ?? metodosDia.find((m) => m.ativo && m.metodo === 'Dropset' && m.exercicio === e.pos && m.reducaoCarga != null && serieDoDrop(m, e.n) === d.serie)?.reducaoCarga)}
               grupo={gk ? { metodo: gk.split('|')[0] as Metodo, letra: String.fromCharCode(65 + ordemGrupos.indexOf(gk)), ordem: membros.indexOf(e), total: membros.length } : null}
               colunasCargas={cs[slot] ?? SEM}

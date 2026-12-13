@@ -3,7 +3,7 @@
 import type { Timestamp } from 'firebase/firestore'
 import { nomeAtualizado } from '../data/catalogo'
 import { comPrescricoesRegistradas } from './prescricaoRegistrada'
-import { isometrico, metricasExercicio, prescreverSessao, repsEfetivas, type Meso, type Registros } from '../engine'
+import { isometrico, metricasExercicio, prescreverSessao, repsParaVolume, type Meso, type Registros } from '../engine'
 import { diaSP } from './acesso'
 import { docsParaRegistros, docsParaRegistrosReps, type RegistroDoc } from './conversores'
 
@@ -109,7 +109,7 @@ function ocorrencias(mesos: MesoEvolucao[], feitos: Feito[]): Record<string, Oco
     }
     const k = `${semana}-${treino}`
     for (const e of prescreverSessao(l.meso, semana, treino)?.exercicios ?? []) {
-      const { cargaMax, volume, movimentos, tempoSobTensaoS } = metricasExercicio(repsEfetivas(e.reps, l.reps[k]?.[e.slot.slotId]), l.cargas[k]?.[e.slot.slotId] ?? [], isometrico(e.slot))
+      const { cargaMax, volume, movimentos, tempoSobTensaoS } = metricasExercicio(repsParaVolume(e.reps, l.reps[k]?.[e.slot.slotId]), l.cargas[k]?.[e.slot.slotId] ?? [], isometrico(e.slot))
       ;(out[nomeAtualizado(e.slot.nome)] ??= []).push({ mesoId, semana, treino, dia, conta, cargaMax, volume, movimentos, ...(tempoSobTensaoS > 0 && { tempoSobTensaoS }) })
     }
   }
@@ -349,7 +349,7 @@ export function realizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvo
       if (isometrico(e.slot)) continue
       const anotadas = l.reps[k]?.[e.slot.slotId] ?? []
       const cargas = l.cargas[k]?.[e.slot.slotId] ?? []
-      const efetivas = repsEfetivas(e.reps, anotadas)
+      const efetivas = repsParaVolume(e.reps, anotadas)
       const series = efetivas.map((_, i) => i).filter((i) => conta || (cargas[i] ?? 0) > 0 || (anotadas[i] ?? 0) > 0)
       const m = metricasExercicio(series.map((i) => efetivas[i]), series.map((i) => cargas[i] ?? null))
       reps += m.movimentos

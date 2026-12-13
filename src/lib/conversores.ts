@@ -1,5 +1,5 @@
 // Conversão entre os tipos do motor (src/engine) e os documentos do Firestore. Funções puras.
-import { prescreverSessao, type Cargas, type Meso, type Registros, type Slot } from '../engine'
+import { MAX_COLUNAS_REGISTRO, prescreverSessao, type Cargas, type Meso, type Registros, type Slot } from '../engine'
 import { problemasAparelho } from '../engine/aparelho'
 
 // O Firestore proíbe array dentro de array. Por isso, no documento:
@@ -180,7 +180,6 @@ export interface RegistroDoc {
 // O aluno grava o registro direto no Firestore e as regras não conferem os valores de dentro de `cargas`:
 // coluna fora de s1..s40 (s999999999 travaria a tela montando a lista) e valor que não é número finito
 // até 2000 são ignorados na leitura. Negativo fica (máquina assistida, gravado antes do LoadInput de texto).
-const MAX_COLUNA = 40
 const numeroOk = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 2000
 
 export function docParaCargas(cargas: CargasDoc | undefined): Cargas {
@@ -189,7 +188,7 @@ export function docParaCargas(cargas: CargasDoc | undefined): Cargas {
     const arr: (number | null)[] = []
     for (const [k, kg] of Object.entries(cols ?? {})) {
       const n = Number(/^s(\d{1,2})$/.exec(k)?.[1])
-      if (n >= 1 && n <= MAX_COLUNA) arr[n - 1] = numeroOk(kg) ? kg : null
+      if (n >= 1 && n <= MAX_COLUNAS_REGISTRO) arr[n - 1] = numeroOk(kg) ? kg : null
     }
     r[slotId] = Array.from(arr, (kg) => kg ?? null) // buracos viram null
   }
@@ -214,7 +213,7 @@ export function docParaOk(ok: RegistroDoc['ok']): Record<string, boolean[]> {
     const arr: boolean[] = []
     for (const [k, v] of Object.entries(cols ?? {})) {
       const n = Number(/^s(\d{1,2})$/.exec(k)?.[1])
-      if (n >= 1 && n <= MAX_COLUNA && v === true) arr[n - 1] = true
+      if (n >= 1 && n <= MAX_COLUNAS_REGISTRO && v === true) arr[n - 1] = true
     }
     r[slotId] = Array.from(arr, (v) => v === true)
   }

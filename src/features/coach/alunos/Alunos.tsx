@@ -339,7 +339,7 @@ export default function Alunos() {
       </>
     ) : (
       <>
-        {!presencialPrincipal && <button className={linhaAcao} onClick={() => ir('/aluno/' + a.id + '/presencial')}>Treino presencial</button>}
+        {!presencialPrincipal && <button className={linhaAcao} onClick={() => { abrir(null); ir('/aluno/' + a.id + '/presencial') }}>Treino presencial</button>}
         {!a.presencial && a.status === 'bloqueado' && <button className={linhaAcao} onClick={() => setEditando(a.id)}>Liberar</button>}
         {!a.presencial && a.status === 'ativo' && <button className={linhaAcao} onClick={() => { abrir(null); confirmarPix(a.id, a.pagoAte) }}>Renovar</button>}
         {!a.presencial && a.status === 'ativo' && <button className={linhaAcao} onClick={() => setEditando(a.id)}>Mudar data ou mensalidade</button>}

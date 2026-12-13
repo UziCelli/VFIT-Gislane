@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALVO_ABERTO, partesDoExercicio } from './partesMetodo'
+import { ALVO_ABERTO, MAX_COLUNAS_REGISTRO, partesDoExercicio } from './partesMetodo'
 import { metodosDaSessao, prescreverSessao } from './sessao'
 import { LIMITE_ISOMETRIA_S } from './isometria'
 import type { AplicacaoMetodo, Meso } from './tipos'
@@ -29,10 +29,24 @@ describe('partesDoExercicio', () => {
     expect(p.passos).toEqual([
       { tipo: 'esforco', rotulo: 'S4', alvo: '7 reps' },
       { tipo: 'pausa', segundos: 20 },
-      { tipo: 'esforco', rotulo: 'Mini 1', alvo: '3 reps' },
+      { tipo: 'esforco', rotulo: 'Mini 1', alvo: '3 reps', coluna: 4 },
       { tipo: 'pausa', segundos: 20 },
-      { tipo: 'esforco', rotulo: 'Mini 2', alvo: '3 reps' },
+      { tipo: 'esforco', rotulo: 'Mini 2', alvo: '3 reps', coluna: 5 },
     ])
+  })
+
+  it('Rest-pause: minis ganham colunas depois das séries e dos drops, em ordem de série e de mini', () => {
+    const rp = met({ metodo: 'Rest-pause', escopo: 'Série específica', serie: 1, blocos: 3 })
+    const l = [rp, { ...rp, serie: 3 }]
+    const colunas = (drops?: number) => partesDoExercicio(l, 1, 4, false, reps4, drops).flatMap((p) => p.passos.flatMap((x) => (x.tipo === 'esforco' ? [x.coluna] : [])))
+    expect(colunas(1)).toEqual([undefined, 5, 6, undefined, 7, 8]) // 0-based como k: s6, s7, s8, s9
+    expect(colunas()).toEqual([undefined, 4, 5, undefined, 6, 7]) // sem drops
+  })
+
+  it('Rest-pause: sem coluna além do limite de registro', () => {
+    const rp = met({ metodo: 'Rest-pause', blocos: 5 }) // 4 minis por série
+    const [p] = partesDoExercicio([rp], 1, 1, false, [10], MAX_COLUNAS_REGISTRO - 3)
+    expect(p.passos.flatMap((x) => (x.tipo === 'esforco' ? [x.coluna] : []))).toEqual([undefined, MAX_COLUNAS_REGISTRO - 2, MAX_COLUNAS_REGISTRO - 1, undefined, undefined]) // índices 0-based: só até s40
   })
 
   it('só nas séries prescritas pelo escopo', () => {
@@ -66,13 +80,13 @@ describe('partesDoExercicio', () => {
     expect(r.passos).toEqual([
       { tipo: 'esforco', rotulo: 'S1', alvo: ALVO_ABERTO }, // série sem alvo: nada inventado
       { tipo: 'pausa', segundos: 20 },
-      { tipo: 'esforco', rotulo: 'Mini 1', alvo: 'máx. reps' },
+      { tipo: 'esforco', rotulo: 'Mini 1', alvo: 'máx. reps', coluna: 1 },
       { tipo: 'pausa', segundos: 20 },
-      { tipo: 'esforco', rotulo: 'Mini 2', alvo: 'máx. reps' },
+      { tipo: 'esforco', rotulo: 'Mini 2', alvo: 'máx. reps', coluna: 2 },
     ])
     // Legado: blocos 2 = 1 mini-série; pausa 0 continua 0.
     const [l] = partesDoExercicio([met({ metodo: 'Rest-pause', blocos: 2, pausaInternaS: 0 })], 1, 1, false, [8])
-    expect(l.passos).toEqual([{ tipo: 'esforco', rotulo: 'S1', alvo: '8 reps' }, { tipo: 'pausa', segundos: 0 }, { tipo: 'esforco', rotulo: 'Mini 1', alvo: 'máx. reps' }])
+    expect(l.passos).toEqual([{ tipo: 'esforco', rotulo: 'S1', alvo: '8 reps' }, { tipo: 'pausa', segundos: 0 }, { tipo: 'esforco', rotulo: 'Mini 1', alvo: 'máx. reps', coluna: 1 }])
   })
 
   it('isometria: segundos, e no Clusterset o total da série não passa de LIMITE_ISOMETRIA_S (mesma conta do alvo, #362)', () => {

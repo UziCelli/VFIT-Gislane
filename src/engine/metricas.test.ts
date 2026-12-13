@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evolucaoExercicio, metricasExercicio, metricasSemana, metricasSessao, repsEfetivas } from './metricas'
+import { evolucaoExercicio, metricasExercicio, metricasSemana, metricasSessao, repsEfetivas, repsParaVolume } from './metricas'
 import { prescreverSessao } from './sessao'
 import type { Meso, Slot } from './tipos'
 
@@ -149,5 +149,31 @@ describe('reps feitas (§9) [DECIDIDO pelo Victor]', () => {
   it('evolução usa as reps efetivas', () => {
     const [p] = evolucaoExercicio(meso, { '1-2': cargas }, 'Supino', { '1-2': reps }).filter((x) => x.treino === 2)
     expect(p.volume).toBe(2100)
+  })
+})
+
+describe('minis do Rest-pause (colunas além da prescrição)', () => {
+  // D = 2 séries de 10; colunas 3 e 4 são minis (sem drops). Carga total já gravada como o drop faz.
+  const s = prescreverSessao(meso, 1, 2)!
+  const sessao = { ...s, exercicios: s.exercicios.map((e) => ({ ...e, reps: [10, 10], n: 2 })) }
+  const cargasD = { D: [40, null, 35, 30] }
+  const repsD = { D: [10, null, 4, 3] }
+
+  it('repsParaVolume: extras só com reps anotadas; sem extras igual a repsEfetivas', () => {
+    expect(repsParaVolume([10, 10], [10, null, 4, 3])).toEqual([10, 10, 4, 3])
+    expect(repsParaVolume([10, 10], [10, null, null, 3])).toEqual([10, 10, 0, 3])
+    expect(repsParaVolume([10, 9, 8], [12, null])).toEqual(repsEfetivas([10, 9, 8], [12, null]))
+    expect(repsEfetivas([10, 10], [10, null, 4, 3])).toEqual([10, 10]) // extra continua ignorado aqui
+  })
+
+  it('volume do exercício e da sessão somam as minis', () => {
+    expect(metricasExercicio(repsParaVolume([10, 10], repsD.D), cargasD.D).volume).toBe(630) // 400 + 140 + 90
+    expect(metricasSessao(sessao, cargasD, repsD).volume).toBe(630)
+  })
+
+  it('mini com carga e sem reps não soma; mini omitida é coluna vazia; regravar não duplica', () => {
+    expect(metricasSessao(sessao, { D: [40, null, 35, 30] }, { D: [10, null, 4] }).volume).toBe(540)
+    expect(metricasSessao(sessao, { D: [40, null, null, 30] }, { D: [10, null, null, 3] }).volume).toBe(490)
+    expect(metricasSessao(sessao, cargasD, { D: [10, null, 4, 3] }).volume).toBe(630) // mesma coluna, mesmo valor
   })
 })

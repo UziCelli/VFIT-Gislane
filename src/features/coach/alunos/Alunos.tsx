@@ -94,11 +94,18 @@ const PENDENCIAS: [Pendencia, string][] = [...FILTROS, ['acesso', 'Acesso'], ...
 const ehMeso = (p: Pendencia): p is FiltroMeso => FILTROS.some(([f]) => f === p)
 const MODALIDADES: [ModalidadeAluno | 'todos', string][] = [['todos', 'Todos'], ['presencial', 'Presencial'], ['online', 'Online']]
 
+// Ordem padrão (vencimento): aguardando primeiro, depois quem vence antes; o resto por nome.
 function comparar(a: Aluno, b: Aluno) {
   if (ordem[a.status] !== ordem[b.status]) return ordem[a.status] - ordem[b.status]
   if (a.status === 'ativo' && a.pagoAte && b.pagoAte) return a.pagoAte.toMillis() - b.pagoAte.toMillis()
   return a.nome.localeCompare(b.nome)
 }
+
+// Ordenar a lista (pedido do Celli na #378). Só muda a ordem: nenhum aluno some.
+type Ordem = 'vencimento' | 'nome' | 'meso'
+const ORDENS: [Ordem, string][] = [['vencimento', 'Vencimento'], ['nome', 'A–Z'], ['meso', 'Fim do meso']]
+// Fim do meso: quem termina antes (ou já terminou) primeiro; com o próximo já montado ou sem ciclo vai para o fim.
+const diasMeso = (f: FimMeso | undefined) => (!f || f.proximo || f.dias == null ? Infinity : f.dias)
 
 export default function Alunos() {
   const { dados, carregando } = useLista<Usuario>(query(collection(db, 'usuarios'), where('papel', '==', 'aluno')))
@@ -112,6 +119,7 @@ export default function Alunos() {
   const fimDe = new Map<string, FimMeso>(alunos.map((a) => [a.id, fimDoMeso(a.id, ciclos, agora)]))
   const [filtro, setFiltro] = useState<Pendencia | null>(null)
   const [modalidade, setModalidade] = useState<ModalidadeAluno | 'todos'>('todos')
+  const [ordenar, setOrdenar] = useState<Ordem>('vencimento')
   const [gerenciar, setGerenciar] = useState(false)
   const semInternet = useSemInternet()
   const planos = usePlanos().dados
@@ -239,7 +247,9 @@ export default function Alunos() {
     .filter((a) => modalidadeAtiva === 'todos' || modalidadeDe(a) === modalidadeAtiva)
     .filter((a) => !filtroAtivo || marcaPendencia(a, filtroAtivo))
     .filter((a) => !termo || a.nome.toLowerCase().includes(termo) || a.email.toLowerCase().includes(termo))
-    .sort(comparar)
+    .sort((a, b) => ordenar === 'nome' ? a.nome.localeCompare(b.nome, 'pt-BR')
+      : ordenar === 'meso' ? diasMeso(fimDe.get(a.id)) - diasMeso(fimDe.get(b.id)) || a.nome.localeCompare(b.nome, 'pt-BR')
+      : comparar(a, b))
 
   async function liberar(uid: string, pagoAte: string) {
     setErro('')
@@ -440,6 +450,18 @@ export default function Alunos() {
                 )
               })}
             </div>
+          </div>
+        </div>
+      )}
+      {alunos.length > 0 && (
+        <div className="mb-4">
+          <p className="mb-1 text-xs text-slate-400">Ordenar por</p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Ordenar a lista">
+            {ORDENS.map(([k, rotulo]) => (
+              <button key={k} type="button" aria-pressed={ordenar === k} disabled={k === 'meso' && mesos.carregando} onClick={() => setOrdenar(k)} className={classesOpcao(ordenar === k, 'min-h-11 rounded-full px-4 text-sm disabled:opacity-50')}>
+                {rotulo}
+              </button>
+            ))}
           </div>
         </div>
       )}

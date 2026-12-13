@@ -1,5 +1,5 @@
 import { ajusteDe, resolverExercicio, type Equipamento as EquipCatalogo } from '../data/catalogo'
-import { prescreverSessao } from './sessao'
+import { ordemDoTreino, prescreverSessao } from './sessao'
 import type { Meso } from './tipos'
 
 export type Equipamento = 'duasPolias' | 'polia' | 'halter' | 'barra' | 'maquina' | 'pesoCorporal'
@@ -7,7 +7,7 @@ export type Equipamento = 'duasPolias' | 'polia' | 'halter' | 'barra' | 'maquina
 export interface PropostaMetodo {
   treino: number
   semana: number
-  posicoes: number[] // posições 1–10, em ordem
+  posicoes: number[] // posições 1–10 do plano (as de `meso.metodos`), em ordem
   metodo: 'Biset' | 'Triset'
   tempoAntes: number // min, com as propostas anteriores da lista já aplicadas
   tempoDepois: number
@@ -108,11 +108,14 @@ export function sugerirMetodos(
   if (!sessao || sessao.tempoMin <= limiteMin) return []
 
   const emMetodo = new Set(meso.metodos.filter((m) => m.ativo && m.semana === semana && m.treino === treino).map((m) => m.exercicio))
+  // Propostas e `meso.metodos` usam a posição do plano; a sessão pode estar reordenada em "Trocas e adições" (#366).
+  const doPlano = ordemDoTreino(meso, semana, treino)
   const candidatos = sessao.exercicios.flatMap((e): Candidato[] => {
     const grupo = resolverExercicio(e.slot.nome)?.grupo
     const equip = equipamentoDosPares(e.slot.nome)
-    const entra = grupo && equip !== 'duasPolias' && e.n > 0 && !emMetodo.has(e.pos) && (incluirPrincipais || e.pos > 2)
-    return entra ? [{ pos: e.pos, grupo, equip }] : []
+    const pos = doPlano[e.pos - 1] ?? e.pos
+    const entra = grupo && equip !== 'duasPolias' && e.n > 0 && !emMetodo.has(pos) && (incluirPrincipais || pos > 2)
+    return entra ? [{ pos, grupo, equip }] : []
   })
 
   const aplicar = (planos: Plano[]) => planos.reduce((m, p) => aplicarSugestao(m, { treino, ...p }, [semana]), meso)

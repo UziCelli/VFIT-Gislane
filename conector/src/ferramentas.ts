@@ -144,7 +144,7 @@ export async function verMesos(fs: Firestore, alunoId: string, mesoId?: string, 
           linha.semanas.push({
             s,
             slotId: e.slot.slotId,
-            origem: meso.prescricoesRegistradas?.[`${s}-${t + 1}`] ? 'registrada' : meso.sessoes?.[`${s}-${t + 1}`] ? 'presencial' : meso.adicoes?.[`${s}-${t + 1}`]?.some((x) => x.slotId === e.slot.slotId) ? 'adicao' : meso.trocas?.[`${s}-${t + 1}-${e.pos}`] ? 'troca' : 'divisao',
+            origem: meso.prescricoesRegistradas?.[`${s}-${t + 1}`] ? 'registrada' : meso.sessoes?.[`${s}-${t + 1}`] ? 'presencial' : meso.adicoes?.[`${s}-${t + 1}`]?.some((x) => x.slotId === e.slot.slotId) ? 'adicao' : Object.entries(meso.trocas ?? {}).some(([k, x]) => k.startsWith(`${s}-${t + 1}-`) && x.slotId === e.slot.slotId) ? 'troca' : 'divisao',
             ...(e.slot.nome !== linha.nome && { nome: e.slot.nome }),
             prescrito: `${e.n}x ${e.reps.slice(0, e.n).join('/')}${sufixo}`,
             ...(e.rotulo && { metodo: e.rotulo }),

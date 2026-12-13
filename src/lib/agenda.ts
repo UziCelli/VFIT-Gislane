@@ -118,14 +118,13 @@ export function comVolta(meso: Meso, registros: Reg[], hoje: Date, soAtual = fal
     (w) => (!soAtual || w === atual) && semanaDeVolta(meso, registros, hoje, w),
   )
   if (!voltas.length) return meso
-  const limite = limiteDe(meso)
   const overrides = { ...meso.progressaoExercicio }
   meso.divisao.forEach((slots, i) =>
     slots.forEach((s, j) => {
-      overrides[s.slotId] = Array.from({ length: meso.semanas }, (_, w) => {
-        const linha = linhaPrescrita(meso, w + 1, i + 1, j + 1)
-        return voltas.includes(w + 1) ? ajustarSeries(linha, PCT_VOLTA, limite) : [...linha]
-      })
+      const linhas = Array.from({ length: meso.semanas }, (_, w) => linhaPrescrita(meso, w + 1, i + 1, j + 1))
+      // Limite do próprio exercício: na isometria são segundos (não o limite de reps), e 3 × 90 s continua em 3 séries.
+      const limite = limiteDe(meso, s, linhas)
+      overrides[s.slotId] = linhas.map((linha, w) => (voltas.includes(w + 1) ? ajustarSeries(linha, PCT_VOLTA, limite) : [...linha]))
     }),
   )
   return { ...meso, progressaoExercicio: overrides }

@@ -1,4 +1,4 @@
-import { isometrico, linhaIsometrica, LIMITE_ISOMETRIA_S } from './isometria'
+import { isometrico, limiteIsometria, linhaIsometrica } from './isometria'
 import type { Slot } from './tipos'
 import { linhaPrescrita, prescreverSessao } from './sessao'
 import type { AlvoVolume, Meso } from './tipos'
@@ -41,7 +41,8 @@ export function preencherSemanas(linhas: Linha[], series: number, reps: number, 
   return linhas.map((l, i) => (semanas.includes(i + 1) ? [...nova] : l))
 }
 
-export const limiteDe = (m: Meso, slot?: Slot) => slot && isometrico(slot) ? LIMITE_ISOMETRIA_S : m.limiteReps ?? LIMITE_PADRAO
+// `linhas`: as do próprio exercício; na isometria decidem se a linha já passa de 60 s (ver `limiteIsometria`).
+export const limiteDe = (m: Meso, slot?: Slot, linhas?: readonly (readonly (number | null)[])[]) => slot && isometrico(slot) ? limiteIsometria(linhas) : m.limiteReps ?? LIMITE_PADRAO
 
 // Aplica `f` (recebe as linhas semana a semana, devolve as novas) aos exercícios do alvo. Devolve um meso novo.
 // Treino/exercício viram override em progressaoExercicio[slotId] (nasce como cópia da linha que o motor usa hoje).
@@ -98,7 +99,7 @@ export function progressaoAutomatica(
   { pct, de, ate, alvo, pausas = [] }: { pct: number; de: number; ate: number; alvo: AlvoVolume; pausas?: number[] },
 ): Meso {
   return aplicar(meso, alvo, (linhas, slot) => {
-    const limite = limiteDe(meso, slot)
+    const limite = limiteDe(meso, slot, linhas)
     const novas = [...linhas]
     for (let w = Math.max(de, 2); w <= Math.min(ate, meso.semanas); w++) {
       novas[w - 1] = pausas.includes(w) ? [...novas[w - 2]] : ajustarSeries(novas[w - 2], pct, limite, !!slot && isometrico(slot))
@@ -115,7 +116,7 @@ export function reduzirVolume(
 ): Meso {
   const prog = meso.progressaoPct ?? PCT_PADRAO
   return aplicar(meso, alvo, (linhas, slot) => {
-    const limite = limiteDe(meso, slot)
+    const limite = limiteDe(meso, slot, linhas)
     const novas = [...linhas]
     const ref = linhas[Math.max(de - 1, 1) - 1]
     let w = Math.max(de, 1)
@@ -158,7 +159,7 @@ export function polimento(
       while (r > 1 && semanas.includes(r)) r--
       let fim = i + 1
       while (fim < linhas.length && semanas.includes(fim + 1)) fim++
-      return ajustarSeries(linhas[r - 1], -pct * fracaoPolimento(tipo, i + 1 - r, fim - r), limiteDe(meso, slot), !!slot && isometrico(slot))
+      return ajustarSeries(linhas[r - 1], -pct * fracaoPolimento(tipo, i + 1 - r, fim - r), limiteDe(meso, slot, linhas), !!slot && isometrico(slot))
     }),
   )
 }

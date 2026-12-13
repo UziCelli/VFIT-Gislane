@@ -9,6 +9,7 @@ export type Andamento = {
   fimEm: number | null // descanso rodando: instante do fim (ms)
   pausadoRestante: number | null // descanso pausado: segundos que faltam
   total: number // duração do descanso (s), para o anel de progresso
+  iso?: boolean // a contagem é a série isométrica, não o descanso (a bolha diz "Isometria")
 }
 
 export function criarEmAndamento() {
@@ -45,3 +46,5 @@ export const restanteDe = (a: Andamento, agora: number) => {
   const r = a.pausadoRestante ?? (a.fimEm != null ? Math.round((a.fimEm - agora) / 1000) : null)
   return r != null && r > 0 ? r : null
 }
+// Nome da contagem na bolha: isometria e descanso são ações diferentes (#362).
+export const nomeContagem = (a: Pick<Andamento, 'iso'>) => (a.iso ? 'Isometria' : 'Descanso')

@@ -34,7 +34,109 @@ export function marcosBipes(restante: number): Bipe[] {
 // Vibração de cada marco (3,2,1 curto; 0 longo), ou null.
 export const vibracaoDoMarco = (m: number): number | number[] | null => (m === 0 ? [400, 150, 400] : m >= 1 && m <= 3 ? 120 : null)
 
+// Isometria usa o mesmo cronômetro do descanso, com a chave `iso:<meso>:<semana>:<treino>:<slotId>:<coluna>`:
+// a chave amarra a contagem ao treino, ao exercício e à série (coluna, base 0) daquele aluno.
+export type SessaoCrono = { mesoId: string; semana: number; treino: number }
+export const ehIsometria = (chave: string | null | undefined): boolean => !!chave?.startsWith('iso:')
+export const chaveIsometria = (s: SessaoCrono, slotId: string, coluna: number) => `iso:${s.mesoId}:${s.semana}:${s.treino}:${slotId}:${coluna}`
+// Exercício e coluna da isometria rodando nesta sessão; de outra sessão (ou descanso) = null.
+export function lerChaveIsometria(chave: string | null | undefined, s: SessaoCrono): { slotId: string; coluna: number } | null {
+  const prefixo = `iso:${s.mesoId}:${s.semana}:${s.treino}:`
+  if (!chave?.startsWith(prefixo)) return null
+  const resto = chave.slice(prefixo.length)
+  const i = resto.lastIndexOf(':')
+  const coluna = Number(resto.slice(i + 1))
+  return i > 0 && Number.isInteger(coluna) && coluna >= 0 ? { slotId: resto.slice(0, i), coluna } : null
+}
+
+// O que a faixa de baixo mostra: descanso, ou a isometria com a série ativa ("S2 de 3"), o alvo prescrito e o exercício.
+// Isometria de outro treino (estado salvo) aparece sem série: nunca aponta para a série errada.
+export type Cronometro =
+  | { tipo: 'descanso' }
+  | { tipo: 'isometria'; serie: string | null; alvoS: number | null; nome: string | null }
+type ExercicioCrono = { slotId: string; nome: string; n: number; reps: (number | null)[]; drops?: { etapa?: number }[] }
+export function descreverCronometro(chave: string | null | undefined, s: SessaoCrono, exercicios: ExercicioCrono[]): Cronometro {
+  if (!ehIsometria(chave)) return { tipo: 'descanso' }
+  const iso = lerChaveIsometria(chave, s)
+  const e = iso && exercicios.find((x) => x.slotId === iso.slotId)
+  if (!iso || !e || iso.coluna >= e.reps.length) return { tipo: 'isometria', serie: null, alvoS: null, nome: e?.nome ?? null }
+  const k = iso.coluna
+  const serie = k < e.n ? `S${k + 1} de ${e.n}` : `D${e.drops?.[k - e.n]?.etapa ?? k - e.n + 1}`
+  return { tipo: 'isometria', serie, alvoS: e.reps[k] ?? null, nome: e.nome }
+}
+
+// Registrar (isometria, #362): os segundos FEITOS da série ativa = alvo − restante. O alvo é o total com que a contagem
+// começou; o restante vem do relógio (correndo) ou do que sobrou na pausa, então o tempo pausado nunca conta.
+// Arredonda ao segundo mais próximo, entre 0 e o alvo (alvo 30 s, faltando 16 s → 14 s; nunca o restante nem o alvo
+// inteiro por conta própria). Guarda contra duplicado: cada contagem (`ciclo`) registra uma vez só; descanso, nada
+// rodando ou ciclo já registrado = null. Zerar sozinho não chama isto: ao zerar a série não é gravada.
+export type EstadoCronometro = { slot: string | null; ciclo: number; total: number; fimEm: number | null; pausadoRestante: number | null }
+export function registroIsometria(e: EstadoCronometro, cicloRegistrado: number | null, agora: number): { chave: string; segundos: number } | null {
+  if (!e.slot || !ehIsometria(e.slot) || cicloRegistrado === e.ciclo) return null
+  const restante = e.pausadoRestante ?? (e.fimEm != null ? Math.max(0, (e.fimEm - agora) / 1000) : null)
+  if (restante == null) return null
+  return { chave: e.slot, segundos: Math.min(e.total, Math.max(0, Math.round(e.total - restante))) }
+}
+
+// Aviso local ao sair do app: só para descanso (a isometria é a própria série, a pessoa está fazendo).
+export const avisaAoSair = (chave: string | null | undefined, fimEm: number | null) => fimEm != null && !!chave && !ehIsometria(chave)
+
+// O push do fim do descanso é um alarme só por conta neste aparelho (o último agendado vale). No presencial em grupo
+// cada aluno tem seu cronômetro: cancelar (pausar, Pular, isometria) só desfaz o push se ainda for o do próprio
+// cronômetro; antes, a isometria ou o Pular de um aluno apagava o aviso do descanso de outro.
+// O dono é a chave do aluno (não a instância do hook): o Treino remontado (sair e voltar ao mesmo aluno no
+// presencial) continua dono do alarme que ele mesmo agendou.
+// O dono também fica salvo no aparelho (com o fim do alarme): ao recarregar a página na tela de A, o alarme que B
+// agendou por último continua de B, e não de quem restaurou primeiro.
+const CHAVE_DONO_PUSH = 'forca-descanso-push'
 type Armazem = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+export function criarDonoPush(
+  fx: { agendar: (fimEm: number) => void; cancelar: () => void },
+  arm?: Armazem,
+  agora: () => number = Date.now,
+) {
+  let dono: string | null = null
+  const salvar = (quem: string | null, fimEm?: number) => {
+    try {
+      const a = arm ?? localStorage
+      if (quem) a.setItem(CHAVE_DONO_PUSH, JSON.stringify({ dono: quem, fimEm }))
+      else a.removeItem(CHAVE_DONO_PUSH)
+    } catch {
+      /* sem armazenamento: vale só o dono em memória */
+    }
+  }
+  // undefined = não deu para ler (sem armazenamento); null = nenhum alarme pendente salvo.
+  const lerSalvo = (): string | null | undefined => {
+    try {
+      const s = JSON.parse((arm ?? localStorage).getItem(CHAVE_DONO_PUSH) ?? 'null') as { dono?: unknown; fimEm?: unknown } | null
+      return s && typeof s.dono === 'string' && typeof s.fimEm === 'number' && s.fimEm > agora() ? s.dono : null
+    } catch {
+      return undefined
+    }
+  }
+  return {
+    agendar: (quem: string, fimEm: number) => {
+      dono = quem
+      salvar(quem, fimEm)
+      fx.agendar(fimEm)
+    },
+    cancelar: (quem: string) => {
+      if (dono !== quem) return
+      dono = null
+      salvar(null)
+      fx.cancelar()
+    },
+    // Descanso restaurado (recarregou a página): o alarme salvo diz de quem ele é. Sem registro (já tocou, foi
+    // cancelado ou é de outro aluno) ninguém assume; sem armazenamento, quem restaura primeiro assume (como antes).
+    assumir: (quem: string) => {
+      if (dono != null) return
+      const salvo = lerSalvo()
+      dono = salvo === undefined ? quem : salvo
+    },
+    dono: () => dono,
+  }
+}
+const pushDescanso = criarDonoPush({ agendar: agendarPush, cancelar: cancelarPush })
 
 // Só restaura o estado de quem iniciou (uid): de outra conta (ou sem uid) é ignorado e apagado.
 // Sem nada na chave do aluno, lê a chave antiga (única) e a migra.
@@ -160,6 +262,7 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
   const agendados = useRef<Oscs[]>([])
   const feitos = useRef(new Set<number>())
   const lock = useRef<WakeLockLike | null>(null)
+  const eu = `aluno:${alunoId ?? ''}` // dono do push: estável entre remontagens do mesmo aluno
 
   const cancelarSons = () => {
     for (const { o, g } of agendados.current)
@@ -240,7 +343,7 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
   // App em segundo plano com descanso rodando: aviso local com a hora do fim (isometria não).
   const avisou = useRef(false)
   useEffect(() => {
-    if (fimEm == null || slot?.startsWith('iso:')) return
+    if (fimEm == null || !avisaAoSair(slot, fimEm)) return
     const saiu = () => {
       if (document.visibilityState !== 'hidden') return
       avisou.current = true
@@ -272,13 +375,14 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
         setPausado(ini.pausadoRestante)
         contagem.atualizar(ini.pausadoRestante ?? (ini.fimEm ? Math.max(0, Math.round((ini.fimEm - Date.now()) / 1000)) : 0))
         setTotal(ini.total)
+        if (ini.fimEm != null && !ehIsometria(ini.slot)) pushDescanso.assumir(eu)
       }
       setUid(u)
     })
     return () => {
       vivo = false
     }
-  }, [contagem, alunoId])
+  }, [contagem, alunoId, eu])
 
   // Persistência
   useEffect(() => {
@@ -319,12 +423,13 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
     const fim = Date.now() + segundos * 1000
     setFimEm(fim)
     agendarSons(segundos)
-    if (s.startsWith('iso:')) cancelarPush()
-    else agendarPush(fim)
+    if (ehIsometria(s)) pushDescanso.cancelar(eu) // a isometria troca o descanso deste aluno, nunca o de outro
+    else pushDescanso.agendar(eu, fim)
   }
+  // Pular (descanso ou isometria): só para a contagem; não grava nada.
   const parar = () => {
     cancelarSons()
-    cancelarPush()
+    pushDescanso.cancelar(eu)
     setFimEm(null)
     setPausado(null)
     setSlot(null)
@@ -334,16 +439,26 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
     if (slot !== s) return iniciar(segundos, s)
     if (fimEm != null) {
       cancelarSons()
-      cancelarPush()
+      pushDescanso.cancelar(eu)
       setPausado(contagem.ler())
       setFimEm(null)
     } else if (pausado != null) {
       const fim = Date.now() + pausado * 1000
       setFimEm(fim)
       agendarSons(pausado)
-      if (!s.startsWith('iso:')) agendarPush(fim)
+      if (!ehIsometria(s)) pushDescanso.agendar(eu, fim)
       setPausado(null)
     } else iniciar(segundos, s)
+  }
+  // Registrar (isometria): para a contagem e devolve a chave da série e os segundos feitos, uma vez por contagem
+  // (toque duplo, ou o botão ainda na animação de saída, não grava de novo). Quem chama grava na série da chave.
+  const registrado = useRef<number | null>(null)
+  const registrar = () => {
+    const r = registroIsometria({ slot, ciclo, total, fimEm, pausadoRestante: pausado }, registrado.current, Date.now())
+    if (!r) return null
+    registrado.current = ciclo
+    parar()
+    return r
   }
   const alternarSom = () => {
     const novo = !som
@@ -355,7 +470,7 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
       /* ignora */
     }
   }
-  return { slot, rodando, fimEm, pausadoRestante: pausado, pausado: pausado != null, visivel: slot != null, contagem, total, ciclo, som, iniciar, alternar, alternarSom, parar }
+  return { slot, rodando, fimEm, pausadoRestante: pausado, pausado: pausado != null, visivel: slot != null, contagem, total, ciclo, som, iniciar, alternar, alternarSom, parar, registrar }
 }
 
 type WakeLockLike = { release(): Promise<void> }

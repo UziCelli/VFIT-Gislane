@@ -20,13 +20,27 @@ test('isometria: 3×30 s, cronômetro por série, segundos persistem offline e c
   await page.getByRole('button',{name:/Treino 1/}).click()
   const iso = page.locator('.rounded-xl.border').filter({hasText:NOME})
   await expect(iso.getByText('30 s',{exact:true})).toHaveCount(3)
-  await expect(iso.getByRole('button',{name:`Cronometrar ${NOME}, S1, 30 segundos`})).toBeDisabled()
+  await expect(iso.getByRole('button',{name:`Iniciar isometria: ${NOME}, S1 de 3, alvo 30 s`})).toBeDisabled()
   await page.getByRole('button',{name:'Iniciar treino',exact:true}).click()
   const supino=page.locator('.rounded-xl.border').filter({hasText:'Supino Reto Barra'})
   for(let k=0;k<3;k++) { const kg=supino.locator('input[inputmode="decimal"]').nth(k*2); await kg.fill('10');await kg.blur() }
-  await iso.getByRole('button',{name:`Cronometrar ${NOME}, S1, 30 segundos`}).click()
-  await expect(page.getByText('Isometria · série em andamento',{exact:true})).toBeVisible()
-  await expect(page.getByText('Isometria · série em andamento',{exact:true})).toHaveCount(0,{timeout:35_000})
+  await iso.getByRole('button',{name:`Iniciar isometria: ${NOME}, S1 de 3, alvo 30 s`}).click()
+  // #362: a faixa diz a série ativa e o botão da série vira pausa; o descanso continua com rótulo próprio.
+  await expect(page.getByText('Isometria · S1 de 3',{exact:true})).toBeVisible()
+  await expect(iso.getByRole('button',{name:`Pausar isometria: ${NOME}, S1 de 3, alvo 30 s`})).toHaveAttribute('aria-pressed','true')
+  await expect(page.getByRole('button',{name:'Pular isometria S1 de 3'})).toBeVisible()
+  await expect(page.getByRole('button',{name:'Registrar segundos feitos na isometria S1 de 3'})).toBeVisible()
+  await expect(iso.getByRole('button',{name:'Descansar 60 s'})).toContainText('Descanso')
+  // Zerar sozinho não grava nada na série.
+  await expect(page.getByText('Isometria · S1 de 3',{exact:true})).toHaveCount(0,{timeout:35_000})
+  await expect(iso.getByLabel(`${NOME}, S1, segundos feitos`)).toHaveValue('')
+  // Registrar: para e grava só os segundos feitos (≈3 s de 30), na S2; o toque duplo não grava de novo.
+  await iso.getByRole('button',{name:`Iniciar isometria: ${NOME}, S2 de 3, alvo 30 s`}).click()
+  await page.waitForTimeout(3_000)
+  await page.getByRole('button',{name:'Registrar segundos feitos na isometria S2 de 3'}).dblclick()
+  await expect(page.getByText('Isometria · S2 de 3',{exact:true})).toHaveCount(0)
+  await expect(iso.getByLabel(`${NOME}, S2, segundos feitos`)).toHaveValue(/^[2-5]$/)
+  await expect(iso.getByLabel(`${NOME}, S1, segundos feitos`)).toHaveValue('')
   for(let k=0;k<3;k++) { const kg=iso.locator('input[inputmode="decimal"]').nth(k*2);await kg.fill('5');await kg.blur() }
   await context.setOffline(true)
   for(const [k,s] of [25,30,35].entries()) {

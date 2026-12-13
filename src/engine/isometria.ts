@@ -41,6 +41,17 @@ export const APELIDOS_ISOMETRICOS: readonly string[] = [
 const normalizar = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
 const nomes = new Set([...NOMES_ISOMETRICOS, ...APELIDOS_ISOMETRICOS].map(normalizar))
 export const isometrico = (slot: Pick<Slot, 'nome'>): boolean => nomes.has(normalizar(slot.nome))
-export const LIMITE_ISOMETRIA_S = 60
+// Teto técnico por série de isometria: só sanidade (o mesmo 1..600 do esquema da prescrição). Até 13/12/2026 era
+// 60 s e cortava a prescrição; agora o coach prescreve tempos longos (75, 90, 120, 180 s…) sem arredondar (#362).
+export const LIMITE_ISOMETRIA_S = 600
+// Referência da progressão automática: até aqui ela aumenta segundos e, passando, abre outra série (padrão de 13/11/2026).
+export const PROGRESSAO_ISOMETRIA_S = 60
+// Opções rápidas do editor, de 15 em 15 s. São atalhos, não teto: o campo aceita qualquer valor até LIMITE_ISOMETRIA_S.
+export const OPCOES_ISOMETRIA_S: readonly number[] = [15, 30, 45, 60, 75, 90, 105, 120, 180]
+// Limite por série que a progressão/redução/polimento usam para a linha de um exercício isométrico. Linha que o coach já
+// prescreveu acima de 60 s cresce em segundos (até o teto técnico), sem ser picada em séries mais curtas; o resto segue
+// abrindo série depois de 60 s, como antes.
+export const limiteIsometria = (linhas: readonly (readonly (number | null)[])[] = []): number =>
+  linhas.some((l) => l.some((v) => v != null && v > PROGRESSAO_ISOMETRIA_S)) ? LIMITE_ISOMETRIA_S : PROGRESSAO_ISOMETRIA_S
 export const linhaIsometrica = (): (number | null)[] => [30, 30, 30, null, null, null]
 export const progressaoIsometrica = (semanas: number) => Array.from({ length: semanas }, linhaIsometrica)

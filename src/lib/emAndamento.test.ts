@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { criarEmAndamento, restanteDe, type Andamento } from './emAndamento'
+import { criarEmAndamento, nomeContagem, restanteDe, type Andamento } from './emAndamento'
 
 const a = (uid: string, o: Partial<Andamento> = {}): Andamento => ({ uid, nome: uid, rota: `/x/${uid}`, fimEm: null, pausadoRestante: null, total: 60, ...o })
 
@@ -30,5 +30,16 @@ describe('emAndamento', () => {
     expect(restanteDe(a('u', { fimEm: 10_000 }), 4_000)).toBe(6)
     expect(restanteDe(a('u', { fimEm: 10_000 }), 11_000)).toBeNull()
     expect(restanteDe(a('u'), 0)).toBeNull()
+  })
+  it('isometria na bolha: nomeada como isometria, não descanso; trocar o tipo avisa a bolha (#362)', () => {
+    expect(nomeContagem(a('u'))).toBe('Descanso')
+    expect(nomeContagem(a('u', { iso: true }))).toBe('Isometria')
+    const s = criarEmAndamento()
+    const o = vi.fn()
+    s.assinar(o)
+    s.registrar(a('u1', { fimEm: 5, iso: true }))
+    s.registrar(a('u1', { fimEm: 5, iso: true })) // voltar à tela com a mesma contagem: nada novo
+    s.registrar(a('u1', { fimEm: 5, iso: false }))
+    expect(o).toHaveBeenCalledTimes(2)
   })
 })

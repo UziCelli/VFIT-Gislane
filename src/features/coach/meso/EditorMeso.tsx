@@ -192,7 +192,8 @@ export default function EditorMeso({ id }: { id: string }) {
     localStorage.setItem('preview-aberta', previaAberta ? '0' : '1')
     setPreviaAberta(!previaAberta)
   }
-  const status = dirty ? 'Alterações não salvas' : salvando || mesoDoc.pendente ? 'Salvando… será enviado quando houver internet' : 'Salvo'
+  // Pendente ≠ salvo: "Salvo" só com o servidor confirmando. Sem internet, a gravação fica no aparelho (cache) e sobe ao voltar.
+  const status = dirty ? 'Alterações não salvas' : salvando || mesoDoc.pendente ? (semInternet ? 'Sem internet: guardado no aparelho, envia ao voltar' : 'Salvando…') : 'Salvo'
 
   return (
     // Ficha aberta no computador: a gaveta fica à direita e o editor inteiro (cabeçalho com Salvar incluído) abre espaço para ela.
@@ -354,7 +355,7 @@ export default function EditorMeso({ id }: { id: string }) {
 
       {aba === 'divisao' && <TabDivisao meso={meso} registros={registros} onAtualizar={atualizar} academiaId={alunoDoc?.academiaId} />}
       {aba === 'progressao' && <TabProgressao mesoId={id} alunoId={alunoId} meso={meso} onAtualizar={atualizar} proposta={proposta} registros={registrosDocs.dados} historicoPronto={!registrosDocs.carregando && !registrosDocs.erro && !registrosDocs.cache} />}
-      {aba === 'metodos' && <TabMetodos meso={meso} onAtualizar={atualizar} />}
+      {aba === 'metodos' && <TabMetodos meso={meso} registros={registrosDocs.dados} onAtualizar={atualizar} />}
         </m.div>
       </AnimatePresence>
       </div>

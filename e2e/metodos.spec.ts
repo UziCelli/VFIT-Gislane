@@ -33,15 +33,15 @@ test('adicionar, juntar, editar e tirar métodos por exercício', async ({ page 
   await folha.getByRole('button', { name: '3', exact: true }).first().click()
   await folha.getByRole('button', { name: 'S3', exact: true }).click()
   await folha.getByRole('button', { name: 'Pronto' }).click()
-  await expect(page.getByRole('button', { name: /^Dropset · S3 · semanas 1–2$/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Dropset · série 3 · Treino 1 · semanas 1–2$/ })).toBeVisible()
 
   // 2. Biset do 1 com o 3: a linha aparece nos dois
   await page.getByRole('button', { name: 'Adicionar método em Supino Reto Barra' }).click()
   await folha.getByRole('button', { name: 'Biset', exact: true }).click()
   await folha.getByRole('checkbox', { name: /3\. Agachamento/ }).check()
   await folha.getByRole('button', { name: 'Pronto' }).click()
-  await expect(page.getByRole('button', { name: /^Biset com 3\. Agachamento Livre/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Biset com 1\. Supino Reto Barra/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Biset: este → 3\. Agachamento Livre · todas as séries · Treino 1/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Biset: 1\. Supino Reto Barra → este/ })).toBeVisible()
 
   // 3. Mudar as semanas do Dropset
   await page.getByRole('button', { name: /^Dropset/ }).click()

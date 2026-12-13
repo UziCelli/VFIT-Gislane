@@ -1,4 +1,5 @@
 import {
+  copiaDoDia,
   emGrupo,
   isometrico,
   progressaoIsometrica,
@@ -21,12 +22,21 @@ import {
 import { ladosDoCadastro } from '../../../lib/catalogoProprio'
 import { chaveExercicio } from '../../../data/catalogo'
 import { acharPosicao, MAX_POR_TREINO, type Acao } from '../../../lib/iaTreino'
+import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
+import type { RegistroDoc } from '../../../lib/conversores'
 
 // Cresce/encolhe um array preservando os itens existentes.
 export function redimensionar<T>(arr: T[], n: number, fabrica: () => T): T[] {
   if (arr.length === n) return arr
   if (arr.length > n) return arr.slice(0, n)
   return [...arr, ...Array.from({ length: n - arr.length }, fabrica)]
+}
+
+// Semanas do treino `t` que já não seguem o plano (#361): cópia gravada ao iniciar o treino (continua depois de
+// "Cancelar treino"), cópia preservada pelo conector ou ajuste presencial do dia. Método novo não muda essas sessões.
+export function semanasCongeladas(meso: Meso, registros: RegistroDoc[], t: number): number[] {
+  const m = comPrescricoesRegistradas(meso, registros)
+  return Array.from({ length: meso.semanas }, (_, i) => i + 1).filter((w) => copiaDoDia(m, w, t) || meso.sessoes?.[`${w}-${t}`])
 }
 
 // Ao cortar semanas ou treinos, retire só o planejamento fora dos limites; preserve o histórico.

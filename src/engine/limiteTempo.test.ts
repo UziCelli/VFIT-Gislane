@@ -232,3 +232,23 @@ describe('limite de tempo com troca isométrica', () => {
     expect(validarReceita(a)).toBe(a)
   })
 })
+
+describe('limite de tempo com troca de isométrico por dinâmico', () => {
+  // A e a prancha na divisão; a prancha trocada por Supino nas quatro semanas. A sessão usa a linha padrão para o Supino.
+  const prancha: Slot = { slotId: 'P', nome: 'Prancha Frontal Isométrica (cotovelos)' }
+  const supino: Slot = { slotId: 'S', nome: 'Supino Reto Barra' }
+  const trocas = Object.fromEntries(Array.from({ length: 4 }, (_, k) => [`${k + 1}-1-2`, supino]))
+  const m: Meso = { ...mesoABC({ trocas }), divisao: [[slot('A'), prancha]] }
+  const sem = progressaoAutomatica(m, { pct: 100, de: 2, ate: 4, alvo: todos })
+  const limite = tempoDoPlano(m, 1, 1) + 1
+
+  it('segura o avanço do Supino (a linha que a sessão usa) e as semanas cabem no limite', () => {
+    expect(tempoDoPlano(sem, 2, 1)).toBeGreaterThan(limite)
+    const r = limitarPorTempo(sem, { pct: 100, de: 2, ate: 4, alvo: todos, limiteMin: limite })
+    expect(r.progressaoExercicio?.S?.[1]).toEqual(r.progressaoExercicio?.S?.[0])
+    for (let w = 1; w <= 4; w++) expect(tempoDoPlano(r, w, 1)).toBeLessThanOrEqual(limite)
+    expect(cortesDeTempo(sem, r, limite).segurados.some((s) => s.slotId === 'S' && s.semana === 2)).toBe(true)
+    const a = aplicarNaBase(m, prog({ pct: 100, tempo: limite }))
+    expect(validarReceita(a)).toBe(a)
+  })
+})

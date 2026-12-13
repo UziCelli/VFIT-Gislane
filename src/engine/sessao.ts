@@ -183,7 +183,9 @@ export function prescreverSessao(meso: Meso, semana: number, treino: number): Se
       : undefined
     const previsto = meso.polimentos?.[`${semana}-${treino}`]?.[slot.slotId]
     const polimento = !editada && previsto?.nome === slot.nome && !doTreino.some(m => m.exercicio === pos && !['Biset', 'Triset', 'Superset', 'Circuito'].includes(m.metodo)) ? previsto : undefined
-    const linha = polimento?.reps ?? (origemIsometrica === undefined || origemIsometrica === iso ? repsRegistradas : undefined) ?? (iso ? meso.progressaoExercicio?.[slot.slotId]?.[semana - 1] : undefined) ?? arquivada ?? (mesmaUnidade ? linhaPrescrita(meso, semana, treino, de!) : iso ? linhaIsometrica() : (meso.progressao.padrao ?? meso.progressao.auxiliares)[semana - 1] ?? [])
+    // Linha própria do exercício que está na sessão: isométrico, ou troca de outra modalidade (a linha do planejado não
+    // serve; a trava de tempo pode criar uma para segurar o avanço dela).
+    const linha = polimento?.reps ?? (origemIsometrica === undefined || origemIsometrica === iso ? repsRegistradas : undefined) ?? (iso || (planejado && !mesmaUnidade) ? meso.progressaoExercicio?.[slot.slotId]?.[semana - 1] : undefined) ?? arquivada ?? (mesmaUnidade ? linhaPrescrita(meso, semana, treino, de!) : iso ? linhaIsometrica() : (meso.progressao.padrao ?? meso.progressao.auxiliares)[semana - 1] ?? [])
     const base = (k: number) => linha[k - 1] ?? 0
     const n = linha.filter((r) => typeof r === 'number').length
     const linhas = doTreino.filter((m) => m.exercicio === pos)

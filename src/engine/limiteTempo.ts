@@ -30,24 +30,27 @@ function noAlvo(alvo: AlvoVolume, ignorar: ReadonlySet<string>, treino: number, 
   return 'slotId' in alvo ? alvo.slotId === slotId : alvo.treino === treino && alvo.pos === pos
 }
 
-// Exercício do treino na semana: da divisão (pela posição), troca isométrica naquela semana (`troca`: a sessão usa
-// a linha própria da troca, não a do exercício da divisão) ou adicionado naquela semana (só pelo slotId).
+// Exercício do treino na semana: da divisão (pela posição), troca naquela semana que não usa a linha do exercício da
+// divisão (`troca`: isométrica, ou de outra modalidade; a sessão usa a linha própria dela) ou adicionado naquela
+// semana (só pelo slotId). Troca da mesma modalidade, não isométrica, segue a linha do exercício da divisão.
 type Exercicio = { slot: Slot; pos?: number; troca?: true }
 const exerciciosDoTreino = (m: Meso, semana: number, treino: number): Exercicio[] => [
   ...(m.divisao[treino - 1] ?? []).map((slot, i): Exercicio => {
     const troca = m.trocas?.[`${semana}-${treino}-${i + 1}`]
-    return troca && isometrico(troca) ? { slot: troca, pos: i + 1, troca: true } : { slot, pos: i + 1 }
+    return troca && (isometrico(troca) || isometrico(slot)) ? { slot: troca, pos: i + 1, troca: true } : { slot, pos: i + 1 }
   }),
   ...(m.adicoes?.[`${semana}-${treino}`] ?? []).map((slot) => ({ slot })),
 ]
 // Linha de um exercício numa semana, como `prescreverSessao` a resolve. Troca isométrica: linha própria, senão a do
-// exercício da divisão quando ele também é isométrico, senão a isométrica. Adicionado: linha própria, senão a padrão
-// (auxiliares), senão a isométrica. Na troca e no adicionado a linha é a do próprio slot em todas as semanas, para
-// comparar uma semana com a anterior e segurar sempre a mesma linha.
+// exercício da divisão quando ele também é isométrico, senão a isométrica. Troca de isométrico por dinâmico: linha
+// própria, senão a padrão (auxiliares). Adicionado: linha própria, senão a padrão (auxiliares), senão a isométrica.
+// Na troca e no adicionado a linha é a do próprio slot em todas as semanas, para comparar uma semana com a anterior
+// e segurar sempre a mesma linha.
 function linhaDe(m: Meso, semana: number, treino: number, e: Exercicio): Linha {
   const propria = m.progressaoExercicio?.[e.slot.slotId]?.[semana - 1]
   if (e.troca) {
     const planejado = m.divisao[treino - 1]?.[e.pos! - 1]
+    if (!isometrico(e.slot)) return propria ?? (m.progressao.padrao ?? m.progressao.auxiliares)[semana - 1] ?? []
     return propria ?? (planejado && isometrico(planejado) ? linhaPrescrita(m, semana, treino, e.pos!) : linhaIsometrica())
   }
   if (e.pos != null) return linhaPrescrita(m, semana, treino, e.pos)

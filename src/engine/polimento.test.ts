@@ -497,20 +497,20 @@ describe('quarta revisão: solução semanal efetiva', () => {
     const m:Meso={...base,semanas:6,divisao:[[{slotId:'a',nome:'A'},{slotId:'b',nome:'B'}]],progressaoExercicio:{a:Array(6).fill(a),b:Array(6).fill(b)}}
     return planejarPolimento(m,{pct:0,semanas:[5,6],pctPorSemana:{5:p1,6:p2},alvo:{tipo:'todos'},tipo:'degrau',degraus:0,minReps,hoje:'2026-10-15',historico:{meso:m,completos:new Set(),protegidos:new Set(),cargas:{},reps:{}}})
   }
-  it('mantém 50 movimentos, 5 séries e 19min50s com zero adicional', () => {
+  it('mantém 50 movimentos, 5 séries e 16min50s com zero adicional', () => {
     const r=caso([12,12,12],[9,9,9,9],30,0,6)
     const s5=prescreverSessao(r.meso,5,1)!,s6=prescreverSessao(r.meso,6,1)!
-    expect([somaReps(s5),series(s5),s5.tempoMin]).toEqual([50,5,expect.closeTo(19+50/60)])
+    expect([somaReps(s5),series(s5),s5.tempoMin]).toEqual([50,5,expect.closeTo(16+50/60)])
     expect(s6.exercicios.map(e=>e.reps)).toEqual(s5.exercicios.map(e=>e.reps))
-    expect([somaReps(s6),series(s6),s6.tempoMin]).toEqual([50,5,expect.closeTo(19+50/60)])
+    expect([somaReps(s6),series(s6),s6.tempoMin]).toEqual([50,5,expect.closeTo(16+50/60)])
   })
-  it('aproxima 78,12 com 78 movimentos e 23min18s após 20% e 7%', () => {
+  it('aproxima 78,12 com 78 movimentos e 21min48s após 20% e 7%', () => {
     const r=caso([10,10,10,10,10],[11,11,11,11,11],20,7,8)
     const s5=prescreverSessao(r.meso,5,1)!,s6=prescreverSessao(r.meso,6,1)!
     expect(r.linhas[1].metaPct).toBeCloseTo(25.6)
     expect(105 * (1-r.linhas[1].metaPct/100)).toBeCloseTo(78.12)
-    expect([somaReps(s5),series(s5),s5.tempoMin]).toEqual([84,8,expect.closeTo(23+24/60)])
-    expect([somaReps(s6),series(s6),s6.tempoMin]).toEqual([78,8,expect.closeTo(23+18/60)])
+    expect([somaReps(s5),series(s5),s5.tempoMin]).toEqual([84,8,expect.closeTo(21+54/60)])
+    expect([somaReps(s6),series(s6),s6.tempoMin]).toEqual([78,8,expect.closeTo(21+48/60)])
     expect(s6.exercicios.every((e,i)=>e.reps.reduce((a,b)=>a+b,0)<=s5.exercicios[i].reps.reduce((a,b)=>a+b,0))).toBe(true)
   })
 })

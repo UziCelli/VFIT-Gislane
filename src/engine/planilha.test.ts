@@ -26,7 +26,8 @@ describe('golden: Meso 3x da planilha', () => {
       it(`semana ${sem.semana} treino ${tr.treino}`, () => {
         const s = prescreverSessao(meso, sem.semana, tr.treino)!
         expect(s.pausaS).toBe(tr.pausaS)
-        expect(s.tempoMin).toBeCloseTo(tr.tempoSessaoMin, 6) // 10 + (72 + 3·120·3)/60 = 29.2
+        // #386: a planilha contava um descanso depois da última série do treino; o app não conta (29,2 − 120 s = 27,2).
+        expect(s.tempoMin).toBeCloseTo(tr.tempoSessaoMin - tr.pausaS / 60, 6) // 10 + (72 + (3·3 − 1)·120)/60 = 27.2
         expect(s.exercicios.map((e) => [e.pos, e.slot.nome, e.reps, e.rotulo])).toEqual(
           tr.exercicios.map((e) => [e.pos, e.exercicio, e.reps.filter((r) => r !== null), e.rotulo ?? '']),
         )

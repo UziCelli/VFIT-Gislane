@@ -153,25 +153,25 @@ describe('sugerirMetodos — prioridade dos pares', () => {
 })
 
 describe('sugerirMetodos — guloso até caber no tempo', () => {
-  // 9 exercícios 3×10 = 41,5 min; cada biset economiza 3 min.
+  // 9 exercícios 3×10 = 40,5 min (#386: sem descanso depois da última série); cada biset economiza 3 min.
   const m = mesoCom(NOVE)
 
-  it('tempo base do cenário', () => expect(tempo(m)).toBeCloseTo(41.5, 6))
+  it('tempo base do cenário', () => expect(tempo(m)).toBeCloseTo(40.5, 6))
 
   it('forma só os pares necessários (para quando ≤ limite)', () => {
     const r = sugerirMetodos(m, 1, 1, 38.5)
     expect(r).toHaveLength(1)
     expect(r[0]).toMatchObject({ treino: 1, semana: 1, posicoes: [3, 4], metodo: 'Biset' }) // bíceps × tríceps
-    expect(r[0].tempoAntes).toBeCloseTo(41.5, 6)
-    expect(r[0].tempoDepois).toBeCloseTo(38.5, 6)
+    expect(r[0].tempoAntes).toBeCloseTo(40.5, 6)
+    expect(r[0].tempoDepois).toBeCloseTo(37.5, 6)
   })
 
   it('o tempo cai a cada proposta, encadeado, e termina ≤ limite', () => {
     const r = sugerirMetodos(m, 1, 1, 35.5)
     expect(r.map((p) => p.posicoes)).toEqual([[3, 4], [5, 6]]) // os dois antagonistas
     expect(r.map((p) => [p.tempoAntes, p.tempoDepois].map((t) => Math.round(t * 10) / 10))).toEqual([
-      [41.5, 38.5],
-      [38.5, 35.5],
+      [40.5, 37.5],
+      [37.5, 34.5],
     ])
   })
 
@@ -192,15 +192,15 @@ describe('sugerirMetodos — guloso até caber no tempo', () => {
     const r = sugerirMetodos(m, 1, 1, 32.5)
     expect(r).toHaveLength(3)
     expect(r.every((p) => p.metodo === 'Biset' && p.posicoes.length === 2)).toBe(true)
-    expect(r[2].tempoDepois).toBeCloseTo(32.5, 6)
+    expect(r[2].tempoDepois).toBeCloseTo(31.5, 6)
   })
 
   it('bisets não bastam: o sobrante vira triset (um biset ganha o 3º exercício)', () => {
     const r = sugerirMetodos(m, 1, 1, 30)
     expect(r.map((p) => [p.metodo, p.posicoes.length])).toEqual([['Triset', 3], ['Biset', 2], ['Biset', 2]])
     expect(r[0].posicoes).toEqual([3, 4, 9])
-    expect(r[r.length - 1].tempoDepois).toBeCloseTo(29.5, 6)
-    expect(r[0].tempoAntes).toBeCloseTo(41.5, 6)
+    expect(r[r.length - 1].tempoDepois).toBeCloseTo(28.5, 6)
+    expect(r[0].tempoAntes).toBeCloseTo(40.5, 6)
     // os tempos continuam encadeados depois da conversão
     r.slice(1).forEach((p, i) => expect(p.tempoAntes).toBeCloseTo(r[i].tempoDepois, 6))
   })

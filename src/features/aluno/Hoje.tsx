@@ -57,8 +57,9 @@ function Semana({ uid, base, coach, abrirHoje, mesoId, nome, meso, hoje }: { uid
   if (carregando) return <Centro>Carregando…</Centro>
   if (erro) return <ErroCarregar tentar={recarregar} />
   // Volta de um treino: abre na semana que estava à vista (semanaVista.ts). Senão, a padrão; aluno nunca abre numa semana que ainda não começou.
+  const lembrada = semanaLembrada(uid, mesoId, meso.semanas) // aluno: nunca volta para uma semana travada
   const padrao = coach ? semanaParaAbrir(meso, registros, hoje) : Math.min(semanaParaAbrir(meso, registros, hoje), semanaAtual(meso, hoje).semana)
-  return <SemanaCarregada key={mesoId} uid={uid} base={base} coach={coach} abrirHoje={abrirHoje} mesoId={mesoId} nome={nome} meso={meso} registros={registros} hoje={hoje} semanaInicial={semanaLembrada(uid, mesoId, meso.semanas) ?? padrao} />
+  return <SemanaCarregada key={mesoId} uid={uid} base={base} coach={coach} abrirHoje={abrirHoje} mesoId={mesoId} nome={nome} meso={meso} registros={registros} hoje={hoje} semanaInicial={lembrada != null && (coach || !travado(meso, registros, hoje, lembrada)) ? lembrada : padrao} />
 }
 
 // Aviso de reps abaixo da meta nos últimos 7 dias; "Entendi" guarda no aparelho (sem armazenamento, volta no próximo acesso).

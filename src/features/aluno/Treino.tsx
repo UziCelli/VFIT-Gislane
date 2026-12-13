@@ -635,7 +635,10 @@ const CartaoExercicio = memo(function CartaoExercicio({
   const chaveIso = (k: number) => chaveIsometria({ mesoId, semana, treino }, slot, k)
   // Séries confirmadas (#370): concluído recolhe o cartão (nome e status ficam); "Abrir" mostra tudo de novo.
   const prog = progressoExercicio(e.n, ok)
-  const recolhido = cartaoRecolhido(prog, reaberto)
+  // Carga esperando "Confere?" vive só no campo (não gravada): o cartão não recolhe enquanto houver uma, senão ela se perde.
+  const [conferindo, setConferindo] = useState(0)
+  const aoConferir = useCallback((p: boolean) => setConferindo((c) => Math.max(0, c + (p ? 1 : -1))), [])
+  const recolhido = cartaoRecolhido(prog, reaberto) && conferindo === 0
   const botaoAbrir = useRef<HTMLButtonElement>(null)
   const recolhidoAntes = useRef(recolhido)
   useEffect(() => {
@@ -834,6 +837,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   placeholderD={placeholderD}
                   referencia={referenciaE}
                   referenciaD={referenciaD}
+                  aoConferir={aoConferir}
                   onGravar={(esq, dir) => {
                     registrarCargaLados(mesoId, uid, semana, treino, e.slot.slotId, k, esq, dir, corpo)
                     aposGravar(esq == null || dir == null ? null : Math.round((esq + dir + corpo) * 100) / 100)
@@ -847,6 +851,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   valor={colunasCargas[k] != null ? Math.max(0, Math.round((colunasCargas[k]! - corpo) * 100) / 100) : null}
                   placeholder={placeholderKg}
                   referencia={referenciaE}
+                  aoConferir={aoConferir}
                   onSalvar={(v) => {
                     const total = v == null ? null : Math.round((v + corpo) * 100) / 100
                     registrarCarga(mesoId, uid, semana, treino, e.slot.slotId, k, total)

@@ -67,6 +67,7 @@ test('"Começar hoje" faz o aluno ver o novo ciclo', async ({ page, browser }) =
   await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
   await page.goto(`/#/aluno/${alunoId}`)
   page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: 'Mais ações' }).last().click()
   await page.getByRole('button', { name: 'Começar hoje' }).click()
   await expect(page.getByText(/O aluno ainda não vê/)).toHaveCount(0)
 
@@ -99,6 +100,7 @@ test('só há meso futuro: o cartão PRÓXIMO continua na tela', async ({ page }
   await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
   await page.goto(`/#/aluno/${alunoId}`)
   await expect(page.getByText(/O aluno ainda não vê · começa/)).toBeVisible()
+  await page.getByRole('button', { name: 'Mais ações' }).last().click()
   await expect(page.getByRole('button', { name: 'Começar hoje' })).toBeVisible()
 })
 

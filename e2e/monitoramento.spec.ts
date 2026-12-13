@@ -33,7 +33,7 @@ test('treino de hoje em destaque: Início com link certo e selo na semana', asyn
   await expect(link).toBeVisible()
   await expect(link).toHaveAttribute('href', `#/aluno/${alunoId}`)
   await link.click()
-  await page.getByRole('button', { name: 'Ver o que ele fez' }).click()
+  await page.getByRole('button', { name: 'Ver e editar a semana' }).click()
 
   const cartao2 = page.locator('.rounded-xl.border').filter({ has: page.getByRole('heading', { name: /Treino 2/ }) })
   await expect(cartao2.getByText('Feito hoje', { exact: true })).toBeVisible()

@@ -37,7 +37,7 @@ test.beforeAll(async () => {
 test('coach envia com revisão, aluno vê só a própria, relata offline e coach recolhe preservando o sinal', async ({ page, browser }) => {
   await entrar(page, coach, /Início/)
   await page.goto(`/#/aluno/${ana}`)
-  await page.getByRole('button', { name: /Mais/ }).click()
+  await page.getByRole('button', { name: /^Mais( Atenção)?$/ }).click()
   await page.getByRole('button', { name: 'Físio · orientações', exact: true }).click()
   await page.getByLabel('Método', { exact: true }).selectOption('M08')
   await expect(page.getByText('Sinais gerais de perigo', { exact: false })).toBeVisible()

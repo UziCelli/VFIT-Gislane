@@ -5,6 +5,8 @@ describe('séries esperando internet', () => {
   it('conta cada série uma vez (carga e lados da mesma coluna) e só do meso pedido', () => {
     expect(chavesDeSeries('m1', 'r1', { cargas: { a: { s1: 40, s2: 42 } }, lados: { a: { s1: 20 } } })).toHaveLength(2)
     expect(chavesDeSeries('m1', 'r1', { pc: { a: 70 }, realizado: true })).toEqual([])
+    // Registrar da isometria (#370): segundos e OK da mesma série contam uma vez só.
+    expect(chavesDeSeries('m1', 'r1', { reps: { a: { s2: 30 } }, ok: { a: { s2: true } } })).toHaveLength(1)
   })
 
   it('some quando o servidor confirma ou recusa', async () => {

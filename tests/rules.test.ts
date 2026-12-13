@@ -562,6 +562,12 @@ describe('registros', () => {
     });
     it('permite pc (kg do corpo por exercício) junto', () =>
       assertSucceeds(criar({ ...registro('ana', 2, 1), pc: { sup: 70, rem: 0 } })));
+    it('permite séries confirmadas (ok) junto', () =>
+      assertSucceeds(criar({ ...registro('ana', 2, 1), reps: { iso: { s2: 30 } }, ok: { iso: { s2: true } } })));
+    it('nega ok que não é mapa', async () => {
+      await assertFails(criar({ ...registro('ana', 2, 1), ok: true }));
+      await assertFails(criar({ ...registro('ana', 2, 1), ok: 'x' }));
+    });
     it('nega pc que não é mapa', async () => {
       await assertFails(criar({ ...registro('ana', 2, 1), pc: 70 }));
       await assertFails(criar({ ...registro('ana', 2, 1), pc: 'x' }));
@@ -628,6 +634,13 @@ describe('registros', () => {
   });
 
   describe('atualização', () => {
+    it('confirma e desfaz uma série (ok) por campo; outro aluno não', async () => {
+      const r = reg('ana', 'm_ana_s01_t1');
+      await assertSucceeds(updateDoc(r, { 'ok.sup.s1': true, atualizadoEm: serverTimestamp() }));
+      await assertSucceeds(updateDoc(r, { 'ok.sup.s1': deleteField(), atualizadoEm: serverTimestamp() }));
+      await assertFails(updateDoc(reg('bia', 'm_ana_s01_t1'), { 'ok.sup.s1': true, atualizadoEm: serverTimestamp() }));
+    });
+
     it('permite cargas por campo (updateDoc com caminho pontilhado)', () =>
       assertSucceeds(updateDoc(reg('ana', 'm_ana_s01_t1'), { 'cargas.sup.s2': 42.5, atualizadoEm: serverTimestamp() })));
 

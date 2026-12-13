@@ -1,5 +1,5 @@
 import { expect, test, devices, type Page } from '@playwright/test'
-import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, limparEmuladores, listarDocs } from './seed'
+import { ANAMNESE_MINIMA, criarAluno, criarCoach, criarMeso, gravarDoc, hojeSaoPaulo, limparEmuladores, listarDocs } from './seed'
 
 const COACH = { nome: 'Victor', email: 'victor.prox-e2e@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Cida Proxima', email: 'cida.prox-e2e@teste.com', senha: 'senha123' }
@@ -25,7 +25,10 @@ async function entrar(page: Page, email: string, senha: string) {
 async function semear(atualInicio: string, proxInicio?: string) {
   await limparEmuladores()
   await criarCoach(COACH.nome, COACH.email, COACH.senha)
-  const alunoId = await criarAluno(ALUNO.nome, ALUNO.email, ALUNO.senha, 80)
+  const alunoId = await criarAluno(ALUNO.nome, ALUNO.email, ALUNO.senha, 80, true, { anamnese: false })
+  // Anamnese já revisada pelo coach: sem ela, "Revisar anamnese" passa à frente de "Montar próximo" na fila do Início.
+  const em = new Date()
+  await gravarDoc('anamneses/vista-e2e', { alunoId, versao: 1, origem: 'aluno', r: ANAMNESE_MINIMA, em, atualizadoEm: em, vistaEm: em })
   await meso(alunoId, 'Meso Atual', atualInicio)
   if (proxInicio) await meso(alunoId, 'Meso Proximo', proxInicio)
   return alunoId

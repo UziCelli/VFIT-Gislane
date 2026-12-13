@@ -1,7 +1,7 @@
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import type { PropostaFisio } from '../../fisio/propostaEditor'
 import { acimaDoLimite, fmtMin } from '../../../lib/tempo'
-import { isometrico, linhaIsometrica, progressaoIsometrica, analisarProgressao, personalizadosIgnorados, prescreverSessao, preencherSemanas, aplicarNaBase, mesosIguais, removerDaReceita } from '../../../engine'
+import { isometrico, LIMITE_ISOMETRIA_S, linhaIsometrica, OPCOES_ISOMETRIA_S, progressaoIsometrica, analisarProgressao, personalizadosIgnorados, prescreverSessao, preencherSemanas, aplicarNaBase, mesosIguais, removerDaReceita } from '../../../engine'
 import type { AlvoVolume, Meso, TipoPolimento } from '../../../engine'
 import { metasPolimento, planejarPolimento, reconciliarPolimento, removerPolimento } from '../../../engine/polimento'
 import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
@@ -318,7 +318,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
           </label>
         )}
       </div>
-      <p className="mt-3 text-xs text-slate-400">Isometria progride em segundos, até 60 s por série e 6 séries. O gráfico de movimentos inclui apenas exercícios com repetições.</p>
+      <p className="mt-3 text-xs text-slate-400">Isometria progride em segundos: passando de 60 s abre outra série (até 6); se você já prescreveu mais de 60 s, só aumenta o tempo. O gráfico de movimentos inclui apenas exercícios com repetições.</p>
       {previa.polSai > 0 && <p className="mt-3 text-sm text-amber-200">A progressão mudou: o polimento de {previa.polSai} treino(s) ainda não treinado(s) sai e deve ser reaplicado a partir da nova base.</p>}
       {modo !== 'pol' && !historicoPronto && Object.keys(meso.polimentos ?? {}).length > 0 && <p className="mt-3 text-sm text-amber-200">Aguarde os registros para ajustar a progressão com polimento aplicado.</p>}
       {modo === 'pol' && !historicoPronto && <p className="mt-3 text-sm text-amber-200">Conecte-se e aguarde os registros para proteger treinos já iniciados.</p>}
@@ -416,7 +416,7 @@ function TabelaProgressao({
 }) {
   const setCelula = (w: number, s: number, val: number | null) => {
     const tab = linhas.map((r) => [...r])
-    tab[w - 1][s - 1] = val == null ? null : Math.min(unidade === 's' ? 60 : Infinity, Math.max(1, Math.round(val)))
+    tab[w - 1][s - 1] = val == null ? null : Math.min(unidade === 's' ? LIMITE_ISOMETRIA_S : Infinity, Math.max(1, Math.round(val)))
     onLinhas(tab)
   }
   // Enter: vai para a próxima série da mesma semana; no fim da linha, para a 1ª série da semana seguinte.
@@ -430,13 +430,13 @@ function TabelaProgressao({
   return (
     <Cartao>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold">{titulo} · {unidade === 's' ? 'segundos por série (até 60 s)' : 'reps'}</h3>
+        <h3 className="font-semibold">{titulo} · {unidade === 's' ? 'segundos por série' : 'reps'}</h3>
         <div className="flex items-center gap-2">
           <Botao onClick={acao.fazer}>{acao.rotulo}</Botao>
           {onFechar && <button type="button" aria-label="Fechar" onClick={onFechar} className="grid size-11 place-items-center rounded-xl text-slate-400 hover:text-slate-100">✕</button>}
         </div>
       </div>
-      {onFechar && <PreencherRapido semanas={linhas.length} onAplicar={(series, reps, sem) => onLinhas(preencherSemanas(linhas, series, unidade === 's' ? Math.min(60, reps) : reps, sem))} />}
+      {onFechar && <PreencherRapido semanas={linhas.length} iso={unidade === 's'} onAplicar={(series, reps, sem) => onLinhas(preencherSemanas(linhas, series, unidade === 's' ? Math.min(LIMITE_ISOMETRIA_S, reps) : reps, sem))} />}
       <div className="overflow-x-auto">
       <table className="mx-auto border-separate border-spacing-x-0.5 border-spacing-y-1 text-sm @2xl:mx-0 @2xl:w-full @2xl:border-spacing-2">
         <thead>
@@ -505,18 +505,26 @@ function TabelaProgressao({
 }
 
 // Preenche várias semanas de uma vez: séries × reps nas semanas marcadas.
-function PreencherRapido({ semanas, onAplicar }: { semanas: number; onAplicar: (series: number, reps: number, semanas: number[]) => void }) {
+// Isometria (`iso`): segundos, com atalhos de 15 em 15 s (15…180); o campo aceita outro valor até o teto técnico.
+function PreencherRapido({ semanas, iso, onAplicar }: { semanas: number; iso?: boolean; onAplicar: (series: number, reps: number, semanas: number[]) => void }) {
   const todas = Array.from({ length: semanas }, (_, i) => i + 1)
   const [series, setSeries] = useState(3)
-  const [reps, setReps] = useState(10)
+  const [reps, setReps] = useState(iso ? 30 : 10)
   const [marcadas, setMarcadas] = useState<number[]>(todas)
   return (
     <div className="mb-3 space-y-2 rounded-xl border border-slate-800 p-3">
       <p className="text-sm font-semibold">Preencher rápido</p>
       <div className="grid grid-cols-2 gap-3">
         <CampoNumero rotulo="Séries" min={1} max={6} valor={series} onConfirmar={setSeries} />
-        <CampoNumero rotulo="Reps" min={1} valor={reps} onConfirmar={setReps} />
+        <CampoNumero rotulo={iso ? 'Segundos' : 'Reps'} min={1} max={iso ? LIMITE_ISOMETRIA_S : undefined} valor={reps} onConfirmar={setReps} />
       </div>
+      {iso && (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Segundos por série">
+          {OPCOES_ISOMETRIA_S.map((s) => (
+            <Botao key={s} aria-pressed={reps === s} tipo={reps === s ? 'primario' : undefined} onClick={() => setReps(s)}>{s} s</Botao>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap gap-1.5">
         {todas.map((w) => (
           <Botao key={w} aria-pressed={marcadas.includes(w)} tipo={marcadas.includes(w) ? 'primario' : undefined} onClick={() => setMarcadas(marcadas.includes(w) ? marcadas.filter((x) => x !== w) : [...marcadas, w].sort((a, b) => a - b))}>

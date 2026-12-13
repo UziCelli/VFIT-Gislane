@@ -49,7 +49,7 @@ export function continuarDoPico(anterior: Meso, novo: Meso): Meso {
   for (const [slotId, linhas] of Object.entries(anterior.progressaoExercicio ?? {})) {
     const slot = slots.get(slotId)
     if (!slot || isometrico(slot) || !linhas.length) continue
-    proprias[slotId] = subir(ultima(linhas), novo.semanas, pct, limiteDe(novo, slot))
+    proprias[slotId] = subir(ultima(linhas), novo.semanas, pct, limiteDe(novo, slot, linhas))
   }
   if (Object.keys(proprias).length) resultado.progressaoExercicio = { ...novo.progressaoExercicio, ...proprias }
   return resultado

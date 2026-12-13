@@ -374,6 +374,12 @@ describe('comVolta', () => {
     const m = comVolta({ ...base, limiteReps: 9 }, [], sp('2026-10-15T10:00'))
     expect(reps(m, 2, 1, 1)).toEqual([7, 7, 7, 7]) // 28 reps não cabem em 3 séries de até 9
   })
+
+  it('isometria usa o limite em segundos, não o de reps: 3 × 30 s e 3 × 90 s ficam em 3 séries (#362)', () => {
+    const iso = (linha: (number | null)[]): Meso => ({ ...base, divisao: [[{ slotId: 'p', nome: 'Prancha Frontal Isométrica (cotovelos)' }], ...base.divisao.slice(1)], progressaoExercicio: { p: [linha, linha, linha, linha] } })
+    expect(reps(comVolta(iso(L(30, 30, 30)), [], sp('2026-10-15T10:00')), 2, 1, 1)).toEqual([29, 28, 28]) // 90 * 0,95 = 85,5 -> 85
+    expect(reps(comVolta(iso(L(90, 90, 90)), [], sp('2026-10-15T10:00')), 2, 1, 1)).toEqual([86, 85, 85]) // 270 * 0,95 = 256,5 -> 256
+  })
 })
 
 describe('cargaVolta', () => {

@@ -1,3 +1,4 @@
+import { isometrico, linhaIsometrica } from './isometria'
 import { linhaPrescrita, prescreverSessao } from './sessao'
 import type { AlvoVolume, Meso, Slot } from './tipos'
 import { progressaoAutomatica, treinosDoAlvo } from './volume'
@@ -29,16 +30,33 @@ function noAlvo(alvo: AlvoVolume, ignorar: ReadonlySet<string>, treino: number, 
   return 'slotId' in alvo ? alvo.slotId === slotId : alvo.treino === treino && alvo.pos === pos
 }
 
+// Exercício do treino na semana: da divisão (pela posição) ou adicionado naquela semana (só pelo slotId).
+type Exercicio = { slot: Slot; pos?: number }
+const exerciciosDoTreino = (m: Meso, semana: number, treino: number): Exercicio[] => [
+  ...(m.divisao[treino - 1] ?? []).map((slot, i) => ({ slot, pos: i + 1 })),
+  ...(m.adicoes?.[`${semana}-${treino}`] ?? []).map((slot) => ({ slot })),
+]
+// Linha de um exercício numa semana, como `prescreverSessao` a resolve. Adicionado: linha própria, senão a padrão
+// (auxiliares), senão a isométrica.
+function linhaDe(m: Meso, semana: number, treino: number, e: Exercicio): Linha {
+  if (e.pos != null) return linhaPrescrita(m, semana, treino, e.pos)
+  return m.progressaoExercicio?.[e.slot.slotId]?.[semana - 1]
+    ?? (isometrico(e.slot) ? linhaIsometrica() : (m.progressao.padrao ?? m.progressao.auxiliares)[semana - 1] ?? [])
+}
+// Adicionado entra no alvo só em "todos" (as outras operações não mexem nele) ou, já com linha própria, quando a
+// operação o nomeia em "exercícios".
+const adicionadoNoAlvo = (alvo: AlvoVolume, ignorar: ReadonlySet<string>, slotId: string) =>
+  alvo.tipo === 'todos' ? !ignorar.has(slotId) : alvo.tipo === 'exercicios' && alvo.slotIds.includes(slotId)
+
 // Avanços do treino na semana (volume maior que na anterior), na ordem em que ficam de fora. Ordem fixa, para a mesma
 // ação dar sempre a mesma prévia: primeiro os que abrem série nova, depois os demais; em cada grupo, do último
 // exercício para o primeiro (os principais vêm primeiro na divisão e são os últimos a perder o avanço).
 function candidatos(m: Meso, alvo: AlvoVolume, ignorar: ReadonlySet<string>, semana: number, treino: number) {
-  const lista = (m.divisao[treino - 1] ?? []).flatMap((s, i) => {
-    const pos = i + 1
-    if (!noAlvo(alvo, ignorar, treino, pos, s.slotId)) return []
-    const agora = linhaPrescrita(m, semana, treino, pos)
-    const antes = linhaPrescrita(m, semana - 1, treino, pos)
-    return soma(agora) > soma(antes) ? [{ slotId: s.slotId, pos, abre: series(agora) > series(antes) }] : []
+  const lista = exerciciosDoTreino(m, semana, treino).flatMap((e) => {
+    if (e.pos != null ? !noAlvo(alvo, ignorar, treino, e.pos, e.slot.slotId) : !adicionadoNoAlvo(alvo, ignorar, e.slot.slotId)) return []
+    const agora = linhaDe(m, semana, treino, e)
+    const antes = linhaDe(m, semana - 1, treino, e)
+    return soma(agora) > soma(antes) ? [{ e, abre: series(agora) > series(antes) }] : []
   })
   return [...lista.filter((c) => c.abre).reverse(), ...lista.filter((c) => !c.abre).reverse()]
 }
@@ -47,8 +65,9 @@ type OpTempo = { pct: number; de: number; ate: number; pausas?: number[]; alvo: 
 
 // Segura o avanço: a semana vira cópia da anterior e as seguintes (até `ate`) progridem a partir dela, com o mesmo
 // % e as mesmas pausas (a meta recomeça da linha segurada). O exercício passa a ter linha própria.
-function segurar(m: Meso, slotId: string, treino: number, pos: number, semana: number, op: OpTempo): Meso {
-  const seq = Array.from({ length: m.semanas }, (_, k) => [...linhaPrescrita(m, k + 1, treino, pos)])
+function segurar(m: Meso, e: Exercicio, treino: number, semana: number, op: OpTempo): Meso {
+  const slotId = e.slot.slotId
+  const seq = Array.from({ length: m.semanas }, (_, k) => [...linhaDe(m, k + 1, treino, e)])
   seq[semana - 1] = [...seq[semana - 2]]
   const novo: Meso = { ...m, progressaoExercicio: { ...m.progressaoExercicio, [slotId]: seq } }
   if (semana >= Math.min(op.ate, m.semanas)) return novo
@@ -69,7 +88,7 @@ export function limitarPorTempo(meso: Meso, op: OpTempo): Meso {
       let tempo = tempoDoPlano(m, w, t)
       if (tempo <= op.limiteMin) continue
       for (const c of candidatos(m, op.alvo, ignorar, w, t)) {
-        const segurado = segurar(m, c.slotId, t, c.pos, w, op)
+        const segurado = segurar(m, c.e, t, w, op)
         const novo = tempoDoPlano(segurado, w, t)
         if (novo >= tempo) continue
         m = segurado
@@ -95,12 +114,11 @@ export function cortesDeTempo(semTrava: Meso, comTrava: Meso, limiteMin: number)
   const acima: CortesDeTempo['acima'] = []
   for (let w = 1; w <= comTrava.semanas; w++) {
     for (let t = 1; t <= comTrava.frequencia; t++) {
-      const slots: Slot[] = w >= 2 ? comTrava.divisao[t - 1] ?? [] : []
-      for (const [i, s] of slots.entries()) {
-        const pos = i + 1
-        const sobe = soma(linhaPrescrita(semTrava, w, t, pos)) > soma(linhaPrescrita(semTrava, w - 1, t, pos))
-        const parou = soma(linhaPrescrita(comTrava, w, t, pos)) <= soma(linhaPrescrita(comTrava, w - 1, t, pos))
-        if (sobe && parou) segurados.push({ semana: w, treino: t, slotId: s.slotId, nome: comTrava.trocas?.[`${w}-${t}-${pos}`]?.nome ?? s.nome })
+      for (const e of w >= 2 ? exerciciosDoTreino(comTrava, w, t) : []) {
+        const sobe = soma(linhaDe(semTrava, w, t, e)) > soma(linhaDe(semTrava, w - 1, t, e))
+        const parou = soma(linhaDe(comTrava, w, t, e)) <= soma(linhaDe(comTrava, w - 1, t, e))
+        const nome = (e.pos != null ? comTrava.trocas?.[`${w}-${t}-${e.pos}`]?.nome : undefined) ?? e.slot.nome
+        if (sobe && parou) segurados.push({ semana: w, treino: t, slotId: e.slot.slotId, nome })
       }
       const tempo = tempoDoPlano(comTrava, w, t)
       if (tempo > limiteMin) acima.push({ semana: w, treino: t, tempo, excesso: Math.ceil(tempo) - limiteMin })

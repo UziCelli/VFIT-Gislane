@@ -147,3 +147,25 @@ describe('trava de tempo na receita', () => {
     expect(validarReceita(a)).toBe(a)
   })
 })
+
+describe('limite de tempo com exercício adicionado', () => {
+  // A na divisão e X adicionado em todas as semanas; X segue a linha padrão.
+  const adicoes = Object.fromEntries(Array.from({ length: 4 }, (_, k) => [`${k + 1}-1`, [slot('X')]]))
+  const m: Meso = { ...mesoABC({ adicoes }), divisao: [[slot('A')]] }
+  const sem = progressaoAutomatica(m, { pct: 100, de: 2, ate: 4, alvo: todos })
+  const limite = tempoDoPlano(m, 1, 1) + 1
+
+  it('segura também o avanço do exercício adicionado e a semana cabe no limite', () => {
+    expect(tempoDoPlano(sem, 2, 1)).toBeGreaterThan(limite)
+    const r = limitarPorTempo(sem, { pct: 100, de: 2, ate: 4, alvo: todos, limiteMin: limite })
+    expect(r.progressaoExercicio?.X?.[1]).toEqual(r.progressaoExercicio?.X?.[0])
+    for (let w = 1; w <= 4; w++) expect(tempoDoPlano(r, w, 1)).toBeLessThanOrEqual(limite)
+    expect(cortesDeTempo(sem, r, limite).segurados.some((s) => s.slotId === 'X' && s.semana === 2)).toBe(true)
+  })
+
+  it('a linha própria do adicionado continua progredindo pela operação "exercícios"', () => {
+    const proprio: Meso = { ...m, progressaoExercicio: { X: linhas() } }
+    const r = progressaoAutomatica(proprio, { pct: 10, de: 2, ate: 4, alvo: { tipo: 'exercicios', slotIds: ['X'] } })
+    expect(soma(r.progressaoExercicio!.X[3]!)).toBeGreaterThan(soma(r.progressaoExercicio!.X[0]!))
+  })
+})

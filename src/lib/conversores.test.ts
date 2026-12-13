@@ -3,6 +3,7 @@ import type { Meso, Slot } from '../engine'
 import {
   caminhoCarga,
   caminhosParaCancelar,
+  docParaOk,
   docParaCargas,
   docParaMeso,
   docParaMesoSeguro,
@@ -276,16 +277,25 @@ describe('docParaRir (repetições que sobraram)', () => {
   })
 })
 
+describe('docParaOk (séries confirmadas, #370)', () => {
+  it('só true em s1..s40 conta; buraco, null e lixo viram não confirmada', () => {
+    const r = docParaOk({ a: { s1: true, s3: true, s2: null, s4: 1 as unknown as boolean, s99: true } })
+    expect(r.a).toEqual([true, false, true])
+    expect(docParaOk(undefined)).toEqual({})
+  })
+})
+
 describe('caminhosParaCancelar', () => {
-  it('apaga cargas, reps, lados, rir e pc, campo a campo', () => {
+  it('apaga cargas, reps, lados, rir, ok e pc, campo a campo', () => {
     const c = caminhosParaCancelar({
       cargas: { a: { s1: 60, s2: 60 } },
       reps: { a: { s1: 10 } },
       lados: { b: { s1: 6 } },
       rir: { a: { s3: 2 } },
+      ok: { a: { s1: true } },
       pc: { c: 70 },
     })
-    expect(c.sort()).toEqual(['cargas.a.s1', 'cargas.a.s2', 'lados.b.s1', 'pc.c', 'reps.a.s1', 'rir.a.s3'])
+    expect(c.sort()).toEqual(['cargas.a.s1', 'cargas.a.s2', 'lados.b.s1', 'ok.a.s1', 'pc.c', 'reps.a.s1', 'rir.a.s3'])
   })
   it('registro vazio: nada a apagar', () => {
     expect(caminhosParaCancelar({})).toEqual([])

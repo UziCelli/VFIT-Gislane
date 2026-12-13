@@ -8,10 +8,10 @@ const emEspera = new Map<string, number>() // chave da série -> gravações ain
 const ouvintes = new Set<() => void>()
 const avisar = () => ouvintes.forEach((f) => f())
 
-// Uma série = mesmo registro, exercício e coluna (sN), em qualquer mapa (cargas, reps, lados, rir).
+// Uma série = mesmo registro, exercício e coluna (sN), em qualquer mapa (cargas, reps, lados, rir, ok).
 export function chavesDeSeries(mesoId: string, registro: string, campos: object): string[] {
   const chaves = new Set<string>()
-  for (const mapa of ['cargas', 'reps', 'lados', 'rir'] as const) {
+  for (const mapa of ['cargas', 'reps', 'lados', 'rir', 'ok'] as const) {
     const porSlot = (campos as Record<string, unknown>)[mapa]
     if (!porSlot || typeof porSlot !== 'object') continue
     for (const [slotId, cols] of Object.entries(porSlot)) {

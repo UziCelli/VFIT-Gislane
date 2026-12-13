@@ -173,6 +173,7 @@ export interface RegistroDoc {
   lados?: CargasDoc // kg do lado esquerdo por série (formato novo de 2 lados); cargas continua o TOTAL
   rir?: CargasDoc // repetições que ainda faria no fim da série (0, 1, 2 ou 3 = 3 ou mais), mesmo formato das cargas
   pc?: Record<string, number> // peso do corpo somado por exercício (slotId -> kg; 0 = desligado)
+  ok?: Record<string, Record<string, boolean | null>> // séries confirmadas (#370): ok.<slotId>.sN = true
   realizado?: boolean
 }
 
@@ -202,6 +203,21 @@ export const docParaReps = docParaCargas
 export function docParaRir(rir: CargasDoc | undefined): Cargas {
   const r = docParaCargas(rir)
   for (const slotId of Object.keys(r)) r[slotId] = r[slotId].map((v) => (v != null && Number.isInteger(v) && v >= 0 && v <= 3 ? v : null))
+  return r
+}
+
+// Séries confirmadas (#370): só `true` em s1..s40 conta; o resto (desfeito, lixo) é "não confirmada". As regras só
+// conferem que `ok` é mapa, então o conteúdo é desconfiado na leitura, como `cargas`.
+export function docParaOk(ok: RegistroDoc['ok']): Record<string, boolean[]> {
+  const r: Record<string, boolean[]> = {}
+  for (const [slotId, cols] of Object.entries(ok ?? {})) {
+    const arr: boolean[] = []
+    for (const [k, v] of Object.entries(cols ?? {})) {
+      const n = Number(/^s(\d{1,2})$/.exec(k)?.[1])
+      if (n >= 1 && n <= MAX_COLUNA && v === true) arr[n - 1] = true
+    }
+    r[slotId] = Array.from(arr, (v) => v === true)
+  }
   return r
 }
 
@@ -272,12 +288,13 @@ export type RegistroGravado = {
   reps?: Record<string, object>
   lados?: Record<string, object>
   rir?: Record<string, object>
+  ok?: Record<string, object>
   pc?: Record<string, unknown>
 }
 // Caminhos (campo a campo) que o cancelamento do treino apaga: tudo que o aluno digitou, inclusive o RIR (a resposta de uma
-// tentativa cancelada não pode reaparecer marcada na seguinte).
+// tentativa cancelada não pode reaparecer marcada na seguinte), e as séries confirmadas (ok).
 export const caminhosParaCancelar = (atual: RegistroGravado): string[] => [
-  ...(['cargas', 'reps', 'lados', 'rir'] as const).flatMap((mapa) =>
+  ...(['cargas', 'reps', 'lados', 'rir', 'ok'] as const).flatMap((mapa) =>
     Object.entries(atual[mapa] ?? {}).flatMap(([slot, cols]) => Object.keys(cols).map((k) => `${mapa}.${slot}.${k}`)),
   ),
   ...Object.keys(atual.pc ?? {}).map((slot) => `pc.${slot}`),

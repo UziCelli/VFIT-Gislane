@@ -24,6 +24,16 @@ test('isometria: 3×30 s, cronômetro por série, segundos persistem offline e c
   await page.getByRole('button',{name:'Iniciar treino',exact:true}).click()
   const supino=page.locator('.rounded-xl.border').filter({hasText:'Supino Reto Barra'})
   for(let k=0;k<3;k++) { const kg=supino.locator('input[inputmode="decimal"]').nth(k*2); await kg.fill('10');await kg.blur() }
+  // #370: OK por série; o da última recolhe o cartão (nome e status ficam). Abrir mantém valores e OKs; desfazer a S2 volta a pendência.
+  for(let k=1;k<=3;k++) await supino.getByRole('button',{name:`S${k} de 3 feita: Supino Reto Barra`}).click()
+  await expect(supino.getByText('Exercício concluído · 3/3')).toBeVisible()
+  await expect(supino.locator('input')).toHaveCount(0)
+  await supino.getByRole('button',{name:'Abrir Supino Reto Barra'}).click()
+  await expect(supino.locator('input[inputmode="decimal"]').first()).toHaveValue('10')
+  await expect(supino.getByRole('button',{name:'S1 de 3 feita: Supino Reto Barra'})).toHaveAttribute('aria-pressed','true')
+  await supino.getByRole('button',{name:'S2 de 3 feita: Supino Reto Barra'}).click()
+  await expect(supino.getByText('2 de 3 séries feitas')).toBeVisible()
+  await expect(page.getByText('Treino concluído')).toHaveCount(0) // nada conclui o treino sozinho
   await iso.getByRole('button',{name:`Iniciar isometria: ${NOME}, S1 de 3, alvo 30 s`}).click()
   // #362: a faixa diz a série ativa e o botão da série vira pausa; o descanso continua com rótulo próprio.
   await expect(page.getByText('Isometria · S1 de 3',{exact:true})).toBeVisible()
@@ -41,6 +51,10 @@ test('isometria: 3×30 s, cronômetro por série, segundos persistem offline e c
   await expect(page.getByText('Isometria · S2 de 3',{exact:true})).toHaveCount(0)
   await expect(iso.getByLabel(`${NOME}, S2, segundos feitos`)).toHaveValue(/^[2-5]$/)
   await expect(iso.getByLabel(`${NOME}, S1, segundos feitos`)).toHaveValue('')
+  // #370: Registrar já é o OK da S2 (sem segundo OK); a S1 segue pendente.
+  await expect(iso.getByRole('button',{name:`S2 de 3 feita: ${NOME}`})).toHaveAttribute('aria-pressed','true')
+  await expect(iso.getByRole('button',{name:`S1 de 3 feita: ${NOME}`})).toHaveAttribute('aria-pressed','false')
+  await expect(iso.getByText('1 de 3 séries feitas')).toBeVisible()
   for(let k=0;k<3;k++) { const kg=iso.locator('input[inputmode="decimal"]').nth(k*2);await kg.fill('5');await kg.blur() }
   await context.setOffline(true)
   for(const [k,s] of [25,30,35].entries()) {

@@ -23,7 +23,9 @@ export default function LoadInput({
   ariaLabel,
   referencia,
   proximo = false,
+  aoConferir,
 }: {
+  aoConferir?: (pendente: boolean) => void // avisa quando o "Confere?" abre ou fecha (o cartão não recolhe com ele aberto, #370)
   proximo?: boolean
   ariaLabel?: string
   referencia?: number | null // "confere?": carga de referência (número cinza). Só pergunta na 1ª digitação da célula (valor vazio)
@@ -47,6 +49,17 @@ export default function LoadInput({
   // A pergunta não sobrevive a campo desabilitado (treino cancelado ou travado) nem a outro valor chegando na célula
   // (o coach no presencial, outro aparelho): "Está certo" nunca grava por cima.
   useEffect(() => setConferir(null), [disabled, valor])
+  // Só avisa nas trocas (de aberto para fechado e vice-versa) e ao desmontar com a pergunta aberta, para a contagem do cartão não sair do zero.
+  const avisar = useRef(aoConferir)
+  avisar.current = aoConferir
+  const pendente = conferir != null && !disabled
+  const pendenteAntes = useRef(false)
+  useEffect(() => {
+    if (pendente === pendenteAntes.current) return
+    pendenteAntes.current = pendente
+    avisar.current?.(pendente)
+  }, [pendente])
+  useEffect(() => () => { if (pendenteAntes.current) avisar.current?.(false) }, [])
   // Devolve true quando parou para o "Confere?" (não gravou).
   function commit(campo: HTMLInputElement): boolean {
     setConferir(null) // qualquer nova saída do campo invalida a pergunta anterior (ela guardava o valor velho)

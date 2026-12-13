@@ -646,6 +646,35 @@ export const registrarReps = (
   n: number | null,
 ) => registro(mesoId, alunoId, semana, treino, { reps: { [slotId]: { [`s${coluna + 1}`]: n } } })
 
+// Série confirmada (#370): ok.<slotId>.sN = true; null desfaz (apaga o campo no merge).
+export const confirmarSerie = (
+  mesoId: string,
+  alunoId: string,
+  semana: number,
+  treino: number,
+  slotId: string,
+  coluna: number, // 0-based, como no motor
+  ok: true | null,
+) => registro(mesoId, alunoId, semana, treino, { ok: { [slotId]: { [`s${coluna + 1}`]: ok ?? deleteField() } } })
+
+// "Registrar" da isometria (#362/#370): segundos feitos e, se pedido, o OK da série numa gravação só (conta como o OK).
+export const registrarSerieIsometrica = (
+  mesoId: string,
+  alunoId: string,
+  semana: number,
+  treino: number,
+  slotId: string,
+  coluna: number, // 0-based, como no motor
+  segundos: number,
+  confirmar: boolean,
+) => {
+  const campo = `s${coluna + 1}`
+  return registro(mesoId, alunoId, semana, treino, {
+    reps: { [slotId]: { [campo]: segundos } },
+    ...(confirmar ? { ok: { [slotId]: { [campo]: true } } } : {}),
+  })
+}
+
 // Repetições que o aluno ainda faria no fim da série (RIR: 0, 1, 2 ou 3 = 3 ou mais): rir.<slotId>.s<n>. null limpa.
 export const registrarRir = (
   mesoId: string,

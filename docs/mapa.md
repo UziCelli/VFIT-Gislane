@@ -110,7 +110,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 - `Hoje.tsx` — aba Treino (`#/treino`): semanas com trava, aviso da semana de volta, cartões dos treinos (prop `base`: prefixo das rotas; o presencial do coach usa e nada trava) + aviso "Reps abaixo da meta"
 - `PagarPix.tsx` — QR + copia e cola + "Já paguei" (`PIX` lido de `marca.json`; sem `pix` na marca a interface some). Usado na `SemAcesso` (`App.tsx`) e na seção "Mensalidade" da `ContaAluno`
 - `ContaAluno.tsx` — aba Conta (recebe `uid` e o `Usuario`): cabeçalho (foto, nome com Editar, e-mail, "aluno desde"), selo da marca, `Peso` (movido da `MinhaConta`), aviso do fim do descanso (chave por aparelho), Trocar senha, Como usar, Guia de métodos, Política, Sobre o app (`SobreApp`), Sair
-- `Treino.tsx` — detalhe do treino (Iniciar/Cancelar treino, cargas, reps, selos de método, nota ao abrir, cronômetro, festa no recorde)
+- `Treino.tsx` — detalhe do treino (Iniciar/Cancelar treino, cargas, reps, selos de método, nota ao abrir, cronômetro, festa no recorde). OK por série (#370): o rótulo S1, S2… é o botão (confirma/desfaz, `ok.<slotId>.sN` no registro; drop não tem OK); "N de M séries feitas"; a última confirmada recolhe o cartão em "Exercício concluído" (nome, status, Descanso e "Abrir"; reabrir mantém valores e OKs, só neste aparelho; não recolhe com carga esperando "Confere?" nem com anotação aberta sem salvar). "Registrar" da isometria grava segundos e o OK da série numa gravação. Nunca conclui o treino sozinho. Regra pura em `src/lib/seriesConfirmadas.ts` (+ teste); Cancelar treino apaga os OKs
 - `voz.ts` (+ teste) — presencial: o coach vê TODAS as funções do aluno (RIR, Senti dor, Físio, sinal de alerta, check-in, aviso de reps, anamnese pendente), com textos em 3ª pessoa pelo primeiro nome (`useTextosVoz`). Recurso novo do aluno usa a voz; o teste barra `!coach` novo em `Treino.tsx`/`Hoje.tsx`. Regras: coach (2º fator) cria `fisioDores`/`fisioCheckins` e marca o sinal pelo aluno
 - `FimTreino.tsx` — tela de fim de treino estilo story (duração, volume, recordes, cargas que subiram, semana) + "Compartilhar no story" e "Tirar foto"/"Da galeria" (entradas separadas: no Android só a galeria abria; foto do aluno em tela cheia com a marca, só no aparelho); abre no "Concluir treino" e no "Ver resumo"; vale também no presencial
 - `CardioHoje.tsx` — cartão "Cardio hoje" no Início: marca o cardio do dia (tipo e minutos opcionais), mesmo sem treino de força; desfazer
@@ -380,6 +380,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 - `alunoId`, `mesoId`, `semana`, `treino`
 - `cargas`: `{ slotId: { s1: 100, s2: 95, … } }` (peso ou reps absolutas)
 - `reps`: idem (reps feitas, opcional)
+- `ok`: `{ slotId: { s1: true, … } }` séries confirmadas (#370; opcional, só S1..Sn; desfazer apaga o campo; leitura em `docParaOk`)
 - `realizado`: bool, `realizadoEm`, `atualizadoEm`
 - `prescricaoRegistrada`: cópia do treino gravada ao iniciar; inclui `slot.maquina` = a máquina usada naquele dia (#261). `maquinaUsada()` (`src/lib/maquinas.ts`): sem cópia = "legado" (nunca se infere a máquina pelo plano atual).
 

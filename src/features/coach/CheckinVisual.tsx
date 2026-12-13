@@ -71,11 +71,11 @@ export function NotaCheckin({ campo, n }: { campo: Exclude<LinhaResumo['id'], 'r
 // Linha de um check-in na lista "Últimos check-ins": data, recuperação colorida e as 4 notas.
 export function LinhaCheckin({ c }: { c: Checkin }) {
   const rec = somaRecuperacao(c)
-  const f = faixaMedia(rec, 15)!
+  const f = faixaMedia(rec, 15)
   return <li className="py-2">
     <p className="flex flex-wrap items-center gap-x-2 text-sm">
       <b>{c.em ? c.em.toDate().toLocaleDateString('pt-BR') : 'Agora'}</b>
-      <span className={`inline-flex items-center gap-1 font-semibold ${COR[f].texto}`}><IcFisio className="size-4" /> Recuperação {rec}/15</span>
+      <span className={`inline-flex items-center gap-1 font-semibold ${f ? COR[f].texto : NEUTRO.texto}`}><IcFisio className="size-4" /> Recuperação {rec}/15</span>
     </p>
     <div className="mt-1 flex flex-wrap gap-1">{PERGUNTAS_CHECKIN.map((p) => <NotaCheckin key={p.id} campo={p.id} n={c[p.id]} />)}</div>
   </li>

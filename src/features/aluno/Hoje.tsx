@@ -57,9 +57,12 @@ function Semana({ uid, base, coach, abrirHoje, mesoId, nome, meso, hoje }: { uid
   if (carregando) return <Centro>Carregando…</Centro>
   if (erro) return <ErroCarregar tentar={recarregar} />
   // Volta de um treino: abre na semana que estava à vista (semanaVista.ts). Senão, a padrão; aluno nunca abre numa semana que ainda não começou.
-  const lembrada = semanaLembrada(uid, mesoId, meso.semanas) // aluno: nunca volta para uma semana travada
-  const padrao = coach ? semanaParaAbrir(meso, registros, hoje) : Math.min(semanaParaAbrir(meso, registros, hoje), semanaAtual(meso, hoje).semana)
-  return <SemanaCarregada key={mesoId} uid={uid} base={base} coach={coach} abrirHoje={abrirHoje} mesoId={mesoId} nome={nome} meso={meso} registros={registros} hoje={hoje} semanaInicial={lembrada != null && (coach || !travado(meso, registros, hoje, lembrada)) ? lembrada : padrao} />
+  const lembrada = semanaLembrada(uid, mesoId, meso.semanas)
+  const daData = semanaAtual(meso, hoje).semana
+  const padrao = coach ? semanaParaAbrir(meso, registros, hoje) : Math.min(semanaParaAbrir(meso, registros, hoje), daData)
+  // Aluno: a lembrada só vale se não é futura nem travada (a padrão também nunca é).
+  const vale = lembrada != null && (coach || (lembrada <= daData && !travado(meso, registros, hoje, lembrada)))
+  return <SemanaCarregada key={mesoId} uid={uid} base={base} coach={coach} abrirHoje={abrirHoje} mesoId={mesoId} nome={nome} meso={meso} registros={registros} hoje={hoje} semanaInicial={vale ? lembrada : padrao} semanaPadrao={padrao} />
 }
 
 // Aviso de reps abaixo da meta nos últimos 7 dias; "Entendi" guarda no aparelho (sem armazenamento, volta no próximo acesso).
@@ -85,7 +88,7 @@ function AvisoReps({ meso, mesoId, registros }: { meso: Meso; mesoId: string; re
   )
 }
 
-function SemanaCarregada({ uid, base, coach, abrirHoje, meso, mesoId, nome, registros, hoje, semanaInicial }: { uid: string; base: string; coach?: boolean; abrirHoje?: (rota: string) => void; mesoId: string; nome: string; meso: Meso; registros: RegistroFlag[]; hoje: Date; semanaInicial: number }) {
+function SemanaCarregada({ uid, base, coach, abrirHoje, meso, mesoId, nome, registros, hoje, semanaInicial, semanaPadrao }: { uid: string; base: string; coach?: boolean; abrirHoje?: (rota: string) => void; mesoId: string; nome: string; meso: Meso; registros: RegistroFlag[]; hoje: Date; semanaInicial: number; semanaPadrao: number }) {
   const [semana, setSemanaEstado] = useState(semanaInicial)
   const setSemana = (w: number) => {
     setSemanaEstado(w)
@@ -122,7 +125,8 @@ function SemanaCarregada({ uid, base, coach, abrirHoje, meso, mesoId, nome, regi
   // Semana que ainda não abriu: o aluno só vê (o coach/presencial nunca).
   const abreEm = (w: number) => (coach ? null : semanaAbreEm(meso, hoje, w))
   const abre = (iso: string) => `${diaCurto(iso)}, ${Number(iso.slice(8))}`
-  const rotaHoje = hojeTreino != null ? `${base}/treino/${mesoId}/${semana}/${hojeTreino}` : null
+  // Treino de hoje pela semana padrão, não pela semana à vista (que pode ser a lembrada de um Voltar).
+  const rotaHoje = agora && 'treino' in agora && agora.semana === semanaPadrao && agora.dataTreino <= hojeISO ? `${base}/treino/${mesoId}/${agora.semana}/${agora.treino}` : null
   useEffect(() => { if (abrirHoje && rotaHoje) abrirHoje(rotaHoje) }, [!!abrirHoje]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

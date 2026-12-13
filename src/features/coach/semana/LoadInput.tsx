@@ -49,7 +49,7 @@ export default function LoadInput({
   // A pergunta não sobrevive a campo desabilitado (treino cancelado ou travado) nem a outro valor chegando na célula
   // (o coach no presencial, outro aparelho): "Está certo" nunca grava por cima.
   useEffect(() => setConferir(null), [disabled, valor])
-  // Só avisa nas trocas (aberto ↔ fechado) e ao desmontar com a pergunta aberta, para a contagem do cartão não sair do zero.
+  // Só avisa nas trocas (de aberto para fechado e vice-versa) e ao desmontar com a pergunta aberta, para a contagem do cartão não sair do zero.
   const avisar = useRef(aoConferir)
   avisar.current = aoConferir
   const pendente = conferir != null && !disabled

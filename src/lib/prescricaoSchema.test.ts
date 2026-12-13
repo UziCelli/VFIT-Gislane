@@ -14,3 +14,13 @@ it('meso antigo com cargaEtapa, adicional e pausa/blocos de Biset ainda passa no
   const r = mesoSchema.safeParse({ ...m, divisao: [['a', 'b', 'c'].map((slotId) => ({ slotId, nome: `Ex ${slotId}` })), ...m.divisao.slice(1)], metodos })
   expect(r.error?.issues.map((i) => i.message) ?? []).toEqual([])
 })
+
+it('receita aceita o alvo de vários treinos e continua aceitando o de um treino', () => {
+  const m = mesoPadrao()
+  const op = { tipo: 'prog' as const, pct: 5, de: 2, ate: m.semanas, pausas: [], limite: 15 }
+  const comAlvo = (alvo: unknown) => mesoSchema.safeParse({ ...m, receita: { antes: { progressao: m.progressao }, ops: [{ ...op, alvo }] } }).success
+  expect(comAlvo({ tipo: 'treino', treino: 1 })).toBe(true)
+  expect(comAlvo({ tipo: 'treinos', treinos: [1, 3] })).toBe(true)
+  expect(comAlvo({ tipo: 'treinos', treinos: [] })).toBe(false)
+  expect(comAlvo({ tipo: 'treinos', treinos: [8] })).toBe(false)
+})

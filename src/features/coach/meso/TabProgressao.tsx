@@ -1,7 +1,7 @@
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import type { PropostaFisio } from '../../fisio/propostaEditor'
 import { acimaDoLimite, fmtMin } from '../../../lib/tempo'
-import { isometrico, LIMITE_ISOMETRIA_S, linhaIsometrica, OPCOES_ISOMETRIA_S, progressaoIsometrica, analisarProgressao, personalizadosIgnorados, prescreverSessao, preencherSemanas, aplicarNaBase, mesosIguais, removerDaReceita } from '../../../engine'
+import { alvoDosTreinos, isometrico, LIMITE_ISOMETRIA_S, linhaIsometrica, OPCOES_ISOMETRIA_S, progressaoIsometrica, analisarProgressao, personalizadosIgnorados, prescreverSessao, preencherSemanas, aplicarNaBase, mesosIguais, removerDaReceita } from '../../../engine'
 import type { AlvoVolume, Meso, TipoPolimento } from '../../../engine'
 import { metasPolimento, planejarPolimento, reconciliarPolimento, removerPolimento } from '../../../engine/polimento'
 import { personalizados, voltarAoPadrao, type AlcancePadrao } from '../../../engine/personalizacao'
@@ -17,7 +17,7 @@ import { docParaMesoSeguro, type MesoSalvo } from '../../../lib/conversores'
 import type { RegistroEvolucao } from '../../../lib/evolucao'
 import GraficoVolume from './GraficoVolume'
 import GraficoVolumeHistorico from './GraficoVolumeHistorico'
-import { blocosHistorico, resumo } from './resumoVolume'
+import { blocosHistorico, escopoAjuste, mudancasPrevia, nomeTreinos, resumo, tambemMuda } from './resumoVolume'
 import { Botao, campoBase, Cartao, CampoNumero } from '../../../ui'
 import { gravarPropria, linhasDoPadrao } from './progressaoPropria'
 
@@ -137,13 +137,17 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
   const [de, setDe] = useState('2')
   const [ate, setAte] = useState(String(meso.semanas))
   const [retorno, setRetorno] = useState('2')
-  const [onde, setOnde] = useState<'todos' | 'treino' | 'exercicio' | 'fisio'>(proposta ? 'fisio' : 'todos')
+  const [onde, setOnde] = useState<'todos' | 'treinos' | 'exercicio' | 'fisio'>(proposta ? 'fisio' : 'todos')
+  const [treinosSel, setTreinosSel] = useState<number[]>([1])
   const [treino, setTreino] = useState('1')
   const [slotSel, setSlotSel] = useState('')
 
   const slots = meso.divisao[+treino - 1] ?? []
   const slotId = slots.some((x) => x.slotId === slotSel) ? slotSel : (slots[0]?.slotId ?? '')
   const pctSemana = meso.progressaoPct ?? 5
+  // Treinos marcados que existem (a frequência pode ter caído depois de marcar).
+  const treinosMarcados = useMemo(() => treinosSel.filter((t) => t <= meso.frequencia), [treinosSel, meso.frequencia])
+  const semTreino = onde === 'treinos' && treinosMarcados.length === 0
 
   const historico = useMemo(() => {
     const congelado = comPrescricoesRegistradas(meso, registros)
@@ -167,7 +171,12 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
 
   // Prévia sempre atual: recalcula quando o meso ou algum parâmetro muda.
   const previa = useMemo(() => {
-    const alvo: AlvoVolume = onde === 'fisio' && proposta ? { tipo: 'exercicios', slotIds: proposta.slotIds } : onde === 'todos' ? { tipo: 'todos' } : onde === 'treino' ? { tipo: 'treino', treino: +treino } : { tipo: 'exercicio', slotId }
+    const alvo: AlvoVolume | null = onde === 'fisio' && proposta ? { tipo: 'exercicios', slotIds: proposta.slotIds } : onde === 'todos' ? { tipo: 'todos' } : onde === 'treinos' ? alvoDosTreinos(treinosMarcados) : { tipo: 'exercicio', slotId }
+    if (!alvo) {
+      // Seleção de treinos vazia: nada a aplicar (a prévia mostra o meso como está).
+      const atual = resumo(meso)
+      return { antes: atual, depois: atual, novo: meso, ignorados: 0, pol: [], igual: true, polSai: 0, analise: analisarProgressao(atual.map((x) => x.mov)), mudam: { semanas: [], treinos: [], exercicios: [] } }
+    }
     const pol = modo === 'pol' && historicoPronto ? planejarPolimento(meso, { pct: Number(reducaoPol) || 0, semanas: semPol, alvo, tipo: tipoPol, degraus, folga, historico, hoje, pctPorSemana: pctManual, minSeries, minReps }) : null
     // Mudou a progressão: o polimento que partiu da versão antiga sai das semanas ainda não treinadas; reaplique-o a partir da nova base.
     const reconciliar = (m: Meso) => (historicoPronto ? reconciliarPolimento(meso, m, historico, hoje) : m)
@@ -179,16 +188,16 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
           : pol?.meso ?? meso
     const fonte = modo === 'pol' && historicoPronto ? historico.meso : undefined
     const depois = resumo(novo, fonte)
-    return { antes: resumo(meso, fonte), depois, novo, ignorados: modo === 'pol' ? 0 : personalizadosIgnorados(meso, alvo), pol: pol?.linhas ?? [], igual: mesosIguais(novo, meso), polSai: modo === 'pol' ? 0 : Object.keys(meso.polimentos ?? {}).length - Object.keys(novo.polimentos ?? {}).length, analise: analisarProgressao(depois.map((x) => x.mov)) }
-  }, [meso, modo, pctSemana, reducao, reducaoPol, pausas, semPol, tipoPol, de, ate, retorno, onde, treino, slotId, proposta, degraus, folga, historico, historicoPronto, hoje, pctManual, minSeries, minReps])
+    return { antes: resumo(meso, fonte), depois, novo, ignorados: modo === 'pol' ? 0 : personalizadosIgnorados(meso, alvo), pol: pol?.linhas ?? [], igual: mesosIguais(novo, meso), polSai: modo === 'pol' ? 0 : Object.keys(meso.polimentos ?? {}).length - Object.keys(novo.polimentos ?? {}).length, analise: analisarProgressao(depois.map((x) => x.mov)), mudam: mudancasPrevia(meso, novo) }
+  }, [meso, modo, pctSemana, reducao, reducaoPol, pausas, semPol, tipoPol, de, ate, retorno, onde, treinosMarcados, slotId, proposta, degraus, folga, historico, historicoPronto, hoje, pctManual, minSeries, minReps])
 
   // Chips de semana (como o seletor de séries do drop set): um clique liga/desliga.
   const alternar = (lista: number[], w: number) => (lista.includes(w) ? lista.filter((x) => x !== w) : [...lista, w].sort((a, b) => a - b))
-  const chipsSemana = (semanas: number[], marcadas: number[], onClick: (w: number) => void) => (
+  const chipsSemana = (semanas: number[], marcadas: number[], onClick: (w: number) => void, prefixo = 'S') => (
     <div className="flex flex-wrap gap-1.5">
       {semanas.map((w) => (
         <Botao key={w} aria-pressed={marcadas.includes(w)} tipo={marcadas.includes(w) ? 'primario' : undefined} onClick={() => onClick(w)}>
-          S{w}
+          {prefixo}{w}
         </Botao>
       ))}
     </div>
@@ -204,6 +213,24 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
     if (limite && pior > limite && !confirm(`Vai passar do tempo limite: treino previsto ${fmtMin(pior)} (limite ${limite}). Aplicar mesmo assim?`)) return
     onAtualizar({ ...previa.novo, receita: previa.novo.receita, progressaoExercicio: previa.novo.progressaoExercicio ?? {} }) // `receita` explícito: some do editor quando não há
   }
+
+  // Uma linha antes de aplicar: quais semanas, onde e a partir de qual semana.
+  const ondeAlvo = onde === 'fisio' && proposta
+    ? `${proposta.slotIds.length} ${proposta.slotIds.length === 1 ? 'exercício' : 'exercícios'} da proposta Físio`
+    : onde === 'todos' ? 'todos os treinos' : onde === 'treinos' ? `só ${treinosMarcados.length === 1 ? 'o ' : ''}${nomeTreinos(treinosMarcados)}` : `só ${slots.find((x) => x.slotId === slotId)?.nome ?? 'o exercício'} (T${treino})`
+  // Substituir a receita pode devolver ao normal exercícios fora do alvo (polimento de outros): a linha diz quais.
+  const tambem = onde === 'todos' ? '' : tambemMuda(previa.mudam.exercicios, (e) =>
+    onde === 'fisio' && proposta ? proposta.slotIds.includes(e.slotId) : onde === 'treinos' ? treinosMarcados.includes(e.treino) : e.slotId === slotId)
+  const ondeTexto = tambem ? `${ondeAlvo} · ${tambem}` : ondeAlvo
+  // Semanas da linha = as que a prévia de fato muda (inclui o ajuste anterior que sai ao substituir a receita).
+  const escopo = escopoAjuste(
+    modo === 'prog' ? { modo, de: +de, ate: +ate, pausas }
+      : modo === 'red' ? { modo, de: +de, ate: +ate }
+        : { modo, semanas: semPol, referencias: Object.fromEntries(previa.pol.map((p) => [p.semana, p.semanaReferencia])) },
+    meso.semanas,
+    ondeTexto,
+    previa.mudam.semanas,
+  )
 
   const sel = `${campoBase} w-full px-2 py-1.5`
   const rot = 'grid gap-1 text-sm text-slate-400'
@@ -314,12 +341,19 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
           Onde
           <select value={onde} onChange={(e) => setOnde(e.target.value as typeof onde)} className={sel}>
             <option value="todos">Todos os exercícios</option>
-            <option value="treino">Um treino</option>
+            <option value="treinos">Escolher treinos</option>
             <option value="exercicio">Um exercício</option>
             {proposta && <option value="fisio">Exercícios da proposta Físio</option>}
           </select>
         </label>
-        {onde !== 'todos' && onde !== 'fisio' && (
+        {onde === 'treinos' && (
+          <div className={`${rot} col-span-2`}>
+            Treinos
+            {chipsSemana(Array.from({ length: meso.frequencia }, (_, i) => i + 1), treinosMarcados, (t) => setTreinosSel(alternar(treinosMarcados, t)), 'T')}
+            <span className="text-xs text-slate-500">{semTreino ? 'Nenhum treino marcado.' : 'Os treinos não marcados ficam iguais.'}</span>
+          </div>
+        )}
+        {onde === 'exercicio' && (
           <label className={rot}>
             Treino
             <select value={treino} onChange={(e) => setTreino(e.target.value)} className={sel}>
@@ -394,8 +428,11 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
         </tbody>
       </table>
       {previa.ignorados > 0 && <p className="mt-3 text-xs text-slate-400">{previa.ignorados} {previa.ignorados === 1 ? 'exercício personalizado não foi alterado' : 'exercícios personalizados não foram alterados'}.</p>}
+      <p className={`mt-3 text-sm ${semTreino ? 'text-amber-200' : previa.igual ? 'text-slate-400' : ''}`} data-testid="escopo-ajuste" aria-live="polite">
+        {semTreino ? 'Marque ao menos um treino para aplicar.' : previa.igual ? 'Nada muda com essas opções.' : escopo}
+      </p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Botao tipo="primario" disabled={previa.igual || (modo !== 'pol' && !historicoPronto && Object.keys(meso.polimentos ?? {}).length > 0)} onClick={aplicar}>
+        <Botao tipo="primario" disabled={semTreino || previa.igual || (modo !== 'pol' && !historicoPronto && Object.keys(meso.polimentos ?? {}).length > 0)} onClick={aplicar}>
           Aplicar alterações
         </Botao>
         {modo !== 'pol' && (meso.receita?.ops.length ?? 0) > 0 && (
@@ -404,7 +441,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
             <ul className="mt-1 space-y-1">
               {meso.receita!.ops.map((o, i) => (
                 <li key={i} className="flex items-center justify-between gap-2">
-                  <span>{o.tipo === 'prog' ? `Progressão ${o.pct}% · S${o.de}–S${o.ate}${o.pausas.length ? ` · pausa ${o.pausas.map((w) => `S${w}`).join(', ')}` : ''}` : `Redução ${o.pct}% · S${o.de}–S${o.ate} · volta ${o.retorno} sem.`}</span>
+                  <span>{o.tipo === 'prog' ? `Progressão ${o.pct}% · S${o.de}–S${o.ate}${o.pausas.length ? ` · pausa ${o.pausas.map((w) => `S${w}`).join(', ')}` : ''}` : `Redução ${o.pct}% · S${o.de}–S${o.ate} · volta ${o.retorno} sem.`}{o.alvo.tipo === 'treino' ? ` · T${o.alvo.treino}` : o.alvo.tipo === 'treinos' ? ` · ${nomeTreinos(o.alvo.treinos)}` : ''}</span>
                   <Botao disabled={!historicoPronto && Object.keys(meso.polimentos ?? {}).length > 0} onClick={() => { const n = historicoPronto ? reconciliarPolimento(meso, removerDaReceita(meso, i), historico, hoje) : removerDaReceita(meso, i); onAtualizar({ ...n, receita: n.receita, progressaoExercicio: n.progressaoExercicio ?? {} }) }}>Desfazer</Botao>
                 </li>
               ))}

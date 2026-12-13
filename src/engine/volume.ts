@@ -25,12 +25,23 @@ export function ajustarSeries(reps: Linha, pct: number, limite: number, tetoAbso
   return saida
 }
 
-// Quantos exercícios têm linha própria e seriam ignorados por um ajuste em `todos`/`treino`.
+// Treinos (1-based) de um alvo por treino; vazio nos demais.
+export const treinosDoAlvo = (alvo: AlvoVolume): number[] =>
+  alvo.tipo === 'treino' ? [alvo.treino] : alvo.tipo === 'treinos' ? [...new Set(alvo.treinos)].sort((a, b) => a - b) : []
+
+// Alvo de uma seleção de treinos (1-based, não precisam ser seguidos). Um só continua `treino`, como nas receitas
+// já salvas (a receita só substitui a operação de mesmo alvo); nenhum = sem alvo.
+export function alvoDosTreinos(treinos: number[]): AlvoVolume | null {
+  const lista = [...new Set(treinos)].filter((t) => Number.isInteger(t) && t >= 1).sort((a, b) => a - b)
+  if (!lista.length) return null
+  return lista.length === 1 ? { tipo: 'treino', treino: lista[0] } : { tipo: 'treinos', treinos: lista }
+}
+
+// Quantos exercícios têm linha própria e seriam ignorados por um ajuste em `todos`/`treino`/`treinos`.
 export function personalizadosIgnorados(meso: Meso, alvo: AlvoVolume): number {
   const ids = Object.keys(meso.progressaoExercicio ?? {})
   if (alvo.tipo === 'todos') return ids.length
-  if (alvo.tipo !== 'treino') return 0
-  const doTreino = new Set((meso.divisao[alvo.treino - 1] ?? []).map((s) => s.slotId))
+  const doTreino = new Set(treinosDoAlvo(alvo).flatMap((t) => (meso.divisao[t - 1] ?? []).map((s) => s.slotId)))
   return ids.filter((id) => doTreino.has(id)).length
 }
 
@@ -73,9 +84,10 @@ function aplicar(meso: Meso, alvo: AlvoVolume, f: (linhas: Linha[], slot?: Slot)
     }
   }
 
+  const porTreino = alvo.tipo === 'treino' || alvo.tipo === 'treinos'
   const alvos: ([number, number] | undefined)[] =
-    alvo.tipo === 'treino'
-      ? (meso.divisao[alvo.treino - 1] ?? []).map((_, i) => [alvo.treino, i + 1])
+    porTreino
+      ? treinosDoAlvo(alvo).flatMap((t) => (meso.divisao[t - 1] ?? []).map((_, i): [number, number] => [t, i + 1]))
       : alvo.tipo === 'exercicios'
         ? alvo.slotIds.map(posicaoDe)
         : [
@@ -85,7 +97,7 @@ function aplicar(meso: Meso, alvo: AlvoVolume, f: (linhas: Linha[], slot?: Slot)
   for (const pos of alvos) {
     const slotId = pos && meso.divisao[pos[0] - 1]?.[pos[1] - 1]?.slotId
     if (!pos || !slotId) continue
-    if (alvo.tipo === 'treino' && meso.progressaoExercicio?.[slotId]) continue
+    if (porTreino && meso.progressaoExercicio?.[slotId]) continue
     overrides[slotId] = f(sequencia(...pos), meso.divisao[pos[0] - 1][pos[1] - 1])
     mudou = true
   }

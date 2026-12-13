@@ -61,7 +61,7 @@ export function seriesPolimento(reps: number[], kg: number[], alvo: number, minS
 }
 
 const alvoInclui = (m: Meso, a: AlvoVolume, t: number, slotId: string) =>
-  a.tipo === 'todos' || (a.tipo === 'treino' ? a.treino === t : a.tipo === 'exercicios' ? a.slotIds.includes(slotId) : 'slotId' in a ? a.slotId === slotId : m.divisao[a.treino - 1]?.[a.pos - 1]?.slotId === slotId && a.treino === t)
+  a.tipo === 'todos' || (a.tipo === 'treino' ? a.treino === t : a.tipo === 'treinos' ? a.treinos.includes(t) : a.tipo === 'exercicios' ? a.slotIds.includes(slotId) : 'slotId' in a ? a.slotId === slotId : m.divisao[a.treino - 1]?.[a.pos - 1]?.slotId === slotId && a.treino === t)
 const selecionado = (m: Meso, a: AlvoVolume, t: number, e: ExercicioPrescrito) => alvoInclui(m, a, t, e.slot.slotId)
 
 const estruturaComparavel = (a: ExercicioPrescrito, b: ExercicioPrescrito, lados?: Historico['doisLados']) =>

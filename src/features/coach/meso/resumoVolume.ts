@@ -39,3 +39,98 @@ export function blocosHistorico(mesos: MesoEvolucao[], registros: RegistroEvoluc
       }
     })
 }
+
+// Semanas em faixas curtas: [3, 4, 5, 8] -> "S3–S5, S8".
+export function faixasSemanas(semanas: number[]): string {
+  const ws = [...new Set(semanas)].sort((a, b) => a - b)
+  const partes: string[] = []
+  for (let i = 0; i < ws.length; i++) {
+    let j = i
+    while (j + 1 < ws.length && ws[j + 1] === ws[j] + 1) j++
+    partes.push(i === j ? `S${ws[i]}` : `S${ws[i]}–S${ws[j]}`)
+    i = j
+  }
+  return partes.join(', ')
+}
+
+export type OpEscopo =
+  | { modo: 'prog'; de: number; ate: number; pausas: number[] }
+  | { modo: 'red'; de: number; ate: number }
+  | { modo: 'pol'; semanas: number[]; referencias?: Record<number, number> }
+
+const intervalo = (de: number, ate: number) => Array.from({ length: Math.max(0, ate - de + 1) }, (_, i) => de + i)
+
+// "T3", "T3 e T5", "T1, T3 e T5".
+export function nomeTreinos(treinos: number[]): string {
+  const ts = [...new Set(treinos)].sort((a, b) => a - b).map((t) => `T${t}`)
+  return ts.length <= 1 ? (ts[0] ?? '') : `${ts.slice(0, -1).join(', ')} e ${ts[ts.length - 1]}`
+}
+
+// Linha "o que Aplicar muda" do Ajustar volume. O pedido vem das mesmas regras do motor (a semana 1 nunca muda):
+// progressão = S(de)…S(ate), cada uma a partir da anterior; redução = de S(de) até o fim (volta gradual e retomada);
+// polimento = semanas marcadas, cada bloco seguido a partir da semana normal antes dele (`referencias`, da prévia).
+// `real` = semanas que a prévia de fato muda (`mudancasPrevia`): manda sobre o pedido. Semana pedida que não muda sai;
+// semana fora do pedido que muda é o ajuste anterior saindo (receita substituída ou polimento desmarcado) e é dita à parte.
+export function escopoAjuste(op: OpEscopo, total: number, onde: string, real?: number[]): string {
+  let pedido: number[]
+  let bases: number[]
+  if (op.modo === 'pol') {
+    pedido = [...new Set(op.semanas)].filter((w) => w >= 2 && w <= total).sort((a, b) => a - b)
+    bases = pedido.filter((w) => !pedido.includes(w - 1)).map((w) => op.referencias?.[w] ?? w - 1)
+  } else {
+    const de = Math.max(op.de, 2)
+    pedido = intervalo(de, op.modo === 'prog' ? Math.min(op.ate, total) : total)
+    bases = [de - 1]
+  }
+  const reais = real ? new Set(real) : null
+  const semanas = reais ? pedido.filter((w) => reais.has(w)) : pedido
+  const fora = reais ? [...reais].filter((w) => !pedido.includes(w)) : []
+  const desfaz = fora.length ? `${op.modo === 'pol' ? 'volta ao normal' : 'desfaz ajuste anterior em'} ${faixasSemanas(fora)}` : ''
+  if (!semanas.length) return desfaz ? `${desfaz.charAt(0).toUpperCase()}${desfaz.slice(1)} · ${onde}` : 'Nenhuma semana a mudar.'
+  const pausas = op.modo === 'prog' ? op.pausas.filter((w) => semanas.includes(w)) : []
+  return [
+    `Muda ${faixasSemanas(semanas)}`,
+    ...(pausas.length ? [`pausa ${faixasSemanas(pausas)}`] : []),
+    ...(desfaz ? [desfaz] : []),
+    onde,
+    `base: ${[...new Set(bases)].sort((a, b) => a - b).map((w) => `S${w}`).join(', ')}`,
+  ].join(' · ')
+}
+
+export interface ExercicioMudado { slotId: string; nome: string; treino: number }
+
+// Semanas e treinos (1-based) cuja prescrição muda do meso de agora para o da prévia (polimento incluído),
+// e os exercícios que mudam em cada treino. É a verdade da prévia: inclui o que volta ao normal quando uma
+// operação anterior é substituída, mesmo fora do alvo escolhido (ex.: polimento de outro exercício).
+export function mudancasPrevia(antes: Meso, depois: Meso): { semanas: number[]; treinos: number[]; exercicios: ExercicioMudado[] } {
+  const semanas = new Set<number>()
+  const treinos = new Set<number>()
+  const exercicios = new Map<string, ExercicioMudado>()
+  const nSem = Math.max(antes.semanas, depois.semanas)
+  const nTreinos = Math.max(antes.frequencia, depois.frequencia)
+  for (let w = 1; w <= nSem; w++)
+    for (let t = 1; t <= nTreinos; t++) {
+      const a = prescreverSessao(antes, w, t) ?? null
+      const d = prescreverSessao(depois, w, t) ?? null
+      if (JSON.stringify(a) === JSON.stringify(d)) continue
+      semanas.add(w)
+      treinos.add(t)
+      const porSlot = (s: typeof a) => new Map((s?.exercicios ?? []).map((e) => [e.slot.slotId, e]))
+      const ma = porSlot(a)
+      const md = porSlot(d)
+      for (const id of new Set([...ma.keys(), ...md.keys()])) {
+        const ea = ma.get(id)
+        const ed = md.get(id)
+        if (JSON.stringify(ea ?? null) !== JSON.stringify(ed ?? null) && !exercicios.has(`${t}:${id}`))
+          exercicios.set(`${t}:${id}`, { slotId: id, nome: (ed ?? ea)!.slot.nome, treino: t })
+      }
+    }
+  const ordem = (x: Set<number>) => [...x].sort((a, b) => a - b)
+  return { semanas: ordem(semanas), treinos: ordem(treinos), exercicios: [...exercicios.values()].sort((x, y) => x.treino - y.treino) }
+}
+
+// Exercícios que a prévia muda fora do alvo escolhido, para a linha não dizer "só X" escondendo os outros.
+export function tambemMuda(mudados: ExercicioMudado[], dentroDoAlvo: (e: ExercicioMudado) => boolean): string {
+  const fora = mudados.filter((e) => !dentroDoAlvo(e))
+  return fora.length ? `também muda ${fora.map((e) => `${e.nome} (T${e.treino})`).join(', ')}` : ''
+}

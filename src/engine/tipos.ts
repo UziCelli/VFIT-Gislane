@@ -76,6 +76,9 @@ export interface Meso {
   // Exercícios a mais só em certas semanas, no fim do treino (sem `de`: progressão padrão). Chave `${semana}-${treino}`;
   // o mesmo slotId em todas as semanas da adição.
   adicoes?: Record<string, Slot[]>
+  // Ordem efetiva escolhida em "Trocas e adições" (#366): chave `${semana}-${treino}` -> slotIds na ordem do treino.
+  // Só reposiciona trocas e adições; os planejados seguem a divisão. Sem chave = ordem de sempre. Ver `ordenarPlano`.
+  ordens?: Record<string, string[]>
   // [semana-1][serie-1]. `padrao` é a progressão do exercício sem linha própria; sem ele vale o legado
   // (posições 1–2 = principais, 3–10 = auxiliares).
   progressao: { principais: (number | null)[][]; auxiliares: (number | null)[][]; padrao?: (number | null)[][] }

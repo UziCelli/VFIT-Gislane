@@ -101,7 +101,10 @@ export default function Inicio({ nome }: { nome: string }) {
     pixAtivo: !!PIX,
   })
   // A fila só tem ativos; o que sobra (aguardando, bloqueado...) continua nos cartões abaixo, sem repetir quem já está na fila.
-  const naFila = new Set(fila.map((l) => l.alunoId))
+  // Só tira dos cartões quem a fila está mostrando: com a fila carregando ou com erro, os cartões continuam completos.
+  const filaCarregando = prioridadesCarregando || anamneses.carregando
+  const filaErro = !!(prioridadesErro || anamneses.erro)
+  const naFila = new Set(filaCarregando || filaErro ? [] : fila.map((l) => l.alunoId))
   const acabandoFora = acabando.filter((x) => !naFila.has(x.alunoId))
   const pausadosFora = pausados.filter((a) => !naFila.has(a.id))
   const novasFora = novasAnam.filter((a) => !naFila.has(a.alunoId))
@@ -133,7 +136,7 @@ export default function Inicio({ nome }: { nome: string }) {
         <a href="#/agenda" className={classesBotao('vidro', 'lg', 'grid min-w-0 place-items-center text-center leading-tight')}>Agenda de hoje</a>
       </div>
       {escolher && <EscolherAluno titulo="Treino presencial: qual aluno?" onEscolher={(uid) => ir(`/aluno/${uid}/presencial`)} onFechar={() => setEscolher(false)} />}
-      <FilaAgora fila={fila} carregando={prioridadesCarregando || anamneses.carregando} erro={!!(prioridadesErro || anamneses.erro)} acab={new Map(acabando.map((x) => [x.alunoId, x]))} prox={prox} />
+      <FilaAgora fila={fila} carregando={filaCarregando} erro={filaErro} acab={new Map(acabando.map((x) => [x.alunoId, x]))} prox={prox} />
       {doresNovas.some((d) => nomeDe.has(d.alunoId)) && (
         <section className="mb-3 space-y-2 rounded-3xl border border-amber-600 bg-amber-950/50 p-4">
           <h2 className="font-semibold">Físio · relatos de dor novos</h2>

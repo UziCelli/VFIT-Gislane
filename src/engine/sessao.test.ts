@@ -110,8 +110,8 @@ describe('prescreverSessao — estrutura', () => {
     })
     const s = prescreverSessao(meso, 1, 1)!
     expect(s.series).toBe(5)
-    // Σreps = 30+30+60 = 120; pausa = 5·60·3 = 900 → 10 + 1020/60 = 27
-    expect(s.tempoMin).toBeCloseTo(27, 6)
+    // Σreps = 30+30+60 = 120; descansos de cada exercício: 3·60 + 3·60 + (5−1)·60 (último) = 600 → 10 + 720/60 = 22
+    expect(s.tempoMin).toBeCloseTo(22, 6)
   })
 })
 
@@ -173,9 +173,9 @@ describe('prescreverSessao — escopo e reps (AvRep)', () => {
     const e = ex1(com([...fora, met({ exercicio: 2, repsPadrao: 5 })]))
     expect(e.reps).toEqual([10, 9, 8, 7])
     expect(e.rotulo).toBe('')
-    // sessão 1-1 sem métodos: Σreps = 34+34+54 = 122; pausa = 4·60·3 = 720 → 10 + 842/60
-    expect(prescreverSessao(base, 1, 1)!.tempoMin).toBeCloseTo(10 + 842 / 60, 6)
-    expect(prescreverSessao(com(fora), 1, 1)!.tempoMin).toBeCloseTo(10 + 842 / 60, 6)
+    // sessão 1-1 sem métodos: Σreps = 34+34+54 = 122; descansos = 4·60 + 4·60 + 3·60 (último) = 660 → 10 + 782/60
+    expect(prescreverSessao(base, 1, 1)!.tempoMin).toBeCloseTo(10 + 782 / 60, 6)
+    expect(prescreverSessao(com(fora), 1, 1)!.tempoMin).toBeCloseTo(10 + 782 / 60, 6)
   })
 })
 
@@ -284,8 +284,8 @@ describe('prescreverSessao — rótulo (AvRotulo)', () => {
 })
 
 describe('prescreverSessao — tempo da sessão', () => {
-  // treino único com 1 exercício, 3 séries de 10, pausa 60 s:
-  // base = 10 + (30 + 3·60·1)/60 = 10 + 210/60 = 13.5
+  // treino único com 1 exercício, 3 séries de 10, pausa 60 s (#386: descanso entre as séries; o último exercício
+  // não descansa depois da última série): base = 10 + (30 + 2·60)/60 = 10 + 150/60 = 12.5
   const umEx: Meso = {
     ...base,
     frequencia: 1,
@@ -295,73 +295,76 @@ describe('prescreverSessao — tempo da sessão', () => {
   const tempo = (...metodos: Partial<AplicacaoMetodo>[]) =>
     prescreverSessao({ ...umEx, metodos: metodos.map(met) }, 1, 1)!.tempoMin
 
-  it('sem métodos', () => expect(tempo()).toBeCloseTo(13.5, 6))
+  it('sem métodos', () => expect(tempo()).toBeCloseTo(12.5, 6))
 
-  it('Dropset: p·et (+ reps das etapas)', () => {
-    // etapas 2×base(3)=10 → +20 reps; extra = 10·2 = 20 → 10 + (50+180+20)/60 = 10 + 250/60
+  it('Dropset: 10 s·et uma vez, na série que recebe as etapas (+ reps das etapas)', () => {
+    // as etapas ficam só na última série coberta: 2×base(3)=10 → +20 reps; extra = 10·2 = 20 → 10 + (50+120+20)/60 = 10 + 190/60
     expect(tempo({ metodo: 'Dropset', escopo: 'Últimas 2 séries', pausaInternaS: 10, etapas: 2 })).toBeCloseTo(
-      10 + 250 / 60,
+      10 + 190 / 60,
       6,
     )
   })
 
-  it('Rest-pause: p·(mini-séries) + mini-séries·(reps da mini-série || 3 s)', () => {
-    // blocos 2 (legado) = 1 mini-série: 20 + 3 = 23 → 10 + 233/60
-    expect(tempo({ metodo: 'Rest-pause', escopo: 'Últimas 2 séries', pausaInternaS: 20, blocos: 2 })).toBeCloseTo(10 + 233 / 60, 6)
-    // blocos 3 = 2 mini-séries, 5 reps cada: 40 + 10 = 50 → 10 + 260/60
-    expect(tempo({ metodo: 'Rest-pause', escopo: 'Últimas 2 séries', pausaInternaS: 20, blocos: 3, repsPorBloco: 5 })).toBeCloseTo(10 + 260 / 60, 6)
-    // adicional (legado) não conta: 40 + 6 = 46 → 10 + 256/60
-    expect(tempo({ metodo: 'Rest-pause', escopo: 'Últimas 2 séries', pausaInternaS: 20, blocos: 3, adicional: 99 })).toBeCloseTo(10 + 256 / 60, 6)
+  it('Rest-pause: [p·(mini-séries) + mini-séries·(reps da mini-série || 3 s)] em cada série coberta', () => {
+    // blocos 2 (legado) = 1 mini-série: 20 + 3 = 23 em cada uma das 2 últimas séries = 46 → 10 + (30+120+46)/60
+    expect(tempo({ metodo: 'Rest-pause', escopo: 'Últimas 2 séries', pausaInternaS: 20, blocos: 2 })).toBeCloseTo(10 + 196 / 60, 6)
+    // blocos 3 = 2 mini-séries, 5 reps cada: (40 + 10)·2 = 100 → 10 + 250/60
+    expect(tempo({ metodo: 'Rest-pause', escopo: 'Últimas 2 séries', pausaInternaS: 20, blocos: 3, repsPorBloco: 5 })).toBeCloseTo(10 + 250 / 60, 6)
+    // adicional (legado) não conta: (40 + 6)·2 = 92 → 10 + 242/60
+    expect(tempo({ metodo: 'Rest-pause', escopo: 'Últimas 2 séries', pausaInternaS: 20, blocos: 3, adicional: 99 })).toBeCloseTo(10 + 242 / 60, 6)
   })
 
-  it('Clusterset: só a pausa × (blocos − 1); as reps entram no total da série', () => {
-    // 3 × 4 = 12 reps nas 3 séries = 36; extra = 30·2 = 60 → 10 + (36+180+60)/60
-    expect(tempo({ metodo: 'Clusterset', pausaInternaS: 30, blocos: 3, repsPorBloco: 4 })).toBeCloseTo(10 + 276 / 60, 6)
-    // blocos 2 × 4 = 8 por série = 24; extra = 30 → 10 + 234/60
+  it('Clusterset: a pausa × (blocos − 1) em cada série coberta; as reps entram no total da série', () => {
+    // 3 × 4 = 12 reps nas 3 séries = 36; extra = 30·2 por série = 180 → 10 + (36+120+180)/60
+    expect(tempo({ metodo: 'Clusterset', pausaInternaS: 30, blocos: 3, repsPorBloco: 4 })).toBeCloseTo(10 + 336 / 60, 6)
+    // blocos 2 × 4 = 8 por série = 24; extra = 30·3 = 90 → 10 + 234/60
     expect(tempo({ metodo: 'Clusterset', pausaInternaS: 30, blocos: 2, repsPadrao: 6, repsPorBloco: 4 })).toBeCloseTo(10 + 234 / 60, 6)
     // blocos 1: nada a mais
-    expect(tempo({ metodo: 'Clusterset', pausaInternaS: 30, blocos: 1, adicional: 9 })).toBeCloseTo(13.5, 6)
+    expect(tempo({ metodo: 'Clusterset', pausaInternaS: 30, blocos: 1, adicional: 9 })).toBeCloseTo(12.5, 6)
   })
 
-  it('Circuito: pausa × (exercícios do grupo − 1); Biset/Triset/Superset: 0 extra', () => {
-    // 3 exercícios de 3×10, pausa 60: Circuito de 3 divide uma pausa (economiza 2): 10 + (90 + 3·60·1 + 20·2)/60
+  it('Circuito: pausa × (exercícios do grupo − 1) em cada rodada; Biset/Triset/Superset: 0 extra', () => {
+    // 3 exercícios de 3×10, pausa 60: o Circuito de 3 é um bloco (descansa 2 vezes, é o último): 10 + (90 + 2·60 + 20·2·3)/60
     const tres: Meso = { ...umEx, divisao: [[slot('A'), slot('B'), slot('C')]] }
     const circ = (pausaInternaS: number) => [1, 2, 3].map((exercicio) => met({ metodo: 'Circuito', exercicio, grupo: 1, pausaInternaS }))
-    expect(prescreverSessao({ ...tres, metodos: circ(20) }, 1, 1)!.tempoMin).toBeCloseTo(10 + 310 / 60, 6)
-    expect(prescreverSessao({ ...tres, metodos: circ(0) }, 1, 1)!.tempoMin).toBeCloseTo(10 + 270 / 60, 6)
+    expect(prescreverSessao({ ...tres, metodos: circ(20) }, 1, 1)!.tempoMin).toBeCloseTo(10 + 330 / 60, 6)
+    expect(prescreverSessao({ ...tres, metodos: circ(0) }, 1, 1)!.tempoMin).toBeCloseTo(10 + 210 / 60, 6)
     // campos legados não somam nada
-    expect(tempo({ metodo: 'Superset', pausaInternaS: 15, blocos: 1, adicional: 12 })).toBeCloseTo(13.5, 6)
-    expect(tempo({ metodo: 'Triset', pausaInternaS: 15, blocos: 2 })).toBeCloseTo(13.5, 6)
-    expect(tempo({ metodo: 'Biset', pausaInternaS: 15, blocos: 3, adicional: 10 })).toBeCloseTo(13.5, 6)
+    expect(tempo({ metodo: 'Superset', pausaInternaS: 15, blocos: 1, adicional: 12 })).toBeCloseTo(12.5, 6)
+    expect(tempo({ metodo: 'Triset', pausaInternaS: 15, blocos: 2 })).toBeCloseTo(12.5, 6)
+    expect(tempo({ metodo: 'Biset', pausaInternaS: 15, blocos: 3, adicional: 10 })).toBeCloseTo(12.5, 6)
   })
 
   it('extras somam todas as linhas ativas do treino', () => {
-    // Rest-pause blocos 2 (23) + Clusterset blocos 2, pausa 30 (30) = 53 → 10 + 263/60
+    // Rest-pause blocos 2 (23 × 2 séries) + Clusterset blocos 2, pausa 30 (30 × 3 séries) = 136 → 10 + (30+120+136)/60
     expect(
       tempo(
         { metodo: 'Rest-pause', escopo: 'Últimas 2 séries', pausaInternaS: 20, blocos: 2 },
-        { exercicio: 2, metodo: 'Clusterset', pausaInternaS: 30, blocos: 2 },
+        { metodo: 'Clusterset', pausaInternaS: 30, blocos: 2 },
       ),
-    ).toBeCloseTo(10 + 263 / 60, 6)
+    ).toBeCloseTo(10 + 286 / 60, 6)
+    // linha de método de um exercício que não está no treino não soma nada
+    expect(tempo({ exercicio: 2, metodo: 'Clusterset', pausaInternaS: 30, blocos: 2 })).toBeCloseTo(12.5, 6)
   })
 
   it('pares de Biset reduzem as pausas: 2 linhas → 1 par', () => {
-    // 2 exercícios de 3×10, pausa 60: sem biset = 10 + (60 + 3·60·2)/60 = 17
+    // 2 exercícios de 3×10, pausa 60: sem biset = 10 + (60 + 3·60 + 2·60)/60 = 16
     const dois: Meso = { ...umEx, divisao: [[slot('A'), slot('B')]] }
-    expect(prescreverSessao(dois, 1, 1)!.tempoMin).toBeCloseTo(17, 6)
-    // com 2 Biset (p=15, b=1, ad=0 → extra 0): pares = INT(2/2) = 1 → 10 + (60 + 3·60·1)/60 = 14
+    expect(prescreverSessao(dois, 1, 1)!.tempoMin).toBeCloseTo(16, 6)
+    // com 2 Biset (p=15, b=1, ad=0 → extra 0): um bloco de 3 rodadas → 10 + (60 + 2·60)/60 = 13
     const biset = { ...dois, metodos: [met({ grupo: 1, pausaInternaS: 15 }), met({ exercicio: 2, grupo: 1, pausaInternaS: 15 })] }
-    expect(prescreverSessao(biset, 1, 1)!.tempoMin).toBeCloseTo(14, 6)
+    expect(prescreverSessao(biset, 1, 1)!.tempoMin).toBeCloseTo(13, 6)
     // 3 linhas Biset → ainda 1 par; Biset inativo não conta
     const tres = { ...biset, metodos: [...biset.metodos, met({ exercicio: 2 }), met({ ativo: false })] }
-    expect(prescreverSessao(tres, 1, 1)!.tempoMin).toBeCloseTo(14, 6)
+    expect(prescreverSessao(tres, 1, 1)!.tempoMin).toBeCloseTo(13, 6)
   })
 
   describe('economia de pausa [DECIDIDO]: Biset/Superset/Triset/Circuito dividem uma pausa', () => {
-    // 4 exercícios de 3×10, pausa 60, sem extras: tempo = 10 + (120 + 3·60·(4 − econ))/60 = 12 + 3·(4 − econ)
+    // 4 exercícios de 3×10, pausa 60, sem extras: blocos = 4 − econ, cada um descansa 3 vezes menos o último descanso do
+    // treino: tempo = 10 + (120 + 60·(3·(4 − econ) − 1))/60 = 11 + 3·(4 − econ)
     const quatro: Meso = { ...umEx, divisao: [[slot('A'), slot('B'), slot('C'), slot('D')]] }
     const econ = (...metodos: Partial<AplicacaoMetodo>[]) =>
-      (12 + 12 - prescreverSessao({ ...quatro, metodos: metodos.map(met) }, 1, 1)!.tempoMin) / 3
+      (11 + 12 - prescreverSessao({ ...quatro, metodos: metodos.map(met) }, 1, 1)!.tempoMin) / 3
     const em = (metodo: AplicacaoMetodo['metodo'], pos: number[], extra: Partial<AplicacaoMetodo> = {}) =>
       pos.map((exercicio) => ({ metodo, exercicio, ...extra }))
 
@@ -465,7 +468,7 @@ describe('prescreverSessao — tempo da sessão', () => {
 })
 
 describe('prescreverSessao — pausa por exercício (Slot.pausaS)', () => {
-  // 2 exercícios de 3×10, pausa do meso 60: 10 + (60 + 3·60·2)/60 = 17
+  // 2 exercícios de 3×10, pausa do meso 60: 10 + (60 + 3·60 + 2·60)/60 = 16 (#386: o último não descansa no fim)
   const dois: Meso = {
     ...base,
     frequencia: 1,
@@ -474,32 +477,48 @@ describe('prescreverSessao — pausa por exercício (Slot.pausaS)', () => {
   }
   const tempo = (m: Meso) => prescreverSessao(m, 1, 1)!.tempoMin
 
-  it('sem pausaS nos slots: igual ao de hoje', () => expect(tempo(dois)).toBeCloseTo(17, 6))
+  it('sem pausaS nos slots: igual ao de hoje', () => expect(tempo(dois)).toBeCloseTo(16, 6))
   it('pausaS do slot substitui a do meso naquele exercício', () => {
     const m = { ...dois, divisao: [[{ ...slot('A'), pausaS: 120 }, slot('B')]] }
-    // 10 + (60 + 3·(120 + 60))/60 = 10 + 600/60 = 20
-    expect(tempo(m)).toBeCloseTo(20, 6)
+    // 10 + (60 + 3·120 + 2·60)/60 = 10 + 540/60 = 19
+    expect(tempo(m)).toBeCloseTo(19, 6)
   })
   it('pausaS 0 no slot vale (sem descanso), não cai na do meso', () => {
     const m = { ...dois, divisao: [[{ ...slot('A'), pausaS: 0 }, slot('B')]] }
-    // 10 + (60 + 3·(0 + 60))/60 = 14
-    expect(tempo(m)).toBeCloseTo(14, 6)
+    // 10 + (60 + 3·0 + 2·60)/60 = 13
+    expect(tempo(m)).toBeCloseTo(13, 6)
   })
   it('troca da semana leva a própria pausaS', () => {
     const m = { ...dois, trocas: { '1-1-2': { ...slot('B2'), pausaS: 30 } } }
-    // 10 + (60 + 3·(60 + 30))/60 = 15.5
-    expect(tempo(m)).toBeCloseTo(15.5, 6)
+    // 10 + (60 + 3·60 + 2·30)/60 = 15
+    expect(tempo(m)).toBeCloseTo(15, 6)
   })
-  it('com biset, a economia de pausa segue valendo (pela pausa média)', () => {
+  it('com biset, o bloco descansa uma vez por rodada (pela maior pausa do bloco)', () => {
     const m = {
       ...dois,
       divisao: [[{ ...slot('A'), pausaS: 120 }, slot('B')]],
       metodos: [met({ metodo: 'Biset', grupo: 1 }), met({ metodo: 'Biset', exercicio: 2, grupo: 1 })],
     }
-    // pausas = 3 · (120 + 60)/2 · (2 − 1) = 270 → 10 + (60 + 270 + extras)/60
+    // sem biset: 19; com biset: um bloco de 3 rodadas com a pausa de 120 → 10 + (60 + 2·120)/60 = 15
     const sem = tempo({ ...m, metodos: [] })
-    expect(sem).toBeCloseTo(20, 6)
-    expect(tempo(m)).toBeLessThan(sem)
+    expect(sem).toBeCloseTo(19, 6)
+    expect(tempo(m)).toBeCloseTo(15, 6)
+  })
+  it('biset em posições não seguidas vem na primeira posição: o último bloco é o exercício isolado do meio', () => {
+    const m = {
+      ...dois,
+      divisao: [[{ ...slot('A'), pausaS: 120 }, { ...slot('B'), pausaS: 30 }, { ...slot('C'), pausaS: 120 }]],
+      metodos: [met({ metodo: 'Biset', grupo: 1 }), met({ metodo: 'Biset', exercicio: 3, grupo: 1 })],
+    }
+    // ordem de execução: [A+C] (3 rodadas de 120) e depois B (último: 2 pausas de 30) → 10 + (90 + 3·120 + 2·30)/60 = 18,5
+    expect(tempo(m)).toBeCloseTo(18.5, 6)
+  })
+  it('Dropset: duas linhas na mesma série contam as etapas que a série recebe', () => {
+    const m = { ...dois, metodos: [met({ metodo: 'Dropset', escopo: 'Últimas 2 séries', etapas: 2 }), met({ metodo: 'Dropset', escopo: 'Todas as séries', etapas: 1 })] }
+    const s = prescreverSessao(m, 1, 1)!
+    const umaLinha = prescreverSessao({ ...m, metodos: [m.metodos[0]] }, 1, 1)!
+    expect(s.exercicios[0].drops.length).toBe(umaLinha.exercicios[0].drops.length)
+    expect(s.tempoMin).toBeCloseTo(umaLinha.tempoMin, 6)
   })
 })
 
@@ -519,8 +538,8 @@ describe('prescreverSessao — pausa dos principais (Meso.pausaPrincipaisS)', ()
   it('posições 1–2 usam pausaPrincipaisS; 3+ a do meso; tempo soma cada uma', () => {
     const s = sessao({ ...tres, pausaPrincipaisS: 120 })
     expect(s.exercicios.map((e) => e.pausaS)).toEqual([120, 120, 60])
-    // 10 + (90 + 3·(120+120+60))/60 = 10 + 990/60 = 26,5
-    expect(s.tempoMin).toBeCloseTo(26.5, 6)
+    // 10 + (90 + 3·120 + 3·120 + 2·60)/60 = 10 + 930/60 = 25,5
+    expect(s.tempoMin).toBeCloseTo(25.5, 6)
   })
   it('pausa do slot vence a dos principais (inclusive 0)', () => {
     const s = sessao({ ...tres, pausaPrincipaisS: 120, divisao: [[{ ...slot('A'), pausaS: 0 }, slot('B'), { ...slot('C'), pausaS: 30 }]] })

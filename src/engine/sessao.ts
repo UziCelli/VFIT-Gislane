@@ -26,8 +26,10 @@ const TAMANHO: Record<string, number> = { Biset: 2, Triset: 3, Superset: 0, Circ
 
 // §8 — segundos extras de uma linha de método (AvTempo). Circuito e conjugados ficam de fora: o tempo deles vem do grupo (abaixo).
 const SEGUNDOS_POR_DROP = 10 // troca de carga sem descanso, por etapa do Dropset (estimativa fixa)
+// Estimativa do tempo (#386): 1 s por repetição dinâmica até calibrar com a duração real dos treinos (decisão do Celli, 13/12/2026).
+export const SEGUNDOS_POR_REP = 1
+export const AQUECIMENTO_MIN = 10 // parte fixa do treino (aquecimento e preparação)
 function extraTempo(m: AplicacaoMetodo): number {
-  if (m.metodo === 'Dropset') return SEGUNDOS_POR_DROP * (m.etapas ?? 0)
   if (m.metodo === 'Rest-pause') {
     const k = miniSeries(m)
     return k * (m.pausaInternaS ?? PAUSA_REST_PAUSE_S) + k * (m.repsPorBloco || REPS_MINI_SERIE)
@@ -230,32 +232,56 @@ export function prescreverSessao(meso: Meso, semana: number, treino: number): Se
     return { pos, slot, n, reps, ...(polimento && { polimento: polimento.degraus, ...(polimento.folga != null && { folgaPolimento: polimento.folga }) }), repsBase: Array.from({ length: n }, (_, k) => base(k + 1)), rotulo, cargaSugerida, pausaS, drops }
   })
 
-  // §8 — tempo
+  // §8 — tempo (#386). Estimativa, não promessa: aquecimento fixo + execução + descansos de cada exercício + extras dos métodos.
   const series = Math.max(0, ...exercicios.map((e) => e.n))
-  // [DECIDIDO] exercícios do mesmo grupo dividem uma pausa só: com `grupo`, economiza (posições − 1);
-  // sem `grupo`, agrupa por método em blocos de 2 (Biset), 3 (Triset) ou todos (Superset, 4+ exercícios, e Circuito).
-  const grupos = new Map<string, Set<number>>()
+  // Blocos de descanso: exercícios do mesmo grupo dividem os descansos. Com `grupo`, o grupo todo é um bloco;
+  // sem `grupo`, blocos de 2 (Biset), 3 (Triset) ou todos (Superset e Circuito), pelas posições em ordem.
+  const posGrupos = new Map<string, Set<number>>()
   for (const m of doTreino) {
     if (!(m.metodo in TAMANHO)) continue
     const chave = `${m.metodo}|${m.grupo ?? ''}`
-    grupos.set(chave, (grupos.get(chave) ?? new Set()).add(m.exercicio))
+    posGrupos.set(chave, (posGrupos.get(chave) ?? new Set()).add(m.exercicio))
   }
-  let economizados = 0
-  for (const [chave, pos] of grupos) {
+  const blocoDe = new Map<number, number>() // posição -> bloco
+  const circuitos: { posicoes: number[]; pausaInterna: number }[] = []
+  let blocos = 0
+  for (const [chave, set] of posGrupos) {
     const [metodo, grupo] = chave.split('|')
-    const t = grupo || !TAMANHO[metodo] ? pos.size : TAMANHO[metodo]
-    economizados += Math.floor(pos.size / t) * (t - 1)
+    const pos = [...set].filter((p) => p >= 1 && p <= exercicios.length && !blocoDe.has(p)).sort((a, b) => a - b)
+    const t = grupo || !TAMANHO[metodo] ? pos.length : TAMANHO[metodo]
+    for (let i = 0; t > 1 && i + t <= pos.length; i += t) {
+      const bloco = pos.slice(i, i + t)
+      for (const p of bloco) blocoDe.set(p, blocos)
+      blocos++
+      if (metodo === 'Circuito') {
+        const linha = doTreino.find((m) => m.metodo === 'Circuito' && bloco.includes(m.exercicio) && m.pausaInternaS != null)
+        circuitos.push({ posicoes: bloco, pausaInterna: linha?.pausaInternaS ?? PAUSA_CIRCUITO_S })
+      }
+    }
   }
-  const somaReps = exercicios.reduce((s, e) => s + e.reps.reduce((a, r) => a + r, 0), 0)
-  // Circuito: pausa entre os exercícios do grupo (uma pausa a menos que o número de exercícios).
-  const pausaCircuito = new Map<string, number>()
-  for (const m of doTreino) if (m.metodo === 'Circuito' && !pausaCircuito.has(m.grupo?.toString() ?? '')) pausaCircuito.set(m.grupo?.toString() ?? '', m.pausaInternaS ?? PAUSA_CIRCUITO_S)
-  const extraCircuito = [...pausaCircuito].reduce((s, [g, p]) => s + p * Math.max(0, (grupos.get(`Circuito|${g}`)?.size ?? 0) - 1), 0)
-  const extras = doTreino.reduce((s, m) => s + extraTempo(m), 0) + extraCircuito
-  // A pausa de cada exercício é a do slot, senão a dos principais (pos 1–2), senão a do meso; a economia usa a pausa média.
-  const somaPausas = exercicios.reduce((s, e) => s + e.pausaS, 0)
-  const pausas = exercicios.length ? series * (somaPausas / exercicios.length) * Math.max(0, exercicios.length - economizados) : 0
-  const tempoMin = 10 + (somaReps + pausas + extras) / 60
+  // Exercício fora de grupo é um bloco só dele. Cada bloco descansa uma vez por rodada com a maior pausa dos seus
+  // exercícios; o descanso depois da última rodada é a troca para o próximo bloco, e o último bloco do treino não tem.
+  // Ordem de execução: o bloco vem na primeira posição de um membro (como `Treino.tsx` exibe; Biset 1 e 3 vem antes da 2).
+  const porBloco = new Map<number, { rodadas: number; pausa: number; ordem: number }>()
+  exercicios.forEach((e, i) => {
+    const b = blocoDe.get(e.pos) ?? blocos + i
+    const atual = porBloco.get(b)
+    porBloco.set(b, { rodadas: Math.max(atual?.rodadas ?? 0, e.n), pausa: Math.max(atual?.pausa ?? 0, e.pausaS), ordem: Math.min(atual?.ordem ?? i, i) })
+  })
+  const comSeries = [...porBloco.values()].filter((b) => b.rodadas > 0)
+  const ultimo = Math.max(-1, ...comSeries.map((b) => b.ordem))
+  const pausas = comSeries.reduce((s, b) => s + (b.rodadas - (b.ordem === ultimo ? 1 : 0)) * b.pausa, 0)
+  // Execução: SEGUNDOS_POR_REP por repetição (na isometria o número já é segundos). Calibrar com treinos reais (#386).
+  const somaReps = exercicios.reduce((s, e) => s + e.reps.reduce((a, r) => a + r, 0) * (isometrico(e.slot) ? 1 : SEGUNDOS_POR_REP), 0)
+  // Circuito: pausa entre os exercícios do bloco em cada rodada. Rest-pause e Clusterset: em cada série coberta.
+  // Dropset: SEGUNDOS_POR_DROP por etapa realmente prescrita (`e.drops`; duas linhas na mesma série valem pelo maior nº de etapas).
+  const extraCircuito = circuitos.reduce((s, c) => s + c.pausaInterna * Math.max(0, c.posicoes.length - 1) * Math.max(0, ...c.posicoes.map((p) => exercicios[p - 1]?.n ?? 0)), 0)
+  const extras = doTreino.reduce((s, m) => {
+    const n = exercicios[m.exercicio - 1]?.n ?? 0
+    const vezes = Array.from({ length: n }, (_, k) => k + 1).filter((k) => cobre(m, k, n)).length
+    return s + extraTempo(m) * vezes
+  }, 0) + extraCircuito + exercicios.reduce((s, e) => s + e.drops.length * SEGUNDOS_POR_DROP, 0)
+  const tempoMin = AQUECIMENTO_MIN + (somaReps + pausas + extras) / 60
 
   return { semana, treino, inicioSemana, pausaS: meso.pausaS, series, exercicios, tempoMin }
 }

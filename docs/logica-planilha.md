@@ -67,26 +67,24 @@ Sufixos: Todas → ` [todas]` · Série específica → ` [S{serie}]` · Primeir
 Ex.: `Dropset [últimas 2]; Biset [todas]`.
 
 ## 8. Tempo da sessão (min) — coluna `Q`
+**[MUDADO NO APP, #386]** A planilha faz `10 + (Σ reps + nSeries · pausaS · nExercicios + extraMetodos) / 60`, com o maior nº de séries e uma pausa média. O app conta o descanso de cada exercício:
 ```
-tempo = 10 + ( Σ reps de todas as colunas da sessão
-             + nSeries · pausaS · max(0, nExercicios − economizados)
-             + extraMetodos(semana, treino) ) / 60
+tempo = 10 + ( Σ reps · 1 s
+             + Σ blocos ( rodadas · maior pausa do bloco )   // o último bloco do treino: rodadas − 1
+             + extraMetodos ) / 60
 ```
-- `nSeries` = maior nº de séries da sessão (cabeçalho `MAX(D4:I4)`, que na planilha olha só o 1º exercício — no app use o maior `n` entre os exercícios).
-- `nExercicios` = posições preenchidas. A planilha usa `paresBiset = INT(nº de linhas Biset ativas da semana+treino / 2)` (bloco "EXTRAS"); o app troca por `economizados` (abaixo).
-- As reps entram como segundos (≈1 s por rep) — manter.
-- **[APP]** `pausaS` na fórmula = pausa média dos exercícios da sessão; a de cada exercício é a do slot, senão `pausaPrincipaisS` nas posições 1–2, senão a `pausaS` do meso (devolvida em `ExercicioPrescrito.pausaS`).
-- `extraMetodos` (`AvTempo`) = soma por linha ativa da semana+treino, com `p = pausaInternaS`, `b = blocos`, `et = etapas`. [MUDADO NO APP] não usa mais `adicional` nem `cargaEtapa`:
-  - Clusterset: `p·(b−1)` (as reps já entram no total da série, §5). **[CORRIGIDO]** a planilha testa `"Cluster"`, nome que não existe na lista, e cai na regra genérica.
-  - Dropset: `10 s · et` (constante: troca de carga sem descanso).
-  - Rest-pause: `k = max(1, b−1)` mini-séries; `p·k + k·(repsPorBloco || 3 s)`.
-  - Circuito: `p·(exercícios do grupo − 1)`, uma vez por grupo.
-  - Biset, Triset, Superset: 0.
-- `economizados` **[DECIDIDO pelo Victor]** — exercícios do mesmo grupo dividem uma pausa só (Biset, Superset, Triset e Circuito):
-  - Considera só linhas ativas da semana+treino com método ∈ {Biset, Superset, Triset, Circuito}, contando **posições distintas** (a mesma posição listada duas vezes conta uma).
-  - Linhas com `grupo`: agrupa por (método, grupo); cada grupo economiza `posições − 1`.
-  - Linhas sem `grupo`: agrupa por método; `tamanho` = 2 (Biset), 3 (Triset); economiza `INT(posições / tamanho) · (tamanho − 1)`. **[DECIDIDO pelo Victor]** Superset (4 ou mais exercícios seguidos) e Circuito: `tamanho` = todas as posições, economiza `posições − 1`.
-  - `economizados` = soma dos grupos. Mantém o comportamento da planilha para Biset (2 linhas → 1).
+- **Bloco** = exercício sozinho, ou exercícios do mesmo grupo (Biset, Triset, Superset, Circuito) que descansam juntos. Linhas com `grupo`: o grupo é o bloco. Sem `grupo`: posições distintas em ordem, em blocos de 2 (Biset), 3 (Triset) ou todas (Superset e Circuito). **[DECIDIDO pelo Victor]** exercícios do mesmo grupo dividem a pausa.
+- **Ordem dos blocos** = a de execução: o bloco vem na primeira posição de um membro (Biset nas posições 1 e 3 vem antes da 2), como a tela do aluno mostra.
+- **Rodadas** = maior nº de séries entre os exercícios do bloco. O bloco descansa uma vez por rodada; essa pausa também é a transição para o próximo exercício. Depois da última série do treino não há descanso (a planilha contava).
+- **Pausa** de cada exercício = a do slot, senão `pausaPrincipaisS` nas posições 1–2, senão a `pausaS` do meso (`ExercicioPrescrito.pausaS`). No bloco vale a maior.
+- **Execução** = 1 s por repetição (`SEGUNDOS_POR_REP`; na isometria o número já é segundos). **[DECIDIDO pelo Celli, 13/12/2026]** manter 1 s até calibrar com a duração real dos treinos.
+- **10 min** fixos de aquecimento e preparação (`AQUECIMENTO_MIN`).
+- `extraMetodos` (`AvTempo`), com `p = pausaInternaS`, `b = blocos`, `et = etapas`, contado só se o exercício está no treino:
+  - Clusterset: `p·(b−1)` por série (as reps já entram no total da série, §5). **[CORRIGIDO]** a planilha testa `"Cluster"`, nome que não existe na lista.
+  - Dropset: `10 s` por etapa prescrita (`drops`; as etapas ficam numa série só e duas linhas na mesma série valem pelo maior `et`, §5).
+  - Rest-pause: `k = max(1, b−1)` mini-séries; `p·k + k·(repsPorBloco || 3 s)` por série.
+  - Circuito: `p·(exercícios do bloco − 1)` por rodada.
+  - Biset, Triset, Superset: 0 (o ganho vem do descanso dividido).
 
 ## 9. Registro do aluno
 - Por treino: `realizado` (checkbox) + carga (kg) de cada série/etapa (`J:O`).

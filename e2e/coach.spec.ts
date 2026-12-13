@@ -113,10 +113,10 @@ test('fluxo completo do painel do coach', async ({ page }) => {
   await test.step('semana 1 mostra o tempo estimado do treino 1', async () => {
     await page.evaluate((i) => { location.hash = `/meso/${i}/semana/1` }, page.url().split('/meso/')[1].split('/')[0])
     await page.waitForURL(/#\/meso\/.+\/semana\/1/)
-    // A URL muda antes da tela: sem esperar a visão da semana, o editor (que também tem tabelas e "30 min") ainda estava montado.
+    // A URL muda antes da tela: sem esperar a visão da semana, o editor (que também tem tabelas e "28 min") ainda estava montado.
     await expect(page.getByRole('button', { name: 'Editar meso' })).toBeVisible()
 
-    await expect(page.getByText(/^30 min$/).first()).toBeVisible()
+    await expect(page.getByText(/^28 min$/).first()).toBeVisible()
 
     await page.screenshot({ path: 'test-results/prints/03-semana.png' })
   })

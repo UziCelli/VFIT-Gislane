@@ -39,3 +39,47 @@ export function blocosHistorico(mesos: MesoEvolucao[], registros: RegistroEvoluc
       }
     })
 }
+
+// Semanas em faixas curtas: [3, 4, 5, 8] -> "S3–S5, S8".
+export function faixasSemanas(semanas: number[]): string {
+  const ws = [...new Set(semanas)].sort((a, b) => a - b)
+  const partes: string[] = []
+  for (let i = 0; i < ws.length; i++) {
+    let j = i
+    while (j + 1 < ws.length && ws[j + 1] === ws[j] + 1) j++
+    partes.push(i === j ? `S${ws[i]}` : `S${ws[i]}–S${ws[j]}`)
+    i = j
+  }
+  return partes.join(', ')
+}
+
+export type OpEscopo =
+  | { modo: 'prog'; de: number; ate: number; pausas: number[] }
+  | { modo: 'red'; de: number; ate: number }
+  | { modo: 'pol'; semanas: number[]; referencias?: Record<number, number> }
+
+const intervalo = (de: number, ate: number) => Array.from({ length: Math.max(0, ate - de + 1) }, (_, i) => de + i)
+
+// Linha "o que Aplicar muda" do Ajustar volume, com as mesmas regras do motor (a semana 1 nunca muda):
+// progressão = S(de)…S(ate), cada uma a partir da anterior; redução = de S(de) até o fim (volta gradual e retomada);
+// polimento = semanas marcadas, cada bloco seguido a partir da semana normal antes dele (`referencias`, da prévia).
+export function escopoAjuste(op: OpEscopo, total: number, onde: string): string {
+  let semanas: number[]
+  let bases: number[]
+  let pausa = ''
+  if (op.modo === 'pol') {
+    semanas = [...new Set(op.semanas)].filter((w) => w >= 2 && w <= total).sort((a, b) => a - b)
+    const inicios = semanas.filter((w) => !semanas.includes(w - 1))
+    bases = inicios.map((w) => op.referencias?.[w] ?? w - 1)
+  } else {
+    const de = Math.max(op.de, 2)
+    semanas = intervalo(de, op.modo === 'prog' ? Math.min(op.ate, total) : total)
+    bases = [de - 1]
+    if (op.modo === 'prog') {
+      const p = op.pausas.filter((w) => semanas.includes(w))
+      if (p.length) pausa = ` · pausa ${faixasSemanas(p)}`
+    }
+  }
+  if (!semanas.length) return 'Nenhuma semana a mudar.'
+  return `Muda ${faixasSemanas(semanas)}${pausa} · ${onde} · base: ${[...new Set(bases)].sort((a, b) => a - b).map((w) => `S${w}`).join(', ')}`
+}

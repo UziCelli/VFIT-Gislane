@@ -16,7 +16,7 @@ import { docParaMesoSeguro, type MesoSalvo } from '../../../lib/conversores'
 import type { RegistroEvolucao } from '../../../lib/evolucao'
 import GraficoVolume from './GraficoVolume'
 import GraficoVolumeHistorico from './GraficoVolumeHistorico'
-import { blocosHistorico, resumo } from './resumoVolume'
+import { blocosHistorico, escopoAjuste, resumo } from './resumoVolume'
 import { Botao, campoBase, Cartao, CampoNumero } from '../../../ui'
 
 type Modo = 'prog' | 'red' | 'pol'
@@ -182,6 +182,18 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
     if (limite && pior > limite && !confirm(`Vai passar do tempo limite: treino previsto ${fmtMin(pior)} (limite ${limite}). Aplicar mesmo assim?`)) return
     onAtualizar({ ...previa.novo, receita: previa.novo.receita, progressaoExercicio: previa.novo.progressaoExercicio ?? {} }) // `receita` explícito: some do editor quando não há
   }
+
+  // Uma linha antes de aplicar: quais semanas, onde e a partir de qual semana.
+  const ondeTexto = onde === 'fisio' && proposta
+    ? `${proposta.slotIds.length} ${proposta.slotIds.length === 1 ? 'exercício' : 'exercícios'} da proposta Físio`
+    : onde === 'todos' ? 'todos os treinos' : onde === 'treino' ? `só o T${treino}` : `só ${slots.find((x) => x.slotId === slotId)?.nome ?? 'o exercício'} (T${treino})`
+  const escopo = escopoAjuste(
+    modo === 'prog' ? { modo, de: +de, ate: +ate, pausas }
+      : modo === 'red' ? { modo, de: +de, ate: +ate }
+        : { modo, semanas: semPol, referencias: Object.fromEntries(previa.pol.map((p) => [p.semana, p.semanaReferencia])) },
+    meso.semanas,
+    ondeTexto,
+  )
 
   const sel = `${campoBase} w-full px-2 py-1.5`
   const rot = 'grid gap-1 text-sm text-slate-400'
@@ -372,6 +384,9 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
         </tbody>
       </table>
       {previa.ignorados > 0 && <p className="mt-3 text-xs text-slate-400">{previa.ignorados} {previa.ignorados === 1 ? 'exercício personalizado não foi alterado' : 'exercícios personalizados não foram alterados'}.</p>}
+      <p className={`mt-3 text-sm ${previa.igual ? 'text-slate-400' : ''}`} data-testid="escopo-ajuste" aria-live="polite">
+        {previa.igual ? 'Nada muda com essas opções.' : escopo}
+      </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Botao tipo="primario" disabled={previa.igual || (modo !== 'pol' && !historicoPronto && Object.keys(meso.polimentos ?? {}).length > 0)} onClick={aplicar}>
           Aplicar alterações

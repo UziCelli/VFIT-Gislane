@@ -57,7 +57,9 @@ export default function GraficoVolume({ antes, depois, analise }: { antes: numbe
   const detalhe = (i: number) => {
     const varSem = i > 0 && depois[i - 1] > 0 ? `, ${sinal((depois[i] / depois[i - 1] - 1) * 100)} sobre a S${i}` : ''
     const ant = mudou && antes[i] !== depois[i] ? ` · hoje: ${antes[i]}` : ''
-    return `S${i + 1}: ${depois[i]} movimentos${varSem}${ant}`
+    // Em "% da S1" a leitura mostra também o ponto do gráfico, para bater com o eixo.
+    const daS1 = escala === 'pct' && i > 0 && depois[0] > 0 ? ` · ${sinal(serie[i])} da S1` : ''
+    return `S${i + 1}: ${depois[i]} movimentos${varSem}${daS1}${ant}`
   }
   const ritmo = analise.ritmo && RITMO[analise.ritmo]
 

@@ -1,18 +1,13 @@
-import { IcBateria, IcFisio, IcLua, IcMaca, IcRaio, type Icone } from '../../icones'
+import { IcFisio } from '../../icones'
 import { PERGUNTAS_CHECKIN, somaRecuperacao, type Checkin } from '../../lib/checkin'
 import { faixaMedia, faixaNota, palavraFaixa, rotuloCampo, type Faixa, type LinhaResumo, type ResumoCheckins, type Tendencia } from '../../lib/historicoAluno'
 import { Cartao } from '../../ui'
+import { COR_FAIXA, ICONE_CHECKIN, NEUTRO } from '../fisio/visualCheckin'
 
 // Check-in do aluno na tela do coach, mais visual (pedido do Victor, 13/12/2026): cada nota com ícone, cor e palavra.
 // Verde = bom, amarelo = atenção, vermelho = ruim, sempre com a palavra junto (nunca só cor). Escala 1 = ruim e 5 = ótimo
 // em todas as perguntas: no estresse, nota baixa é estresse ALTO (vermelho). Sem Firebase aqui: testável sem navegador.
-const COR: Record<Faixa, { chip: string; texto: string; fundo: string; barra: string }> = {
-  baixa: { chip: 'bg-red-500/20 text-red-300', texto: 'text-red-300', fundo: 'bg-red-500/15 text-red-300', barra: 'bg-red-400' },
-  media: { chip: 'bg-amber-500/20 text-amber-200', texto: 'text-amber-200', fundo: 'bg-amber-500/15 text-amber-200', barra: 'bg-amber-300' },
-  boa: { chip: 'bg-emerald-500/20 text-emerald-300', texto: 'text-emerald-300', fundo: 'bg-emerald-500/15 text-emerald-300', barra: 'bg-emerald-400' },
-}
-const NEUTRO = { texto: 'text-slate-400', fundo: 'bg-slate-800 text-slate-400' }
-export const ICONE_CHECKIN: Record<LinhaResumo['id'], Icone> = { recuperacao: IcFisio, sono: IcLua, estresse: IcRaio, cansaco: IcBateria, alimentacao: IcMaca }
+const COR = COR_FAIXA
 const TENDENCIA: Record<Exclude<Tendencia, null>, [string, string]> = {
   melhorou: ['↑ melhorou', 'text-emerald-300'],
   piorou: ['↓ piorou', 'text-red-300'],

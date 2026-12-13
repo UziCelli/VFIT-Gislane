@@ -4,6 +4,7 @@ import { useSemInternet } from '../../lib/hooks'
 import { avisarCoach } from '../../lib/push'
 import { checkinValido, MAX_COMENTARIO, PERGUNTAS_CHECKIN, type CampoCheckin, type CheckinForm, type SessaoCheckin } from '../../lib/checkin'
 import { checkinJaExiste, registrarCheckin } from './acoesFisio'
+import PerguntaCheckin from './PerguntaCheckin'
 import RelatarDor from './RelatarDor'
 import { useCheckins } from './useCheckins'
 import { useDores } from './useDores'
@@ -91,12 +92,8 @@ export default function CheckinFim({ uid, exercicios, sessao, slots, momento = '
         <button type="button" aria-pressed={dor24h === false} className={`${chip(dor24h === false)} flex-1`} onClick={() => setDor24h(false)}>Não passou</button>
       </div>
     </fieldset>}
-    {PERGUNTAS_CHECKIN.map((p) => <fieldset key={p.id}><legend className="mb-1 text-sm">{t.checkinPergunta(p.id, p.rotulo)}</legend>
-      <div className="grid grid-cols-5 gap-2">
-        {[1, 2, 3, 4, 5].map((v) => <button key={v} type="button" aria-pressed={n[p.id as CampoCheckin] === v} aria-label={`${p.rotulo} ${v}`} className={`${chip(n[p.id as CampoCheckin] === v)} min-h-12 px-0 text-base`} onClick={() => setN((x) => ({ ...x, [p.id]: v }))}>{v}</button>)}
-      </div>
-      <div className="mt-1 flex justify-between text-xs text-slate-400"><span>1 · {p.ruim}</span><span>5 · {p.bom}</span></div>
-    </fieldset>)}
+    {PERGUNTAS_CHECKIN.map((p) => <PerguntaCheckin key={p.id} id={p.id} rotulo={p.rotulo} legenda={t.checkinPergunta(p.id, p.rotulo)} ruim={p.ruim} bom={p.bom}
+      valor={n[p.id as CampoCheckin]} escolher={(v) => setN((x) => ({ ...x, [p.id]: v }))} />)}
     <label className="block text-sm">{t.checkinComentario}
       <textarea maxLength={MAX_COMENTARIO} rows={2} className={`${campoBase} mt-1 w-full p-3`} value={comentario} onChange={(e) => setComentario(e.target.value)} />
     </label>

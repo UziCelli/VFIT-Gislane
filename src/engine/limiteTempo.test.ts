@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cortesDeTempo, limitarPorTempo, tempoDoPlano } from './limiteTempo'
-import { aplicarNaBase, linhasDaTrava, mesosIguais, validarReceita } from './receita'
+import { aplicarNaBase, linhasDaTrava, mesosIguais, removerDaReceita, validarReceita } from './receita'
 import { linhaPrescrita } from './sessao'
 import type { AlvoVolume, Meso, OpReceita, Slot } from './tipos'
 import { personalizadosIgnorados, progressaoAutomatica } from './volume'
@@ -145,6 +145,22 @@ describe('trava de tempo na receita', () => {
     expect(soma(linha(a, 4, 'C'))).toBeLessThan(soma(linha(a, 3, 'C')))
     expect(personalizadosIgnorados(a, todos, linhasDaTrava(a))).toBe(0)
     expect(validarReceita(a)).toBe(a)
+  })
+
+  it('tirar a operação com trava devolve as linhas ao normal', () => {
+    const a = aplicarNaBase(m, prog({ tempo: limite }))
+    expect(a.progressaoExercicio?.C).toBeDefined()
+    const r = removerDaReceita(a, 0)
+    expect(r.receita).toBeUndefined()
+    expect(r.progressaoExercicio?.C).toBeUndefined()
+    expect(r.progressao).toEqual(m.progressao)
+  })
+
+  it('trocar a operação com trava por uma sem trava volta à progressão de sempre', () => {
+    const a = aplicarNaBase(aplicarNaBase(m, prog({ tempo: limite })), prog())
+    expect(a.receita?.ops).toHaveLength(1)
+    expect(a.progressaoExercicio).toEqual(sem.progressaoExercicio)
+    expect(linhasDaTrava(a)).toEqual([])
   })
 })
 

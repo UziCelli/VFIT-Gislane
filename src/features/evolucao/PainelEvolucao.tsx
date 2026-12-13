@@ -18,6 +18,7 @@ import { mesoAtual } from '../aluno/mesoAtual'
 import { fmt } from '../coach/semana/format'
 import { pontosRm, rirMedio, tendenciaRm } from '../../lib/rmEvolucao'
 import BotaoCompartilhar from './BotaoCompartilhar'
+import MesoSemTreinos from './MesoSemTreinos'
 import GraficoVolumeHistorico from '../coach/meso/GraficoVolumeHistorico'
 import { blocosHistorico } from '../coach/meso/resumoVolume'
 import { IcMedalha } from '../../icones'
@@ -133,6 +134,14 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
       <main className={base}>
         {cabeca(false)}
         <Centro>Carregando…</Centro>
+      </main>
+    )
+  // "Este meso" num meso novo (sem treino ainda): o seletor fica à vista para voltar a "Tudo".
+  if (p.totalTreinos === 0 && soMeso)
+    return (
+      <main className={base}>
+        {cabeca(true)}
+        <MesoSemTreinos coach={coach} semInternet={semInternet} verTudo={() => setSoMeso(false)} />
       </main>
     )
   if (p.totalTreinos === 0)

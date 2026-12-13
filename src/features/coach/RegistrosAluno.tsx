@@ -3,38 +3,18 @@ import { useMemo } from 'react'
 import type { Usuario } from '../../lib/acesso'
 import { diaSP } from '../../lib/acesso'
 import { rotuloCardio, type CardioDoc } from '../../lib/cardio'
-import { PERGUNTAS_CHECKIN, somaRecuperacao } from '../../lib/checkin'
 import { db } from '../../lib/firebase'
-import { faixaNota, resumoCardio, resumoCheckins, rotuloCampo, type Faixa, type LinhaResumo, type Tendencia } from '../../lib/historicoAluno'
+import { resumoCardio, resumoCheckins } from '../../lib/historicoAluno'
 import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet } from '../../lib/hooks'
 import { Aviso, Cartao, Pagina } from '../../ui'
 import { BotaoVoltar } from '../../voltar'
 import { useCheckins } from '../fisio/useCheckins'
+import { LinhaCheckin, MediasCheckin } from './CheckinVisual'
 
 // Histórico do aluno para o coach (01/12/2026): check-ins (médias de 4 semanas e tendência) e cardio (minutos por semana).
-// Faixa da nota sempre com a palavra junto (nunca só cor): baixa, média, boa.
-const COR_FAIXA: Record<Faixa, string> = { baixa: 'bg-red-500/20 text-red-300', media: 'bg-amber-500/20 text-amber-200', boa: 'bg-emerald-500/20 text-emerald-300' }
-const TEXTO_TENDENCIA: Record<Exclude<Tendencia, null>, [string, string]> = {
-  melhorou: ['↑ melhorou', 'text-emerald-300'],
-  piorou: ['↓ piorou', 'text-red-300'],
-  igual: ['= estável', 'text-slate-400'],
-}
+// Visual do check-in (cores, ícones, palavras) em CheckinVisual.tsx.
 const dataCurta = (dia: number) => new Date(dia * 86_400_000).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'UTC' })
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
-
-function Nota({ campo, n }: { campo: string; n: number }) {
-  const f = faixaNota(n)
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${COR_FAIXA[f]}`}>{campo} {n}</span>
-}
-
-function LinhaMedia({ l }: { l: LinhaResumo }) {
-  const t = l.tendencia && TEXTO_TENDENCIA[l.tendencia]
-  return <li className="flex min-h-11 items-center gap-3 py-1">
-    <span className={`flex-1 text-sm ${l.id === 'recuperacao' ? 'font-bold' : ''}`}>{l.rotulo}</span>
-    <span className="text-sm font-semibold tabular-nums">{l.media == null ? '—' : `${l.media.toLocaleString('pt-BR')}/${l.max}`}</span>
-    <span className={`w-24 text-right text-xs ${t ? t[1] : 'text-slate-500'}`}>{t ? t[0] : 'sem comparação'}</span>
-  </li>
-}
 
 export default function RegistrosAluno({ uid }: { uid: string }) {
   const aluno = useDoc<Usuario>(useMemo(() => doc(db, 'usuarios', uid), [uid]))
@@ -55,18 +35,11 @@ export default function RegistrosAluno({ uid }: { uid: string }) {
           : checkins.carregando ? <p className="text-sm">Carregando…</p>
           : checkins.todos.length === 0 ? <p className="text-sm text-slate-400">{offline ? TEXTO_SEM_INTERNET : 'Nenhum check-in ainda.'}</p>
           : <>
-            <Cartao>
-              <p className="text-xs text-slate-400">Média das últimas 4 semanas ({plural(rc.n, 'check-in', 'check-ins')}) contra as 4 anteriores ({rc.nAnterior})</p>
-              <ul className="mt-2 divide-y divide-slate-800">{rc.linhas.map((l) => <LinhaMedia key={l.id} l={l} />)}</ul>
-              <p className="mt-2 text-xs text-slate-400">Notas de 1 a 5: 1 = ruim, 5 = ótimo. Recuperação = sono + estresse + cansaço.</p>
-            </Cartao>
+            <MediasCheckin rc={rc} />
             <Cartao>
               <h3 className="font-semibold">Últimos check-ins</h3>
               <ul className="mt-2 divide-y divide-slate-800">
-                {checkins.todos.slice(0, 20).map((c) => <li key={c.id} className="py-2">
-                  <p className="text-sm"><b>{c.em ? c.em.toDate().toLocaleDateString('pt-BR') : 'Agora'}</b> · Recuperação {somaRecuperacao(c)}/15</p>
-                  <div className="mt-1 flex flex-wrap gap-1">{PERGUNTAS_CHECKIN.map((p) => <Nota key={p.id} campo={rotuloCampo(p.id)} n={c[p.id]} />)}</div>
-                </li>)}
+                {checkins.todos.slice(0, 20).map((c) => <LinhaCheckin key={c.id} c={c} />)}
               </ul>
             </Cartao>
           </>}

@@ -62,6 +62,10 @@ export const IcCamera = svg(<path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-
 export const IcFisio = svg(<path d="M12 21s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 8a4.3 4.3 0 0 1 7.5 2.8C19.5 16.4 12 21 12 21zM12 10v5M9.5 12.5h5" />)
 export const IcSubir = svg(<path d="M12 20V5m0 0-6 6m6-6 6 6" />)
 export const IcQueda = svg(<path d="m4 7 5.5 5.5 3.5-3.5L20 16m0 0h-5.5m5.5 0v-5.5" />) // polimento (treino mais leve)
+// Check-in do aluno (13/12/2026): sono, cansaço e alimentação (estresse usa o raio, recuperação o coração da Físio).
+export const IcLua = svg(<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />)
+export const IcBateria = svg(<><rect x="3" y="7.5" width="16" height="9" rx="2" /><path d="M21.5 10.5v3M6.5 10.5v3M10 10.5v3" /></>)
+export const IcMaca = svg(<><path d="M12 7.5c-1.5-1-5.5-1.5-6.8 2-1.3 3.6.8 9.6 3.8 10.4 1 .3 2-.4 3-.4s2 .7 3 .4c3-.8 5.1-6.8 3.8-10.4-1.3-3.5-5.3-3-6.8-2z" /><path d="M12 7.5c0-2 .8-3.5 2.5-4.5" /></>)
 
 export const D_TROFEU = 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9.5 17h5'
 export const D_SUBIR = 'M12 20V5m0 0-6 6m6-6 6 6'

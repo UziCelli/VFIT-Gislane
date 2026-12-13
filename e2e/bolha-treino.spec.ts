@@ -179,7 +179,7 @@ test('coach: folha de editar exercício não fica sobre outra tela', async ({ pa
   await page.goto('/#/alunos')
   await expect(page.getByRole('heading', { name: 'Alunos' })).toBeVisible()
   await expect(dialogo).toBeHidden()
-  await page.getByRole('button', { name: 'Treino presencial' }).first().click({ trial: true }) // a tela de baixo recebe toque
+  await page.getByRole('button', { name: 'Abrir ficha' }).first().click({ trial: true }) // a tela de baixo recebe toque
   await page.getByRole('button', { name: /^Voltar ao / }).click()
   await expect(dialogo).toBeVisible()
 })

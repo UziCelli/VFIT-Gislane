@@ -29,9 +29,13 @@ test.beforeAll(async () => {
 
 test('coach vê selo e cartão, marca vista, anota e o aluno lê', async ({ page, browser }) => {
   await entrar(page, email('victor'), /Início|Bom dia|Boa tarde|Boa noite/)
-  const cartao = page.getByRole('link', { name: /Lia Atenção · nova · Atenção/ })
-  await expect(cartao).toBeVisible()
-  await expect(page.getByRole('link', { name: /Sem Resposta · não respondeu/ })).toBeVisible()
+  // #378: alunos ativos com anamnese pendente aparecem uma vez, na fila "O que fazer agora" (não no cartão Anamneses).
+  const fila = page.getByRole('region', { name: /O que fazer agora/ })
+  const lia = fila.getByRole('listitem').filter({ hasText: 'Lia Atenção' })
+  await expect(lia).toContainText('Anamnese nova · Atenção')
+  await expect(lia).toContainText('Pausado por saúde') // PAR-Q grave: a pausa vem primeiro
+  await expect(lia.getByRole('link', { name: 'Ver anamnese' })).toBeVisible()
+  await expect(fila.getByRole('listitem').filter({ hasText: 'Sem Resposta' })).toContainText('Falta anamnese')
 
   await page.goto(`/#/aluno/${alunoId}`)
   await expect(page.getByRole('button', { name: /^Mais\s*Atenção$/ })).toBeVisible()
@@ -60,7 +64,7 @@ test('coach vê selo e cartão, marca vista, anota e o aluno lê', async ({ page
   await expect.poll(async () => (await doAluno())[0].fields.obsCoach?.stringValue).toBe('Procure um médico e me avise.')
 
   await page.goto('/#/')
-  await expect(page.getByRole('link', { name: /Lia Atenção · nova/ })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: /O que fazer agora/ }).getByRole('listitem').filter({ hasText: 'Lia Atenção' })).not.toContainText('Anamnese nova')
 
   const ctx = await browser.newContext({ ...devices['Pixel 7'] })
   const aluno = await ctx.newPage()
@@ -89,7 +93,8 @@ test('versão do coach tira a "nova" do aluno e aluno inexistente é avisado', a
   const outro = await criarAluno('Rui Novo', email('rui'), senha, undefined, true, { anamnese: false })
   await criarAnamnese(outro, PARQ_NAO)
   await entrar(page, email('victor'), /Início|Bom dia|Boa tarde|Boa noite/)
-  await expect(page.getByRole('link', { name: /Rui Novo · nova/ })).toBeVisible()
+  const rui = page.getByRole('region', { name: /O que fazer agora/ }).getByRole('listitem').filter({ hasText: 'Rui Novo' })
+  await expect(rui).toContainText('Anamnese nova')
   await page.goto(`/#/aluno/${outro}/anamnese`)
   await page.getByRole('button', { name: 'Nova versão' }).click() // sem marcar a do aluno como vista
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Próximo', exact: true }).click()
@@ -97,7 +102,8 @@ test('versão do coach tira a "nova" do aluno e aluno inexistente é avisado', a
   await page.getByRole('button', { name: 'Enviar', exact: true }).click()
   await expect(page.getByRole('heading', { name: /Anamnese de/ })).toBeVisible()
   await page.goto('/#/')
-  await expect(page.getByRole('link', { name: /Rui Novo · nova/ })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: /O que fazer agora/ })).toBeVisible()
+  await expect(rui.filter({ hasText: 'Anamnese nova' })).toHaveCount(0)
 
   await page.goto('/#/aluno/inexistente123/anamnese')
   await expect(page.getByText('Aluno não encontrado.')).toBeVisible()

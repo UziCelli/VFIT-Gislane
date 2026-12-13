@@ -57,6 +57,7 @@ test('coach tem os avisos dos alunos na conta e escreve aviso para todos e para 
     await expect(page.getByRole('switch', { name: nome })).toHaveAttribute('aria-checked', 'true')
 
   await page.goto('/#/alunos')
+  await page.getByRole('button', { name: 'Gerenciar' }).click()
   await page.getByRole('button', { name: 'Aviso para todos' }).click()
   await page.getByLabel(/Aviso para todos os alunos ativos \(1\)/).fill('Amanhã não haverá atendimento.')
   await page.getByRole('button', { name: 'Enviar aviso' }).click()

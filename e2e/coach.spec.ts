@@ -148,7 +148,8 @@ test('coach arquiva, vê em Arquivados e reativa', async ({ page }) => {
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await page.getByRole('link', { name: 'Alunos', exact: true }).click()
   const linha = page.locator('tbody tr').filter({ hasText: ALUNO.nome })
-  await linha.getByRole('button', { name: 'Treino presencial' }).click()
+  await linha.getByRole('button', { name: `Configurações de ${ALUNO.nome}` }).click()
+  await linha.getByRole('button', { name: 'Treino presencial' }).click() // aluno online: Presencial fica no menu; a ação principal é Abrir ficha
   await expect(page).toHaveURL(/#\/aluno\/[^/]+\/presencial$/)
   await page.goBack()
   await linha.getByRole('button', { name: `Configurações de ${ALUNO.nome}` }).click()

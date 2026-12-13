@@ -1,5 +1,5 @@
 import { expect, test, devices, type Page } from '@playwright/test'
-import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, limparEmuladores, listarDocs } from './seed'
+import { ANAMNESE_MINIMA, criarAluno, criarCoach, criarMeso, gravarDoc, hojeSaoPaulo, limparEmuladores, listarDocs } from './seed'
 
 const COACH = { nome: 'Victor', email: 'victor.prox-e2e@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Cida Proxima', email: 'cida.prox-e2e@teste.com', senha: 'senha123' }
@@ -25,7 +25,10 @@ async function entrar(page: Page, email: string, senha: string) {
 async function semear(atualInicio: string, proxInicio?: string) {
   await limparEmuladores()
   await criarCoach(COACH.nome, COACH.email, COACH.senha)
-  const alunoId = await criarAluno(ALUNO.nome, ALUNO.email, ALUNO.senha, 80)
+  const alunoId = await criarAluno(ALUNO.nome, ALUNO.email, ALUNO.senha, 80, true, { anamnese: false })
+  // Anamnese já revisada pelo coach: sem ela, "Revisar anamnese" passa à frente de "Montar próximo" na fila do Início.
+  const em = new Date()
+  await gravarDoc('anamneses/vista-e2e', { alunoId, versao: 1, origem: 'aluno', r: ANAMNESE_MINIMA, em, atualizadoEm: em, vistaEm: em })
   await meso(alunoId, 'Meso Atual', atualInicio)
   if (proxInicio) await meso(alunoId, 'Meso Proximo', proxInicio)
   return alunoId
@@ -107,7 +110,7 @@ test('só há meso futuro: o cartão PRÓXIMO continua na tela', async ({ page }
 test('Início avisa o meso acabando e "Montar próximo" abre o novo ciclo; Alunos filtra e mostra a etiqueta', async ({ page }) => {
   await semear(hojeSaoPaulo()) // 2 semanas: termina em 13 dias, sem próximo
   await entrar(page, COACH.email, COACH.senha)
-  const aviso = page.getByRole('region', { name: /Mesos acabando/ })
+  const aviso = page.getByRole('region', { name: /O que fazer agora/ }) // o aluno ativo aparece na fila, com o botão Montar próximo
   await expect(aviso.getByText('Meso termina em 13 dias')).toBeVisible()
 
   await page.goto('/#/alunos')
@@ -122,13 +125,13 @@ test('Início avisa o meso acabando e "Montar próximo" abre o novo ciclo; Aluno
   await expect(page.getByText('Próximo meso: o aluno ainda não vê.')).toBeVisible()
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
-  await expect(aviso).toHaveCount(0)
+  await expect(aviso.getByText('Meso termina em 13 dias')).toHaveCount(0)
 })
 
 test('Início: ciclo vencido ontem pede confirmação; Cancelar não grava e Criar publica para o aluno', async ({ page, browser }) => {
   const alunoId = await semear(dia(-14)) // 2 semanas: terminou ontem, sem próximo
   await entrar(page, COACH.email, COACH.senha)
-  const aviso = page.getByRole('region', { name: /Mesos acabando/ })
+  const aviso = page.getByRole('region', { name: /O que fazer agora/ }) // o aluno ativo aparece na fila, com o botão Montar próximo
   await expect(aviso.getByText('Meso terminou há 1 dia')).toBeVisible()
 
   await aviso.getByRole('button', { name: 'Montar próximo' }).click()

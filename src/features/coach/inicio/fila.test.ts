@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { filtrarFila, montarFila, type EntradaFila } from './fila'
 
 const aluno = (id: string, extra: Partial<EntradaFila['alunos'][number]> = {}) => ({ id, nome: id, status: 'ativo', ...extra })
-const base = (e: Partial<EntradaFila>): EntradaFila => ({ alunos: [], pausados: [], anamnesesNovas: [], anamnesesPendentes: [], semCiclo: [], acabando: [], pixAtivo: true, ...e })
+const base = (e: Partial<EntradaFila>): EntradaFila => ({ alunos: [], planos: [], pausados: [], anamnesesNovas: [], anamnesesPendentes: [], semCiclo: [], acabando: [], pixAtivo: true, ...e })
 
 describe('fila "O que fazer agora"', () => {
   it('ordena segurança → sem plano → ciclo acabando → Pix', () => {
@@ -44,5 +44,16 @@ describe('fila "O que fazer agora"', () => {
     expect(filtrarFila(f, 'presencial').map((l) => l.nome)).toEqual(['Ana'])
     expect(filtrarFila(f, 'online').map((l) => l.nome)).toEqual(['Bia'])
     expect(filtrarFila(f, 'todos')).toHaveLength(2)
+  })
+  it('aluno do app com plano mensal conta como presencial', () => {
+    const f = montarFila(base({ alunos: [aluno('Ana', { planoId: 'm' }), aluno('Bia', { planoId: 'o' })], planos: [{ id: 'm', tipo: 'mensal' }, { id: 'o', tipo: 'online' }], semCiclo: ['Ana', 'Bia'] }))
+    expect(filtrarFila(f, 'presencial').map((l) => l.nome)).toEqual(['Ana'])
+    expect(filtrarFila(f, 'online').map((l) => l.nome)).toEqual(['Bia'])
+  })
+  it('consultoria híbrida tem filtro próprio', () => {
+    const f = montarFila(base({ alunos: [aluno('Ana', { planoId: 'h' }), aluno('Bia', { planoId: 'o' })], planos: [{ id: 'h', tipo: 'hibrida' }, { id: 'o', tipo: 'online' }], semCiclo: ['Ana', 'Bia'] }))
+    expect(filtrarFila(f, 'hibrida').map((l) => l.nome)).toEqual(['Ana'])
+    expect(filtrarFila(f, 'online').map((l) => l.nome)).toEqual(['Bia'])
+    expect(filtrarFila(f, 'presencial')).toEqual([])
   })
 })

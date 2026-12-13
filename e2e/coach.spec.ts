@@ -306,6 +306,14 @@ test('treino acima do tempo: aviso, sugestão de biset e progressão por exercí
   await expect(page.getByRole('heading', { name: /Principais|Auxiliares/ })).toHaveCount(0)
   await page.getByRole('button', { name: 'Personalizar' }).first().click()
   await expect(page.getByRole('button', { name: 'Voltar ao padrão' })).toHaveCount(1)
+  // Abrir e fechar sem editar não personaliza nem deixa alterações pendentes (#368)
+  await page.getByRole('button', { name: 'Fechar', exact: true }).click()
+  await expect(page.getByText('Personalizado', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('Alterações não salvas')).toHaveCount(0)
+  // Editar de fato personaliza; "Voltar ao padrão" apaga
+  await page.getByRole('button', { name: 'Personalizar' }).first().click()
+  await page.getByLabel('Supino Reto Barra, semana 1, série 1, reps').fill('12')
+  await expect(page.getByText('Alterações não salvas')).toBeVisible()
   page.once('dialog', (d) => d.accept()) // "Voltar ao padrão" confirma antes de apagar a personalização
   await page.getByRole('button', { name: 'Voltar ao padrão' }).click()
   await expect(page.getByRole('button', { name: 'Voltar ao padrão' })).toHaveCount(0)

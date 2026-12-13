@@ -504,6 +504,22 @@ describe('prescreverSessao — pausa por exercício (Slot.pausaS)', () => {
     expect(sem).toBeCloseTo(19, 6)
     expect(tempo(m)).toBeCloseTo(15, 6)
   })
+  it('biset em posições não seguidas vem na primeira posição: o último bloco é o exercício isolado do meio', () => {
+    const m = {
+      ...dois,
+      divisao: [[{ ...slot('A'), pausaS: 120 }, { ...slot('B'), pausaS: 30 }, { ...slot('C'), pausaS: 120 }]],
+      metodos: [met({ metodo: 'Biset', grupo: 1 }), met({ metodo: 'Biset', exercicio: 3, grupo: 1 })],
+    }
+    // ordem de execução: [A+C] (3 rodadas de 120) e depois B (último: 2 pausas de 30) → 10 + (90 + 3·120 + 2·30)/60 = 18,5
+    expect(tempo(m)).toBeCloseTo(18.5, 6)
+  })
+  it('Dropset: duas linhas na mesma série contam as etapas que a série recebe', () => {
+    const m = { ...dois, metodos: [met({ metodo: 'Dropset', escopo: 'Últimas 2 séries', etapas: 2 }), met({ metodo: 'Dropset', escopo: 'Todas as séries', etapas: 1 })] }
+    const s = prescreverSessao(m, 1, 1)!
+    const umaLinha = prescreverSessao({ ...m, metodos: [m.metodos[0]] }, 1, 1)!
+    expect(s.exercicios[0].drops.length).toBe(umaLinha.exercicios[0].drops.length)
+    expect(s.tempoMin).toBeCloseTo(umaLinha.tempoMin, 6)
+  })
 })
 
 describe('prescreverSessao — pausa dos principais (Meso.pausaPrincipaisS)', () => {

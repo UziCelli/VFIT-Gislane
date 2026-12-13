@@ -30,7 +30,6 @@ const SEGUNDOS_POR_DROP = 10 // troca de carga sem descanso, por etapa do Dropse
 export const SEGUNDOS_POR_REP = 1
 export const AQUECIMENTO_MIN = 10 // parte fixa do treino (aquecimento e preparação)
 function extraTempo(m: AplicacaoMetodo): number {
-  if (m.metodo === 'Dropset') return SEGUNDOS_POR_DROP * (m.etapas ?? 0)
   if (m.metodo === 'Rest-pause') {
     const k = miniSeries(m)
     return k * (m.pausaInternaS ?? PAUSA_REST_PAUSE_S) + k * (m.repsPorBloco || REPS_MINI_SERIE)
@@ -262,11 +261,12 @@ export function prescreverSessao(meso: Meso, semana: number, treino: number): Se
   }
   // Exercício fora de grupo é um bloco só dele. Cada bloco descansa uma vez por rodada com a maior pausa dos seus
   // exercícios; o descanso depois da última rodada é a troca para o próximo bloco, e o último bloco do treino não tem.
+  // Ordem de execução: o bloco vem na primeira posição de um membro (como `Treino.tsx` exibe; Biset 1 e 3 vem antes da 2).
   const porBloco = new Map<number, { rodadas: number; pausa: number; ordem: number }>()
   exercicios.forEach((e, i) => {
     const b = blocoDe.get(e.pos) ?? blocos + i
     const atual = porBloco.get(b)
-    porBloco.set(b, { rodadas: Math.max(atual?.rodadas ?? 0, e.n), pausa: Math.max(atual?.pausa ?? 0, e.pausaS), ordem: Math.max(atual?.ordem ?? -1, i) })
+    porBloco.set(b, { rodadas: Math.max(atual?.rodadas ?? 0, e.n), pausa: Math.max(atual?.pausa ?? 0, e.pausaS), ordem: Math.min(atual?.ordem ?? i, i) })
   })
   const comSeries = [...porBloco.values()].filter((b) => b.rodadas > 0)
   const ultimo = Math.max(-1, ...comSeries.map((b) => b.ordem))
@@ -274,13 +274,13 @@ export function prescreverSessao(meso: Meso, semana: number, treino: number): Se
   // Execução: SEGUNDOS_POR_REP por repetição (na isometria o número já é segundos). Calibrar com treinos reais (#386).
   const somaReps = exercicios.reduce((s, e) => s + e.reps.reduce((a, r) => a + r, 0) * (isometrico(e.slot) ? 1 : SEGUNDOS_POR_REP), 0)
   // Circuito: pausa entre os exercícios do bloco em cada rodada. Rest-pause e Clusterset: em cada série coberta.
-  // Dropset: as etapas ficam numa série só (`serieDoDrop`), então conta uma vez, se o exercício está no treino.
+  // Dropset: SEGUNDOS_POR_DROP por etapa realmente prescrita (`e.drops`; duas linhas na mesma série valem pelo maior nº de etapas).
   const extraCircuito = circuitos.reduce((s, c) => s + c.pausaInterna * Math.max(0, c.posicoes.length - 1) * Math.max(0, ...c.posicoes.map((p) => exercicios[p - 1]?.n ?? 0)), 0)
   const extras = doTreino.reduce((s, m) => {
     const n = exercicios[m.exercicio - 1]?.n ?? 0
-    const vezes = m.metodo === 'Dropset' ? Math.min(1, n) : Array.from({ length: n }, (_, k) => k + 1).filter((k) => cobre(m, k, n)).length
+    const vezes = Array.from({ length: n }, (_, k) => k + 1).filter((k) => cobre(m, k, n)).length
     return s + extraTempo(m) * vezes
-  }, 0) + extraCircuito
+  }, 0) + extraCircuito + exercicios.reduce((s, e) => s + e.drops.length * SEGUNDOS_POR_DROP, 0)
   const tempoMin = AQUECIMENTO_MIN + (somaReps + pausas + extras) / 60
 
   return { semana, treino, inicioSemana, pausaS: meso.pausaS, series, exercicios, tempoMin }

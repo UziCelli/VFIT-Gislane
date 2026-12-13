@@ -74,13 +74,14 @@ tempo = 10 + ( Σ reps · 1 s
              + extraMetodos ) / 60
 ```
 - **Bloco** = exercício sozinho, ou exercícios do mesmo grupo (Biset, Triset, Superset, Circuito) que descansam juntos. Linhas com `grupo`: o grupo é o bloco. Sem `grupo`: posições distintas em ordem, em blocos de 2 (Biset), 3 (Triset) ou todas (Superset e Circuito). **[DECIDIDO pelo Victor]** exercícios do mesmo grupo dividem a pausa.
+- **Ordem dos blocos** = a de execução: o bloco vem na primeira posição de um membro (Biset nas posições 1 e 3 vem antes da 2), como a tela do aluno mostra.
 - **Rodadas** = maior nº de séries entre os exercícios do bloco. O bloco descansa uma vez por rodada; essa pausa também é a transição para o próximo exercício. Depois da última série do treino não há descanso (a planilha contava).
 - **Pausa** de cada exercício = a do slot, senão `pausaPrincipaisS` nas posições 1–2, senão a `pausaS` do meso (`ExercicioPrescrito.pausaS`). No bloco vale a maior.
 - **Execução** = 1 s por repetição (`SEGUNDOS_POR_REP`; na isometria o número já é segundos). **[DECIDIDO pelo Celli, 13/12/2026]** manter 1 s até calibrar com a duração real dos treinos.
 - **10 min** fixos de aquecimento e preparação (`AQUECIMENTO_MIN`).
 - `extraMetodos` (`AvTempo`), com `p = pausaInternaS`, `b = blocos`, `et = etapas`, contado só se o exercício está no treino:
   - Clusterset: `p·(b−1)` por série (as reps já entram no total da série, §5). **[CORRIGIDO]** a planilha testa `"Cluster"`, nome que não existe na lista.
-  - Dropset: `10 s · et`, uma vez (as etapas ficam numa série só, §5; troca de carga sem descanso).
+  - Dropset: `10 s` por etapa prescrita (`drops`; as etapas ficam numa série só e duas linhas na mesma série valem pelo maior `et`, §5).
   - Rest-pause: `k = max(1, b−1)` mini-séries; `p·k + k·(repsPorBloco || 3 s)` por série.
   - Circuito: `p·(exercícios do bloco − 1)` por rodada.
   - Biset, Triset, Superset: 0 (o ganho vem do descanso dividido).

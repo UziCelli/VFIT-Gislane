@@ -3,7 +3,7 @@ import { collection, doc, query, where } from 'firebase/firestore'
 import { AnimatePresence, animate, m, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
 import { contagem, elastico, saida, suave } from '../../movimento'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
-import { cargaDoDrop, copiaVazia, mecanicaMetodo, serieDoDrop, isometrico, mecanicasDoExercicio, metricasSessao, metodosDaSessao, prescreverSessao, type Cargas, type ExercicioPrescrito, type Meso, type Metodo } from '../../engine'
+import { ALVO_ABERTO, cargaDoDrop, copiaVazia, mecanicaMetodo, serieDoDrop, isometrico, mecanicasDoExercicio, metricasSessao, metodosDaSessao, partesDoExercicio, prescreverSessao, type Cargas, type ExercicioPrescrito, type Meso, type Metodo, type PartesSerie } from '../../engine'
 import { COR_METODO, METODOS, metodoDoRotulo } from '../../data/metodos'
 import { limparTreino, marcarTreino } from '../../lib/inatividade'
 import { chaveIsometria, descreverCronometro, ehIsometria, lerChaveIsometria, mmss, useContagemDescanso, useDescanso, type ContagemDescanso } from '../../lib/descanso'
@@ -530,6 +530,7 @@ type PropsCartao = {
   mecanicas: { metodo: Metodo; texto: string }[] // o que fazer em cada método ativo deste exercício
   reducoesDrop: (number | undefined)[] // redução (%) de cada etapa do drop, alinhada a e.drops
   mecanicasSelos: string[] // mecânica de cada selo, na ordem de e.rotulo (uma linha de método por selo)
+  partesMetodo: PartesSerie[] // blocos do Clusterset e mini-séries do Rest-pause de cada série (só leitura, #369)
   colunasCargas: (number | null)[]
   colunasReps: (number | null)[]
   colunasLados: (number | null)[]
@@ -588,13 +589,53 @@ function LinhaPesoCorpo({ ligado, corpo, pesoKg, frac, vemLigado, desabilitada, 
   )
 }
 
+// Blocos do Clusterset ou mini-séries do Rest-pause de uma série, só para ler (#369): mesma chavinha do drop, fechada.
+// Não são séries nem colunas de registro; o alvo aberto pelo coach fica "—" (ou "máx."), nunca um número inventado.
+function PartesDaSerie({ partes: p, aberto, alternar }: { partes: PartesSerie; aberto: boolean; alternar: () => void }) {
+  const cor = COR_METODO[p.metodo]
+  const esforcos = p.passos.filter((x) => x.tipo === 'esforco').length
+  const minis = esforcos - 1
+  const titulo = p.metodo === 'Clusterset' ? `S${p.serie} em ${esforcos} blocos` : `S${p.serie} + ${minis} ${minis === 1 ? 'mini-série' : 'mini-séries'}`
+  return (
+    <>
+      <button type="button" aria-expanded={aberto} onClick={alternar} className={`ml-6 flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-bold ring-1 ${cor.selo}`}>
+        <IconeMetodo metodo={p.metodo} tamanho={16} />
+        {titulo}
+        <IcVoltar className={`size-4 transition-transform ${aberto ? 'rotate-90' : '-rotate-90'}`} />
+      </button>
+      {aberto && (
+        <div className="relative ml-6 pl-3">
+          <span aria-hidden className={`absolute inset-y-0 left-0 w-1 rounded-full ${cor.faixa}`} />
+          <ol aria-label={`${p.metodo} da S${p.serie}`} className="space-y-1">
+            {p.passos.map((x, i) =>
+              x.tipo === 'pausa' ? (
+                <li key={i} className="flex items-center gap-1.5 text-xs text-slate-400">
+                  <IcRelogio className="size-3.5 shrink-0" />
+                  {x.segundos > 0 ? `${x.segundos} s de pausa` : 'sem pausa'}
+                </li>
+              ) : (
+                <li key={i} className="flex items-baseline gap-2 text-sm">
+                  <span className={`w-14 shrink-0 text-xs font-bold ${cor.texto}`}>{x.rotulo}</span>
+                  {x.alvo === ALVO_ABERTO ? <><span aria-hidden className="text-slate-400">—</span><span className="sr-only">sem alvo definido</span></> : <span className="text-slate-200">{x.alvo}</span>}
+                </li>
+              ),
+            )}
+          </ol>
+        </div>
+      )}
+    </>
+  )
+}
+
 // Cartão de um exercício. Só redesenha quando os dados DELE mudam (#237): anotar a carga de um exercício não refaz os
 // outros nove. Tudo que aparece na tela vem por prop (comparada por valor); o que só vale no toque vem de `vivo`.
 const CartaoExercicio = memo(function CartaoExercicio({
-  e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, colunasCargas, colunasReps, colunasLados, anterior, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
+  e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, partesMetodo, colunasCargas, colunasReps, colunasLados, anterior, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
   meso, mesoId, uid, semana, treino, som, contagem, rodando, isoAtivo, isoRodando, notaTexto, notaEm, notaOutras, fisio, rir, dropsAbertos, pesoKg, demo, videos, vivo,
 }: PropsCartao) {
   const t = useTextosVoz()
+  // Chavinha dos blocos/mini-séries (`${metodo}-${serie}`): estado do próprio cartão, abrir não redesenha os outros.
+  const [partesAbertas, setPartesAbertas] = useState<Record<string, boolean>>({})
   const slot = e.slot.slotId
   const iso = isometrico(e.slot)
   const partes = e.rotulo ? e.rotulo.split('; ').map((p) => ({ p, mt: metodoDoRotulo(p) })) : []
@@ -836,6 +877,10 @@ const CartaoExercicio = memo(function CartaoExercicio({
                     </button>
                   )}
                   {aberto && cols.map(linha)}
+                  {partesMetodo.filter((p) => p.serie === k + 1).map((p) => {
+                    const chaveP = `${p.metodo}-${p.serie}`
+                    return <PartesDaSerie key={chaveP} partes={p} aberto={!!partesAbertas[chaveP]} alternar={() => setPartesAbertas((a) => ({ ...a, [chaveP]: !a[chaveP] }))} />
+                  })}
                 </Fragment>
               )
             })}
@@ -1270,6 +1315,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               // Mesma lista e ordem que geraram e.rotulo: o selo "Dropset [S3]" explica a regra da S3, não a da S1.
               mecanicasSelos={((ls) => (ls.length === (e.rotulo ? e.rotulo.split('; ').length : 0) ? ls.map((m) => mecanicaMetodo(m, isometrico(e.slot))) : []))(metodosDia.filter((m) => m.ativo && m.exercicio === e.pos))}
               // Cópias anteriores a `drops[].reducao`: a redução vem da linha Dropset da série, gravada junto na cópia.
+              partesMetodo={partesDoExercicio(metodosDia, e.pos, e.n, isometrico(e.slot), e.reps)}
               reducoesDrop={e.drops.map((d) => d.reducao ?? metodosDia.find((m) => m.ativo && m.metodo === 'Dropset' && m.exercicio === e.pos && m.reducaoCarga != null && serieDoDrop(m, e.n) === d.serie)?.reducaoCarga)}
               grupo={gk ? { metodo: gk.split('|')[0] as Metodo, letra: String.fromCharCode(65 + ordemGrupos.indexOf(gk)), ordem: membros.indexOf(e), total: membros.length } : null}
               colunasCargas={cs[slot] ?? SEM}

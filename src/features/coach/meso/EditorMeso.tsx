@@ -355,7 +355,7 @@ export default function EditorMeso({ id }: { id: string }) {
 
       {aba === 'divisao' && <TabDivisao meso={meso} registros={registros} onAtualizar={atualizar} academiaId={alunoDoc?.academiaId} />}
       {aba === 'progressao' && <TabProgressao mesoId={id} alunoId={alunoId} meso={meso} onAtualizar={atualizar} proposta={proposta} registros={registrosDocs.dados} historicoPronto={!registrosDocs.carregando && !registrosDocs.erro && !registrosDocs.cache} />}
-      {aba === 'metodos' && <TabMetodos meso={meso} onAtualizar={atualizar} />}
+      {aba === 'metodos' && <TabMetodos meso={meso} registros={registrosDocs.dados} onAtualizar={atualizar} />}
         </m.div>
       </AnimatePresence>
       </div>

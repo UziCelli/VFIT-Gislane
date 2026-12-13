@@ -227,9 +227,15 @@ function AvisoAdaptado({ chave }: { chave: string }) {
   )
 }
 
-function Nota({ uid, nome, texto, em, outras, sessao }: { uid: string; nome: string; texto: string; em?: number; outras: string[]; sessao: { treino: number; semana: number; mesoId: string } }) {
+function Nota({ uid, nome, texto, em, outras, sessao, aoEditar }: { uid: string; nome: string; texto: string; em?: number; outras: string[]; sessao: { treino: number; semana: number; mesoId: string }; aoEditar?: (editando: boolean) => void }) {
   const [editando, setEditando] = useState(false)
   const [rascunho, setRascunho] = useState('')
+  // Avisa o cartão enquanto há anotação aberta (#370): ele não recolhe, senão o rascunho não salvo se perde.
+  useEffect(() => {
+    if (!editando) return
+    aoEditar?.(true)
+    return () => aoEditar?.(false)
+  }, [editando, aoEditar])
   const montou = useMontou()
   const conteudo = editando ? (
       <div className="mb-2">
@@ -679,7 +685,9 @@ const CartaoExercicio = memo(function CartaoExercicio({
   // Carga esperando "Confere?" vive só no campo (não gravada): o cartão não recolhe enquanto houver uma, senão ela se perde.
   const [conferindo, setConferindo] = useState(0)
   const aoConferir = useCallback((p: boolean) => setConferindo((c) => Math.max(0, c + (p ? 1 : -1))), [])
-  const recolhido = cartaoRecolhido(prog, reaberto) && conferindo === 0
+  // Anotação aberta e não salva também segura o cartão aberto.
+  const [anotando, setAnotando] = useState(false)
+  const recolhido = cartaoRecolhido(prog, reaberto) && conferindo === 0 && !anotando
   const botaoAbrir = useRef<HTMLButtonElement>(null)
   const recolhidoAntes = useRef(recolhido)
   useEffect(() => {
@@ -766,7 +774,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
       </div>
       {pol && <SeloPolimento mudancas={pol} discreto={discretoPol} />}
       {videos !== null && videos !== undefined && <VideosDoCartao alunoId={uid} nome={e.slot.nome.trim()} exercicioId={chaveExercicio(e.slot.nome)} sessao={{ mesoId, semana, treino }} coach={coach} resumo={videos.orientacao || videos.execucao ? videos : undefined} />}
-      <Nota key={notaTexto} uid={uid} nome={e.slot.nome.trim()} texto={notaTexto} em={notaEm} outras={notaOutras} sessao={{ treino, semana, mesoId }} />
+      <Nota key={notaTexto} uid={uid} nome={e.slot.nome.trim()} texto={notaTexto} em={notaEm} outras={notaOutras} sessao={{ treino, semana, mesoId }} aoEditar={setAnotando} />
       {iso && <p className="mb-2 text-xs text-slate-400">Tempo em segundos. Cronometre cada série e anote os segundos feitos. Carga opcional.</p>}
       {dois && (
         <div className="mb-2 flex items-center justify-between gap-2">

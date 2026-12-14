@@ -133,10 +133,9 @@ test('fluxo completo do painel do coach', async ({ page }) => {
     await page.reload()
     await page.waitForURL(/#\/meso\/.+\/semana\/1/)
 
-    const tabelaTreino1Depois = page.locator('table').first()
-    const linhaExercicio1Depois = tabelaTreino1Depois.locator('tbody tr').first()
+    const linhaExercicio1Depois = page.locator('[data-treino="1"] li[data-exercicio]').first()
     await expect(linhaExercicio1Depois.locator('input[inputmode="decimal"]').first()).toHaveValue('20')
-    await expect(linhaExercicio1Depois.locator('td:nth-last-child(2)')).toHaveText('20')
+    await expect(linhaExercicio1Depois.locator('[data-metrica="cargaMedia"]')).toHaveText('20')
   })
 })
 

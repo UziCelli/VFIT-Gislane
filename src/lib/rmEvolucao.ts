@@ -5,6 +5,7 @@ import { chaveExercicio } from '../data/catalogo'
 import { corrigirDigitacao, isometrico, prescreverSessao, repsEfetivas, rmEstimado, type Meso } from '../engine'
 import { docsParaRegistros, docsParaRegistrosReps, docsParaRegistrosRir, lerPc, type RegistroDoc } from './conversores'
 import { doisLados } from './lados'
+import { aparelhoDoTreino } from './maquinas'
 import { corpoEhCarga } from './pesoCorporal'
 
 // `rm` é null quando o treino não serve para estimar o 1RM (mais de 15 reps, peso do corpo, 2 lados, isometria) mas tem resposta de RIR.
@@ -28,7 +29,7 @@ export function pontosRm(mesos: { id: string; meso: Meso }[], registros: Reg[], 
       const chave = `${d.semana}-${d.treino}`
       for (const e of prescreverSessao(meso, d.semana, d.treino)?.exercicios ?? []) {
         if (chaveExercicio(e.slot.nome) !== chaveExercicio(nome)) continue
-        if (aparelho !== undefined && (e.slot.maquina?.ref ?? '') !== aparelho) continue
+        if (aparelho !== undefined && (aparelhoDoTreino(meso, d.semana, d.treino, e.slot).aparelho ?? '') !== aparelho) continue
         // Série comum com carga total: fora do 1RM ficam 2 lados, isometria, peso do corpo (a % vale para o total, não para o extra).
         const serveParaRm = !(doisLados(e.slot) || isometrico(e.slot) || corpoEhCarga(nome) || (pcs[chave]?.[e.slot.slotId] ?? 0) > 0)
         let rm: number | null = null

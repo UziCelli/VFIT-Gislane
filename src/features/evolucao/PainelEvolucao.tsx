@@ -17,6 +17,7 @@ import { comPrescricoesRegistradas } from '../../lib/prescricaoRegistrada'
 import { mesoAtual } from '../aluno/mesoAtual'
 import { fmt } from '../coach/semana/format'
 import { pontosRm, rirMedio, tendenciaRm } from '../../lib/rmEvolucao'
+import { aparelhoDoTreino, slotsDoExercicio } from '../../lib/maquinas'
 import BotaoCompartilhar from './BotaoCompartilhar'
 import MesoSemTreinos from './MesoSemTreinos'
 import GraficoVolumeHistorico from '../coach/meso/GraficoVolumeHistorico'
@@ -92,9 +93,10 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
         .sort((a, b) => a.meso.inicio.localeCompare(b.meso.inicio))
         .flatMap(({ id, meso, nome: nm }) => {
           const docs = regsL.dados.filter((r) => r.mesoId === id) as RegistroDoc[]
+          const slots = slotsDoExercicio(meso, nomeSel)
           return evolucaoExercicio(meso, docsParaRegistros(docs, meso), nomeSel, docsParaRegistrosReps(docs))
             .filter((x) => x.cargaMax != null)
-            .map((x) => ({ ...x, id: `${id}-${x.ocorrencia}`, meso: nm, rotuloMeso: `M${(ordemMeso.get(id) ?? 0) + 1}` }))
+            .map((x) => ({ ...x, ...(slots[x.ocorrencia - 1] && aparelhoDoTreino(meso, x.semana, x.treino, slots[x.ocorrencia - 1])), id: `${id}-${x.ocorrencia}`, meso: nm, rotuloMeso: `M${(ordemMeso.get(id) ?? 0) + 1}` }))
         }),
     [mesos, regsL.dados, mesoId, nomeSel, ordemMeso],
   )

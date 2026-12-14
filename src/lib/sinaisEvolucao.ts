@@ -2,7 +2,7 @@
 // Só descreve o que mudou, com período e evidência. Nunca sugere subir ou baixar carga. Funções puras.
 import { diaSP } from './acesso'
 import { somaRecuperacao, type Checkin } from './checkin'
-import { historicoExercicios, porAparelho, segunda, treinosFeitos, type MesoEvolucao, type RegistroEvolucao } from './evolucao'
+import { historicoExercicios, segunda, treinosFeitos, type MesoEvolucao, type RegistroEvolucao } from './evolucao'
 import { faixaMedia } from './historicoAluno'
 
 // bom = progresso; neutro = estável; atencao = pede olhar; semDados = falta dado para comparar (nunca vira alerta).
@@ -53,26 +53,22 @@ export function sinalAdesao(mesos: MesoEvolucao[], registros: RegistroEvolucao[]
   return { estado, feitos, previstos, periodo }
 }
 
-// Carga máxima do último treino de cada exercício nas últimas 4 semanas contra o treino anterior NO MESMO APARELHO.
-// Primeira vez no exercício (ou só nesse aparelho) não compara. Correções de carga contam, como nos recordes.
+// Carga máxima do último treino de cada exercício nas últimas 4 semanas contra o treino anterior NO MESMO APARELHO
+// (o do último treino). Primeira vez no exercício, ou só nesse aparelho, não compara. Correções de carga contam, como nos recordes.
 export function sinalDesempenho(mesos: MesoEvolucao[], registros: RegistroEvolucao[], hoje: number): SinalDesempenho {
   const periodo = { de: hoje - 7 * SEMANAS + 1, ate: hoje }
   const out: SinalDesempenho = { estado: 'semDados', periodo, subiram: [], mantiveram: [], cairam: [], outroAparelho: [] }
   for (const [nome, todas] of Object.entries(historicoExercicios(mesos, registros))) {
     const comCarga = todas.filter((o) => o.cargaMax != null && o.cargaMax > 0)
-    let semPar = false
-    for (const g of porAparelho(comCarga)) {
-      const u = g.at(-1)!
-      if (u.dia == null || u.dia < periodo.de || u.dia > periodo.ate) continue
-      const a = g.at(-2)
-      if (!a) {
-        if (comCarga.indexOf(u) > 0) semPar = true // havia carga antes, mas em outro aparelho
-        continue
-      }
-      const c: Comparacao = { nome, antes: a.cargaMax!, agora: u.cargaMax!, dia: u.dia, ...(u.aparelho && { aparelho: u.aparelho }), ...(u.aparelhoNome && { aparelhoNome: u.aparelhoNome }) }
-      ;(c.agora > c.antes ? out.subiram : c.agora < c.antes ? out.cairam : out.mantiveram).push(c)
+    const u = comCarga.at(-1)
+    if (!u || u.dia == null || u.dia < periodo.de || u.dia > periodo.ate) continue
+    const a = comCarga.slice(0, -1).reverse().find((o) => (o.aparelho ?? '') === (u.aparelho ?? ''))
+    if (!a) {
+      if (comCarga.length > 1) out.outroAparelho.push(nome) // havia carga antes, mas em outro aparelho
+      continue
     }
-    if (semPar) out.outroAparelho.push(nome)
+    const c: Comparacao = { nome, antes: a.cargaMax!, agora: u.cargaMax!, dia: u.dia, ...(u.aparelho && { aparelho: u.aparelho }), ...(u.aparelhoNome && { aparelhoNome: u.aparelhoNome }) }
+    ;(c.agora > c.antes ? out.subiram : c.agora < c.antes ? out.cairam : out.mantiveram).push(c)
   }
   const recente = (a: Comparacao, b: Comparacao) => b.dia - a.dia || a.nome.localeCompare(b.nome)
   out.subiram.sort(recente)

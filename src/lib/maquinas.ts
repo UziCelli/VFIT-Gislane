@@ -11,7 +11,8 @@
 // edição (validarMaquina) ou escolher a máquina para um treino (SeletorMaquina → garantirRefMaquina). Abrir a tela não grava.
 // Local, observação, fabricante e modelo são do coach: o treino recebe só a projeção de paraSlot.
 // `exercicios` guarda ids do catálogo base (ex.: 'cadeira-extensora') ou de exerciciosProprios ('p-...').
-import { exercicioPorId, resolverExercicio } from '../data/catalogo'
+import { chaveExercicio, exercicioPorId, resolverExercicio } from '../data/catalogo'
+import { prescreverSessao } from '../engine/sessao'
 import { kgDaPilha, problemasAparelho, type Aparelho, type MaquinaTreino, type RazaoPolia, type TipoAparelho, type Unidade } from '../engine/aparelho'
 import type { Meso } from '../engine/tipos'
 import { proprioPorNome, proprios } from './catalogoProprio'
@@ -239,6 +240,28 @@ export function maquinaUsada(meso: Pick<Meso, 'prescricoesRegistradas' | 'sessoe
   const slots = slotsConfiaveis(meso, semana, treino)
   const s = slots?.find((x) => x.slotId === slotId)
   return s ? { maquina: s.maquina ?? null } : 'legado'
+}
+
+// Aparelho de um treino para comparar cargas (#395): só a máquina comprovada pela cópia do treino (ou pelo ajuste
+// presencial). Treino antigo sem cópia cujo plano tem máquina fica num grupo à parte ("não confirmado"): a máquina do plano
+// não é atribuída a ele e ele nunca se compara com um aparelho comprovado. Sem cópia e sem máquina no plano (histórico de
+// antes das máquinas) segue como "sem aparelho", como sempre foi.
+export const APARELHO_NAO_CONFIRMADO = '?'
+export function aparelhoDoTreino(meso: Pick<Meso, 'prescricoesRegistradas' | 'sessoes'>, semana: number, treino: number, slot: { slotId: string; maquina?: MaquinaTreino }): { aparelho?: string; aparelhoNome?: string } {
+  const u = maquinaUsada(meso, semana, treino, slot.slotId)
+  if (u === 'legado') return slot.maquina ? { aparelho: APARELHO_NAO_CONFIRMADO, aparelhoNome: 'Aparelho não confirmado' } : {}
+  return u.maquina ? { aparelho: u.maquina.ref, aparelhoNome: u.maquina.nome } : {}
+}
+
+// Slots do exercício na mesma ordem das ocorrências de `evolucaoExercicio` (semana, treino, posição): o índice
+// `ocorrencia - 1` dá o slot do plano daquele treino, para `aparelhoDoTreino`.
+export function slotsDoExercicio(meso: Meso, nome: string) {
+  const alvo = chaveExercicio(nome)
+  const out: Meso['divisao'][number] = []
+  for (let semana = 1; semana <= meso.semanas; semana++)
+    for (let treino = 1; treino <= meso.frequencia; treino++)
+      for (const e of prescreverSessao(meso, semana, treino)?.exercicios ?? []) if (chaveExercicio(e.slot.nome) === alvo) out.push(e.slot)
+  return out
 }
 
 function slotsConfiaveis(meso: Pick<Meso, 'prescricoesRegistradas' | 'sessoes'>, semana: number, treino: number) {

@@ -3,6 +3,7 @@
 import type { Timestamp } from 'firebase/firestore'
 import { nomeAtualizado } from '../data/catalogo'
 import { comPrescricoesRegistradas } from './prescricaoRegistrada'
+import { aparelhoDoTreino } from './maquinas'
 import { isometrico, metricasExercicio, prescreverSessao, repsParaVolume, type Meso, type Registros } from '../engine'
 import { diaSP } from './acesso'
 import { docsParaRegistros, docsParaRegistrosReps, type RegistroDoc } from './conversores'
@@ -111,8 +112,7 @@ function ocorrencias(mesos: MesoEvolucao[], feitos: Feito[]): Record<string, Oco
     const k = `${semana}-${treino}`
     for (const e of prescreverSessao(l.meso, semana, treino)?.exercicios ?? []) {
       const { cargaMax, volume, movimentos, tempoSobTensaoS } = metricasExercicio(repsParaVolume(e.reps, l.reps[k]?.[e.slot.slotId]), l.cargas[k]?.[e.slot.slotId] ?? [], isometrico(e.slot))
-      const maq = e.slot.maquina
-      ;(out[nomeAtualizado(e.slot.nome)] ??= []).push({ mesoId, semana, treino, dia, conta, cargaMax, volume, movimentos, ...(tempoSobTensaoS > 0 && { tempoSobTensaoS }), ...(maq && { aparelho: maq.ref, aparelhoNome: maq.nome }) })
+      ;(out[nomeAtualizado(e.slot.nome)] ??= []).push({ mesoId, semana, treino, dia, conta, cargaMax, volume, movimentos, ...(tempoSobTensaoS > 0 && { tempoSobTensaoS }), ...aparelhoDoTreino(l.meso, semana, treino, e.slot) })
     }
   }
   return out

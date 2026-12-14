@@ -19,7 +19,7 @@ Avaliação física e relatórios escritos ficam para depois (Fase 3).
 - **Semana de calendário:** segunda a domingo (São Paulo).
 - **Semanas seguidas:** semanas consecutivas com ≥ 1 treino feito, contando para trás a partir da semana atual. A semana atual ainda vazia não quebra a sequência: começa da anterior. Também vale a **melhor sequência** de todos os tempos.
 - **Ocorrência de um exercício:** cada vez que ele aparece num treino feito, com `cargaMax` e `volume` de `metricasExercicio` (reps efetivas). Ordem cronológica: `meso.inicio`, semana, treino, posição.
-- **Aparelho (#395):** a ocorrência guarda a máquina do slot (`maquina.ref`). Cargas de aparelhos diferentes, ou com e sem máquina definida, não entram na mesma tendência (maiores evoluções, mais constante, tabela por exercício, 1RM e sinais). Recordes e conquistas seguem pelo nome.
+- **Aparelho (#395):** a ocorrência guarda a máquina comprovada daquele treino (`aparelhoDoTreino` em `lib/maquinas.ts`: cópia da prescrição gravada no registro ou ajuste presencial). Treino antigo sem cópia cujo plano tem máquina fica como "Aparelho não confirmado" e não se compara com nenhum aparelho comprovado; sem cópia e sem máquina no plano segue como "sem aparelho". Cargas de aparelhos diferentes, ou com e sem máquina definida, não entram na mesma tendência (maiores evoluções, mais constante, tabela por exercício, 1RM e sinais). Recordes e conquistas seguem pelo nome.
 - **Maiores evoluções:** por exercício e aparelho com ≥ 2 ocorrências com carga > 0. De = 1ª carga máx > 0; até = maior carga máx. Mostra kg e %. Um exercício entra uma vez (o melhor aparelho). Top 5 por %, empate por kg.
 - **Recorde:** ocorrência cuja carga máx é maior que todas as anteriores do mesmo exercício. A 1ª ocorrência não conta. Total e últimos 30 dias.
 - **Mais constante:** exercício com a maior sequência de ocorrências seguidas sem baixar a carga máx (≥ 3).
@@ -38,7 +38,7 @@ Avaliação física e relatórios escritos ficam para depois (Fase 3).
 - **Filtro:** "Tudo" (padrão) ou "Este meso". Vale para frequência, tabela por exercício, histórico por semana, maiores evoluções, mais constante e totais; cada bloco diz o período. Conquistas sempre usam tudo.
 - **Sinais do coach (#395, `src/lib/sinaisEvolucao.ts`)**, no topo da Evolução, com período fixo e escrito em cada linha (não seguem o filtro). Só descrevem; nunca sugerem subir ou baixar carga:
   - **Adesão:** treinos concluídos × frequência do meso que cobre cada uma das 4 últimas semanas completas (a atual fica fora). ≥ 80% = em dia; sem meso nessas semanas = sem dados.
-  - **Desempenho comparável:** para cada exercício feito nas últimas 4 semanas, carga máx do último treino × a do anterior no mesmo aparelho: subiu, manteve ou caiu. Primeira vez ou troca de aparelho não compara (conta à parte).
+  - **Desempenho comparável:** para cada exercício feito nas últimas 4 semanas, o último treino com carga decide o aparelho; carga máx dele × a do treino anterior nesse mesmo aparelho: subiu, manteve ou caiu. Primeira vez ou troca de aparelho não compara (conta à parte).
   - **Último check-in:** recuperação (sono + estresse + cansaço) do mais recente. Mais de 14 dias = sem dados.
 
 ## Peças

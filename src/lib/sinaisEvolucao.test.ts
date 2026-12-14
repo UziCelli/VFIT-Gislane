@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Timestamp } from 'firebase/firestore'
-import type { Meso, Slot } from '../engine'
+import { prescreverSessao, type Meso, type Slot } from '../engine'
 import type { MaquinaTreino } from '../engine/aparelho'
 import { diaSP } from './acesso'
 import type { Checkin } from './checkin'
@@ -30,6 +30,13 @@ const feito = (mesoId: string, semana: number, treino: number, iso: string, carg
   mesoId, semana, treino, realizado: true, realizadoEm: ts(iso), cargas,
 })
 const carga = (slotId: string, kg: number) => ({ [slotId]: { s1: kg, s2: kg } })
+// Treinos com cópia da prescrição (como gravam os registros de hoje): a máquina de cada treino é comprovada.
+const comCopias = (m: Meso): Meso => ({
+  ...m,
+  prescricoesRegistradas: Object.fromEntries(
+    Array.from({ length: m.semanas }, (_, s) => Array.from({ length: m.frequencia }, (_, t) => [`${s + 1}-${t + 1}`, { versao: 1 as const, sessao: prescreverSessao(m, s + 1, t + 1)!, metodos: [] }])).flat(),
+  ),
+})
 
 describe('adesão (realizado × previsto)', () => {
   it('janela = 4 semanas completas antes da atual', () => {
@@ -82,13 +89,37 @@ describe('desempenho comparável', () => {
   it('mesmo nome em aparelhos diferentes não se compara', () => {
     const leg1 = maq('leg-a', 'Leg Press Academia A')
     const leg2 = maq('leg-b', 'Leg Press Academia B')
-    const m1: MesoEvolucao = { id: 'm1', meso: meso({ inicio: '2026-10-05', semanas: 4, frequencia: 1, divisao: [[slot('L', 'Leg Press Horizontal', leg1)]] }) }
-    const m2: MesoEvolucao = { id: 'm2', meso: meso({ inicio: '2026-11-02', semanas: 8, frequencia: 1, divisao: [[slot('L', 'Leg Press Horizontal', leg2)]] }) }
+    const m1: MesoEvolucao = { id: 'm1', meso: comCopias(meso({ inicio: '2026-10-05', semanas: 4, frequencia: 1, divisao: [[slot('L', 'Leg Press Horizontal', leg1)]] })) }
+    const m2: MesoEvolucao = { id: 'm2', meso: comCopias(meso({ inicio: '2026-11-02', semanas: 8, frequencia: 1, divisao: [[slot('L', 'Leg Press Horizontal', leg2)]] })) }
     const regs = [feito('m1', 1, 1, '2026-10-06T10:00', carga('L', 100)), feito('m2', 5, 1, '2026-12-01T10:00', carga('L', 40))]
     const s = sinalDesempenho([m1, m2], regs, HOJE)
     expect(s.cairam).toEqual([])
     expect(s.outroAparelho).toEqual(['Leg Press Horizontal'])
     expect(s.estado).toBe('semDados')
+  })
+
+  it('o último treino manda: caiu em A e depois passou para B não vira alerta', () => {
+    const a = maq('rem-a', 'Remada A')
+    const b = maq('rem-b', 'Remada B')
+    const base = comCopias(meso({ frequencia: 1, divisao: [[slot('R', 'Remada', a)]] }))
+    // Semana 5 trocou para a máquina B (cópia da sessão com B).
+    const s5 = prescreverSessao(meso({ frequencia: 1, divisao: [[slot('R', 'Remada', b)]] }), 5, 1)!
+    const m: MesoEvolucao = { id: 'm1', meso: { ...base, prescricoesRegistradas: { ...base.prescricoesRegistradas, '5-1': { versao: 1, sessao: s5, metodos: [] } } } }
+    const regs = [feito('m1', 3, 1, '2026-11-17T10:00', carga('R', 50)), feito('m1', 4, 1, '2026-11-24T10:00', carga('R', 40)), feito('m1', 5, 1, '2026-12-01T10:00', carga('R', 30))]
+    const s = sinalDesempenho([m], regs, HOJE)
+    expect([...s.subiram, ...s.mantiveram, ...s.cairam]).toEqual([])
+    expect(s.outroAparelho).toEqual(['Remada'])
+  })
+
+  it('treino antigo sem cópia não herda a máquina do plano nem se compara com a comprovada', () => {
+    const a = maq('ext-a', 'Extensora A')
+    const plano = meso({ frequencia: 1, divisao: [[slot('E', 'Cadeira Extensora', a)]] })
+    const comprovado = prescreverSessao(plano, 5, 1)!
+    const m: MesoEvolucao = { id: 'm1', meso: { ...plano, prescricoesRegistradas: { '5-1': { versao: 1, sessao: comprovado, metodos: [] } } } }
+    const regs = [feito('m1', 4, 1, '2026-11-24T10:00', carga('E', 60)), feito('m1', 5, 1, '2026-12-01T10:00', carga('E', 30))]
+    const s = sinalDesempenho([m], regs, HOJE)
+    expect(s.cairam).toEqual([])
+    expect(s.outroAparelho).toEqual(['Cadeira Extensora'])
   })
 
   it('treino fora das últimas 4 semanas não entra; primeira vez não compara', () => {
@@ -104,8 +135,8 @@ describe('maiores evoluções por aparelho', () => {
   it('trocar para uma máquina mais pesada não vira +150%', () => {
     const a = maq('ext-a', 'Extensora A')
     const b = maq('ext-b', 'Extensora B')
-    const m1: MesoEvolucao = { id: 'm1', meso: meso({ inicio: '2026-10-05', semanas: 4, frequencia: 1, divisao: [[slot('E', 'Cadeira Extensora', a)]] }) }
-    const m2: MesoEvolucao = { id: 'm2', meso: meso({ inicio: '2026-11-02', semanas: 8, frequencia: 1, divisao: [[slot('E', 'Cadeira Extensora', b)]] }) }
+    const m1: MesoEvolucao = { id: 'm1', meso: comCopias(meso({ inicio: '2026-10-05', semanas: 4, frequencia: 1, divisao: [[slot('E', 'Cadeira Extensora', a)]] })) }
+    const m2: MesoEvolucao = { id: 'm2', meso: comCopias(meso({ inicio: '2026-11-02', semanas: 8, frequencia: 1, divisao: [[slot('E', 'Cadeira Extensora', b)]] })) }
     const regs = [
       feito('m1', 1, 1, '2026-10-06T10:00', carga('E', 20)),
       feito('m1', 2, 1, '2026-10-13T10:00', carga('E', 22)),

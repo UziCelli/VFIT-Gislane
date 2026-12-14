@@ -5,13 +5,15 @@ import { mmss } from '../../lib/descanso'
 import { nomeContagem, restanteDe, useEmAndamento } from '../../lib/emAndamento'
 import { IcHaltere, IcRelogio } from '../../icones'
 import { ir } from '../../rota'
+import { guardarBolha, posicaoBolha, yBolha } from './posicaoBolha'
 
 const R = 18
 const VOLTA = 2 * Math.PI * R
 
 // Bolha flutuante: treino iniciado e a pessoa em outra tela. Mostra o descanso que acaba primeiro e volta ao treino num toque.
 // `esconder`: a rota atual já é a do treino. `reserva`: para onde voltar sem treino iniciado (presencial vivo no coach).
-// Arrasta na vertical, entre o topo e a barra de abas.
+// Arrasta na vertical, entre o topo e a barra de abas; o arrasto fica guardado (`yBolha`) quando ela some e volta.
+// O presencial lê onde ela está (`posicaoBolha`) para encolher até ela e crescer dela.
 export default function BolhaTreino({ esconder, reserva }: { esconder: boolean; reserva?: string | null }) {
   const lista = useEmAndamento()
   const quieto = useReducedMotion()
@@ -41,15 +43,17 @@ export default function BolhaTreino({ esconder, reserva }: { esconder: boolean; 
         dragConstraints={limites}
         dragElastic={0}
         dragMomentum={false}
-        onDragEnd={() => { arrasto.current = Date.now() + 150 }}
+        onDragEnd={() => { arrasto.current = Date.now() + 150; posicaoBolha() }}
+        style={{ y: yBolha }}
         initial={quieto ? false : { opacity: 0, scale: 0.8 }}
         animate={{ opacity: 1, scale: 1 }}
         className="pointer-events-auto absolute bottom-0 right-3 touch-none"
       >
         <button
           type="button"
+          data-bolha-treino=""
           aria-label={rotulo}
-          onClick={() => Date.now() > arrasto.current && ir(destinoRota)}
+          onClick={(e) => { if (Date.now() <= arrasto.current) return; guardarBolha(e.currentTarget); ir(destinoRota) }}
           className="flex min-h-12 items-center gap-2 rounded-full bg-slate-900/95 p-1.5 shadow-lg ring-1 ring-white/15"
         >
           {lista.length > 1 && (

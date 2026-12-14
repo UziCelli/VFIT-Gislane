@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-14-encolher-ate-a-bolha', // PR do encolher até a bolha; entra no ar com o Publicar desta PR
+    data: '2026-12-14',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Presencial encolhe até a bolha',
+        texto: 'Ao minimizar, o treino encolhe até a bolha; ao tocar nela, cresce de volta. A bolha fica onde você a arrastou.',
+        onde: 'Treino presencial → botão Minimizar na barra de cima; volte tocando na bolha.',
+      },
+    ],
+  },
+  {
     id: '2026-12-14-minimizar-presencial', // #401, Publicar c232007 nas duas marcas (run 49299415702)
     data: '2026-12-14',
     notas: [

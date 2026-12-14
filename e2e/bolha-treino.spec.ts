@@ -113,12 +113,23 @@ test('coach: minimizar o presencial pelo botão e voltar pela bolha (1 aluno e g
   await minimizar.click()
   await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible() // volta à tela de antes
   await expect(bar).toHaveCount(0)
-  // A animação de minimizar termina e não deixa camada por cima do destino (plano de motion, alternativa A).
+  // A animação de minimizar (encolher até a bolha) termina e não deixa camada por cima do destino.
   const camada = page.locator('[data-camada]')
   await expect(camada).toHaveAttribute('data-camada', 'escondida')
   const bolha = page.getByRole('button', { name: /^Voltar ao treino de Lia\. Descanso: 0:5\d/ })
   await expect(bolha).toBeVisible()
-  await bolha.click()
+  // Arrastada para cima, a bolha volta no mesmo lugar na próxima vez (a animação de encolher mira nela).
+  const daLia = page.getByRole('button', { name: /^Voltar ao treino de Lia/ }) // o descanso segue contando
+  const caixa = (await daLia.boundingBox())!
+  await page.mouse.move(caixa.x + caixa.width / 2, caixa.y + caixa.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(caixa.x + caixa.width / 2, caixa.y + caixa.height / 2 - 150, { steps: 10 })
+  await page.mouse.up()
+  await expect(bar).toHaveCount(0) // arrastar não é tocar: segue fora do presencial
+  const arrastada = (await daLia.boundingBox())!
+  expect(arrastada.y).toBeLessThan(caixa.y - 100)
+  await page.waitForTimeout(200) // logo depois de soltar, um toque conta como fim do arrasto (150 ms)
+  await daLia.click()
   await expect(bar.getByText(ALUNO.nome)).toBeVisible()
   await expect(camada).toHaveAttribute('data-camada', 'fluxo') // voltou para a página, sem camada flutuando
   await expect(kg).toHaveValue('42')
@@ -136,7 +147,9 @@ test('coach: minimizar o presencial pelo botão e voltar pela bolha (1 aluno e g
   await bar.getByRole('button', { name: 'Minimizar treino', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
   await expect(camada).toHaveAttribute('data-camada', 'escondida')
-  await page.getByRole('button', { name: /^Voltar ao treino de Lia/ }).click()
+  const denovo = (await daLia.boundingBox())!
+  expect(Math.abs(denovo.y - arrastada.y)).toBeLessThan(2) // no lugar para onde foi arrastada
+  await daLia.click()
   await expect(bar.getByText(ALUNO.nome)).toBeVisible()
   await expect(camada).toHaveAttribute('data-camada', 'fluxo')
   await page.emulateMedia({ reducedMotion: 'no-preference' })

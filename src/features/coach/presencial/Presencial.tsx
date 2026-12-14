@@ -12,7 +12,8 @@ import { casar, ir, posicaoNaPilha, rotaAnterior, trocarRota, voltarAte } from '
 import { agil, suave } from '../../../movimento'
 import Hoje from '../../aluno/Hoje'
 import Treino from '../../aluno/Treino'
-import { proximaCamada, quadrosCamada, tempoCamada, terminou, type Camada, type Quadro } from './camada'
+import { posicaoBolha } from '../../treino/posicaoBolha'
+import { alvoBolha, proximaCamada, quadrosCamada, tempoCamada, terminou, type Alvo, type Camada, type Quadro } from './camada'
 
 const CHAVE = 'forca-presencial-grupo'
 const RECENTES = 'forca-presencial-recentes' // últimos alunos do presencial neste aparelho (só ids)
@@ -63,6 +64,7 @@ export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; vis
   const mostra = visivel || saindo // Barra, seletor e o aluno ativo seguem desenhados enquanto descem
   const caixa = useRef<HTMLDivElement>(null)
   const animacao = useRef<Animation | null>(null)
+  const alvo = useRef<Alvo | undefined>(undefined) // bolha para onde a camada encolhe (B); sem ela, desce (A)
   const topo = useRef(0) // onde o presencial começa na página (o que há acima dele, ex.: aviso do 2º fator)
   const rolagem = useRef<Record<string, number>>({})
   const saiu = useRef('') // quem acabou de sair: enquanto for o ativo, o grupo já restante vale como está
@@ -93,7 +95,8 @@ export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; vis
     return () => window.removeEventListener('scroll', guardar)
   }, [ativo, naTela])
 
-  // Antes da pintura: a camada flutuante abre na mesma rolagem em que o coach estava (sem salto) e anima no WAAPI.
+  // Antes da pintura: a camada flutuante abre na mesma rolagem em que o coach estava (sem salto) e anima no WAAPI,
+  // só com transform e opacidade (nada de layout por quadro). Com a bolha à vista, encolhe até ela (camada.ts, B).
   // Interrompida (voltou pela bolha no meio da saída), continua de onde estava, no sentido contrário.
   useLayoutEffect(() => {
     const el = caixa.current
@@ -104,6 +107,7 @@ export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; vis
       animacao.current = null
       el.scrollTop = 0
       el.style.paddingTop = ''
+      el.style.transformOrigin = ''
       if (camada === 'fluxo' && anterior) window.scrollTo(0, rolagem.current[ativo] ?? 0) // voltou: mesma rolagem
       return
     }
@@ -111,8 +115,13 @@ export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; vis
     if (anterior?.playState === 'running') {
       const cs = getComputedStyle(el)
       de = { transform: cs.transform === 'none' ? 'translateY(0px)' : cs.transform, opacity: Number(cs.opacity) }
+    } else {
+      // Bolha real neste instante (já desenhada ao minimizar, inclusive arrastada) ou, ao voltar, onde ela estava.
+      // Interrompida, mantém o mesmo alvo: a volta sai exatamente de onde a ida parou.
+      alvo.current = alvoBolha(posicaoBolha(), window.innerWidth, window.innerHeight)
     }
     anterior?.cancel()
+    el.style.transformOrigin = alvo.current ? `${alvo.current.x}px ${alvo.current.y}px` : ''
     const y = (rolagem.current[ativo] ?? 0) - topo.current
     el.scrollTop = Math.max(0, y)
     el.style.paddingTop = y < 0 ? `${-y}px` : ''
@@ -122,7 +131,7 @@ export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; vis
       return
     }
     const t = tempoCamada(!!quieto)
-    const a = el.animate(quadrosCamada(saindo ? 'sai' : 'entra', !!quieto, de), { duration: t.duracaoMs, easing: t.curva, fill: 'forwards' })
+    const a = el.animate(quadrosCamada(saindo ? 'sai' : 'entra', !!quieto, de, alvo.current), { duration: t.duracaoMs, easing: t.curva, fill: 'forwards' })
     a.onfinish = () => { if (animacao.current === a) setCamada(terminou) }
     animacao.current = a
   }, [camada]) // eslint-disable-line react-hooks/exhaustive-deps -- só a troca de camada anima; o resto é lido na hora

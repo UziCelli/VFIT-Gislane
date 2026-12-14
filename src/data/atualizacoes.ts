@@ -30,6 +30,30 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: '2026-12-14-resumo-da-semana', // #400, Publicar 466bac6 nas duas marcas (run 49292876785)
+    data: '2026-12-14',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Resumo da semana antes dos treinos',
+        texto: 'Veja o período da semana aberta e quantos treinos previstos já foram concluídos. Ver dados da semana leva à linha dela no Monitoramento sem sair da tela.',
+        onde: 'Aluno → mesociclo → Ver e editar a semana, no topo, antes dos cartões dos treinos.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-14-evolucao-subiu-caiu', // #399, Publicar e573ea4 nas duas marcas (run 49292142204)
+    data: '2026-12-14',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Subiu, caiu ou manteve em cada exercício',
+        texto: 'Cada exercício comparado mostra na própria linha se a carga subiu, caiu ou se manteve, com seta e texto além da cor.',
+        onde: 'Evolução → Desempenho comparável → Ver exercícios. Também na aba Evolução do editor.',
+      },
+    ],
+  },
+  {
     id: '2026-12-13-teto-de-series', // #384, Publicar c8481df nas duas marcas (run 49131519406)
     data: '2026-12-13',
     notas: [

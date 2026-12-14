@@ -6,16 +6,17 @@ import { docParaMeso, docsParaLados, docsParaRegistros, docsParaRegistrosReps, l
 import { diaSP } from '../../../lib/acesso'
 import { msSessao } from '../../../lib/resumo'
 import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
-import { comVolta } from '../../../lib/agenda'
+import { comVolta, diasDaSemana, semanaAbreEm } from '../../../lib/agenda'
 import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet } from '../../../lib/hooks'
 import { ir, trocarRota } from '../../../rota'
-import { Botao, Centro, Deslizar, Msg, Pagina } from '../../../ui'
+import { Botao, Cartao, Centro, Deslizar, Msg, Pagina } from '../../../ui'
 import { BotaoVoltar } from '../../../voltar'
 import EvolucaoCoach from './EvolucaoCoach'
 import { fmtData } from './format'
 import Monitoramento from './Monitoramento'
 import SessaoCard from './SessaoCard'
+import { resumoSemana } from './resumoSemana'
 import { maquinaDesconhecida } from '../../../lib/maquinas'
 
 type RegistroDocCompleto = RegistroDoc & { realizado?: boolean; pc?: Record<string, number>; inicioEm?: Timestamp | null; realizadoEm?: Timestamp | null; atualizadoEm?: Timestamp | null }
@@ -24,12 +25,13 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
   const { dados, carregando } = useDoc<MesoSalvo>(doc(db, 'mesos', id))
   const { dados: notas } = useDoc<NotasDoc>(dados?.alunoId ? doc(db, 'notas', dados.alunoId) : null) // uma assinatura para todos os cartões
   const semInternet = useSemInternet()
-  const { dados: docsRegistros, pendente } = useLista<RegistroDocCompleto>(
+  const { dados: docsRegistros, pendente, carregando: carregandoRegistros, erro: erroRegistros, cache: registrosEmCache } = useLista<RegistroDocCompleto>(
     query(collection(db, 'registros'), where('mesoId', '==', id)),
   )
 
   // Treinos de hoje (dia de São Paulo) desta semana: feito ou em andamento.
   // Carga lançada sem Iniciar é correção: não aparece.
+  const monitoramento = useRef<HTMLDivElement>(null)
   const agora = new Date()
   const hoje = diaSP(agora.getTime())
   const deHoje: Record<number, 'feito' | 'andamento'> = {}
@@ -59,17 +61,19 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
 
   const tempos = Object.fromEntries(docsRegistros.map((d) => [`${d.semana}-${d.treino}`, d]))
   const semanaAtual = Math.min(Math.max(1, semana), meso.semanas)
-  const primeiraSessao = prescreverSessao(meso, semanaAtual, 1)
+  const sessoes = Array.from({ length: meso.frequencia }, (_, i) => prescreverSessao(meso, semanaAtual, i + 1))
+    .filter((sessao) => sessao != null)
+  const dias = diasDaSemana(meso, semanaAtual)
+  const resumo = resumoSemana(semanaAtual, sessoes, docsRegistros, {
+    futura: semanaAbreEm(meso, agora, semanaAtual) != null,
+    historicoConfirmado: !carregandoRegistros && !erroRegistros && !registrosEmCache
+      && !meso.historicoIncerto?.some((chave) => chave.startsWith(`${semanaAtual}-`)),
+  })
 
   return (
     <Pagina
       voltar={<BotaoVoltar para={'/aluno/' + dados.alunoId} />}
-      titulo={
-        <div>
-          <div>{dados.nome}</div>
-          {primeiraSessao && <div className="text-sm font-normal text-slate-400">Início {fmtData(primeiraSessao.inicioSemana)}</div>}
-        </div>
-      }
+      titulo={dados.nome}
       acoes={
         <>
           <Botao onClick={() => ir('/meso/' + id)}>Editar meso</Botao>
@@ -92,11 +96,29 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
         <Msg className="pointer-events-none absolute inset-x-0 top-full text-center">{pendente && <span className="text-xs text-amber-400">sincronizando…</span>}</Msg>
       </div>
 
+      <Cartao className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div>
+          <h2 className="text-sm font-semibold">Resumo da semana {semanaAtual}</h2>
+          <p className="text-xs text-slate-400">{fmtData(dias[0].data)} a {fmtData(dias[6].data)}</p>
+          <p className="mt-1 text-sm text-slate-200">{carregandoRegistros ? 'Carregando registros…' : resumo}</p>
+        </div>
+        <button
+          type="button"
+          className="min-h-11 text-sm font-semibold text-marca-300 underline-offset-2 hover:underline"
+          onClick={() => {
+            const linha = monitoramento.current?.querySelector<HTMLTableRowElement>(`[data-semana="${semanaAtual}"]`)
+            linha?.focus({ preventScroll: true })
+            linha?.scrollIntoView({ block: 'center', inline: 'nearest' })
+          }}
+        >
+          Ver dados da semana
+        </button>
+      </Cartao>
+
       <Deslizar chave={semanaAtual}>
       <div className="space-y-4">
-        {Array.from({ length: meso.frequencia }, (_, i) => i + 1).map((treino) => {
-          const sessao = prescreverSessao(meso, semanaAtual, treino)
-          if (!sessao) return null
+        {sessoes.map((sessao) => {
+          const { treino } = sessao
           const chave = `${semanaAtual}-${treino}`
           return (
             <div key={treino} data-treino={treino}>
@@ -124,7 +146,9 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
       </Deslizar>
 
       <div className="mt-6 space-y-4">
-        <Monitoramento meso={meso} registros={registros} reps={reps} />
+        <div ref={monitoramento}>
+          <Monitoramento meso={meso} registros={registros} reps={reps} />
+        </div>
         <EvolucaoCoach meso={meso} registros={registros} reps={reps} />
       </div>
     </Pagina>

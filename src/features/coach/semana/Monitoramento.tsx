@@ -50,7 +50,7 @@ export default function Monitoramento({ meso, registros, reps = {} }: { meso: Me
         </thead>
         <tbody>
           {semanas.map((s) => (
-            <tr key={s.semana} className="border-b border-slate-800 last:border-0">
+            <tr key={s.semana} data-semana={s.semana} tabIndex={-1} className="border-b border-slate-800 last:border-0 focus:bg-slate-800 focus:outline-none">
               <td className="p-2">{s.semana}</td>
               <td className="p-2 text-right">{fmt(s.movimentos)}{s.tempoSobTensaoS > 0 && <div className="text-marca-300">{fmt(s.tempoSobTensaoS)} s de isometria</div>}</td>
               <td className="p-2 text-right">{fmt(s.cargaMedia)}</td>

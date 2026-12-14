@@ -1,5 +1,5 @@
 import { m, useReducedMotion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Avatar } from '../../avatar'
 import { mmss } from '../../lib/descanso'
 import { nomeContagem, restanteDe, useEmAndamento } from '../../lib/emAndamento'
@@ -28,6 +28,14 @@ export default function BolhaTreino({ esconder, reserva }: { esconder: boolean; 
     const id = setInterval(() => setAgora(Date.now()), 250)
     return () => clearInterval(id)
   }, [mostrar, correndo])
+  // Ao reaparecer (e ao girar ou redimensionar a tela), o arrasto guardado volta para dentro da faixa.
+  useLayoutEffect(() => {
+    if (!mostrar) return
+    const medir = () => { posicaoBolha() }
+    medir()
+    window.addEventListener('resize', medir)
+    return () => window.removeEventListener('resize', medir)
+  }, [mostrar])
   if (!mostrar) return null
 
   // O descanso que acaba primeiro; sem descanso, o primeiro treino.
@@ -47,6 +55,7 @@ export default function BolhaTreino({ esconder, reserva }: { esconder: boolean; 
         style={{ y: yBolha }}
         initial={quieto ? false : { opacity: 0, scale: 0.8 }}
         animate={{ opacity: 1, scale: 1 }}
+        data-bolha-arrasto=""
         className="pointer-events-auto absolute bottom-0 right-3 touch-none"
       >
         <button

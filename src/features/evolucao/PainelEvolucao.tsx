@@ -11,7 +11,7 @@ import { diaNumero, type CardioDoc } from '../../lib/cardio'
 import { db } from '../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet } from '../../lib/hooks'
 import { ir } from '../../rota'
-import { campoBase, Cartao, cascata, Centro, Contar, item } from '../../ui'
+import { campoBase, Cartao, cascata, Centro, classesBotao, Contar, item } from '../../ui'
 import { BotaoVoltar } from '../../voltar'
 import { comPrescricoesRegistradas } from '../../lib/prescricaoRegistrada'
 import { mesoAtual } from '../aluno/mesoAtual'
@@ -21,7 +21,8 @@ import BotaoCompartilhar from './BotaoCompartilhar'
 import MesoSemTreinos from './MesoSemTreinos'
 import GraficoVolumeHistorico from '../coach/meso/GraficoVolumeHistorico'
 import { blocosHistorico } from '../coach/meso/resumoVolume'
-import { IcMedalha } from '../../icones'
+import { IcLapis, IcMedalha } from '../../icones'
+import { atalhoEditor } from '../../lib/atalhoEditor'
 import { useCheckins } from '../fisio/useCheckins'
 import { sinaisEvolucao } from '../../lib/sinaisEvolucao'
 import SinaisCoach from './SinaisCoach'
@@ -149,6 +150,19 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
         </div>
         {comSeletor && seletor}
       </div>
+      {coach && !mesosL.carregando && (() => {
+        // Atalho para o editor (#395): sempre o meso atual do aluno, dito na linha de apoio.
+        const a = atalhoEditor(uid, atual && { id: atual.doc.id, nome: atual.doc.nome, inicio: atual.doc.inicio, estado: atual.estado.estado }, soMeso)
+        return (
+          <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <a href={a.href} className={classesBotao('secundario', 'md', 'inline-flex items-center gap-2')}>
+              {a.tipo === 'editar' && <IcLapis className="size-4" />}
+              {a.rotulo}
+            </a>
+            <p className="min-w-0 flex-1 text-xs text-slate-400">{a.apoio}</p>
+          </div>
+        )
+      })()}
     </>
   )
   const base = 'mx-auto max-w-md px-4 py-4 lg:max-w-3xl'

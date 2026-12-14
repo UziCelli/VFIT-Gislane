@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-14-buscar-atualizacao', // PR do botão Buscar atualização; data e versao conferir na publicação
+    data: '2026-12-14',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Botão Buscar atualização',
+        texto: 'Se o app parecer antigo, toque em Buscar atualização: ele procura a versão nova e já abre nela. Puxar a tela para baixo também traz a versão nova.',
+        onde: 'Conta → Sobre o app → Buscar atualização.',
+      },
+    ],
+  },
+  {
     id: '2026-12-14-balanco-conserto', // conserto do balanço do report (detector com 60 leituras/s e sensor religado após o Permitir)
     data: '2026-12-14',
     notas: [

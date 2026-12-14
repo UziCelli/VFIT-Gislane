@@ -59,7 +59,7 @@ const AVISO_BUSCA: Partial<Record<ResultadoBusca | 'buscando', string>> = {
   'em-dia': 'Você já está na versão mais nova.',
   'sem-conexao': 'Sem conexão. Tente de novo com internet.',
   recarregar: 'Atualizando…',
-  limpar: 'Atualizando…',
+  reinstalar: 'Atualizando…',
 }
 
 // Procura a versão publicada e, se houver uma mais nova, recarrega o app já nela.
@@ -69,7 +69,7 @@ export function BuscarAtualizacao({ papel }: { papel: Publico }) {
     setEstado('buscando')
     buscarAtualizacao().then(setEstado, () => setEstado('sem-conexao'))
   }
-  const ocupado = estado === 'buscando' || estado === 'recarregar' || estado === 'limpar'
+  const ocupado = estado === 'buscando' || estado === 'recarregar' || estado === 'reinstalar'
   return (
     <div className="space-y-1">
       <Botao type="button" tipo={papel === 'aluno' ? 'vidro' : 'secundario'} className="w-full" disabled={ocupado} carregando={ocupado} onClick={buscar}>

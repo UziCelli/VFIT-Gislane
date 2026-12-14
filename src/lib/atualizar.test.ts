@@ -17,11 +17,11 @@ describe('buscar atualização (Conta → Sobre o app)', () => {
   it('service worker já tem a nova: recarrega nela', () => {
     expect(decidirBusca(emUso, '2026-12-14 16:07', '2026-12-14 16:07', null)).toBe('recarregar')
   })
-  it('service worker preso na antiga e servidor com nova: limpa o precache', () => {
-    expect(decidirBusca(emUso, emUso, '2026-12-14 16:07', null)).toBe('limpar')
+  it('service worker preso na antiga e servidor com nova: reinstala o service worker', () => {
+    expect(decidirBusca(emUso, emUso, '2026-12-14 16:07', null)).toBe('reinstalar')
   })
-  it('já recarregou para a nova e não pegou: limpa em vez de recarregar em laço', () => {
-    expect(decidirBusca(emUso, '2026-12-14 16:07', null, '2026-12-14 16:07')).toBe('limpar')
+  it('já recarregou para a nova e não pegou: reinstala em vez de recarregar em laço', () => {
+    expect(decidirBusca(emUso, '2026-12-14 16:07', null, '2026-12-14 16:07')).toBe('reinstalar')
   })
   it('em dia ou sem rede', () => {
     expect(decidirBusca(emUso, emUso, emUso, null)).toBe('em-dia')

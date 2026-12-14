@@ -59,7 +59,7 @@ export function PuxarRecarregar() {
       icone.current?.classList.add('animate-spin')
       desenhar(LIMIAR * 0.8, true)
       // Puxa também a versão nova do app (se houver); sem novidade, só recarrega.
-      buscarAtualizacao(3000).then((r) => {
+      buscarAtualizacao(4000).then((r) => {
         if (r === 'em-dia' || r === 'sem-conexao') location.reload()
       }, () => location.reload())
       // Se a recarga não acontecer (navegador cancelou), devolve o gesto e esconde o indicador.

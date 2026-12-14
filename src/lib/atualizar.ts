@@ -41,32 +41,47 @@ export function atualizarNaEntrada() {
 
 // Conta → Sobre o app → Buscar atualização. Compara a versão em uso com a do service worker
 // (cache) e com a publicada (rede, fora do cache). Se o service worker ficou preso numa versão
-// antiga, apaga só o precache dele e recarrega: a página vem da rede, sem desinstalar o service
-// worker (as notificações continuam inscritas).
-export type ResultadoBusca = 'em-dia' | 'sem-conexao' | 'recarregar' | 'limpar'
+// antiga, desinstala ele e recarrega: a página vem da rede e o registerSW.js instala um service
+// worker novo, que refaz o cache offline. A inscrição de notificações é refeita na abertura
+// (inscreverAvisos compara o endpoint salvo).
+export type ResultadoBusca = 'em-dia' | 'sem-conexao' | 'recarregar' | 'reinstalar'
 const TENTOU = 'forca-buscou-versao'
 
 export const decidirBusca = (atual: string, doCache: string | null, daRede: string | null, jaTentou: string | null): ResultadoBusca => {
   if (doCache && doCache > atual && jaTentou !== doCache) return 'recarregar'
-  if (daRede && daRede > atual) return 'limpar'
-  if (doCache && doCache > atual) return 'limpar' // já recarregou para ela e não pegou
+  if (daRede && daRede > atual) return 'reinstalar'
+  if (doCache && doCache > atual) return 'reinstalar' // já recarregou para ela e não pegou
   return daRede ? 'em-dia' : 'sem-conexao'
 }
 
-async function versaoDaRede(): Promise<string | null> {
+// Nunca espera além de `ms`: rede instável não pode prender o botão nem o puxar para atualizar.
+const comPrazo = <T,>(p: Promise<T>, ms: number, senao: T): Promise<T> =>
+  new Promise((ok) => {
+    const t = setTimeout(() => ok(senao), Math.max(0, ms))
+    p.then(
+      (v) => (clearTimeout(t), ok(v)),
+      () => (clearTimeout(t), ok(senao)),
+    )
+  })
+
+async function versaoDaRede(ms: number): Promise<string | null> {
+  const c = typeof AbortController !== 'undefined' ? new AbortController() : null
+  const t = setTimeout(() => c?.abort(), ms)
   try {
     // Parâmetro novo: não casa com o precache e vai direto ao servidor.
-    const r = await fetch(`/versao.json?rede=${Date.now()}`, { cache: 'no-store' })
+    const r = await fetch(`/versao.json?rede=${Date.now()}`, { cache: 'no-store', signal: c?.signal })
     return r.ok ? ((await r.json()) as { versao?: string }).versao ?? null : null
   } catch {
     return null
+  } finally {
+    clearTimeout(t)
   }
 }
 
 // Espera o service worker novo (se houver) terminar de instalar e assumir, por no máximo `ms`.
 async function esperarNovo(reg: ServiceWorkerRegistration, ms: number) {
   const w = reg.installing ?? reg.waiting
-  if (!w) return
+  if (!w || ms <= 0) return
   await new Promise<void>((ok) => {
     const fim = setTimeout(ok, ms)
     const ver = () => {
@@ -80,18 +95,33 @@ async function esperarNovo(reg: ServiceWorkerRegistration, ms: number) {
   })
 }
 
-export async function buscarAtualizacao(esperaMs = 20000): Promise<ResultadoBusca> {
+async function reinstalar(sw: ServiceWorkerContainer | undefined) {
+  const regs = (await comPrazo(sw?.getRegistrations() ?? Promise.resolve([]), 2000, [])) as readonly ServiceWorkerRegistration[]
+  await comPrazo(Promise.all(regs.map((r) => r.unregister())), 2000, [])
+  try {
+    const nomes = await comPrazo(caches.keys(), 2000, [] as string[])
+    await comPrazo(Promise.all(nomes.filter((n) => n.startsWith('workbox-precache')).map((n) => caches.delete(n))), 2000, [])
+  } catch {
+    /* sem Cache Storage: o recarregamento já busca da rede */
+  }
+}
+
+// limiteMs: prazo da busca inteira (+1 s para conferir as versões). Recarrega só antes de devolver.
+export async function buscarAtualizacao(limiteMs = 20000): Promise<ResultadoBusca> {
+  const fim = Date.now() + limiteMs
+  const resta = () => fim - Date.now()
   const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined
   try {
-    const reg = await sw?.getRegistration()
+    const reg = await comPrazo(sw?.getRegistration() ?? Promise.resolve(undefined), resta(), undefined)
     if (reg) {
-      await reg.update().catch(() => {})
-      await esperarNovo(reg, esperaMs)
+      await comPrazo(reg.update(), resta(), undefined)
+      await esperarNovo(reg, resta())
     }
   } catch {
     /* segue com o que der para conferir */
   }
-  const [doCache, daRede] = await Promise.all([versaoDisponivel(), versaoDaRede()])
+  const conferir = Math.max(resta(), 1000)
+  const [doCache, daRede] = await Promise.all([comPrazo(versaoDisponivel(), conferir, null), versaoDaRede(conferir)])
   let jaTentou: string | null = null
   try {
     jaTentou = sessionStorage.getItem(TENTOU)
@@ -103,16 +133,11 @@ export async function buscarAtualizacao(esperaMs = 20000): Promise<ResultadoBusc
     try {
       sessionStorage.setItem(TENTOU, doCache!)
     } catch {
-      /* recarrega mesmo assim; na próxima busca cai em limpar */
+      /* recarrega mesmo assim; na próxima busca cai em reinstalar */
     }
     location.reload()
-  } else if (r === 'limpar') {
-    try {
-      const nomes = await caches.keys()
-      await Promise.all(nomes.filter((n) => n.startsWith('workbox-precache')).map((n) => caches.delete(n)))
-    } catch {
-      /* sem Cache Storage: o recarregamento já busca da rede */
-    }
+  } else if (r === 'reinstalar') {
+    await reinstalar(sw)
     location.reload()
   }
   return r

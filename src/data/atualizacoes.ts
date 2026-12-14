@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-14-semana-redesenhada', // #411; entra no ar com o Publicar desta PR
+    data: '2026-12-14',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Semana do aluno mais limpa',
+        texto: 'No topo, um selo por treino mostra o que foi feito; toque nele para ir ao treino. As séries aparecem em blocos, fáceis de corrigir no celular. A evolução fica num atalho.',
+        onde: 'Ficha do aluno → Ver e editar a semana.',
+      },
+    ],
+  },
+  {
     id: '2026-12-14-balanco-conserto', // conserto do balanço do report (detector com 60 leituras/s e sensor religado após o Permitir)
     data: '2026-12-14',
     notas: [

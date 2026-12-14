@@ -14,3 +14,11 @@ export function resumoSemana(
   const feitos = new Set(registros.filter((r) => r.semana === semana && r.realizado === true).map((r) => r.treino))
   return `Concluídos: ${previstos.filter((s) => feitos.has(s.treino)).length} de ${previstos.length} ${previstos.length === 1 ? 'treino previsto' : 'treinos previstos'}`
 }
+
+// Estado de um treino na semana do coach. Hoje = dia de São Paulo; "andamento" só existe com Iniciar (carga sem
+// Iniciar é correção do coach e não conta).
+export type EstadoTreino = 'feitoHoje' | 'feito' | 'treinando' | 'aFazer'
+export function estadoTreino(realizado: boolean, hoje?: 'feito' | 'andamento'): EstadoTreino {
+  if (realizado) return hoje === 'feito' ? 'feitoHoje' : 'feito'
+  return hoje === 'andamento' ? 'treinando' : 'aFazer'
+}

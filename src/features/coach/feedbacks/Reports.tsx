@@ -1,5 +1,5 @@
-import { collection, limit, orderBy, query, type Timestamp } from 'firebase/firestore'
-import { useMemo, useState } from 'react'
+import { collection, getCountFromServer, limit, orderBy, query, where, type Timestamp } from 'firebase/firestore'
+import { useEffect, useMemo, useState } from 'react'
 import { apagarReport, marcarReportLido } from '../../../lib/acoes'
 import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet } from '../../../lib/hooks'
@@ -19,6 +19,35 @@ export function useReports() {
   const r = useLista<Doc>(useMemo(() => query(collection(db, 'reports'), orderBy('em', 'desc'), limit(100)), []))
   const dados: Report[] = useMemo(() => r.dados.map((d) => ({ ...d, prints: Array.isArray(d.prints) ? d.prints : [], em: d.em?.toDate() ?? null })), [r.dados])
   return { ...r, dados }
+}
+
+// Contagem dos não lidos para o selo do menu e da aba, sem baixar os prints:
+// total menos lidos (`lido` só existe depois que o coach marca). Recontagem a cada minuto, ao voltar ao app e depois de marcar/apagar.
+const recontar = new Set<() => void>()
+export const recontarReports = () => recontar.forEach((f) => f())
+export function useReportsNovos(): number {
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    let vivo = true
+    const contar = () => {
+      const todos = collection(db, 'reports')
+      Promise.all([getCountFromServer(todos), getCountFromServer(query(todos, where('lido', '==', true)))])
+        .then(([t, l]) => vivo && setN(Math.max(0, t.data().count - l.data().count)))
+        .catch(() => {}) // sem internet: fica o último número
+    }
+    contar()
+    const t = setInterval(contar, 60_000)
+    const aoVoltar = () => document.visibilityState === 'visible' && contar()
+    document.addEventListener('visibilitychange', aoVoltar)
+    recontar.add(contar)
+    return () => {
+      vivo = false
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', aoVoltar)
+      recontar.delete(contar)
+    }
+  }, [])
+  return n
 }
 
 function Cartao({ r, nome, aviso, ampliar }: { r: Report; nome: string; aviso: (t: string) => void; ampliar: (p: string) => void }) {
@@ -47,14 +76,16 @@ function Cartao({ r, nome, aviso, ampliar }: { r: Report; nome: string; aviso: (
       <p className="text-xs text-slate-400">Tela {telaLegivel(r.tela)} · {rotuloVersao(r.versao) || 'versão indisponível'}</p>
       <div className="flex flex-wrap gap-2 pt-1">
         <Botao onClick={copiar}>Copiar para corrigir</Botao>
-        <Botao onClick={() => marcarReportLido(r.id, !r.lido).catch(falhou)}>{r.lido ? 'Não lido' : 'Lido'}</Botao>
-        <Botao tipo="alerta" onClick={() => window.confirm('Apagar este report e os prints?') && apagarReport(r.id).catch(falhou)}>Apagar</Botao>
+        <Botao onClick={() => marcarReportLido(r.id, !r.lido).then(recontarReports, falhou)}>{r.lido ? 'Não lido' : 'Lido'}</Botao>
+        <Botao tipo="alerta" onClick={() => window.confirm('Apagar este report e os prints?') && apagarReport(r.id).then(recontarReports, falhou)}>Apagar</Botao>
       </div>
     </Quadro>
   )
 }
 
-export default function Reports({ rs, nomes, aviso }: { rs: ReturnType<typeof useReports>; nomes: Map<string, string>; aviso: (t: string) => void }) {
+// Só monta com a aba Reports aberta: os prints só descem quando o coach vai vê-los.
+export default function Reports({ nomes, aviso }: { nomes: Map<string, string>; aviso: (t: string) => void }) {
+  const rs = useReports()
   const semInternet = useSemInternet()
   const [grande, setGrande] = useState<string | null>(null)
   if (rs.dados.length === 0)

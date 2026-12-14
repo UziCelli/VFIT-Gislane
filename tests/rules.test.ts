@@ -17,6 +17,7 @@ import {
   increment,
   doc,
   getDoc,
+  getCountFromServer,
   getDocs,
   query,
   runTransaction,
@@ -1813,6 +1814,7 @@ describe('reports', () => {
     await existente();
     await assertFails(getDoc(rp('ana')));
     await assertFails(getDocs(collection(db('ana'), 'reports')));
+    await assertFails(getCountFromServer(collection(db('ana'), 'reports')));
     await assertFails(updateDoc(rp('ana'), { lido: true }));
     await assertFails(deleteDoc(rp('ana')));
   });
@@ -1825,6 +1827,8 @@ describe('reports', () => {
   it('coach lê, lista, marca lido e apaga; só muda `lido`', async () => {
     await existente();
     await assertSucceeds(getDocs(collection(db('coach'), 'reports')));
+    // Selo de não lidos: só contagem (total e lidos), sem baixar os prints.
+    await assertSucceeds(getCountFromServer(query(collection(db('coach'), 'reports'), where('lido', '==', true))));
     await assertSucceeds(updateDoc(rp('coach'), { lido: true }));
     await assertFails(updateDoc(rp('coach'), { lido: 'sim' }));
     await assertFails(updateDoc(rp('coach'), { texto: 'editado' }));

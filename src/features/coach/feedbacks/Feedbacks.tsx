@@ -13,7 +13,7 @@ import { Botao, classesOpcao, Msg, Pagina } from '../../../ui'
 import { Quadro } from '../../../vidro'
 import BotaoCompartilhar from '../../evolucao/BotaoCompartilhar'
 import ControleCampanha from './ControleCampanha'
-import Reports, { useReports } from './Reports'
+import Reports, { useReportsNovos } from './Reports'
 import { gerarCartaoDepoimento, type DadosDepoimento } from './cartaoDepoimento'
 
 type Doc = Omit<Feedback, 'em' | 'id'> & { em: Timestamp | null }
@@ -87,8 +87,7 @@ export default function Feedbacks() {
   const [filtro, setFiltro] = useState<Filtro>('todos')
   // Opiniões (nota e texto) ou Reports do beta (bug, tela, ideia, com prints).
   const [aba, setAba] = useState<'opinioes' | 'reports'>('opinioes')
-  const rs = useReports()
-  const reportsNovos = rs.dados.filter((r) => !r.lido).length
+  const reportsNovos = useReportsNovos()
   const [msg, setMsg] = useState('')
   const timerMsg = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timerMsg.current), [])
@@ -127,7 +126,7 @@ export default function Feedbacks() {
         <Msg className="pointer-events-none absolute inset-x-0 top-0 z-10 text-center">{msg && <p role="status" className="inline-block rounded-lg bg-slate-900/95 px-3 py-1.5 text-sm text-emerald-400">{msg}</p>}</Msg>
       </div>
       {aba === 'reports' ? (
-        <Reports rs={rs} nomes={nomes} aviso={avisar} />
+        <Reports nomes={nomes} aviso={avisar} />
       ) : (
       <>
       <ControleCampanha />

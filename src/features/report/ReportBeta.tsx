@@ -1,7 +1,7 @@
 import marca from '@marca/marca.json'
 import { useEffect, useRef, useState } from 'react'
 import { enviarReport } from '../../lib/acoes'
-import { ouvirBalanco } from '../../lib/balanco'
+import { balancoNuncaPerguntado, ouvirBalanco, pedirBalanco } from '../../lib/balanco'
 import { primeiroNome } from '../../lib/feedback'
 import { registrarErro } from '../../lib/log'
 import { lerPrint, tirarPrint } from '../../lib/printTela'
@@ -54,7 +54,11 @@ export default function ReportBeta({ uid, papel, emTreino, selo }: { uid: string
           <button
             type="button"
             data-sem-print=""
-            onClick={() => setAberto(true)}
+            onClick={() => {
+              // Toque = gesto que o iPhone exige; pede o sensor uma vez só, se o teste do onboarding foi pulado.
+              if (balancoNuncaPerguntado()) void pedirBalanco()
+              setAberto(true)
+            }}
             aria-label="App em beta: reportar um problema ou uma ideia"
             className="fixed right-0 top-[42%] z-30 flex min-h-16 w-7 items-center justify-center rounded-l-xl border border-r-0 border-white/10 bg-slate-950/85 text-[11px] font-bold uppercase tracking-wider text-marca-300"
           >

@@ -29,6 +29,7 @@ import { useSugestoesFisio } from '../fisio/useSugestoes'
 import GuiasCoach, { ROTAS_GUIA } from '../metodos/GuiasCoach'
 import Alertas, { calcularAlertas, useArquivados, type Reg } from './alertas/Alertas'
 import Feedbacks, { useFeedbacks } from './feedbacks/Feedbacks'
+import { useReportsNovos } from './feedbacks/Reports'
 import Inicio from './inicio/Inicio'
 import Grupo, { limparGrupo } from './presencial/Presencial'
 import BolhaTreino from '../treino/BolhaTreino'
@@ -84,7 +85,7 @@ function Menu({ rota, propostas }: { rota: string; propostas: number }) {
   const registros = useLista<Reg>(useMemo(() => consultaRegistrosRecentes(agora), [chave]))
   const arquivados = useArquivados()
   // Mesma consulta do Início (o Firestore junta, sem leitura extra).
-  const naoLidos = useFeedbacks().dados.filter((f) => !f.lido).length
+  const naoLidos = useFeedbacks().dados.filter((f) => !f.lido).length + useReportsNovos()
   const fisio = useSugestoesFisio(alunos.dados as AlunoComId[], arquivados.chaves).visiveis.length
   // Memo: o Coach re-renderiza a cada rota; sem isto recalculava os alertas toda vez. recalcula quando os dados mudam ou o dia vira.
   const alertas = useMemo(

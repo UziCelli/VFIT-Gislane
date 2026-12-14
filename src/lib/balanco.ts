@@ -53,6 +53,9 @@ const gravar = (v: string) => {
   }
 }
 
+// iPhone que nunca respondeu (pulou o teste do onboarding): o toque no selo Beta pede a permissão.
+export const balancoNuncaPerguntado = (): boolean => precisaPermissao() && ler() == null
+
 // O sensor já pode ser ouvido sem pedir nada? (iPhone só depois do "Permitir".)
 export const balancoLiberado = (): boolean => temSensor() && (!precisaPermissao() || ler() === 'ok')
 

@@ -28,3 +28,27 @@ describe('balançar o celular', () => {
     expect(balancos(det, vaiVem(6, 20, 100, 4000))).toBe(1)
   })
 })
+
+describe('permissão do iPhone', () => {
+  it('só pergunta no selo se o aparelho pede permissão e nunca respondeu', async () => {
+    const { balancoNuncaPerguntado } = await import('./balanco')
+    const w = globalThis as unknown as { window?: unknown; DeviceMotionEvent?: unknown; localStorage?: Storage }
+    const antes = { window: w.window, dme: w.DeviceMotionEvent }
+    const guardado = new Map<string, string>()
+    const ls = { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v) }
+    Object.defineProperty(globalThis, 'localStorage', { value: ls, configurable: true })
+    w.DeviceMotionEvent = { requestPermission: async () => 'granted' }
+    w.window = globalThis
+    try {
+      expect(balancoNuncaPerguntado()).toBe(true)
+      guardado.set('forca-balanco', 'negado')
+      expect(balancoNuncaPerguntado()).toBe(false)
+      w.DeviceMotionEvent = {}
+      guardado.clear()
+      expect(balancoNuncaPerguntado()).toBe(false) // Android: não pede nada
+    } finally {
+      w.window = antes.window
+      w.DeviceMotionEvent = antes.dme
+    }
+  })
+})

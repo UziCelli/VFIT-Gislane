@@ -18,6 +18,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: '2026-12-14-minimizar-presencial', // #401, Publicar c232007 nas duas marcas (run 49299415702)
+    data: '2026-12-14',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Minimizar o presencial mais suave',
+        texto: 'Ao minimizar, o treino desce e some, e a bolha fica à vista. Tocar na bolha traz o treino de volta como estava.',
+        onde: 'Treino presencial → botão Minimizar na barra de cima; volte pela bolha.',
+      },
+    ],
+  },
+  {
     id: '2026-12-13-teto-de-series', // #384, Publicar c8481df nas duas marcas (run 49131519406)
     data: '2026-12-13',
     notas: [

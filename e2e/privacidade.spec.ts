@@ -256,7 +256,9 @@ test('aceite no iPhone: pop-up na tela inteira e, ao aceitar, a saída não guar
 
   await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 })
   await expect(page.getByText('Olá, Lia')).toBeVisible()
-  await expect(page.locator('[data-fixo]')).toHaveCount(0) // a tela nova não herda nada do portal
+  // a tela nova não herda nada do portal do pop-up (o selo Beta, fixo em toda tela, é outro portal)
+  await expect(page.locator('[data-fixo]', { hasNot: page.getByLabel('App em beta: reportar um problema ou uma ideia') })).toHaveCount(0)
+  await expect(page.getByLabel('App em beta: reportar um problema ou uma ideia')).toBeVisible()
   await expect.poll(async () => JSON.stringify(await lerDoc(`usuarios/${uid}`))).toContain('privacidadeVersao')
   await page.reload()
   await expect(page.getByText('Olá, Lia')).toBeVisible() // o segundo toque não saiu da conta

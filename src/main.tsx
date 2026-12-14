@@ -4,8 +4,10 @@ import { LazyMotion, MotionConfig } from 'motion/react';
 import App from './App';
 import './index.css';
 import { iniciarLog } from './lib/log';
+import { vigiarAtualizacoes } from './lib/atualizar';
 
 iniciarLog();
+vigiarAtualizacoes();
 
 // Só renderiza depois que as animações carregaram: se a 1ª tela montar antes, o AnimatePresence
 // perde a animação de saída e a tela de abertura nunca some (login não aparece).

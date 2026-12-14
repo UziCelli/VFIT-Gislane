@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { IcReiniciar } from './icones'
 import { protegerSaida, saidaProtegida } from './rota'
+import { buscarAtualizacao } from './lib/atualizar'
 
 // Puxar para recarregar (09/12/2026): no topo da página, arrastar o dedo para baixo e soltar recarrega o app.
 // O PWA instalado no iPhone não tem o gesto nativo; no Chrome do Android o nativo é desligado no index.css
@@ -57,8 +58,10 @@ export function PuxarRecarregar() {
       recarregando = true
       icone.current?.classList.add('animate-spin')
       desenhar(LIMIAR * 0.8, true)
-      // Um quadro para o giro aparecer antes de a página sumir.
-      requestAnimationFrame(() => setTimeout(() => location.reload(), 150))
+      // Puxa também a versão nova do app (se houver); sem novidade, só recarrega.
+      buscarAtualizacao(4000).then((r) => {
+        if (r === 'em-dia' || r === 'sem-conexao') location.reload()
+      }, () => location.reload())
       // Se a recarga não acontecer (navegador cancelou), devolve o gesto e esconde o indicador.
       setTimeout(() => {
         if (aviso) protegerSaida(aviso)
@@ -66,7 +69,7 @@ export function PuxarRecarregar() {
         icone.current?.classList.remove('animate-spin')
         puxada = 0
         desenhar(0, true)
-      }, 5000)
+      }, 9000)
       return true
     }
 

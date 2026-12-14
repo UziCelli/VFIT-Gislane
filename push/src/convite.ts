@@ -31,6 +31,11 @@ export function bloqueio(e: EstadoConvite, m: Marcas, agora: number): Motivo | n
   return null
 }
 
+// Pesquisa mensal antiga (tarefa 'pesquisa'): também é um pedido de opinião, então segue a recusa, a pausa de 60 dias,
+// o "Agora não" e não sai a menos de 7 dias de um convite da campanha.
+export const pularPesquisa = (e: EstadoConvite, agora: number): boolean =>
+  !!e.recusou || (e.pausaAte ?? 0) > agora || (e.adiadoAte ?? 0) > agora || (!!e.ciclo && agora - e.ciclo.ultima < ENTRE_ABORDAGENS && agora >= e.ciclo.ultima)
+
 // O convite atual ainda está aberto (mostrado há menos de 3 dias): o app pode mostrar de novo sem contar outra abordagem.
 export const abordagemAberta = (c: Ciclo | undefined, agora: number): boolean => !!c && agora - c.ultima < JANELA_ABORDAGEM && agora >= c.ultima
 

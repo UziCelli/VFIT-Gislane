@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ADIAR, aplicarAcao, acaoConviteOk, contar, decidirApp, decidirPush, ENTRE_ABORDAGENS, MAX_ABORDAGENS, noPublico, PAUSA_RESPOSTA, CICLO, type EstadoConvite } from './convite'
+import { ADIAR, aplicarAcao, acaoConviteOk, contar, decidirApp, decidirPush, ENTRE_ABORDAGENS, MAX_ABORDAGENS, noPublico, PAUSA_RESPOSTA, CICLO, pularPesquisa, type EstadoConvite } from './convite'
 
 const DIA = 86_400_000
 const T0 = Date.parse('2026-12-14T15:00:00Z') // 12h em Brasília
@@ -86,5 +86,18 @@ describe('convite: público e contagem', () => {
 
   it('conta só totais', () => {
     expect(contar(contar(undefined, 'push'), 'push')).toEqual({ push: 2 })
+  })
+})
+
+describe('convite: pesquisa mensal antiga segue as escolhas do aluno', () => {
+  const agora = 1_000 * CICLO
+  it('pula com recusa, pausa ou adiamento e logo depois de um convite', () => {
+    expect(pularPesquisa({}, agora)).toBe(false)
+    expect(pularPesquisa({ recusou: true }, agora)).toBe(true)
+    expect(pularPesquisa({ pausaAte: agora + 1 }, agora)).toBe(true)
+    expect(pularPesquisa({ adiadoAte: agora + 1 }, agora)).toBe(true)
+    expect(pularPesquisa({ pausaAte: agora - 1, adiadoAte: agora - 1 }, agora)).toBe(false)
+    expect(pularPesquisa({ ciclo: { inicio: agora - 1, n: 1, ultima: agora - 1 } }, agora)).toBe(true)
+    expect(pularPesquisa({ ciclo: { inicio: agora - ENTRE_ABORDAGENS, n: 1, ultima: agora - ENTRE_ABORDAGENS } }, agora)).toBe(false)
   })
 })

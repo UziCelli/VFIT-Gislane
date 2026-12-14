@@ -4,7 +4,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { acessoComCache, appCheckOk, ehCoach, lerPermissao, podeAvisarPagamento, podeAvisarTreino, quemAvisaCoach, registrarAgendamento, type CacheAcesso } from './acesso'
 import { cors } from './cors'
 import { checkinPendente, CONVITE, DESCANSO, DO_ALUNO, mensagemRobo, ORIENTACAO, pagamentoConfirmado, recado, TREINO, VIDEO_COACH, type Mensagem } from './mensagens'
-import { acaoConviteOk, aplicarAcao, contar, decidirApp, decidirPush, noPublico, type AcaoConvite, type EstadoConvite, type Evento, type Marcas } from './convite'
+import { acaoConviteOk, aplicarAcao, contar, decidirApp, decidirPush, noPublico, pularPesquisa, type AcaoConvite, type EstadoConvite, type Evento, type Marcas } from './convite'
 import { chaveDaConta, chaveDoGoogle, PROJETOS, verificarAviso, verificarIdToken, type Projeto } from './jwt'
 import { alvosDe, campanhaLigada, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, nomeTarefas, nomeCampanha, ehCampanha, filtrarCampanha, mudarCampanha, mudarPublico, respostaCampanha, validarCampanha, type EstadoCampanha, ehTarefa, pularTarefa, chavesDoDia, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarDetalhe, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, validarAlunoIds, type Aviso, type Inscricao, type ItemAgenda, type Tipo, type TipoCoach } from './validar'
 import { enviarPush, gerarParVapid, type ParVapid } from './webpush'
@@ -262,6 +262,7 @@ export class Descanso extends DurableObject<Env> {
   async avisarTarefa(item: ItemAgenda): Promise<boolean | 'limite'> {
     const m = await this.ctx.storage.get<number>(['cardioEm', 'checkinEm'])
     if (pularTarefa(item.tipo, { cardioEm: m.get('cardioEm'), checkinEm: m.get('checkinEm') }, Date.now(), item.tipo === 'checkin' ? item.desde : undefined)) return false
+    if (item.tipo === 'pesquisa' && pularPesquisa(await this.estadoConvite(), Date.now())) return false // recusa e pausa dos convites (#352)
     return this.avisar(item.tipo === 'checkin' ? checkinPendente(item) : mensagemRobo(item)[0], 'tarefas', false)
   }
 

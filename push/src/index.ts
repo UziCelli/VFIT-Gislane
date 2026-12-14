@@ -3,9 +3,10 @@ import { atenderIA, MAX_CORPO_IA, ROTAS_IA, type AcaoIA, type ResultadoIA } from
 import { DurableObject } from 'cloudflare:workers'
 import { acessoComCache, appCheckOk, ehCoach, lerPermissao, podeAvisarPagamento, podeAvisarTreino, quemAvisaCoach, registrarAgendamento, type CacheAcesso } from './acesso'
 import { cors } from './cors'
-import { checkinPendente, DESCANSO, DO_ALUNO, mensagemRobo, ORIENTACAO, pagamentoConfirmado, recado, TREINO, VIDEO_COACH, type Mensagem } from './mensagens'
-import { chaveDaConta, chaveDoGoogle, verificarAviso, verificarIdToken, type Projeto } from './jwt'
-import { alvosDe, campanhaLigada, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, nomeTarefas, nomeCampanha, ehCampanha, filtrarCampanha, mudarCampanha, validarCampanha, type EstadoCampanha, ehTarefa, pularTarefa, chavesDoDia, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarDetalhe, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, validarAlunoIds, type Aviso, type Inscricao, type ItemAgenda, type Tipo, type TipoCoach } from './validar'
+import { checkinPendente, CONVITE, DESCANSO, DO_ALUNO, mensagemRobo, ORIENTACAO, pagamentoConfirmado, recado, TREINO, VIDEO_COACH, type Mensagem } from './mensagens'
+import { acaoConviteOk, aplicarAcao, contar, decidirApp, decidirPush, noPublico, type AcaoConvite, type EstadoConvite, type Evento, type Marcas } from './convite'
+import { chaveDaConta, chaveDoGoogle, PROJETOS, verificarAviso, verificarIdToken, type Projeto } from './jwt'
+import { alvosDe, campanhaLigada, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, nomeTarefas, nomeCampanha, ehCampanha, filtrarCampanha, mudarCampanha, mudarPublico, respostaCampanha, validarCampanha, type EstadoCampanha, ehTarefa, pularTarefa, chavesDoDia, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarDetalhe, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, validarAlunoIds, type Aviso, type Inscricao, type ItemAgenda, type Tipo, type TipoCoach } from './validar'
 import { enviarPush, gerarParVapid, type ParVapid } from './webpush'
 import { assinar, conferir, faixa, faltando, idOk, LINK_MS, limitarFaixa, lerMidia, marcarPronto, nomeMidia, ORFAO_MS, PARTE, partesDe, podeApagar, RETENCAO_DIAS, retomar, tamanhoParte, TETO_TOTAL, validarInicio, type Meta } from './midia'
 
@@ -131,6 +132,90 @@ export class Descanso extends DurableObject<Env> {
     return novo
   }
 
+  // Público da campanha (piloto escolhido pelo coach ou todos). Não liga nem pausa.
+  async definirPublico(publico: 'piloto' | 'todos' | undefined, piloto: string[] | undefined): Promise<EstadoCampanha> {
+    const novo = mudarPublico(await this.campanha(), publico, piloto)
+    await this.ctx.storage.put('campanha', novo)
+    return novo
+  }
+
+  // Contagens agregadas (convites enviados/mostrados, dispensas, recusas). Só o número: nunca quem nem quando.
+  async contarEvento(ev: Evento) {
+    const atual = await this.campanha()
+    const base = atual ?? mudarPublico(null, undefined, undefined)
+    await this.ctx.storage.put('campanha', { ...base, contagem: contar(base.contagem, ev) })
+  }
+
+  // Limpeza LGPD: a pessoa apagada sai da lista do piloto.
+  async tirarDoPiloto(uid: string) {
+    const atual = await this.campanha()
+    if (atual?.piloto?.includes(uid)) await this.ctx.storage.put('campanha', { ...atual, piloto: atual.piloto.filter((u) => u !== uid) })
+  }
+
+  // ---- Convite da campanha, na instância de cada aluno (#352). Estado: só datas, contagem de treinos e a preferência.
+  private async estadoConvite(): Promise<EstadoConvite> {
+    return (await this.ctx.storage.get<EstadoConvite>('convite')) ?? {}
+  }
+
+  private async marcasConvite(): Promise<Marcas> {
+    const m = await this.ctx.storage.get<number>(['iniciouEm', 'concluiuEm', 'prioritarioEm'])
+    return { iniciouEm: m.get('iniciouEm'), concluiuEm: m.get('concluiuEm'), prioritarioEm: m.get('prioritarioEm'), descansoPendente: !!(await this.ctx.storage.get('inscricao')) }
+  }
+
+  private campanhaDo(projeto: Projeto) {
+    return this.env.DESCANSO.get(this.env.DESCANSO.idFromName(nomeCampanha(projeto)))
+  }
+
+  private contarNaCampanha(projeto: Projeto, ev: Evento) {
+    return this.campanhaDo(projeto).contarEvento(ev).catch(() => {})
+  }
+
+  // Pedido do app do aluno. 'abordar' = o app quer mostrar um convite agora: só com a campanha ligada e o aluno no público.
+  // Erro ao ler a campanha = não convida. A decisão e o registro acontecem juntos aqui (o mesmo convite não conta duas vezes).
+  async convite(acao: AcaoConvite, projeto: Projeto, uid: string): Promise<{ pode: boolean; nova: boolean; recusou: boolean; pausado: boolean }> {
+    const agora = Date.now()
+    if (acao === 'abordar') {
+      const camp = await this.campanhaDo(projeto).campanha().catch(() => null)
+      const e = await this.estadoConvite()
+      if (!campanhaLigada(camp) || !noPublico(camp, uid)) return { pode: false, nova: false, recusou: !!e.recusou, pausado: false }
+      const d = decidirApp(e, await this.marcasConvite(), agora)
+      if (d.nova) {
+        await this.ctx.storage.put('convite', d.estado)
+        await this.contarNaCampanha(projeto, 'app')
+      }
+      return { pode: d.pode, nova: d.nova, recusou: !!e.recusou, pausado: d.motivo === 'pausa' || d.motivo === 'adiado' }
+    }
+    let e = await this.estadoConvite()
+    if (acao !== 'ver') {
+      e = aplicarAcao(e, acao, agora)
+      await this.ctx.storage.put('convite', e)
+      const ev: Evento | null = acao === 'agora-nao' ? 'agoraNao' : acao === 'nao-convidar' ? 'naoConvidar' : acao === 'reativar' ? 'reativou' : acao === 'pausar' ? 'pausou' : null
+      if (ev) await this.contarNaCampanha(projeto, ev)
+    }
+    const pausado = (e.pausaAte ?? 0) > agora || (e.adiadoAte ?? 0) > agora
+    return { pode: false, nova: false, recusou: !!e.recusou, pausado }
+  }
+
+  // Push da campanha (o lote já passou pelo interruptor e pelo público). Confere as regras do aluno NA HORA, reserva a
+  // abordagem antes de enviar (dois lotes ao mesmo tempo não duplicam) e devolve se não chegou em nenhum aparelho.
+  // Um aparelho só: o mais recente que não desligou o convite.
+  async convidarPush(projeto: Projeto): Promise<boolean> {
+    const agora = Date.now()
+    const antes = await this.estadoConvite()
+    const d = decidirPush(antes, await this.marcasConvite(), agora)
+    if (!d.pode) return false
+    await this.ctx.storage.put('convite', d.estado)
+    const chegou = await this.avisar(CONVITE, 'convite', false, true).catch(() => false)
+    if (chegou === true) {
+      await this.contarNaCampanha(projeto, 'push')
+      return true
+    }
+    // Não chegou: devolve a abordagem (só o ciclo; uma ação do aluno feita no meio do envio fica).
+    const atual = await this.estadoConvite()
+    await this.ctx.storage.put('convite', { ...atual, ciclo: antes.ciclo })
+    return false
+  }
+
   // Vídeos do aluno (#253): ids guardados aqui para a Limpeza LGPD apagar os arquivos junto.
   async anotarMidia(id: string) {
     const lista = (await this.ctx.storage.get<string[]>('midias')) ?? []
@@ -148,8 +233,20 @@ export class Descanso extends DurableObject<Env> {
   }
 
   // O aluno concluiu um treino agora (vem do /avisar-coach): o lembrete de hoje não faz mais sentido.
+  // Conta o treino para o convite da campanha (só convida depois de 2): concluir de novo em menos de 30 min não conta.
   async marcarConcluiu() {
-    await this.ctx.storage.put('concluiuEm', Date.now())
+    const agora = Date.now()
+    const antes = (await this.ctx.storage.get<number>('concluiuEm')) ?? 0
+    await this.ctx.storage.put('concluiuEm', agora)
+    if (agora - antes >= 30 * 60_000) {
+      const e = await this.estadoConvite()
+      await this.ctx.storage.put('convite', { ...e, treinos: (e.treinos ?? 0) + 1 })
+    }
+  }
+
+  // Começou um treino agora: o convite da campanha não sai enquanto ele treina.
+  async marcarIniciou() {
+    await this.ctx.storage.put('iniciouEm', Date.now())
   }
 
   // Marcas do aluno (cardio registrado, check-in respondido): evitam avisar tarefa já feita.
@@ -193,14 +290,15 @@ export class Descanso extends DurableObject<Env> {
     // Erro ao ler = desligada. Só lê se o lote tem item de campanha.
     let avisos = lote.avisos
     if (avisos.some((a) => ehCampanha(a.tipo))) {
-      const ligada = await this.env.DESCANSO.get(this.env.DESCANSO.idFromName(nomeCampanha(lote.projeto))).campanha().then(campanhaLigada, () => false)
-      avisos = filtrarCampanha(avisos, ligada)
+      const camp = await this.env.DESCANSO.get(this.env.DESCANSO.idFromName(nomeCampanha(lote.projeto))).campanha().catch(() => null)
+      avisos = filtrarCampanha(avisos, campanhaLigada(camp), camp)
     }
     await Promise.all(
       avisos.map((a) => {
         const alvo = this.env.DESCANSO.get(this.env.DESCANSO.idFromName(nomeDO(lote.projeto, a.uid)))
         // Tarefas passam por avisarTarefa (pula o que já foi feito); o resto segue como antes.
-        const r = ehTarefa(a.tipo) || a.tipo === 'checkin' ? alvo.avisarTarefa(a) : alvo.avisar(...mensagemRobo(a), false)
+        // Convite da campanha: regras do aluno conferidas na instância dele, na hora.
+        const r = ehCampanha(a.tipo) ? alvo.convidarPush(lote.projeto) : ehTarefa(a.tipo) || a.tipo === 'checkin' ? alvo.avisarTarefa(a) : alvo.avisar(...mensagemRobo(a), false)
         return r.catch(() => false)
       }),
     )
@@ -208,10 +306,12 @@ export class Descanso extends DurableObject<Env> {
 
   // Envia a todos os aparelhos da pessoa que não desligaram o tipo. true = chegou em pelo menos um;
   // false = sem inscrição, tipo desligado ou não entregue; 404/410 apagam a inscrição daquele aparelho.
-  async avisar(msg: Mensagem, tipo: Tipo, comLimite: boolean): Promise<boolean | 'limite'> {
+  // `umSo`: só o aparelho mais recente (convite da campanha: um aviso por conta, não um por aparelho).
+  async avisar(msg: Mensagem, tipo: Tipo, comLimite: boolean, umSo = false): Promise<boolean | 'limite'> {
     const fixas = await this.fixas()
-    const alvos = alvosDe(fixas, tipo)
-    if (fixas.length && !alvos.length) return false
+    const todos = alvosDe(fixas, tipo)
+    const alvos = umSo ? todos.slice(-1) : todos
+    if (fixas.length && !todos.length) return false
     // Lembrete do treino: quem já concluiu um treino hoje (Brasília) ou já recebeu um lembrete hoje não recebe (no máximo 1 por dia).
     if (tipo === 'lembrete') {
       const m = await this.ctx.storage.get<number>(['concluiuEm', 'lembreteEm'])
@@ -234,6 +334,8 @@ export class Descanso extends DurableObject<Env> {
       if (mortas.length) await this.guardarFixas((await this.fixas()).filter((f) => !mortas.includes(f.i.endpoint)))
       const chegou = status.some((x) => x >= 200 && x < 300)
       if (chegou && tipo === 'lembrete') await this.ctx.storage.put('lembreteEm', Date.now())
+      // Dia com aviso de mensalidade: o convite da campanha não sai no mesmo dia.
+      if (chegou && tipo === 'mensalidade') await this.ctx.storage.put('prioritarioEm', Date.now())
       return chegou
     } catch {
       return false
@@ -435,9 +537,11 @@ export default {
         await env.DESCANSO.get(env.DESCANSO.idFromName(nomeAgenda(dados.projeto))).agendarAvisos(dados.projeto, dados.quando, dados.avisos, dados.inicio, dados.limparDia)
         return json({ ok: true, agendados: dados.avisos.length })
       }
+      // Na hora, sem convites da campanha: eles só saem agendados, pelo convidarPush (interruptor, público e regras do convite).
+      const naHora = dados.avisos.filter((a) => !ehCampanha(a.tipo))
       let enviados = 0
-      for (let k = 0; k < dados.avisos.length; k += 10) {
-        const lote = dados.avisos.slice(k, k + 10)
+      for (let k = 0; k < naHora.length; k += 10) {
+        const lote = naHora.slice(k, k + 10)
         const r = await Promise.all(lote.map((a) => aluno(dados.projeto, a.uid).avisar(...mensagemRobo(a), false).catch(() => false)))
         enviados += r.filter((x) => x === true).length
       }
@@ -457,11 +561,24 @@ export default {
         for (const id of await aluno(dados.projeto, uid).midias()) await midia(dados.projeto, id).apagar()
         await aluno(dados.projeto, uid).esquecer()
         await coaches(dados.projeto).sairCoach(uid)
+        await env.DESCANSO.get(env.DESCANSO.idFromName(nomeCampanha(dados.projeto))).tirarDoPiloto(uid)
       }
       return json({ ok: true, esquecidos: dados.uids.length })
     }
 
-    if (req.method === 'POST' && ['/agendar', '/cancelar', '/inscrever', '/desinscrever', '/treino-pronto', '/pagamento-confirmado', '/avisar-coach', '/recado', '/push-ativos', '/campanha'].includes(pathname)) {
+    // Robô diário: estado e público da campanha, para só montar convites quando ela está ligada (o Worker confere de novo no envio).
+    if (req.method === 'POST' && pathname === '/campanha-robo') {
+      if (!token || !(await verificarAviso(token, (iss, kid) => chaveDaConta(iss, kid), agora))) return json({ erro: 'não autorizado' }, 401)
+      const j = await lerJson(1024)
+      if (j instanceof Response) return j
+      const projeto = PROJETOS.find((p) => p === (j.corpo as { projeto?: unknown } | null)?.projeto)
+      if (!projeto) return json({ erro: 'projeto inválido' }, 400)
+      const e = await env.DESCANSO.get(env.DESCANSO.idFromName(nomeCampanha(projeto))).campanha()
+      const r = respostaCampanha(e)
+      return json({ ok: true, ativa: r.ativa, publico: r.publico, piloto: r.piloto })
+    }
+
+    if (req.method === 'POST' && ['/agendar', '/cancelar', '/inscrever', '/desinscrever', '/treino-pronto', '/pagamento-confirmado', '/avisar-coach', '/recado', '/push-ativos', '/campanha', '/convite'].includes(pathname)) {
       const id = token ? await verificarIdToken(token, (kid) => chaveDoGoogle(kid), agora) : null
       if (!token || !id || !uidOk(id.uid)) return json({ erro: 'não autorizado' }, 401)
       const { uid, projeto } = id
@@ -516,6 +633,7 @@ export default {
         if (quem === 403) return json({ erro: 'sem permissão' }, 403)
         if (quem === 503) return json({ erro: 'não foi possível verificar o acesso' }, 503)
         if (tipo === 'concluiu') await meu.marcarConcluiu()
+        if (tipo === 'iniciou') await meu.marcarIniciou()
         if (tipo === 'cardio' || tipo === 'checkin') await meu.marcar(tipo === 'cardio' ? 'cardioEm' : 'checkinEm')
         // Concluiu sem check-in recente: agenda o lembrete do check-in para daqui a 30 min (instância própria, sem limparDia).
         const det = validarDetalhe(corpo)
@@ -569,8 +687,24 @@ export default {
         if (!(await ehCoach(projeto, uid, token, fetch, appCheck))) return json({ erro: 'sem permissão' }, 403)
         const alvo = env.DESCANSO.get(env.DESCANSO.idFromName(nomeCampanha(projeto)))
         try {
-          const e = pedido.ativa === undefined ? await alvo.campanha() : await alvo.definirCampanha(pedido.ativa)
-          return json({ ok: true, ativa: campanhaLigada(e), em: e?.em ?? null, historico: e?.historico ?? [] })
+          const e = pedido.ativa !== undefined
+            ? await alvo.definirCampanha(pedido.ativa)
+            : pedido.publico !== undefined || pedido.piloto !== undefined
+              ? await alvo.definirPublico(pedido.publico, pedido.piloto)
+              : await alvo.campanha()
+          return json({ ok: true, ...respostaCampanha(e) })
+        } catch {
+          return json({ erro: 'não foi possível agora' }, 503)
+        }
+      }
+
+      // Aluno: convite da campanha (#352). 'abordar' decide e registra; as outras guardam a escolha dele (sem o conteúdo da resposta).
+      if (pathname === '/convite') {
+        const acao = (corpo as { acao?: unknown } | null)?.acao
+        if (!acaoConviteOk(acao)) return json({ erro: 'ação inválida' }, 400)
+        if (!(await meu.passar('convite', 20, 60_000))) return json({ erro: 'muitos pedidos' }, 429, { 'Retry-After': '60' })
+        try {
+          return json({ ok: true, ...(await meu.convite(acao, projeto, uid)) })
         } catch {
           return json({ erro: 'não foi possível agora' }, 503)
         }

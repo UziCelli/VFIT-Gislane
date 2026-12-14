@@ -1,7 +1,8 @@
 // Avisos do robô diário, mandados ao Worker (push/). Roda no workflow "Avisos de mensalidade".
 // MODO=mensalidade (padrão): quem vence em 3 dias ou hoje. MODO=lembrete: lembrete do treino do dia (seg a sáb);
 // com AGENDAR=1 o lembrete é entregue ao Worker para disparar nas próximas 6h47 (sem isso, sai na hora).
-// Nessa mesma rodada agendada saem também as tarefas do aluno (anamnese e pesquisa às 10h12, cardio às 19h02 do dia do lembrete).
+// Nessa mesma rodada agendada saem também as tarefas do aluno (anamnese e pesquisa às 10h12, cardio às 19h02 do dia do lembrete)
+// e, com a campanha de feedback ligada, o convite às 18h13.
 // MODO=tarefas (manual): calcula as tarefas de hoje e manda na hora, manhã e noite juntas.
 // Só contagens no log: nunca nome, e-mail ou uid. Sem dependência nova: o JWT é assinado com node:crypto.
 // Uso local: PROJETO=forca--app GOOGLE_APPLICATION_CREDENTIALS=sa.json node avisos-pagamento.mjs
@@ -201,6 +202,32 @@ export function quaisTarefas({ alunos, mesos, anamneses, feedbacks, cardios }, q
   return { manha, noite }
 }
 
+// Campanha de feedback (#352): convite por notificação às 18h13 do dia do lembrete, só com a campanha ligada.
+// Mesmo público das tarefas (ativo, em dia, do app) e dentro do público da campanha (piloto ou todos). Cada aluno entra
+// no máximo 1 dia por semana (vezDoAluno); o Worker decide o resto: 2 convites a cada 60 dias com 7 de intervalo,
+// pausa de 60 dias depois de responder, "Agora não", "Não me convide", nunca no dia de aviso de mensalidade.
+// Pula quem já recebe outra tarefa no dia, quem tem aviso de mensalidade no dia e quem enviou opinião com nome nos
+// últimos 60 dias. campanha: { ativa, publico: 'piloto' | 'todos', piloto: [uid] }; outrosHoje: Set de uids com outro aviso.
+export const horarioConvite = (diaChave) => Date.parse(`${diaChave}T18:13:00-03:00`)
+export function quaisConvidar({ alunos, feedbacks, campanha, outrosHoje }, quando) {
+  if (campanha?.ativa !== true) return []
+  const hoje = numeroDoDia(diaBrasilia(quando))
+  const piloto = new Set(Array.isArray(campanha.piloto) ? campanha.piloto : [])
+  const todos = campanha.publico === 'todos'
+  const mensalidade = new Set(quaisAvisar(alunos, quando).map((a) => a.uid))
+  const responderam = new Set(feedbacks.filter((f) => f.alunoId && (emMillis(f.em) ?? 0) >= quando - 60 * 86400_000).map((f) => f.alunoId))
+  const convites = []
+  for (const a of alunos) {
+    if (a.papel !== 'aluno' || a.status !== 'ativo' || a.presencial) continue
+    const pago = emMillis(a.pagoAte)
+    if (!Number.isFinite(pago) || pago <= quando) continue
+    if (!todos && !piloto.has(a.uid)) continue
+    if (!vezDoAluno(a.uid, hoje + 3, 7) || outrosHoje?.has(a.uid) || mensalidade.has(a.uid) || responderam.has(a.uid)) continue
+    convites.push({ uid: a.uid, tipo: 'campanha-feedback' })
+  }
+  return convites
+}
+
 const base64url = (buf) => Buffer.from(buf).toString('base64url')
 
 export function assinarJwt(sa, agoraSeg) {
@@ -293,7 +320,8 @@ async function executar() {
       alunos,
       mesos,
       anamneses: (await db.collection('anamneses').select('alunoId', 'em').get()).docs.map((d) => d.data()),
-      feedbacks: (await db.collection('feedbacks').where('em', '>=', new Date(agora - 31 * 86400_000)).select('alunoId', 'em').get()).docs.map((d) => d.data()),
+      // 61 dias: a pesquisa olha 30, o convite da campanha olha 60.
+      feedbacks: (await db.collection('feedbacks').where('em', '>=', new Date(agora - 61 * 86400_000)).select('alunoId', 'em').get()).docs.map((d) => d.data()),
       cardios: (await db.collection('cardios').where('dia', '>=', diaBrasilia(ref - 15 * 86400_000)).select('alunoId', 'dia').get()).docs.map((d) => d.data()),
     }
     const { manha, noite } = quaisTarefas(dados, ref)
@@ -308,7 +336,32 @@ async function executar() {
       enviadosTarefas += await mandar(lista, quando ? hora : undefined)
     }
     const conta2 = (t) => manha.concat(noite).filter((a) => a.tipo === t).length
-    resumoTarefas = `\n## Tarefas do aluno (${marca})\n\n- Anamnese: ${conta2('anamnese')}\n- Pesquisa: ${conta2('pesquisa')}\n- Cardio: ${conta2('cardio-hoje')}\n- ${quando ? 'Agendados' : 'Enviados'}: ${enviadosTarefas}${pulados ? ` (${pulados} fora da janela, pulados)` : ''}\n`
+    // Convite da campanha: lê o interruptor no Worker; sem resposta, não convida ninguém (e não derruba o resto).
+    let convites = []
+    let campanhaTexto = 'desligada'
+    try {
+      const res = await fetch(`${PUSH_URL}/campanha-robo`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${assinarJwt(sa, Math.floor(Date.now() / 1000))}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projeto }),
+      })
+      const campanha = res.ok ? await res.json() : null
+      if (!campanha) campanhaTexto = `sem resposta (HTTP ${res.status})`
+      else if (campanha.ativa) {
+        campanhaTexto = campanha.publico === 'todos' ? 'ligada, todos' : `ligada, piloto de ${campanha.piloto?.length ?? 0}`
+        const outrosHoje = new Set(manha.concat(noite).map((a) => a.uid))
+        convites = quaisConvidar({ alunos, feedbacks: dados.feedbacks, campanha, outrosHoje }, ref)
+      }
+    } catch {
+      campanhaTexto = 'sem resposta'
+    }
+    // Só na rodada agendada (o manual não manda convite fora de hora). Sempre um lote, mesmo vazio, para trocar a lista
+    // guardada de outra rodada (campanha pausada = lista vazia); fora da janela do Worker, pula.
+    const horaConvite = horarioConvite(dia)
+    if (!quando) convites = []
+    else if (horaConvite < agora + 2 * 60_000 || horaConvite > agora + 35 * 3600_000) pulados++
+    else enviadosTarefas += await mandar(convites, horaConvite)
+    resumoTarefas = `\n## Tarefas do aluno (${marca})\n\n- Anamnese: ${conta2('anamnese')}\n- Pesquisa: ${conta2('pesquisa')}\n- Cardio: ${conta2('cardio-hoje')}\n- Campanha de feedback: ${campanhaTexto}${convites.length ? ` (${convites.length} a convidar)` : ''}\n- ${quando ? 'Agendados' : 'Enviados'}: ${enviadosTarefas}${pulados ? ` (${pulados} fora da janela, pulados)` : ''}\n`
   }
 
   const saida = tarefas ? resumoTarefas : (lembrete

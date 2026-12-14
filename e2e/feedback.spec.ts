@@ -28,9 +28,17 @@ test('aluno envia feedback e o coach vê, marca lido e copia o depoimento', asyn
   await criarAluno(BIA.nome, BIA.email, BIA.senha)
 
   const ana = await comoAluno(browser, ANA)
-  // Quem nunca respondeu vê o card grande na Início.
+  // Convite da campanha: o Worker decide (aqui, convite aberto) e guarda só a escolha do aluno.
+  const acoes: string[] = []
+  await ana.page.route(/workers\.dev\/convite/, async (r) => {
+    acoes.push((r.request().postDataJSON() as { acao: string }).acao)
+    await r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json: { ok: true, pode: true, nova: false, recusou: false, pausado: false } })
+  })
+  // Com convite aberto, o card grande aparece na Início, com Agora não e Não me convide.
   await ana.page.goto('/#/')
   await expect(ana.page.getByRole('heading', { name: 'Como está sendo para você?' })).toBeVisible()
+  await expect(ana.page.getByRole('button', { name: 'Não me convide' })).toBeVisible()
+  await expect(ana.page.getByRole('button', { name: 'Agora não' })).toBeVisible()
   // Entrando pela Conta rolada até embaixo: a tela abre no topo, com as estrelas à vista.
   await ana.page.setViewportSize({ width: 360, height: 640 })
   await ana.page.goto('/#/conta')
@@ -47,7 +55,8 @@ test('aluno envia feedback e o coach vê, marca lido e copia o depoimento', asyn
   await expect(ana.page.getByRole('heading', { name: 'Valeu, Ana!' })).toBeVisible()
   await expect(ana.page.getByRole('link', { name: /avaliar no google/i })).toHaveCount(0)
   await expect(ana.page.getByRole('button', { name: 'Fechar', exact: true })).toBeVisible()
-  // Depois de responder, a Início volta à faixa pequena.
+  // Respondeu com nome: o Worker pausa os convites por 60 dias e a Início volta à faixa pequena.
+  await expect.poll(() => acoes).toContain('respondeu')
   await ana.page.goto('/#/')
   await expect(ana.page.getByRole('link', { name: 'O que melhorar no app? Conte em 1 minuto' })).toBeVisible()
   await expect(ana.page.getByRole('heading', { name: 'Como está sendo para você?' })).toHaveCount(0)

@@ -48,53 +48,32 @@ export const rotuloTipo = (id: string) => TIPOS.find((t) => t.id === id)?.rotulo
 export const textoParaCopiar = (f: Pick<Feedback, 'nota' | 'assunto' | 'tipo' | 'texto'>) =>
   `Feedback de aluno (${f.nota}/5 · ${rotuloAssunto(f.assunto)}${f.tipo ? ` · ${rotuloTipo(f.tipo)}` : ''}):\n"${(f.texto ?? '').trim()}"`
 
-// Convite em bons momentos (fim do treino, relatório): no máximo 1 vez a cada 7 dias neste aparelho.
-// Conta tanto o convite mostrado quanto o feedback enviado.
-export const CHAVE_CONVITE = 'forca-feedback-convite'
-export const DIAS_CONVITE = 7
+// Convite da campanha (#352): quem decide é o Worker (campanha ligada, público, pausa de 60 dias, "Agora não",
+// "Não me convide", no máximo 2 convites a cada 60 dias). Aqui fica só o silêncio LOCAL deste aparelho, que vale mesmo
+// sem internet: depois de enviar uma opinião (com nome ou anônima), 60 dias sem pedido ativo; "Agora não", 14 dias.
+// Nunca guarda nota, texto ou id do feedback.
+export const CHAVE_SILENCIO = 'forca-feedback-silencio-ate'
+export const DIAS_PAUSA = 60
+export const DIAS_ADIAR = 14
 
-export const podeConvidar = (agoraMs: number, ultimoMs: number | null) =>
-  ultimoMs == null || agoraMs - ultimoMs >= DIAS_CONVITE * 86_400_000
+export const emSilencio = (agoraMs: number, ateMs: number | null) => ateMs != null && agoraMs < ateMs
 
-export function convidarAgora(agoraMs = Date.now()): boolean {
+export function silencioLocal(agoraMs = Date.now()): boolean {
   try {
-    const v = Number(localStorage.getItem(CHAVE_CONVITE))
-    return podeConvidar(agoraMs, v > 0 ? v : null)
+    const v = Number(localStorage.getItem(CHAVE_SILENCIO))
+    return emSilencio(agoraMs, v > 0 ? v : null)
   } catch {
     return false
   }
 }
 
-// Card grande na Início: aparece até o aluno responder; depois de enviar, volta a faixa pequena por 30 dias.
-// Guarda a hora do último envio neste aparelho (separado do convite, que também conta o convite mostrado).
-export const CHAVE_ENVIADO = 'forca-feedback-enviado'
-export const DIAS_CARD = 30
-
-export const cardEvidente = (agoraMs: number, enviadoMs: number | null) =>
-  enviadoMs == null || agoraMs - enviadoMs >= DIAS_CARD * 86_400_000
-
-export function mostrarCardEvidente(agoraMs = Date.now()): boolean {
+// Silêncio local por `dias` (nunca encurta um silêncio maior que já existe).
+export function silenciar(dias: number, agoraMs = Date.now()) {
   try {
-    const v = Number(localStorage.getItem(CHAVE_ENVIADO))
-    return cardEvidente(agoraMs, v > 0 ? v : null)
+    const atual = Number(localStorage.getItem(CHAVE_SILENCIO)) || 0
+    localStorage.setItem(CHAVE_SILENCIO, String(Math.max(atual, agoraMs + dias * 86_400_000)))
   } catch {
-    return true
-  }
-}
-
-export function marcarEnviado(agoraMs = Date.now()) {
-  try {
-    localStorage.setItem(CHAVE_ENVIADO, String(agoraMs))
-  } catch {
-    // sem localStorage (modo privado): o card grande pode voltar, sem problema
-  }
-}
-
-export function marcarConvite(agoraMs = Date.now()) {
-  try {
-    localStorage.setItem(CHAVE_CONVITE, String(agoraMs))
-  } catch {
-    // sem localStorage (modo privado): o convite pode voltar, sem problema
+    // sem localStorage (modo privado): vale só o que o Worker guardou
   }
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alunosComApp, assinaturaMarca, cardEvidente, filtrar, montarFeedback, podeConvidar, porSemana, resumoNotas, textoDepoimento, textoParaCopiar, type Entrada } from './feedback'
+import { alunosComApp, assinaturaMarca, DIAS_ADIAR, DIAS_PAUSA, emSilencio, filtrar, montarFeedback, porSemana, resumoNotas, textoDepoimento, textoParaCopiar, type Entrada } from './feedback'
 
 const base: Entrada = { nota: 5, assunto: 'app', texto: '', anonimo: false, depoimento: false }
 
@@ -28,21 +28,16 @@ describe('montarFeedback', () => {
   })
 })
 
-describe('podeConvidar', () => {
+describe('silêncio local do convite', () => {
   const DIA = 86_400_000
-  it('nunca convidado: pode', () => expect(podeConvidar(1e12, null)).toBe(true))
-  it('6 dias: não; 7 dias: sim', () => {
-    expect(podeConvidar(1e12, 1e12 - 6 * DIA)).toBe(false)
-    expect(podeConvidar(1e12, 1e12 - 7 * DIA)).toBe(true)
+  it('sem silêncio: pode convidar', () => expect(emSilencio(1e12, null)).toBe(false))
+  it('vale até a data guardada', () => {
+    expect(emSilencio(1e12, 1e12 + DIA)).toBe(true)
+    expect(emSilencio(1e12, 1e12)).toBe(false)
   })
-})
-
-describe('cardEvidente', () => {
-  const DIA = 86_400_000
-  it('nunca respondeu: card grande', () => expect(cardEvidente(1e12, null)).toBe(true))
-  it('respondeu há 29 dias: faixa pequena; há 30: card grande de novo', () => {
-    expect(cardEvidente(1e12, 1e12 - 29 * DIA)).toBe(false)
-    expect(cardEvidente(1e12, 1e12 - 30 * DIA)).toBe(true)
+  it('pausa de 60 dias e adiamento de 14', () => {
+    expect(DIAS_PAUSA).toBe(60)
+    expect(DIAS_ADIAR).toBe(14)
   })
 })
 

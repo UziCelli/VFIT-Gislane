@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { b64u } from './b64'
-import { alvosDe, comAparelho, endpointOk, semAparelho, validarEsquecer, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeTarefas, pularTarefa, nomeDO, passoAgenda, prefixoAgenda, uidOk, validarAvisos, chavesDoDia, validarDesligados, validarRecado, validarAlunoIds, tipoCoachOk, nomeLimpo, nomeCoaches, validarFimEm, validarInscricao, validarDetalhe, nomeCampanha, ehCampanha, campanhaLigada, filtrarCampanha, validarCampanha, mudarCampanha, HISTORICO_CAMPANHA } from './validar'
+import { alvosDe, comAparelho, endpointOk, semAparelho, validarEsquecer, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeTarefas, pularTarefa, nomeDO, passoAgenda, prefixoAgenda, uidOk, validarAvisos, chavesDoDia, validarDesligados, validarRecado, validarAlunoIds, tipoCoachOk, nomeLimpo, nomeCoaches, validarFimEm, validarInscricao, validarDetalhe, nomeCampanha, ehCampanha, campanhaLigada, filtrarCampanha, validarCampanha, mudarCampanha, mudarPublico, respostaCampanha, HISTORICO_CAMPANHA } from './validar'
 
 const p256dh = b64u(new Uint8Array([4, ...new Array(64).fill(7)]))
 const auth = b64u(new Uint8Array(16).fill(9))
@@ -363,5 +363,28 @@ describe('interruptor da campanha', () => {
     for (let i = 0; i < 40; i++) e = mudarCampanha(e, i % 2 === 0, 400 + i)
     expect(e.historico).toHaveLength(HISTORICO_CAMPANHA)
     expect(e.em).toBe(439)
+  })
+  it('público: piloto ou todos, lista de uids sem repetir, nunca junto com ligar', () => {
+    const u = 'abcdefghij0123456789ABCDEFGH'
+    expect(validarCampanha({ publico: 'todos' })).toEqual({ publico: 'todos' })
+    expect(validarCampanha({ publico: 'piloto', piloto: [u, u] })).toEqual({ publico: 'piloto', piloto: [u] })
+    expect(validarCampanha({ publico: 'alguns' })).toBeNull()
+    expect(validarCampanha({ piloto: ['../x'] })).toBeNull()
+    expect(validarCampanha({ piloto: Array.from({ length: 51 }, (_, i) => `aluno${i}`) })).toBeNull()
+    expect(validarCampanha({ ativa: true, publico: 'todos' })).toBeNull()
+  })
+  it('com o estado, o lote só leva convite de quem está no público', () => {
+    const lote = [{ tipo: 'campanha-feedback', uid: 'a' }, { tipo: 'campanha-feedback', uid: 'b' }, { tipo: 'pesquisa', uid: 'c' }]
+    expect(filtrarCampanha(lote, true, { ativa: true, em: 1, historico: [], publico: 'piloto', piloto: ['a'] }).map((x) => x.uid)).toEqual(['a', 'c'])
+    expect(filtrarCampanha(lote, true, { ativa: true, em: 1, historico: [] }).map((x) => x.uid)).toEqual(['c']) // piloto vazio
+    expect(filtrarCampanha(lote, true, { ativa: true, em: 1, historico: [], publico: 'todos' })).toHaveLength(3)
+  })
+  it('mudar o público não liga nem mexe no histórico; a resposta nasce com piloto vazio', () => {
+    expect(respostaCampanha(null)).toEqual({ ativa: false, em: null, historico: [], publico: 'piloto', piloto: [], contagem: {} })
+    const a = mudarCampanha(null, true, 100)
+    const b = mudarPublico(a, 'todos', undefined)
+    expect(b).toMatchObject({ ativa: true, em: 100, publico: 'todos' })
+    expect(b.historico).toEqual(a.historico)
+    expect(mudarPublico(null, 'piloto', ['x']).ativa).toBe(false)
   })
 })

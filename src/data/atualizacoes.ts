@@ -6,6 +6,24 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-14-campanha-feedback', // #352, campanha de feedback completa (convites, pausa de 60 dias, recusa)
+    data: '2026-12-14',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Campanha de beta com convites de verdade',
+        texto: 'Ligada, a campanha pede a opinião dos alunos no app e por notificação, no máximo 2 vezes a cada 60 dias. Escolha um piloto ou todos com app e veja os totais de convites e recusas, sem nomes.',
+        onde: 'Feedbacks → Campanha de beta → Quem recebe e Ligar campanha.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Convites para dar opinião sob seu controle',
+        texto: 'Quando o app pedir sua opinião, toque em Agora não ou Não me convide. Depois de responder, ficam 60 dias sem convite. A chave fica em Conta.',
+        onde: 'Conta → Convites para dar opinião.',
+      },
+    ],
+  },
+  {
     id: '2026-12-14-minimizar-presencial', // #401, Publicar c232007 nas duas marcas (run 49299415702)
     data: '2026-12-14',
     notas: [

@@ -293,22 +293,61 @@ export async function contarPushAtivos(alunoIds: string[]): Promise<number | nul
 
 // Coach: interruptor da campanha de feedback desta marca (o Worker usa o projeto do token). Nasce desligada.
 // null = não deu para ler/mudar (sem rede, sem Worker, sem permissão): quem chama trata como "desligada".
-export type CampanhaApp = { ativa: boolean; em: number | null; historico: { ativa: boolean; em: number }[] }
+// publico: 'piloto' (só os alunos escolhidos) ou 'todos'. contagem: números agregados (convites, dispensas, recusas).
+export type Publico = 'piloto' | 'todos'
+export type ContagemCampanha = Partial<Record<'push' | 'app' | 'agoraNao' | 'naoConvidar' | 'reativou' | 'pausou', number>>
+export type CampanhaApp = { ativa: boolean; em: number | null; historico: { ativa: boolean; em: number }[]; publico: Publico; piloto: string[]; contagem: ContagemCampanha }
 export const campanhaDisponivel = (): boolean => !!BASE
+
+const numeroOk = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
+export function lerRespostaCampanha(j: { ativa?: unknown; em?: unknown; historico?: unknown; publico?: unknown; piloto?: unknown; contagem?: unknown }): CampanhaApp {
+  const historico = Array.isArray(j.historico)
+    ? j.historico.filter((h): h is { ativa: boolean; em: number } => typeof h?.ativa === 'boolean' && typeof h?.em === 'number')
+    : []
+  const contagem: ContagemCampanha = {}
+  if (j.contagem && typeof j.contagem === 'object') {
+    for (const k of ['push', 'app', 'agoraNao', 'naoConvidar', 'reativou', 'pausou'] as const) {
+      const v = (j.contagem as Record<string, unknown>)[k]
+      if (numeroOk(v)) contagem[k] = v
+    }
+  }
+  return {
+    ativa: j.ativa === true,
+    em: typeof j.em === 'number' ? j.em : null,
+    historico,
+    publico: j.publico === 'todos' ? 'todos' : 'piloto',
+    piloto: Array.isArray(j.piloto) ? j.piloto.filter((u): u is string => typeof u === 'string') : [],
+    contagem,
+  }
+}
 
 async function chamarCampanha(corpo: object): Promise<CampanhaApp | null> {
   if (!BASE) return null
   try {
     const r = await chamar(BASE, '/campanha', corpo)
     if (!r?.ok) return null
-    const j = (await r.json()) as { ativa?: unknown; em?: unknown; historico?: unknown }
-    const historico = Array.isArray(j.historico)
-      ? j.historico.filter((h): h is { ativa: boolean; em: number } => typeof h?.ativa === 'boolean' && typeof h?.em === 'number')
-      : []
-    return { ativa: j.ativa === true, em: typeof j.em === 'number' ? j.em : null, historico }
+    return lerRespostaCampanha((await r.json()) as Record<string, unknown>)
   } catch {
     return null
   }
 }
 export const lerCampanha = (): Promise<CampanhaApp | null> => chamarCampanha({})
 export const definirCampanha = (ativa: boolean): Promise<CampanhaApp | null> => chamarCampanha({ ativa })
+export const definirPublico = (publico: Publico, piloto: string[]): Promise<CampanhaApp | null> => chamarCampanha({ publico, piloto })
+
+// Aluno: convite da campanha (#352). 'abordar' = o app quer mostrar um convite agora (o Worker decide e registra);
+// as outras ações guardam só a escolha do aluno (nunca o conteúdo da resposta). null = não deu para confirmar:
+// quem chama NÃO mostra convite automático.
+export type AcaoConvite = 'ver' | 'abordar' | 'respondeu' | 'pausar' | 'agora-nao' | 'nao-convidar' | 'reativar'
+export type RespostaConvite = { pode: boolean; nova: boolean; recusou: boolean; pausado: boolean }
+export async function pedirConvite(acao: AcaoConvite): Promise<RespostaConvite | null> {
+  if (!BASE) return null
+  try {
+    const r = await chamar(BASE, '/convite', { acao })
+    if (!r?.ok) return null
+    const j = (await r.json()) as Record<string, unknown>
+    return { pode: j.pode === true, nova: j.nova === true, recusou: j.recusou === true, pausado: j.pausado === true }
+  } catch {
+    return null
+  }
+}

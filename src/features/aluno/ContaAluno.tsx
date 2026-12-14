@@ -16,6 +16,7 @@ import { IconeQuadrado, Quadro } from '../../vidro'
 import ChavesAvisos, { Chave } from '../conta/ChavesAvisos'
 import ChaveEstimativaRm from '../conta/ChaveEstimativaRm'
 import SobreApp from '../conta/SobreApp'
+import ChaveConvites from '../feedback/ChaveConvites'
 import { permissao } from './AvisoNotificacoes'
 import PagarPix, { dataCurta, PIX } from './PagarPix'
 
@@ -254,6 +255,7 @@ export default function ContaAluno({ uid, perfil, abrirTutorial, abrirNovidades 
           <Linha icone={<IcPessoa className="size-5" />}>Política de Privacidade</Linha>
         </a>
       </Quadro>
+      <ChaveConvites />
       <Quadro>
         <SobreApp papel="aluno" />
       </Quadro>

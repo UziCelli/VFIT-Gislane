@@ -113,10 +113,14 @@ test('coach: minimizar o presencial pelo botão e voltar pela bolha (1 aluno e g
   await minimizar.click()
   await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible() // volta à tela de antes
   await expect(bar).toHaveCount(0)
+  // A animação de minimizar termina e não deixa camada por cima do destino (plano de motion, alternativa A).
+  const camada = page.locator('[data-camada]')
+  await expect(camada).toHaveAttribute('data-camada', 'escondida')
   const bolha = page.getByRole('button', { name: /^Voltar ao treino de Lia\. Descanso: 0:5\d/ })
   await expect(bolha).toBeVisible()
   await bolha.click()
   await expect(bar.getByText(ALUNO.nome)).toBeVisible()
+  await expect(camada).toHaveAttribute('data-camada', 'fluxo') // voltou para a página, sem camada flutuando
   await expect(kg).toHaveValue('42')
   await expect(t.getByRole('button', { name: 'Pular', exact: true })).toBeVisible() // descanso seguiu
   await expect(page.getByRole('button', { name: /^Voltar ao / })).toHaveCount(0)
@@ -127,10 +131,15 @@ test('coach: minimizar o presencial pelo botão e voltar pela bolha (1 aluno e g
   await expect(bar.getByText('Caio Bolha')).toBeVisible()
   const seletor = page.getByRole('navigation', { name: 'Alunos do grupo' })
   await expect(seletor).toBeVisible()
+  // Reduzir movimento: só esmaece, com o mesmo resultado.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await bar.getByRole('button', { name: 'Minimizar treino', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await expect(camada).toHaveAttribute('data-camada', 'escondida')
   await page.getByRole('button', { name: /^Voltar ao treino de Lia/ }).click()
   await expect(bar.getByText(ALUNO.nome)).toBeVisible()
+  await expect(camada).toHaveAttribute('data-camada', 'fluxo')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await expect(seletor.getByRole('button', { name: 'Lia' })).toHaveAttribute('aria-current', 'true')
   await expect(kg).toHaveValue('42')
   await seletor.getByRole('button', { name: 'Caio' }).click()

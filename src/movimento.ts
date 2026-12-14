@@ -9,3 +9,8 @@ export const saida = { type: 'spring', visualDuration: 0.15, bounce: 0 } as cons
 
 // Tempo da entrada de uma tela (mola `suave`, 0,5 s) com folga: trabalho pesado (PDF, imagem, histórico inteiro) espera isso.
 export const ESPERA_ENTRADA_MS = 900
+
+// Minimizar o presencial e voltar pela bolha (plano em docs/plano-motion-app.md, alternativa A): tween curto que só
+// desacelera, sem quique. Roda direto no WAAPI (transform/opacity na GPU). Reduzir movimento: só opacidade, mais curto.
+export const recolher = { duracaoMs: 200, curva: 'cubic-bezier(0.22, 1, 0.36, 1)', descePx: 24 } as const
+export const esmaecer = { duracaoMs: 150, curva: 'ease-out' } as const

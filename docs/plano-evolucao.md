@@ -53,6 +53,8 @@ Avaliação física e relatórios escritos ficam para depois (Fase 3).
    - Ordem do aluno: números grandes (treinos, semanas seguidas, toneladas) → calendário de dias treinados (12 semanas) e treinos por semana → maiores evoluções → mais constante e recordes → conquistas → tabela por exercício (o que existe hoje em `EvolucaoAluno.tsx`).
    - Ordem do coach (#395, o que decide o próximo treino primeiro): sinais → frequência → por exercício (mais recente primeiro, por aparelho, 1RM) → histórico por semana → maiores evoluções → mais constante → totais → conquistas.
    - `EvolucaoAluno.tsx` passa a usar o painel.
+   - Atalho para o editor (#395, só coach): botão abaixo do título que abre o meso atual do aluno (`mesoAtual`), com a linha de apoio dizendo qual. Com "Tudo", avisa que abre o meso atual e não o período todo; meso que ainda não começou ou já terminou tem rótulo próprio; sem meso, leva para a lista de mesos do aluno. Regra em `src/lib/atalhoEditor.ts`.
+   - Aba "Evolução" na ficha do editor (`FichaRapida` → `EvolucaoFicha.tsx`): só os sinais do topo, sem links nem botões que mudem de tela, para consultar sem perder o que está sendo editado.
 3. **`src/features/evolucao/cartaoStory.ts`** + botão "Compartilhar":
    - imagem 1080×1920 em Canvas 2D com o logo (Path2D a partir dos `d` de `src/Logo.tsx`), primeiro nome e 3 a 4 números;
    - `navigator.share({ files })`; sem suporte, baixa o PNG;

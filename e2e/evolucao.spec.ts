@@ -78,4 +78,20 @@ test('coach vê o painel do aluno', async ({ page }) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: `${PRINTS}/painel-coach-${largura}.png`, fullPage: true })
   }
+
+  // #395: atalho para o editor do meso atual e, no editor, a aba Evolução da ficha (só leitura, sem sair da tela).
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByText('Abre o meso atual, não o período todo', { exact: false })).toBeVisible()
+  await page.getByRole('link', { name: 'Editar treino' }).click()
+  await expect(page).toHaveURL(/#\/meso\//)
+  const urlEditor = page.url()
+  await page.getByRole('button', { name: 'Ficha do aluno' }).click()
+  const ficha = page.getByRole('dialog', { name: 'Ficha de Carla' }) // o editor usa o primeiro nome
+  await ficha.getByRole('tab', { name: 'Evolução' }).click()
+  await expect(ficha.getByRole('heading', { name: 'Para o próximo treino' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: `${PRINTS}/ficha-evolucao-390.png` })
+  await ficha.getByRole('button', { name: 'Fechar ficha' }).click()
+  await expect(ficha).toBeHidden()
+  expect(page.url()).toBe(urlEditor)
 })

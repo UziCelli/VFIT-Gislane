@@ -13,6 +13,7 @@ import { useAvaliacoesDoAluno } from '../../avaliacao/AvaliacoesCoach'
 
 // Partes pesadas baixam em segundo plano quando o editor monta (a ficha abre sem espera).
 const FichaAvaliacao = tela(() => import('./FichaAvaliacao').then((x) => x.default))
+const EvolucaoFicha = tela(() => import('./EvolucaoFicha').then((x) => x.default))
 const LinhaDoTempoAluno = tela(() => import('../LinhaDoTempoAluno').then((x) => x.LinhaDoTempoAluno))
 
 const LG = '(min-width: 1024px)'
@@ -21,12 +22,12 @@ const useLg = () => useSyncExternalStore((f) => { const q = matchMedia(LG); q.ad
 function Abas({ ativa, aoMudar }: { ativa: AbaFicha; aoMudar: (a: AbaFicha) => void }) {
   const i = ABAS_FICHA.findIndex((a) => a.id === ativa)
   return (
-    <div role="tablist" aria-label="Seções da ficha" className="relative grid grid-cols-3 gap-1 rounded-xl border border-slate-700 bg-slate-900 p-1">
-      <span aria-hidden className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-1rem)/3)] rounded-lg bg-marca-600 transition-transform duration-[550ms] ease-[var(--mola-suave)] motion-reduce:transition-none"
+    <div role="tablist" aria-label="Seções da ficha" className="relative grid grid-cols-4 gap-1 rounded-xl border border-slate-700 bg-slate-900 p-1">
+      <span aria-hidden className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-1.25rem)/4)] rounded-lg bg-marca-600 transition-transform duration-[550ms] ease-[var(--mola-suave)] motion-reduce:transition-none"
         style={{ transform: `translateX(calc(${i} * (100% + 0.25rem)))` }} />
       {ABAS_FICHA.map((a) => (
         <button key={a.id} type="button" role="tab" aria-selected={a.id === ativa} onClick={() => aoMudar(a.id)}
-          className={`relative min-h-11 rounded-lg text-sm font-semibold transition-colors duration-300 ${a.id === ativa ? 'text-white' : 'text-slate-300'}`}>{a.rotulo}</button>
+          className={`relative min-h-11 rounded-lg text-xs font-semibold sm:text-sm transition-colors duration-300 ${a.id === ativa ? 'text-white' : 'text-slate-300'}`}>{a.rotulo}</button>
       ))}
     </div>
   )
@@ -66,7 +67,7 @@ export default function FichaRapida({ uid, nome, aberta, aoMudar }: { uid: strin
   const atencao = (() => { const r = maisRecente(anam.dados); return !!r && sinaisAtencao(r.r).length > 0 })()
   const ativa = aba ?? abaInicial(atencao, avs.dados.length > 0)
 
-  useEffect(() => baixarDepois([FichaAvaliacao, LinhaDoTempoAluno]), [])
+  useEffect(() => baixarDepois([FichaAvaliacao, EvolucaoFicha, LinhaDoTempoAluno]), [])
   useEffect(() => {
     if (!aberta) return
     setAba((a) => a ?? abaInicial(atencao, avs.dados.length > 0)) // fixa a aba na 1ª abertura
@@ -103,6 +104,7 @@ export default function FichaRapida({ uid, nome, aberta, aoMudar }: { uid: strin
                 <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
                   {ativa === 'anamnese' && <TabAnamnese uid={uid} dados={anam} />}
                   {ativa === 'avaliacao' && <FichaAvaliacao uid={uid} nome={nome} />}
+                  {ativa === 'evolucao' && <EvolucaoFicha uid={uid} />}
                   {ativa === 'historico' && <LinhaDoTempoAluno uid={uid} />}
                 </div>
               </m.div>

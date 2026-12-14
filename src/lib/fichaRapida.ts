@@ -1,7 +1,8 @@
-export type AbaFicha = 'anamnese' | 'avaliacao' | 'historico'
+export type AbaFicha = 'anamnese' | 'avaliacao' | 'evolucao' | 'historico'
 export const ABAS_FICHA: { id: AbaFicha; rotulo: string }[] = [
   { id: 'anamnese', rotulo: 'Anamnese' },
   { id: 'avaliacao', rotulo: 'Avaliação' },
+  { id: 'evolucao', rotulo: 'Evolução' },
   { id: 'historico', rotulo: 'Histórico' },
 ]
 

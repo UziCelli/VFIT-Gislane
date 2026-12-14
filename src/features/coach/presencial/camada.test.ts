@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { proximaCamada, quadrosCamada, tempoCamada, terminou } from './camada'
+import { alvoBolha, proximaCamada, quadrosCamada, tempoCamada, terminou } from './camada'
 
 describe('camada do presencial (minimizar e voltar)', () => {
   it('minimizar sai por cima e assenta escondida; voltar entra e assenta na página', () => {
@@ -56,5 +56,35 @@ describe('camada do presencial (minimizar e voltar)', () => {
     const y = t.curva.match(/cubic-bezier\(([^)]+)\)/)![1].split(',').map(Number)
     expect(y[1]).toBeGreaterThanOrEqual(0)
     expect(y[3]).toBeLessThanOrEqual(1)
+  })
+
+  it('B: encolhe até o centro da bolha, por igual, e só apaga no fim', () => {
+    const bolha = { left: 290, top: 600, width: 88, height: 48 } // bolha à direita, embaixo, numa tela de 390 x 844
+    const alvo = alvoBolha(bolha, 390, 844)!
+    expect(alvo).toEqual({ x: 334, y: 624, escala: 0.226 })
+    const sai = quadrosCamada('sai', false, undefined, alvo)
+    expect(sai[0]).toEqual({ transform: 'scale(1)', opacity: 1 })
+    expect(sai[1]).toEqual({ opacity: 1, offset: 0.6 })
+    expect(sai.at(-1)).toEqual({ transform: 'scale(0.226)', opacity: 0 })
+    const entra = quadrosCamada('entra', false, undefined, alvo)
+    expect(entra[0]).toEqual({ transform: 'scale(0.226)', opacity: 0 })
+    expect(entra[1]).toEqual({ opacity: 1, offset: 0.4 })
+    expect(entra.at(-1)).toEqual({ transform: 'scale(1)', opacity: 1 })
+    // Só transform e opacidade: nada que mexa no layout a cada quadro.
+    for (const q of [...sai, ...entra]) for (const k of Object.keys(q)) expect(['transform', 'opacity', 'offset']).toContain(k)
+  })
+
+  it('B: a escala fica entre a mínima e a máxima, e sem bolha (ou fora da tela) vale a A', () => {
+    expect(alvoBolha({ left: 0, top: 0, width: 4, height: 4 }, 390, 844)!.escala).toBe(0.08)
+    expect(alvoBolha({ left: 0, top: 0, width: 380, height: 48 }, 390, 844)!.escala).toBe(0.4)
+    expect(alvoBolha(null, 390, 844)).toBeUndefined()
+    expect(alvoBolha({ left: 500, top: 600, width: 88, height: 48 }, 390, 844)).toBeUndefined() // girou a tela
+    expect(alvoBolha({ left: 290, top: 600, width: 0, height: 0 }, 390, 844)).toBeUndefined()
+    expect(quadrosCamada('sai', false, undefined, undefined).at(-1)).toEqual({ transform: 'translateY(24px)', opacity: 0 })
+  })
+
+  it('B com reduzir movimento: continua só opacidade', () => {
+    const alvo = alvoBolha({ left: 290, top: 600, width: 88, height: 48 }, 390, 844)
+    for (const q of [...quadrosCamada('sai', true, undefined, alvo), ...quadrosCamada('entra', true, undefined, alvo)]) expect(q).not.toHaveProperty('transform')
   })
 })

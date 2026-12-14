@@ -4,7 +4,7 @@ Discussão de produto: [#358](https://github.com/UziCelli/VFIT-Gislane/discussio
 
 ## Fase 1: minimizar e voltar
 
-**Situação (14/12/2026):** alternativa A implementada no app (`src/features/coach/presencial/camada.ts` e `Presencial.tsx`), com o fallback de Reduzir Movimento. A alternativa B e as medições em aparelho real ficam pendentes.
+**Situação (14/12/2026):** alternativas A e B implementadas no app (`src/features/coach/presencial/camada.ts` e `Presencial.tsx`), com o fallback de Reduzir Movimento. Com a bolha à vista, vale B: encolhe até o centro real da bolha, inclusive arrastada (o arrasto agora fica guardado em `src/features/treino/posicaoBolha.ts`), só com transform/opacidade e a mesma duração da A. Sem bolha medida (ou fora da tela), vale A. Medições em aparelho real e a escolha final entre A e B ficam pendentes; voltar para só A é tirar o alvo em `alvoBolha`.
 
 Hoje o botão do Presencial troca de tela por navegação interna; o grupo fica montado, mas a troca visual é instantânea. O histórico da #346 mostra que a transição anterior foi retirada para não empurrar o treino nem deslocar a rolagem. Não resolver recolocando a sessão viva dentro de um contêiner de rota que a desmonte ou altere o fluxo. Separar o que está em primeiro plano do ciclo de vida da sessão.
 

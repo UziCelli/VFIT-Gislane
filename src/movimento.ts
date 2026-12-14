@@ -14,3 +14,6 @@ export const ESPERA_ENTRADA_MS = 900
 // desacelera, sem quique. Roda direto no WAAPI (transform/opacity na GPU). Reduzir movimento: só opacidade, mais curto.
 export const recolher = { duracaoMs: 200, curva: 'cubic-bezier(0.22, 1, 0.36, 1)', descePx: 24 } as const
 export const esmaecer = { duracaoMs: 150, curva: 'ease-out' } as const
+// Alternativa B (encolher até a bolha): mesma duração e curva do `recolher`; escala final entre `minima` e `maxima`
+// (largura da bolha / largura da tela) e opacidade só a partir de `apagaDe` da saída (o treino chega à bolha visível).
+export const encolher = { minima: 0.08, maxima: 0.4, apagaDe: 0.6 } as const

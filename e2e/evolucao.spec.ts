@@ -86,7 +86,7 @@ test('coach vê o painel do aluno', async ({ page }) => {
   await expect(page).toHaveURL(/#\/meso\//)
   const urlEditor = page.url()
   await page.getByRole('button', { name: 'Ficha do aluno' }).click()
-  const ficha = page.getByRole('dialog', { name: `Ficha de ${ALUNO.nome}` })
+  const ficha = page.getByRole('dialog', { name: 'Ficha de Carla' }) // o editor usa o primeiro nome
   await ficha.getByRole('tab', { name: 'Evolução' }).click()
   await expect(ficha.getByRole('heading', { name: 'Para o próximo treino' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

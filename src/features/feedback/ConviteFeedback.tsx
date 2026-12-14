@@ -61,8 +61,8 @@ export function OpcoesConvite({ aoFechar }: { aoFechar: () => void }) {
   return (
     <div>
       <div className="flex gap-2">
-        <Botao tipo="fantasma" className="flex-1" disabled={salvando} onClick={agoraNao}>Agora não</Botao>
-        <Botao tipo="fantasma" className="flex-1" carregando={salvando} disabled={salvando} onClick={naoConvidar}>Não me convide</Botao>
+        <Botao type="button" tipo="fantasma" className="flex-1" disabled={salvando} onClick={agoraNao}>Agora não</Botao>
+        <Botao type="button" tipo="fantasma" className="flex-1" carregando={salvando} disabled={salvando} onClick={naoConvidar}>Não me convide</Botao>
       </div>
       {erro && <p role="status" className="text-center text-sm text-amber-300">{erro}</p>}
     </div>

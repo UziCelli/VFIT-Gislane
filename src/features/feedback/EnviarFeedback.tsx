@@ -86,6 +86,7 @@ export default function EnviarFeedback({ uid, nome }: { uid: string; nome: strin
           <Botao tipo="primario" tamanho="lg" className="w-full" onClick={() => voltar('/')}>Fechar</Botao>
           {anonimo && pausa !== 'ok' && (
             <Botao
+              type="button"
               tipo="fantasma"
               className="w-full"
               carregando={pausa === 'salvando'}

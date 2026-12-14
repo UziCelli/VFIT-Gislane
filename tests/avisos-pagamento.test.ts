@@ -3,7 +3,7 @@ import { generateKeyPairSync, verify } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 // O módulo é .mjs sem tipos (roda também no workflow, sem TypeScript).
 // @ts-expect-error sem declaração de tipos
-import { assinarJwt, horariosTarefas, proximoLembrete, quaisAvisar, quaisLembrar, quaisTarefas, vezDoAluno } from '../tools/avisos-pagamento.mjs'
+import { assinarJwt, horarioConvite, horariosTarefas, proximoLembrete, quaisAvisar, quaisConvidar, quaisLembrar, quaisTarefas, vezDoAluno } from '../tools/avisos-pagamento.mjs'
 
 // Brasília = UTC-3 (sem horário de verão desde 2019).
 const brasilia = (dia: string, hora = '12:00') => Date.parse(`${dia}T${hora}:00-03:00`)
@@ -295,5 +295,46 @@ describe('quaisTarefas', () => {
     const cardios = ['i', 'p', 'v'].map((alunoId) => ({ alunoId, dia: '2026-12-05' }))
     const lista = [ativo('i', { status: 'inativo' }), ativo('p', { presencial: true }), aluno('v', brasilia('2026-12-05'))]
     expect(rodar(lista, { cardios })).toEqual({ manha: [], noite: [] })
+  })
+})
+
+describe('quaisConvidar (campanha de feedback)', () => {
+  const quando = brasilia('2026-12-06', '06:47')
+  const hoje = Date.UTC(2026, 11, 6) / 86400_000
+  const achar = (cai: boolean) => {
+    for (let i = 0; i < 5000; i++) if (vezDoAluno(`c${i}`, hoje + 3, 7) === cai) return `c${i}`
+    throw new Error('sem uid')
+  }
+  const vez = achar(true)
+  const ativo = (uid: string, extra: Record<string, unknown> = {}) => aluno(uid, brasilia('2026-12-30'), extra)
+  const ligada = { ativa: true, publico: 'todos', piloto: [] }
+  const rodar = (alunos: unknown[], extra: Record<string, unknown> = {}) => quaisConvidar({ alunos, feedbacks: [], campanha: ligada, outrosHoje: new Set(), ...extra } as never, quando)
+
+  it('desligada ou sem resposta do Worker: ninguém', () => {
+    expect(rodar([ativo(vez)], { campanha: { ...ligada, ativa: false } })).toEqual([])
+    expect(rodar([ativo(vez)], { campanha: null })).toEqual([])
+  })
+
+  it('1 dia por semana para cada aluno do público', () => {
+    expect(rodar([ativo(vez)])).toEqual([{ uid: vez, tipo: 'campanha-feedback' }])
+    expect(rodar([ativo(achar(false))])).toEqual([])
+    expect(rodar([ativo(vez)], { campanha: { ativa: true, publico: 'piloto', piloto: [] } })).toEqual([])
+    expect(rodar([ativo(vez)], { campanha: { ativa: true, publico: 'piloto', piloto: [vez] } })).toHaveLength(1)
+  })
+
+  it('pula inativo, presencial, vencido, outra tarefa no dia, aviso de mensalidade e quem respondeu com nome em 60 dias', () => {
+    expect(rodar([ativo(vez, { status: 'inativo' })])).toEqual([])
+    expect(rodar([ativo(vez, { presencial: true })])).toEqual([])
+    expect(rodar([aluno(vez, brasilia('2026-12-05'))])).toEqual([])
+    expect(rodar([ativo(vez)], { outrosHoje: new Set([vez]) })).toEqual([])
+    expect(rodar([aluno(vez, brasilia('2026-12-09'))])).toEqual([]) // vence em 3 dias: tem aviso de mensalidade hoje
+    expect(rodar([ativo(vez)], { feedbacks: [{ alunoId: vez, em: new Date(brasilia('2026-11-01')) }] })).toEqual([])
+    expect(rodar([ativo(vez)], { feedbacks: [{ alunoId: vez, em: new Date(brasilia('2026-09-01')) }] })).toHaveLength(1)
+    expect(rodar([ativo(vez)], { feedbacks: [{ em: new Date(brasilia('2026-11-01')) }] })).toHaveLength(1) // anônimo não conta
+  })
+
+  it('às 18h13 de Brasília, fora dos minutos do antes-do-treino', () => {
+    expect(horarioConvite('2026-12-06')).toBe(brasilia('2026-12-06', '18:13'))
+    expect((horarioConvite('2026-12-06') / 60_000) % 5).not.toBe(0)
   })
 })

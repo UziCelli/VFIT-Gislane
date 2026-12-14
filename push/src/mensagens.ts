@@ -23,6 +23,10 @@ const mensalidade = (a: Aviso, title: string, verbo: string, fim = 'Toque para p
 const tarefa = (title: string, body: string, url: string): Mensagem => ({ title, body, tag: 'tarefa', url })
 
 // Avisos do robô diário: [mensagem, tipo que a pessoa liga/desliga em Conta].
+// Convite da campanha de beta (#352). Nunca leva nome, nota, texto ou dado de saúde (aparece na tela bloqueada).
+// `convite=1`: a tela de opinião mostra "Agora não" e "Não me convide".
+export const CONVITE: Mensagem = { title: 'Como foi usar o app?', body: 'Conta pra gente o que ajudou ou atrapalhou. Leva 1 minuto.', tag: 'convite', url: '/#/feedback?convite=1' }
+
 export function mensagemRobo(a: Aviso): [Mensagem, Tipo] {
   switch (a.tipo) {
     case 'vence-3d': return [mensalidade(a, 'Mensalidade vence em 3 dias', 'vence'), 'mensalidade']
@@ -37,6 +41,7 @@ export function mensagemRobo(a: Aviso): [Mensagem, Tipo] {
     case 'anamnese': return [tarefa('Sua anamnese está pendente', 'Leva 3 minutos e ajuda seu coach a cuidar de você.', '/#/anamnese'), 'tarefas']
     case 'pesquisa': return [tarefa('Sua opinião ajuda o app', 'Conte o que melhorar ou o que você curte. Leva 1 minuto.', '/#/feedback'), 'tarefas']
     case 'cardio-hoje': return [tarefa('Fez cardio hoje?', 'Registre em poucos segundos no Início.', '/#/'), 'tarefas']
+    case 'campanha-feedback': return [CONVITE, 'convite']
   }
 }
 

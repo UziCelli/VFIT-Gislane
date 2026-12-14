@@ -9,6 +9,7 @@ import { limparTreino, marcarTreino } from '../../lib/inatividade'
 import { chaveIsometria, descreverCronometro, ehIsometria, lerChaveIsometria, mmss, useContagemDescanso, useDescanso, type ContagemDescanso } from '../../lib/descanso'
 import { registrarAndamento, removerAndamento, type Andamento } from '../../lib/emAndamento'
 import { avisarCoach } from '../../lib/push'
+import { esquecerConvite } from '../feedback/ConviteFeedback'
 import CheckinFim from '../fisio/CheckinFim'
 import { dispensarNota, notaDispensada } from '../../lib/notasMetodo'
 import { seriesDoRotulo } from '../../lib/metodoSeries'
@@ -1211,6 +1212,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     setInicioLocal(t)
     marcarTreino(t) // treino em andamento neste aparelho conta como uso (inatividade)
     avisarCoach('iniciou', { treino, semana, mesoId }) // o Worker ignora quando quem inicia é o coach (presencial)
+    esquecerConvite() // a Início pergunta de novo e o Worker responde "treinando"
     // Reaproveita a cópia gravada só se for válida; a defeituosa (sem séries) é refeita, e nunca se grava uma vazia.
     const copiaGravada = lerPrescricaoRegistrada(docAtual?.prescricaoRegistrada) ? docAtual?.prescricaoRegistrada : undefined
     marcarInicio(mesoId, uid, semana, treino, copiaGravada ?? (copiaVazia({ sessao }) ? undefined : JSON.stringify({ versao: 1, sessao, metodos: metodosDaSessao(meso, semana, treino) })))

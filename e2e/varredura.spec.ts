@@ -1,6 +1,6 @@
 // Varredura: visita cada tela (coach, aluno, públicas) em 1280, 440 (iPhone Pro Max) e 390 px e falha com erro de página,
 // console.error, rolagem horizontal, elemento passando da tela ou campo passando do cartão, ou texto "undefined"/"NaN" visível. Tira print de cada tela.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
 import { criarAluno, criarAlunoArquivado, criarCoach, criarMeso, criarRegistro, gravarDoc, hojeSaoPaulo, limparEmuladores } from './seed'
 
 const COACH = { nome: 'Victor Varredura', email: 'victor.varr-e2e@teste.com', senha: 'senha123' }
@@ -64,6 +64,11 @@ for (const largura of [1280, 440, 390]) {
     await ctx.route('**/campanha', rota => rota.fulfill(rota.request().method() === 'OPTIONS'
       ? { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Firebase-AppCheck', 'Access-Control-Allow-Methods': 'POST, OPTIONS' } }
       : { headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true, ativa: false, em: null, historico: [] } }))
+    // Convites da campanha (#352): sem Worker real na varredura (não convida, com CORS para o app local).
+    const semConvite = (rota: Route) => rota.fulfill(rota.request().method() === 'OPTIONS'
+      ? { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Firebase-AppCheck', 'Access-Control-Allow-Methods': 'POST, OPTIONS' } }
+      : { headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true, pode: false, nova: false, recusou: false, pausado: false } })
+    await ctx.route('**/convite', semConvite)
     let page = await ctx.newPage()
     const erros: string[] = []
     const ouvir = (p: Page) => {
@@ -206,6 +211,7 @@ for (const largura of [1280, 440, 390]) {
 
     // Aluno (contexto limpo, para não herdar a sessão do coach)
     const ctx2 = await browser.newContext({ viewport: { width: largura, height: largura > 500 ? 800 : 844 }, locale: 'pt-BR' })
+    await ctx2.route('**/convite', semConvite) // o aluno pergunta pelo convite na Início e em Conta
     page = await ctx2.newPage()
     ouvir(page)
     await entrar(page, ALUNO.email, ALUNO.senha, 'Semana 1 de 3')

@@ -1,5 +1,6 @@
 import { deb64u } from './b64'
 import { PROJETOS, type Projeto } from './jwt'
+import { MAX_PILOTO, noPublico, type Contagem, type Publico } from './convite'
 
 export type Inscricao = { endpoint: string; keys: { p256dh: string; auth: string } }
 
@@ -44,7 +45,8 @@ export const uidOk = (u: unknown): u is string => typeof u === 'string' && /^[A-
 export const nomeDO = (projeto: Projeto, uid: string): string => (projeto === 'forca--app' ? uid : `${projeto}:${uid}`)
 
 const TIPOS_MENSALIDADE = ['vence-3d', 'vence-hoje', 'atraso-1', 'atraso-3', 'atraso-6'] as const
-const TIPOS_AVISO = [...TIPOS_MENSALIDADE, 'treino-hoje', 'antes-treino', 'anamnese', 'pesquisa', 'cardio-hoje'] as const
+// 'campanha-feedback' = convite da campanha de beta (#352): passa pelo interruptor e pelas regras do aluno na hora do envio.
+const TIPOS_AVISO = [...TIPOS_MENSALIDADE, 'treino-hoje', 'antes-treino', 'anamnese', 'pesquisa', 'cardio-hoje', 'campanha-feedback'] as const
 // `valor` (R$) e `venc` (AAAA-MM-DD) são opcionais e só valem nos avisos de mensalidade: entram no texto do aviso.
 export type Aviso = { uid: string; tipo: (typeof TIPOS_AVISO)[number]; valor?: number; venc?: string }
 // Item interno do lote do check-in (nunca vem da rota pública): o Worker mesmo agenda ao receber o "concluiu".
@@ -122,7 +124,8 @@ export const inicioDoDiaBrasilia = (agora: number): number => Math.floor((agora 
 
 // Tipos de aviso que a pessoa liga/desliga em Conta (o descanso tem chave própria no aparelho).
 // Aluno recebe: treino, mensalidade, pagamento-confirmado, lembrete, recado, orientacao. Coach recebe: iniciou, concluiu, comentou, cardio, checkin, pagou, remarcou, avaliacao, desmarcou, reposicao, video.
-export const TIPOS = ['treino', 'mensalidade', 'pagamento-confirmado', 'lembrete', 'tarefas', 'recado', 'concluiu', 'comentou', 'pagou', 'video', 'orientacao', 'iniciou', 'cardio', 'checkin', 'remarcou', 'avaliacao', 'desmarcou', 'reposicao'] as const
+// 'convite' = convite da campanha de feedback (o aluno também recusa em Conta, para a conta toda).
+export const TIPOS = ['treino', 'mensalidade', 'pagamento-confirmado', 'lembrete', 'tarefas', 'recado', 'concluiu', 'comentou', 'pagou', 'video', 'orientacao', 'iniciou', 'cardio', 'checkin', 'remarcou', 'avaliacao', 'desmarcou', 'reposicao', 'convite'] as const
 export type Tipo = (typeof TIPOS)[number]
 export const TIPOS_COACH = ['iniciou', 'concluiu', 'comentou', 'cardio', 'checkin', 'pagou', 'remarcou', 'avaliacao', 'desmarcou', 'reposicao'] as const
 export type TipoCoach = (typeof TIPOS_COACH)[number]
@@ -203,7 +206,8 @@ export const nomeCoaches = (projeto: Projeto): string => `__coaches:${projeto}`
 // (o prazo de 60 dias é por aluno e fica fora daqui) e não toca nos avisos operacionais (treino, mensalidade, check-in...).
 export const nomeCampanha = (projeto: Projeto): string => `__campanha:${projeto}`
 export type MudancaCampanha = { ativa: boolean; em: number }
-export type EstadoCampanha = { ativa: boolean; em: number; historico: MudancaCampanha[] }
+// publico/piloto: quem a campanha convida (padrão: piloto vazio = ninguém). contagem: só números agregados da marca.
+export type EstadoCampanha = { ativa: boolean; em: number; historico: MudancaCampanha[]; publico?: Publico; piloto?: string[]; contagem?: Contagem }
 export const HISTORICO_CAMPANHA = 20
 
 // Só o tipo de campanha passa pelo interruptor; os demais seguem como antes.
@@ -211,21 +215,54 @@ export const ehCampanha = (tipo: string): boolean => tipo.startsWith('campanha')
 export const campanhaLigada = (e: Pick<EstadoCampanha, 'ativa'> | null | undefined): boolean => e?.ativa === true
 
 // Hora do disparo: com a campanha desligada, os itens de campanha do lote são DESCARTADOS (o lote já é apagado antes do envio),
-// nunca guardados para depois. Ao religar, nada antigo sai de uma vez.
-export const filtrarCampanha = <T extends { tipo: string }>(avisos: T[], ligada: boolean): T[] => (ligada ? avisos : avisos.filter((a) => !ehCampanha(a.tipo)))
+// nunca guardados para depois. Ao religar, nada antigo sai de uma vez. Ligada: só quem está no público.
+export const filtrarCampanha = <T extends { tipo: string; uid?: string }>(avisos: T[], ligada: boolean, estado?: Pick<EstadoCampanha, 'publico' | 'piloto'> | null): T[] =>
+  avisos.filter((a) => !ehCampanha(a.tipo) || (ligada && (estado === undefined || (!!a.uid && noPublico(estado, a.uid)))))
 
-// Corpo de /campanha: `{}` só consulta; `{ ativa: boolean }` muda. Qualquer outra coisa = inválido.
-export function validarCampanha(c: unknown): { ativa?: boolean } | null {
+// Corpo de /campanha: `{}` só consulta; `{ ativa: boolean }` liga/pausa; `{ publico, piloto }` muda o público. O resto é inválido.
+export type PedidoCampanha = { ativa?: boolean; publico?: Publico; piloto?: string[] }
+export function validarCampanha(c: unknown): PedidoCampanha | null {
   if (c === null || c === undefined) return {}
   if (typeof c !== 'object' || Array.isArray(c)) return null
   const o = c as Record<string, unknown>
-  if (Object.keys(o).some((k) => k !== 'ativa')) return null
-  if (o.ativa === undefined) return {}
-  return typeof o.ativa === 'boolean' ? { ativa: o.ativa } : null
+  if (Object.keys(o).some((k) => k !== 'ativa' && k !== 'publico' && k !== 'piloto')) return null
+  const r: PedidoCampanha = {}
+  if (o.ativa !== undefined) {
+    if (typeof o.ativa !== 'boolean') return null
+    r.ativa = o.ativa
+  }
+  if (o.publico !== undefined) {
+    if (o.publico !== 'piloto' && o.publico !== 'todos') return null
+    r.publico = o.publico
+  }
+  if (o.piloto !== undefined) {
+    if (!Array.isArray(o.piloto) || o.piloto.length > MAX_PILOTO || !o.piloto.every(uidOk)) return null
+    r.piloto = [...new Set(o.piloto as string[])]
+  }
+  // Ligar/pausar e mudar o público são pedidos separados (o botão de ligar nunca muda o público por engano).
+  if (r.ativa !== undefined && (r.publico !== undefined || r.piloto !== undefined)) return null
+  return r
 }
 
 // Nova mudança no estado. Repetir o mesmo valor não conta como mudança (não polui o histórico nem mexe na data).
+// Público e contagens seguem como estão.
 export function mudarCampanha(atual: EstadoCampanha | null | undefined, ativa: boolean, em: number): EstadoCampanha {
   if (atual && atual.ativa === ativa) return atual
-  return { ativa, em, historico: [{ ativa, em }, ...(atual?.historico ?? [])].slice(0, HISTORICO_CAMPANHA) }
+  return { ...atual, ativa, em, historico: [{ ativa, em }, ...(atual?.historico ?? [])].slice(0, HISTORICO_CAMPANHA) }
 }
+
+// Troca o público sem ligar nem desligar (campanha nova nasce desligada).
+export function mudarPublico(atual: EstadoCampanha | null | undefined, publico: Publico | undefined, piloto: string[] | undefined): EstadoCampanha {
+  const base: EstadoCampanha = atual ?? { ativa: false, em: 0, historico: [] }
+  return { ...base, ...(publico ? { publico } : {}), ...(piloto ? { piloto } : {}) }
+}
+
+// O que o app do coach recebe: estado, público e contagens (sem nenhum dado por aluno além da lista que ele mesmo escolheu).
+export const respostaCampanha = (e: EstadoCampanha | null | undefined) => ({
+  ativa: campanhaLigada(e),
+  em: e?.em || null,
+  historico: e?.historico ?? [],
+  publico: e?.publico ?? 'piloto',
+  piloto: e?.piloto ?? [],
+  contagem: e?.contagem ?? {},
+})

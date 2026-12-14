@@ -11,7 +11,8 @@
 // 2026-11-15: consulta por assistentes externos e envio ao respectivo fornecedor.
 // 2026-11-15b: propostas de treino de assistentes confirmadas pelo coach.
 // 2026-12-14: reports do beta (texto e print da tela), só o coach vê.
-export const VERSAO_PRIVACIDADE = '2026-12-14'
+// 2026-12-14b: convites para dar opinião (Cloudflare guarda as datas dos convites e o "Não me convide").
+export const VERSAO_PRIVACIDADE = '2026-12-14b'
 
 export const aceitouPrivacidade = (p: { privacidadeVersao?: string }) => p.privacidadeVersao === VERSAO_PRIVACIDADE
 

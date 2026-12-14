@@ -109,7 +109,8 @@ export default function Politica() {
         <Lista>
           <li>
             Usamos serviços que guardam ou processam os dados por nós: Google Firebase (login, banco de dados e site), Cloudflare (envio das
-            notificações; guarda só o endereço de notificação do aparelho e quais avisos estão ligados) e GitHub (cópias de segurança e manutenção).
+            notificações; guarda só o endereço de notificação do aparelho, quais avisos estão ligados e, nos convites para dar opinião, as datas dos
+            convites e se você pediu para não ser convidado, nunca a sua opinião) e GitHub (cópias de segurança e manutenção).
           </li>
           <li>Alguns ficam fora do Brasil, com proteções de segurança.</li>
         </Lista>

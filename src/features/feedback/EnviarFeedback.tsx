@@ -2,15 +2,23 @@ import marca from '@marca/marca.json'
 import { useEffect, useState } from 'react'
 import { IcEstrela } from '../../icones'
 import { enviarFeedback } from '../../lib/acoes'
-import { ASSUNTOS, TEXTO_MAX, TIPOS, marcarConvite, marcarEnviado, montarFeedback, podeDepoimento, primeiroNome, type Assunto, type TipoFeedback } from '../../lib/feedback'
+import { ASSUNTOS, DIAS_PAUSA, TEXTO_MAX, TIPOS, montarFeedback, podeDepoimento, primeiroNome, silenciar, type Assunto, type TipoFeedback } from '../../lib/feedback'
 import { registrarErro } from '../../lib/log'
-import { voltar } from '../../rota'
+import { pedirConvite } from '../../lib/push'
+import { useConsulta, voltar } from '../../rota'
 import { Botao, classesOpcao, Pagina } from '../../ui'
 import { Quadro } from '../../vidro'
 import { BotaoVoltar } from '../../voltar'
+import { esquecerConvite, OpcoesConvite } from './ConviteFeedback'
 
 const TRAVA_MS = 60_000
 let travaAte = 0 // freio no app: depois de enviar, o botão fica travado por 60 s
+
+// Pausa de 60 dias no servidor depois de responder com nome. Sem resposta, tenta de novo quando a internet voltar.
+async function pausarNoServidor() {
+  if (await pedirConvite('respondeu')) return
+  addEventListener('online', () => void pedirConvite('respondeu'), { once: true })
+}
 
 const chip = (on: boolean) => classesOpcao(on, 'min-h-11 rounded-full px-4 text-sm')
 
@@ -31,6 +39,8 @@ export default function EnviarFeedback({ uid, nome }: { uid: string; nome: strin
   const [anonimo, setAnonimo] = useState(false)
   const [depoimento, setDepoimento] = useState(false)
   const [enviado, setEnviado] = useState<number>()
+  const [pausa, setPausa] = useState<'salvando' | 'ok' | 'erro'>()
+  const doConvite = useConsulta().get('convite') === '1'
   const [, atualizar] = useState(0)
   const faltaTrava = travaAte - Date.now()
   // A tela de origem (Conta, fim do treino) costuma estar rolada até embaixo, e a troca de rota mantém a rolagem:
@@ -49,9 +59,14 @@ export default function EnviarFeedback({ uid, nome }: { uid: string; nome: strin
   function enviar() {
     // Sem await: offline a gravação só termina quando voltar a internet.
     // No anônimo, nem o erro vai para os logs (o log guarda o uid e ligaria o aluno ao envio).
-    enviarFeedback(montarFeedback(entrada, uid)).catch((e) => { if (!anonimo) registrarErro('gravacao', `feedback: ${e?.code ?? e}`, e) })
-    marcarConvite()
-    marcarEnviado()
+    // Respondeu: sem convites por 60 dias. Neste aparelho sempre; no servidor (todos os aparelhos e o lembrete) só com nome,
+    // para o envio anônimo não ficar ligado ao aluno. No anônimo, a pausa no servidor é um botão na tela seguinte.
+    // Com nome, a pausa no servidor vai depois que o feedback gravou (offline: quando a internet voltar).
+    enviarFeedback(montarFeedback(entrada, uid))
+      .then(() => { if (!anonimo) void pausarNoServidor() })
+      .catch((e) => { if (!anonimo) registrarErro('gravacao', `feedback: ${e?.code ?? e}`, e) })
+    silenciar(DIAS_PAUSA)
+    esquecerConvite()
     travaAte = Date.now() + TRAVA_MS
     setEnviado(nota)
   }
@@ -69,6 +84,23 @@ export default function EnviarFeedback({ uid, nome }: { uid: string; nome: strin
                 : 'Obrigado pela sua opinião. Ela ajuda o app a crescer.'}
           </p>
           <Botao tipo="primario" tamanho="lg" className="w-full" onClick={() => voltar('/')}>Fechar</Botao>
+          {anonimo && pausa !== 'ok' && (
+            <Botao
+              type="button"
+              tipo="fantasma"
+              className="w-full"
+              carregando={pausa === 'salvando'}
+              disabled={pausa === 'salvando'}
+              onClick={async () => {
+                setPausa('salvando')
+                setPausa((await pedirConvite('pausar')) ? 'ok' : 'erro')
+              }}
+            >
+              Pausar convites por 60 dias
+            </Botao>
+          )}
+          {pausa === 'ok' && <p role="status" className="text-center text-sm text-slate-400">Pronto. Sem convites por 60 dias.</p>}
+          {pausa === 'erro' && <p role="status" className="text-center text-sm text-amber-300">Não deu para salvar agora. Tente de novo com internet.</p>}
         </Quadro>
       </Pagina>
     )
@@ -84,6 +116,7 @@ export default function EnviarFeedback({ uid, nome }: { uid: string; nome: strin
         }}
       >
         <p className="-mt-3 text-slate-400">Conte o que falta, o que atrapalha ou o que você adoraria ter no app. Leva 1 minuto.</p>
+        {doConvite && <OpcoesConvite aoFechar={() => voltar('/')} />}
         <p aria-live="polite" className="text-center font-semibold text-slate-100">{nota ? `Sua nota: ${nota} de 5` : 'Quantas estrelas o app merece? Toque para escolher.'}</p>
         <div role="group" aria-label="Nota" className="-mt-3 flex justify-between">
           {[1, 2, 3, 4, 5].map((n) => (

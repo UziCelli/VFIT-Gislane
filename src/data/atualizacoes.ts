@@ -6,7 +6,7 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
-    id: '2026-12-14-encolher-ate-a-bolha', // PR do encolher até a bolha; entra no ar com o Publicar desta PR
+    id: '2026-12-14-encolher-ate-a-bolha', // #407; entra no ar com o Publicar desta PR
     data: '2026-12-14',
     notas: [
       {
@@ -14,6 +14,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
         titulo: 'Presencial encolhe até a bolha',
         texto: 'Ao minimizar, o treino encolhe até a bolha; ao tocar nela, cresce de volta. A bolha fica onde você a arrastou.',
         onde: 'Treino presencial → botão Minimizar na barra de cima; volte tocando na bolha.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-14-uso-das-telas', // #402, Publicar b732b36 nas duas marcas (run 49299715933)
+    data: '2026-12-14',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Uso das telas',
+        texto: 'Veja as telas que você mais e menos abre em 7, 30 ou 90 dias e copie a lista para pedir melhorias. A contagem começou em 14/12.',
+        onde: 'Minha conta → Uso das telas.',
       },
     ],
   },

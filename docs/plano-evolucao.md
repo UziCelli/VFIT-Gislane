@@ -19,7 +19,8 @@ Avaliação física e relatórios escritos ficam para depois (Fase 3).
 - **Semana de calendário:** segunda a domingo (São Paulo).
 - **Semanas seguidas:** semanas consecutivas com ≥ 1 treino feito, contando para trás a partir da semana atual. A semana atual ainda vazia não quebra a sequência: começa da anterior. Também vale a **melhor sequência** de todos os tempos.
 - **Ocorrência de um exercício:** cada vez que ele aparece num treino feito, com `cargaMax` e `volume` de `metricasExercicio` (reps efetivas). Ordem cronológica: `meso.inicio`, semana, treino, posição.
-- **Maiores evoluções:** por exercício com ≥ 2 ocorrências com carga > 0. De = 1ª carga máx > 0; até = maior carga máx. Mostra kg e %. Top 5 por %, empate por kg.
+- **Aparelho (#395):** a ocorrência guarda a máquina do slot (`maquina.ref`). Cargas de aparelhos diferentes, ou com e sem máquina definida, não entram na mesma tendência (maiores evoluções, mais constante, tabela por exercício, 1RM e sinais). Recordes e conquistas seguem pelo nome.
+- **Maiores evoluções:** por exercício e aparelho com ≥ 2 ocorrências com carga > 0. De = 1ª carga máx > 0; até = maior carga máx. Mostra kg e %. Um exercício entra uma vez (o melhor aparelho). Top 5 por %, empate por kg.
 - **Recorde:** ocorrência cuja carga máx é maior que todas as anteriores do mesmo exercício. A 1ª ocorrência não conta. Total e últimos 30 dias.
 - **Mais constante:** exercício com a maior sequência de ocorrências seguidas sem baixar a carga máx (≥ 3).
 - **Volume total (kg):** Σ carga × reps efetivas de todos os treinos feitos.
@@ -34,7 +35,11 @@ Avaliação física e relatórios escritos ficam para depois (Fase 3).
   - toneladas: 1, 10, 50, 100, 500;
   - semanas completas: 1, 4, 12.
   - Para cada categoria: as ganhas e a próxima, com progresso (0..1) e "faltam N".
-- **Filtro:** "Tudo" (padrão) ou "Este meso". Conquistas sempre usam tudo.
+- **Filtro:** "Tudo" (padrão) ou "Este meso". Vale para frequência, tabela por exercício, histórico por semana, maiores evoluções, mais constante e totais; cada bloco diz o período. Conquistas sempre usam tudo.
+- **Sinais do coach (#395, `src/lib/sinaisEvolucao.ts`)**, no topo da Evolução, com período fixo e escrito em cada linha (não seguem o filtro). Só descrevem; nunca sugerem subir ou baixar carga:
+  - **Adesão:** treinos concluídos × frequência do meso que cobre cada uma das 4 últimas semanas completas (a atual fica fora). ≥ 80% = em dia; sem meso nessas semanas = sem dados.
+  - **Desempenho comparável:** para cada exercício feito nas últimas 4 semanas, carga máx do último treino × a do anterior no mesmo aparelho: subiu, manteve ou caiu. Primeira vez ou troca de aparelho não compara (conta à parte).
+  - **Último check-in:** recuperação (sono + estresse + cansaço) do mais recente. Mais de 14 dias = sem dados.
 
 ## Peças
 1. **`src/lib/evolucao.ts` + `evolucao.test.ts`** (TDD, puro). Funções:
@@ -45,7 +50,8 @@ Avaliação física e relatórios escritos ficam para depois (Fase 3).
    - `recordeAnterior(historico, nome, excluir?)`;
    - `rankingAlunos(...)`.
 2. **`src/features/evolucao/PainelEvolucao.tsx`**: tela única para o aluno (`#/evolucao`) e para o coach (`#/aluno/:uid/evolucao`).
-   - Ordem: números grandes (treinos, semanas seguidas, toneladas) → calendário de dias treinados (12 semanas) e treinos por semana → maiores evoluções → mais constante e recordes → conquistas → tabela por exercício (o que existe hoje em `EvolucaoAluno.tsx`).
+   - Ordem do aluno: números grandes (treinos, semanas seguidas, toneladas) → calendário de dias treinados (12 semanas) e treinos por semana → maiores evoluções → mais constante e recordes → conquistas → tabela por exercício (o que existe hoje em `EvolucaoAluno.tsx`).
+   - Ordem do coach (#395, o que decide o próximo treino primeiro): sinais → frequência → por exercício (mais recente primeiro, por aparelho, 1RM) → histórico por semana → maiores evoluções → mais constante → totais → conquistas.
    - `EvolucaoAluno.tsx` passa a usar o painel.
 3. **`src/features/evolucao/cartaoStory.ts`** + botão "Compartilhar":
    - imagem 1080×1920 em Canvas 2D com o logo (Path2D a partir dos `d` de `src/Logo.tsx`), primeiro nome e 3 a 4 números;

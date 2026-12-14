@@ -17,8 +17,9 @@ export type RegistroEvolucao = RegistroDoc & {
 export type MesoEvolucao = { id: string; meso: Meso; nome?: string }
 export type TreinoFeito = { mesoId: string; semana: number; treino: number; dia: number | null }
 // conta = false: correção (carga sem Concluir); entra no histórico de cargas, mas não conta como treino.
-export type Ocorrencia = TreinoFeito & { conta: boolean; cargaMax: number | null; volume: number | null; movimentos: number; tempoSobTensaoS?: number }
-export type Evolucao = { nome: string; de: number; ate: number; kg: number; pct: number }
+// aparelho (#395): ref da máquina do slot. Cargas de aparelhos diferentes (ou com e sem máquina definida) não se comparam.
+export type Ocorrencia = TreinoFeito & { conta: boolean; cargaMax: number | null; volume: number | null; movimentos: number; tempoSobTensaoS?: number; aparelho?: string; aparelhoNome?: string }
+export type Evolucao = { nome: string; de: number; ate: number; kg: number; pct: number; aparelhoNome?: string }
 export type Conquista = {
   id: string
   categoria: 'treinos' | 'sequencia' | 'recordes' | 'toneladas' | 'semanasCompletas'
@@ -37,7 +38,7 @@ export type Painel = {
   meta: number | null // frequência do meso mais recente
   dias: number[] // diaSP com treino nos últimos 84 dias
   topEvolucao: Evolucao[]
-  maisConstante: { nome: string; sequencia: number } | null
+  maisConstante: { nome: string; sequencia: number; aparelhoNome?: string } | null
   recordes: { total: number; ultimos30: number }
   volumeKg: number
   conquistas: Conquista[]
@@ -110,10 +111,23 @@ function ocorrencias(mesos: MesoEvolucao[], feitos: Feito[]): Record<string, Oco
     const k = `${semana}-${treino}`
     for (const e of prescreverSessao(l.meso, semana, treino)?.exercicios ?? []) {
       const { cargaMax, volume, movimentos, tempoSobTensaoS } = metricasExercicio(repsParaVolume(e.reps, l.reps[k]?.[e.slot.slotId]), l.cargas[k]?.[e.slot.slotId] ?? [], isometrico(e.slot))
-      ;(out[nomeAtualizado(e.slot.nome)] ??= []).push({ mesoId, semana, treino, dia, conta, cargaMax, volume, movimentos, ...(tempoSobTensaoS > 0 && { tempoSobTensaoS }) })
+      const maq = e.slot.maquina
+      ;(out[nomeAtualizado(e.slot.nome)] ??= []).push({ mesoId, semana, treino, dia, conta, cargaMax, volume, movimentos, ...(tempoSobTensaoS > 0 && { tempoSobTensaoS }), ...(maq && { aparelho: maq.ref, aparelhoNome: maq.nome }) })
     }
   }
   return out
+}
+
+// Ocorrências de um exercício separadas por aparelho, na ordem em que aparecem (#395): tendência só dentro do mesmo aparelho.
+export function porAparelho(os: Ocorrencia[]): Ocorrencia[][] {
+  const grupos = new Map<string, Ocorrencia[]>()
+  for (const o of os) {
+    const k = o.aparelho ?? ''
+    const g = grupos.get(k)
+    if (g) g.push(o)
+    else grupos.set(k, [o])
+  }
+  return [...grupos.values()]
 }
 
 // Cada aparição de um exercício (pelo nome, já com trocas) em treino feito, em ordem cronológica.
@@ -159,25 +173,34 @@ function calcular(mesos: MesoEvolucao[], registros: RegistroEvolucao[], hoje: nu
   let janela = porSemana.slice(-8).filter((s) => s.inicio >= primeira)
   if (janela.length > 1 && janela.at(-1)!.feitos === 0) janela = janela.slice(0, -1)
 
+  // Por aparelho (#395): trocar de máquina não vira evolução. Um exercício entra uma vez, com o melhor aparelho.
+  const ordem = (a: Evolucao, b: Evolucao) => b.pct - a.pct || b.kg - a.kg
   const topEvolucao = lista
     .flatMap(([nome, os]) => {
-      const cs = cargasPositivas(os)
-      const de = cs[0]
-      const ate = Math.max(...cs)
-      return cs.length >= 2 && ate > de ? [{ nome, de, ate, kg: arred(ate - de), pct: arred(((ate - de) / de) * 100) }] : []
+      const grupos = porAparelho(os)
+      return grupos
+        .flatMap((g): Evolucao[] => {
+          const cs = cargasPositivas(g)
+          const de = cs[0]
+          const ate = Math.max(...cs)
+          const ap = g[0].aparelhoNome
+          return cs.length >= 2 && ate > de ? [{ nome, de, ate, kg: arred(ate - de), pct: arred(((ate - de) / de) * 100), ...(ap && { aparelhoNome: ap }) }] : []
+        })
+        .sort(ordem)
+        .slice(0, 1)
     })
-    .sort((a, b) => b.pct - a.pct || b.kg - a.kg)
+    .sort(ordem)
     .slice(0, 5)
 
   let maisConstante: Painel['maisConstante'] = null
   const recordes = recordesDe(hist)
-  for (const [nome, os] of lista) {
+  for (const [nome, os] of lista) for (const g of porAparelho(os)) {
     let seq = 0
     let anterior = 0
-    for (const c of cargasPositivas(os)) {
+    for (const c of cargasPositivas(g)) {
       seq = c >= anterior ? seq + 1 : 1
       anterior = c
-      if (seq >= 3 && seq > (maisConstante?.sequencia ?? 0)) maisConstante = { nome, sequencia: seq }
+      if (seq >= 3 && seq > (maisConstante?.sequencia ?? 0)) maisConstante = { nome, sequencia: seq, ...(g[0].aparelhoNome && { aparelhoNome: g[0].aparelhoNome }) }
     }
   }
 

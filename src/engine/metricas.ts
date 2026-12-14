@@ -62,6 +62,8 @@ export function evolucaoExercicio(meso: Meso, registros: Registros, nome: string
     cargaMedia: number | null
     volume: number | null
     tempoSobTensaoS?: number
+    aparelho?: string // ref da máquina do slot (#395): cargas de aparelhos diferentes não entram na mesma tendência
+    aparelhoNome?: string
   }[] = []
   const alvo = chaveExercicio(nome)
   for (let semana = 1; semana <= meso.semanas; semana++)
@@ -71,7 +73,8 @@ export function evolucaoExercicio(meso: Meso, registros: Registros, nome: string
           const cargas = registros[`${semana}-${treino}`]?.[e.slot.slotId] ?? []
           const feitas = reps[`${semana}-${treino}`]?.[e.slot.slotId]
           const { cargaMax, cargaMedia, volume, tempoSobTensaoS } = metricasExercicio(repsParaVolume(e.reps, feitas), cargas, isometrico(e.slot))
-          pontos.push({ ocorrencia: pontos.length + 1, semana, treino, cargaMax, cargaMedia, volume, ...(isometrico(e.slot) && { tempoSobTensaoS }) })
+          const maq = e.slot.maquina
+          pontos.push({ ocorrencia: pontos.length + 1, semana, treino, cargaMax, cargaMedia, volume, ...(isometrico(e.slot) && { tempoSobTensaoS }), ...(maq && { aparelho: maq.ref, aparelhoNome: maq.nome }) })
         }
   return pontos
 }

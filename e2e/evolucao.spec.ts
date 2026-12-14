@@ -65,4 +65,17 @@ test('coach vê o painel do aluno', async ({ page }) => {
   await page.goto(`/#/aluno/${alunoId}/evolucao`)
   await expect(page.getByText('treinos feitos')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Compartilhar no story' })).toHaveCount(0)
+  // #395: os sinais para decidir o próximo treino vêm antes dos totais, cada um com período escrito.
+  const sinais = page.getByRole('heading', { name: 'Para o próximo treino' })
+  await expect(sinais).toBeVisible()
+  const ySinais = (await sinais.boundingBox())!.y
+  const yTotais = (await page.getByRole('heading', { name: 'Totais' }).boundingBox())!.y
+  expect(ySinais).toBeLessThan(yTotais)
+  await expect(page.getByText('4 semanas completas', { exact: false })).toBeVisible()
+  for (const largura of [320, 390]) {
+    await page.setViewportSize({ width: largura, height: 800 })
+    await page.waitForTimeout(300)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: `${PRINTS}/painel-coach-${largura}.png`, fullPage: true })
+  }
 })

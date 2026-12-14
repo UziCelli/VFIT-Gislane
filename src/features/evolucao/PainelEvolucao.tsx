@@ -22,6 +22,9 @@ import MesoSemTreinos from './MesoSemTreinos'
 import GraficoVolumeHistorico from '../coach/meso/GraficoVolumeHistorico'
 import { blocosHistorico } from '../coach/meso/resumoVolume'
 import { IcMedalha } from '../../icones'
+import { useCheckins } from '../fisio/useCheckins'
+import { sinaisEvolucao } from '../../lib/sinaisEvolucao'
+import SinaisCoach from './SinaisCoach'
 
 
 const segunda = (dia: number) => dia - ((dia + 3) % 7)
@@ -56,8 +59,12 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
   const regsL = useLista<RegistroEvolucao>(useMemo(() => query(collection(db, 'registros'), where('alunoId', '==', uid)), [uid]))
   const cardiosL = useLista<CardioDoc>(useMemo(() => query(collection(db, 'cardios'), where('alunoId', '==', uid)), [uid]))
   const semInternet = useSemInternet()
+  const quieto = useReducedMotion()
   const [soMeso, setSoMeso] = useState(false)
   const [exercicio, setExercicio] = useState('')
+  const [aparelho, setAparelho] = useState<string | null>(null) // ref da máquina ('' = sem máquina); null = o do último treino
+  const [todasLinhas, setTodasLinhas] = useState(false)
+  const checkins = useCheckins(coach ? uid : null) // só o coach: o aluno não vê os sinais
 
   const mesos = useMemo(() => mesosL.dados.flatMap((d) => { const meso = docParaMesoSeguro(d); return meso ? [{ id: d.id, meso: comPrescricoesRegistradas(meso, regsL.dados.filter((r) => r.mesoId === d.id)), nome: d.nome }] : [] }), [mesosL.dados, regsL.dados])
   const atual = useMemo(() => mesoAtual(mesosL.dados), [mesosL.dados])
@@ -71,8 +78,14 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
   const historico = useMemo(() => historicoExercicios(mesoId ? mesos.filter((x) => x.id === mesoId) : mesos, regsL.dados), [mesos, regsL.dados, mesoId])
   const nomes = useMemo(() => Object.keys(historico).sort((a, b) => a.localeCompare(b)), [historico])
   const nomeSel = nomes.includes(exercicio) ? exercicio : (nomes[0] ?? '')
-  const blocos = useMemo(() => blocosHistorico(mesos, regsL.dados), [mesos, regsL.dados])
-  const pontos = useMemo(
+  // Rótulo M1, M2… pela ordem de início de todos os mesos (o mesmo do gráfico "Histórico por semana"), também em "Este meso".
+  const ordemMeso = useMemo(() => new Map([...mesos].sort((a, b) => a.meso.inicio.localeCompare(b.meso.inicio)).map((x, i) => [x.id, i])), [mesos])
+  const blocos = useMemo(() => {
+    const todos = blocosHistorico(mesos, regsL.dados)
+    const i = mesoId ? ordemMeso.get(mesoId) : undefined
+    return i == null ? todos : todos.slice(i, i + 1)
+  }, [mesos, regsL.dados, mesoId, ordemMeso])
+  const pontosTodos = useMemo(
     () =>
       (mesoId ? mesos.filter((x) => x.id === mesoId) : [...mesos]) // cópia: o sort não mexe na lista memorizada
         .sort((a, b) => a.meso.inicio.localeCompare(b.meso.inicio))
@@ -80,20 +93,30 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
           const docs = regsL.dados.filter((r) => r.mesoId === id) as RegistroDoc[]
           return evolucaoExercicio(meso, docsParaRegistros(docs, meso), nomeSel, docsParaRegistrosReps(docs))
             .filter((x) => x.cargaMax != null)
-            .map((x) => ({ ...x, id: `${id}-${x.ocorrencia}`, meso: nm }))
+            .map((x) => ({ ...x, id: `${id}-${x.ocorrencia}`, meso: nm, rotuloMeso: `M${(ordemMeso.get(id) ?? 0) + 1}` }))
         }),
-    [mesos, regsL.dados, mesoId, nomeSel],
+    [mesos, regsL.dados, mesoId, nomeSel, ordemMeso],
   )
+  // Aparelhos do exercício (#395): cargas de máquinas diferentes não entram na mesma tendência. Padrão = o do treino mais recente.
+  const aparelhos = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const x of pontosTodos) m.set(x.aparelho ?? '', x.aparelhoNome ?? 'Sem aparelho definido')
+    return [...m].map(([ref, nomeAp]) => ({ ref, nome: nomeAp }))
+  }, [pontosTodos])
+  const aparelhoSel = aparelho != null && aparelhos.some((a) => a.ref === aparelho) ? aparelho : (pontosTodos.at(-1)?.aparelho ?? '')
+  const pontos = useMemo(() => (aparelhos.length > 1 ? pontosTodos.filter((x) => (x.aparelho ?? '') === aparelhoSel) : pontosTodos), [pontosTodos, aparelhos.length, aparelhoSel])
 
   // Só para o coach: 1RM estimado (por baixo), tendência e esforço médio do exercício escolhido, em todos os mesos (ou só o atual).
   const rmInfo = useMemo(() => {
     if (!coach || !nomeSel) return null
     const ms = (mesoId ? mesos.filter((x) => x.id === mesoId) : [...mesos]).sort((a, b) => a.meso.inicio.localeCompare(b.meso.inicio))
-    const ps = pontosRm(ms, regsL.dados, nomeSel)
+    const ps = pontosRm(ms, regsL.dados, nomeSel, aparelhos.length > 1 ? aparelhoSel : undefined)
     const rms = ps.flatMap((x) => (x.rm == null ? [] : [x.rm])) // o esforço (RIR) vale mesmo em treino sem 1RM estimável
     const esforco = rirMedio(ps)
     return rms.length || esforco ? { ultimo: rms.length ? rms[rms.length - 1] : null, tendencia: tendenciaRm(rms), esforco, n: rms.length } : null
-  }, [coach, mesos, regsL.dados, mesoId, nomeSel])
+  }, [coach, mesos, regsL.dados, mesoId, nomeSel, aparelhos.length, aparelhoSel])
+  // Sinais do topo (#395): período fixo e explícito em cada linha, independente de "Este meso / Tudo".
+  const sinais = useMemo(() => (coach ? sinaisEvolucao(mesos, regsL.dados, checkins.dados, new Date()) : null), [coach, mesos, regsL.dados, checkins.dados, hoje]) // eslint-disable-line react-hooks/exhaustive-deps -- hoje: recalcula quando vira o dia
 
 
   const seletor = atual && mesos.length > 1 && (
@@ -129,6 +152,23 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
     </>
   )
   const base = 'mx-auto max-w-md px-4 py-4 lg:max-w-3xl'
+  const rolarPara = (id: string) => setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: quieto ? 'auto' : 'smooth', block: 'start' }), 0)
+  const sinaisBloco = sinais && (
+    <SinaisCoach
+      sinais={sinais}
+      acoes={{
+        verFrequencia: () => rolarPara('ev-frequencia'),
+        verExercicio: (c) => {
+          if (!nomes.includes(c.nome)) setSoMeso(false) // o sinal pode vir de um meso anterior: mostra "Tudo"
+          setExercicio(c.nome)
+          setAparelho(c.aparelho ?? '')
+          setTodasLinhas(false)
+          rolarPara('ev-exercicio')
+        },
+        linkCheckins: `#/aluno/${uid}/registros`,
+      }}
+    />
+  )
   if (mesosL.carregando || regsL.carregando)
     return (
       <main className={base}>
@@ -141,13 +181,17 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
     return (
       <main className={base}>
         {cabeca(true)}
-        <MesoSemTreinos coach={coach} semInternet={semInternet} verTudo={() => setSoMeso(false)} />
+        <div className="space-y-4">
+          {sinaisBloco}
+          <MesoSemTreinos coach={coach} semInternet={semInternet} verTudo={() => setSoMeso(false)} />
+        </div>
       </main>
     )
   if (p.totalTreinos === 0)
     return (
       <main className={base}>
         {cabeca(false)}
+        {sinaisBloco && !semInternet && <div className="mb-4">{sinaisBloco}</div>}
         <Cartao className="py-8 text-center">
           <p className="text-lg font-semibold">{semInternet ? TEXTO_SEM_INTERNET : coach ? 'Ainda sem treinos registrados.' : 'Seu primeiro treino vai aparecer aqui'}</p>
           {!semInternet && !coach && <p className="mt-1 text-sm text-slate-400">Cada treino feito entra na sua evolução.</p>}
@@ -242,6 +286,7 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
   // Coach: um número principal (treinos) e dois de apoio, no mesmo cartão.
   const numerosCoach = (
     <Cartao>
+      <Titulo apoio={soMeso ? 'Só este meso' : 'Desde o primeiro treino'}>Totais</Titulo>
       <div className="grid grid-cols-[1.3fr_1fr_1fr] items-end gap-2 text-center">
         <div>
           <p className="text-4xl font-extrabold text-marca-400"><Contar n={p.totalTreinos} /></p>
@@ -265,7 +310,7 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
   )
   const maioresEvolucoes = p.topEvolucao.length > 0 && (
     <Cartao>
-      <Titulo apoio="Carga máxima, do começo até agora">Maiores evoluções</Titulo>
+      <Titulo apoio={coach && soMeso ? 'Carga máxima, neste meso, no mesmo aparelho' : coach ? 'Carga máxima, do começo até agora, no mesmo aparelho' : 'Carga máxima, do começo até agora'}>Maiores evoluções</Titulo>
       <ul className="space-y-4">
         {evolucoes.map((e) => (
           <li key={e.nome}>
@@ -275,7 +320,7 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
                 <span aria-hidden>▲</span> +{pct(e.pct)}%<span className="sr-only"> de evolução</span>
               </p>
             </div>
-            <p className="mb-1.5 text-xs text-slate-400 tabular-nums">{fmt(e.de)} → {fmt(e.ate)} kg</p>
+            <p className="mb-1.5 text-xs text-slate-400 tabular-nums">{fmt(e.de)} → {fmt(e.ate)} kg{e.aparelhoNome && ` · ${e.aparelhoNome}`}</p>
             <Faixa fina frac={e.pct / p.topEvolucao[0].pct} className="bg-green-500" />
           </li>
         ))}
@@ -296,7 +341,7 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
   )
   const frequenciaCoach = (
     <Cartao>
-      <Titulo apoio="Dias treinados e treinos por semana">Frequência</Titulo>
+      <Titulo apoio={soMeso ? 'Dias treinados e treinos por semana · só este meso' : 'Dias treinados e treinos por semana'}>Frequência</Titulo>
       <h3 className="mb-2 text-sm font-semibold text-slate-200">Últimos 3 meses</h3>
       {grade}
       {legendaGrade}
@@ -317,12 +362,17 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
       {barras}
     </Cartao>
   )
-  const volume = mesos.length > 0 && <Cartao><GraficoVolumeHistorico blocos={blocos} /></Cartao>
+  const volume = mesos.length > 0 && blocos.length > 0 && (
+    <Cartao>
+      {coach && <p className="mb-1 text-xs text-slate-400">{soMeso ? 'Só este meso' : 'Todos os mesos'} · prescrito × feito</p>}
+      <GraficoVolumeHistorico blocos={blocos} />
+    </Cartao>
+  )
   const constante = (
     <Cartao>
-      <Titulo apoio="Carga mantida sem baixar">Mais constante</Titulo>
+      <Titulo apoio={coach ? `Carga mantida sem baixar · ${soMeso ? 'neste meso' : 'desde o primeiro treino'}` : 'Carga mantida sem baixar'}>Mais constante</Titulo>
       <p className="text-sm text-slate-300">
-        {p.maisConstante ? `${p.maisConstante.nome}: ${p.maisConstante.sequencia} treinos seguidos sem baixar a carga` : 'Mantenha a carga por 3 treinos seguidos e ele aparece aqui.'}
+        {p.maisConstante ? `${p.maisConstante.nome}${p.maisConstante.aparelhoNome ? ` (${p.maisConstante.aparelhoNome})` : ''}: ${p.maisConstante.sequencia} treinos seguidos sem baixar a carga` : 'Mantenha a carga por 3 treinos seguidos e ele aparece aqui.'}
       </p>
     </Cartao>
   )
@@ -337,7 +387,7 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
   )
   const conquistas = (
     <Cartao>
-      <Titulo apoio="Medalhas ganhas e as próximas">Conquistas</Titulo>
+      <Titulo apoio={coach ? 'Medalhas ganhas e as próximas · sempre com todos os treinos' : 'Medalhas ganhas e as próximas'}>Conquistas</Titulo>
       <div className="mb-4 flex flex-wrap gap-2">
         {grupos.flatMap((g) => g.ganhas).map((q) => (
           <span key={q.id} className="rounded-full bg-amber-400/20 px-3 py-1 text-sm font-medium text-amber-300">
@@ -359,12 +409,16 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
     </Cartao>
   )
   const resumoDetalhes = 'toque flex min-h-12 cursor-pointer list-none items-center justify-center vidro-tenue rounded-xl px-4 text-sm font-semibold text-slate-200'
+  // Mais recente primeiro: é o que decide o próximo treino. As 8 últimas; o resto sob demanda.
+  const LINHAS = 8
+  const linhas = [...pontos].reverse()
+  const visiveis = todasLinhas ? linhas : linhas.slice(0, LINHAS)
   const porExercicio = (
     <Cartao>
-      <Titulo apoio="Carga máxima por semana, em kg">Por exercício</Titulo>
+      <Titulo apoio={`Carga máxima de cada treino, em kg · ${soMeso ? 'só este meso' : 'todos os mesos'}`}>Por exercício</Titulo>
       <label className="mb-3 block">
         <span className="mb-1 block text-xs text-slate-400">Exercício</span>
-        <select value={nomeSel} onChange={(e) => setExercicio(e.target.value)} className={`${campoBase} min-h-11 w-full px-3 py-2 outline-none focus:border-marca-500`}>
+        <select value={nomeSel} onChange={(e) => { setExercicio(e.target.value); setAparelho(null); setTodasLinhas(false) }} className={`${campoBase} min-h-11 w-full px-3 py-2 outline-none focus:border-marca-500`}>
           {nomes.map((n) => (
             <option key={n} value={n}>
               {n}
@@ -372,6 +426,18 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
           ))}
         </select>
       </label>
+      {aparelhos.length > 1 && (
+        <label className="mb-3 block">
+          <span className="mb-1 block text-xs text-slate-400">Aparelho · cargas de aparelhos diferentes não se comparam</span>
+          <select value={aparelhoSel} onChange={(e) => { setAparelho(e.target.value); setTodasLinhas(false) }} className={`${campoBase} min-h-11 w-full px-3 py-2 outline-none focus:border-marca-500`}>
+            {aparelhos.map((a) => (
+              <option key={a.ref} value={a.ref}>
+                {a.nome}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {pontos.length === 0 ? (
         <p className="text-sm text-slate-400">Sem registros ainda.</p>
       ) : (
@@ -379,17 +445,20 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
           <table className="w-full text-right text-sm tabular-nums">
             <thead className="text-xs text-slate-400">
               <tr>
-                <th className="px-1 py-2 text-left font-medium">Semana</th>
+                <th className="px-1 py-2 text-left font-medium">Treino</th>
                 <th className="px-1 py-2 font-medium">Máx</th>
                 <th className="px-1 py-2 font-medium">Média</th>
                 <th className="px-1 py-2 font-medium">Volume</th>
               </tr>
             </thead>
             <tbody>
-              {pontos.map((x) => (
+              {visiveis.map((x) => (
                 <Fragment key={x.id}>
                   <tr>
-                    <td className="px-1 pt-2 text-left text-slate-300">{x.semana}</td>
+                    <td className="px-1 pt-2 text-left text-slate-300">
+                      <span className="sr-only">Meso {x.rotuloMeso.slice(1)}, semana {x.semana}, treino {x.treino}</span>
+                      <span aria-hidden>{x.rotuloMeso} · S{x.semana} · T{x.treino}</span>
+                    </td>
                     <td className="px-1 pt-2 font-semibold">{fmt(x.cargaMax)}</td>
                     <td className="px-1 pt-2 text-slate-300">{fmt(x.cargaMedia)}</td>
                     <td className="px-1 pt-2 text-slate-300">{fmt(x.volume)}</td>
@@ -403,6 +472,11 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
               ))}
             </tbody>
           </table>
+          {linhas.length > LINHAS && (
+            <button type="button" onClick={() => setTodasLinhas((v) => !v)} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-marca-300">
+              {todasLinhas ? 'Mostrar só os últimos' : `Mostrar todos (${linhas.length})`}
+            </button>
+          )}
         </div>
       )}
       {rmInfo && (
@@ -437,19 +511,21 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
     </Cartao>
   )
 
-  const it = (k: string, no: ReactNode) => (no ? <m.div key={k} variants={item}>{no}</m.div> : null)
+  const it = (k: string, no: ReactNode, id?: string) => (no ? <m.div key={k} id={id} className={id ? 'scroll-mt-4' : undefined} variants={item}>{no}</m.div> : null)
   return (
     <main className={base}>
       {cabeca(true)}
       <m.div className="space-y-4" variants={cascata} initial="hidden" animate="show">
         {coach ? (
           <>
-            {it('num', numerosCoach)}
-            {it('ex', porExercicio)}
-            {it('evo', maioresEvolucoes)}
-            {it('freq', frequenciaCoach)}
+            {/* #395: primeiro o que muda a escolha de exercícios e a progressão; números de motivação no fim. */}
+            {it('sinais', sinaisBloco)}
+            {it('freq', frequenciaCoach, 'ev-frequencia')}
+            {it('ex', porExercicio, 'ev-exercicio')}
             {it('vol', volume)}
+            {it('evo', maioresEvolucoes)}
             {it('const', constante)}
+            {it('num', numerosCoach)}
             {it('conq', <details className="group"><summary className={resumoDetalhes}>Conquistas</summary><div className="mt-4">{conquistas}</div></details>)}
           </>
         ) : (

@@ -119,7 +119,13 @@ function FolhaReport({ uid, papel, fechar }: { uid: string; papel: 'aluno' | 'co
     }
   }
 
-  const travado = travaAte > Date.now()
+  // Freio de 30 s: re-renderiza quando a espera acaba, para o Enviar voltar sozinho.
+  const [travado, setTravado] = useState(() => travaAte > Date.now())
+  useEffect(() => {
+    if (!travado) return
+    const t = setTimeout(() => setTravado(false), Math.max(0, travaAte - Date.now()))
+    return () => clearTimeout(t)
+  }, [travado])
   const pode = podeEnviarReport(texto, prints) && !travado && !tirando
 
   function enviar() {

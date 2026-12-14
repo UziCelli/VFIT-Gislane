@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-14-balanco-conserto', // conserto do balanço do report (detector com 60 leituras/s e sensor religado após o Permitir)
+    data: '2026-12-14',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Balançar o celular agora abre o report',
+        texto: 'O balanço não era reconhecido em vários celulares, inclusive no teste do mini tutorial. Agora duas ou três balançadas firmes já abrem o report.',
+        onde: 'Qualquer tela: balance o celular. Para testar: Conta → Sobre o app → Como reportar → Testar agora.',
+      },
+    ],
+  },
+  {
     id: '2026-12-14-campanha-feedback', // #352, campanha de feedback completa (convites, pausa de 60 dias, recusa)
     data: '2026-12-14',
     notas: [

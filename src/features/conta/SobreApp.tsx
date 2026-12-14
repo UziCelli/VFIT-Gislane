@@ -97,7 +97,7 @@ export default function SobreApp({ papel }: { papel: Publico }) {
       <h2 className="flex items-center gap-2 font-semibold">
         Sobre o app <span className="rounded-full bg-marca-500/15 px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-marca-300">Beta</span>
       </h2>
-      <p className="text-sm text-slate-400">O app está em beta e vai continuar mudando. Viu um problema ou teve uma ideia? Balance o celular ou toque no selo Beta.</p>
+      <p className="text-sm text-slate-400">O app está em beta e vai continuar mudando. Viu um problema ou teve uma ideia? Toque no selo Beta, na borda direita da tela.</p>
       <div className="flex gap-2">
         <Botao type="button" className="flex-1" onClick={pedirReport}>Reportar agora</Botao>
         <Botao type="button" tipo="fantasma" className="flex-1" onClick={pedirOnboardingBeta}>Como reportar</Botao>

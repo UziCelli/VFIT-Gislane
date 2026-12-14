@@ -19,6 +19,9 @@ export default function BolhaTreino({ esconder, reserva }: { esconder: boolean; 
   const quieto = useReducedMotion()
   const limites = useRef<HTMLDivElement>(null)
   const arrasto = useRef(0) // até quando um toque é só o fim de um arrasto (ms)
+  // Onde o dedo desceu: o motion avisa o fim do arrasto só no quadro seguinte, depois do clique. Soltar longe de onde
+  // desceu é arrasto, não toque (antes, arrastar a bolha também abria o treino).
+  const desceu = useRef<number | null>(null)
   const [agora, setAgora] = useState(Date.now)
   const mostrar = (lista.length > 0 || !!reserva) && !esconder
   const correndo = lista.some((a) => a.fimEm != null)
@@ -62,7 +65,14 @@ export default function BolhaTreino({ esconder, reserva }: { esconder: boolean; 
           type="button"
           data-bolha-treino=""
           aria-label={rotulo}
-          onClick={(e) => { if (Date.now() <= arrasto.current) return; guardarBolha(e.currentTarget); ir(destinoRota) }}
+          onPointerDown={(e) => { desceu.current = e.clientY }}
+          onClick={(e) => {
+            const moveu = desceu.current != null && e.detail > 0 && Math.abs(e.clientY - desceu.current) > 8
+            desceu.current = null
+            if (moveu || Date.now() <= arrasto.current) return
+            guardarBolha(e.currentTarget)
+            ir(destinoRota)
+          }}
           className="flex min-h-12 items-center gap-2 rounded-full bg-slate-900/95 p-1.5 shadow-lg ring-1 ring-white/15"
         >
           {lista.length > 1 && (

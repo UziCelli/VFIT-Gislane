@@ -12,8 +12,13 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       {
         publico: ['coach'],
         titulo: 'Presencial encolhe até a bolha',
-        texto: 'Ao minimizar, o treino encolhe até a bolha; ao tocar nela, cresce de volta. A bolha fica onde você a arrastou.',
+        texto: 'Ao minimizar, o treino encolhe até a bolha; ao tocar nela, cresce de volta. A bolha fica onde você a arrastou, e arrastar não abre mais o treino sem querer.',
         onde: 'Treino presencial → botão Minimizar na barra de cima; volte tocando na bolha.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Bolha do treino no lugar certo',
+        texto: 'A bolha do treino fica onde você a arrastou, e arrastar não abre mais o treino sem querer.',
       },
     ],
   },

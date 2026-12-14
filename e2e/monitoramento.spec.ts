@@ -35,6 +35,18 @@ test('treino de hoje em destaque: Início com link certo e selo na semana', asyn
   await link.click()
   await page.getByRole('button', { name: 'Ver e editar a semana' }).click()
 
+  await expect(page.getByText('Concluídos: 1 de 2 treinos previstos', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Ver dados da semana' }).click()
+  await expect(page.locator('tr[data-semana="1"]')).toBeFocused()
+  await expect(page).toHaveURL(new RegExp(`/meso/${mesoId}/semana/1$`))
+  await page.getByRole('button', { name: 'Semana →' }).click()
+  await expect(page.getByRole('heading', { name: 'Resumo da semana 2' })).toBeVisible()
+  await expect(page.getByText('Semana futura · 2 treinos previstos', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Ver dados da semana' }).click()
+  await expect(page.locator('tr[data-semana="2"]')).toBeFocused()
+  await page.getByRole('button', { name: '← Semana' }).click()
+  await expect(page.getByText('Concluídos: 1 de 2 treinos previstos', { exact: true })).toBeVisible()
+
   const cartao2 = page.locator('.rounded-xl.border').filter({ has: page.getByRole('heading', { name: /Treino 2/ }) })
   await expect(cartao2.getByText('Feito hoje', { exact: true })).toBeVisible()
   await expect(page.getByText('Feito hoje', { exact: true })).toHaveCount(1)

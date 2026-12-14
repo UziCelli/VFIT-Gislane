@@ -69,6 +69,8 @@ test('"Começar hoje" faz o aluno ver o novo ciclo', async ({ page, browser }) =
   await entrar(page, COACH.email, COACH.senha)
   await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
   await page.goto(`/#/aluno/${alunoId}`)
+  // Espera o cartão PRÓXIMO: antes dele, o último "Mais ações" é o do ciclo atual, que não tem "Começar hoje".
+  await expect(page.getByText(/O aluno ainda não vê/)).toBeVisible()
   page.once('dialog', (d) => d.accept())
   await page.getByRole('button', { name: 'Mais ações' }).last().click()
   await page.getByRole('button', { name: 'Começar hoje' }).click()

@@ -2,6 +2,7 @@ import marca from '@marca/marca.json'
 import { useEffect, useState } from 'react'
 import { IcBalao, IcEstrela, IcSeta } from '../../icones'
 import { DIAS_ADIAR, primeiroNome, silenciar, silencioLocal } from '../../lib/feedback'
+import { useEmAndamento } from '../../lib/emAndamento'
 import { pedirConvite, type RespostaConvite } from '../../lib/push'
 import { ir } from '../../rota'
 import { Botao, Folha } from '../../ui'
@@ -12,6 +13,7 @@ import { IconeQuadrado, Quadro } from '../../vidro'
 // nunca durante o treino. Sem resposta (sem internet, erro): nenhum pedido; o atalho "Sua opinião" continua em Conta.
 
 // Início e relatório perguntam no máximo uma vez a cada 10 min (o mesmo convite aparece nos dois sem contar de novo).
+// Começar um treino apaga a decisão guardada (Treino.tsx), para o servidor bloquear o convite durante o treino.
 let cache: { em: number; p: Promise<RespostaConvite | null> } | null = null
 function abordarComCache(): Promise<RespostaConvite | null> {
   const agora = Date.now()
@@ -22,8 +24,9 @@ export const esquecerConvite = () => {
   cache = null
 }
 
-// undefined = perguntando; null = não convidar.
+// undefined = perguntando; null = não convidar. Treino em andamento neste aparelho: nunca convida.
 function useConvite(): RespostaConvite | null | undefined {
+  const treinando = useEmAndamento().length > 0
   const [r, setR] = useState<RespostaConvite | null | undefined>(() => (silencioLocal() ? null : undefined))
   useEffect(() => {
     if (silencioLocal()) return
@@ -36,7 +39,13 @@ function useConvite(): RespostaConvite | null | undefined {
       vivo = false
     }
   }, [])
-  return r
+  return treinando ? null : r
+}
+
+// Sem internet, a escolha vai quando a conexão voltar (o silêncio local já vale neste aparelho).
+async function enviarOuReenviar(acao: 'agora-nao') {
+  if (await pedirConvite(acao)) return
+  addEventListener('online', () => void pedirConvite(acao), { once: true })
 }
 
 // "Agora não" (volta em 14 dias, sem lembrete neste ciclo) e "Não me convide" (até reativar em Conta).
@@ -47,7 +56,7 @@ export function OpcoesConvite({ aoFechar }: { aoFechar: () => void }) {
     silenciar(DIAS_ADIAR) // vale neste aparelho mesmo sem internet
     esquecerConvite()
     aoFechar()
-    void pedirConvite('agora-nao')
+    void enviarOuReenviar('agora-nao')
   }
   async function naoConvidar() {
     setSalvando(true)

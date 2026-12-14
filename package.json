@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "firebase": "^13.5.0",
+    "html-to-image": "^1.11.13",
     "motion": "^15.0.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

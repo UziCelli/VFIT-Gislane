@@ -10,7 +10,8 @@
 // 2026-11-14: o coach pode usar o assistente Claude (Anthropic) para analisar treino e anamnese e montar o treino.
 // 2026-11-15: consulta por assistentes externos e envio ao respectivo fornecedor.
 // 2026-11-15b: propostas de treino de assistentes confirmadas pelo coach.
-export const VERSAO_PRIVACIDADE = '2026-11-15b'
+// 2026-12-14: reports do beta (texto e print da tela), só o coach vê.
+export const VERSAO_PRIVACIDADE = '2026-12-14'
 
 export const aceitouPrivacidade = (p: { privacidadeVersao?: string }) => p.privacidadeVersao === VERSAO_PRIVACIDADE
 

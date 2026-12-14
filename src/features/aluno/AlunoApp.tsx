@@ -29,6 +29,9 @@ import AvaliacaoAluno from '../avaliacao/AvaliacaoAluno'
 import EnviarFeedback from '../feedback/EnviarFeedback'
 import Tutorial, { tutorialNaoVisto } from './Tutorial'
 import Novidades, { CHAVE_NOVIDADES, novidadesNaoVistas } from './Novidades'
+import OnboardingReport, { onboardingBetaNaoVisto } from '../report/OnboardingReport'
+import ReportBeta from '../report/ReportBeta'
+import { aoPedirOnboardingBeta } from '../../lib/reports'
 import { marcarVisto } from '../onboarding/Onboarding'
 import { portaDemo } from '../../lib/demo'
 import AvisoDemo from '../demo/AvisoDemo'
@@ -45,6 +48,9 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
   const [tutorial, setTutorial] = useState(tutorialNaoVisto)
   // Novidades: só para quem já conhece o app. Aluno novo vê o tutorial e as novidades ficam como vistas.
   const [novidades, setNovidades] = useState(() => !tutorial && novidadesNaoVistas())
+  // Beta: mini onboarding do report (1x por aparelho, depois do tutorial/novidades e fora do treino). Reabre em Conta → Sobre.
+  const [beta, setBeta] = useState(onboardingBetaNaoVisto)
+  useEffect(() => aoPedirOnboardingBeta(() => setBeta(true)), [])
   useAjustesCatalogo() // correções do coach no catálogo: a carga por lado do treino lê o catálogo ajustado
   const anamnese = useAnamnese(uid)
   const { pausado } = anamnese
@@ -125,6 +131,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
       <AnimatePresence>
         {tutorial && <Tutorial nome={nome} fechar={() => { marcarVisto(CHAVE_NOVIDADES); setTutorial(false) }} />}
         {novidades && !tutorial && <Novidades nome={nome} temPlano={!!perfil.planoId} fechar={() => setNovidades(false)} />}
+        {beta && !tutorial && !novidades && !chaveTreino && <OnboardingReport papel="aluno" fechar={() => setBeta(false)} />}
       </AnimatePresence>
       <div className="pt-topo">
         {diasDemo != null && <AvisoDemo dias={diasDemo} />}
@@ -139,6 +146,8 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
       </div>
       {comBarra && <BarraAbas abas={abas} />}
       <BolhaTreino esconder={!!chaveTreino} />
+      {/* Report do beta: selo na borda direita fora do treino; no treino, balançar só mostra um aviso pequeno. */}
+      <ReportBeta uid={uid} papel="aluno" emTreino={!!chaveTreino} selo={!chaveTreino} />
     </div>
   )
 }

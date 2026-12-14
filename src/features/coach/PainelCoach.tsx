@@ -2,6 +2,9 @@ import { Suspense, useEffect, useMemo, useState } from 'react'
 import { collection, query, where } from 'firebase/firestore'
 import { AnimatePresence } from 'motion/react'
 import Logo from '@marca/Logo'
+import OnboardingReport, { onboardingBetaNaoVisto } from '../report/OnboardingReport'
+import ReportBeta from '../report/ReportBeta'
+import { aoPedirOnboardingBeta } from '../../lib/reports'
 import marca from '@marca/marca.json'
 import { faltaSegundoFator, type Usuario } from '../../lib/acesso'
 import { consultaRegistrosRecentes } from '../../lib/acoes'
@@ -141,6 +144,8 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
   const consulta = useConsulta()
   const [semFator, setSemFator] = useState(false)
   const [tutorial, setTutorial] = useState(tutorialCoachNaoVisto)
+  const [beta, setBeta] = useState(onboardingBetaNaoVisto) // mini onboarding do report do beta (1x por aparelho)
+  useEffect(() => aoPedirOnboardingBeta(() => setBeta(true)), [])
   const { lista: propostasMcp, verificando: verificandoMcp } = usePropostasMcp(true) // treinos que o assistente (Claude, ChatGPT…) preparou e aguardam o coach
   useAjustesCatalogo() // correções do coach no catálogo base: carga por lado, equipamento e degrau de carga
   useExerciciosProprios() // exercícios cadastrados pelo coach: entram na busca da montagem do treino e nas pílulas
@@ -196,7 +201,10 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
   return (
     <div className="lg:flex">
       <Brilho />
-      <AnimatePresence>{tutorial && <TutorialCoach nome={nome} fechar={() => setTutorial(false)} />}</AnimatePresence>
+      <AnimatePresence>
+        {tutorial && <TutorialCoach nome={nome} fechar={() => setTutorial(false)} />}
+        {beta && !tutorial && !presencial && <OnboardingReport papel="coach" fechar={() => setBeta(false)} />}
+      </AnimatePresence>
       {!presencial && <Menu rota={rota} propostas={propostasMcp.length} />}
       <div className={`min-w-0 flex-1 min-h-lvh ${presencial ? '' : 'pb-barra lg:pb-0'}`}>
         <header hidden={presencial} className="pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-topo lg:hidden">
@@ -221,6 +229,8 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
         {(presencial || grupoVivo) && <Grupo rota={rota} visivel={presencial} aoEncerrar={() => setGrupoVivo(false)} />}
       </div>
       <BolhaTreino esconder={presencial} reserva={grupoVivo ? rotaPresencial : null} />
+      {/* Report do beta: selo na borda direita; no presencial, balançar só mostra um aviso pequeno. */}
+      <ReportBeta uid={uid} papel="coach" emTreino={presencial} selo={!presencial} />
     </div>
   )
 }

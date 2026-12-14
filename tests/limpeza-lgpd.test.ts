@@ -21,7 +21,7 @@ const rodar = () =>
     stdio: ['ignore', 'pipe', 'pipe'],
   })
 
-const COLECOES = ['usuarios', 'mesos', 'registros', 'relatorios', 'notas', 'fotos', 'ranking', 'cardios', 'feedbacks', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'midias', 'logs', 'exclusoes', 'mcpOperacoes', 'agenda', 'remarcacoes', 'pausasParq']
+const COLECOES = ['usuarios', 'mesos', 'registros', 'relatorios', 'notas', 'fotos', 'ranking', 'cardios', 'feedbacks', 'reports', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'midias', 'logs', 'exclusoes', 'mcpOperacoes', 'agenda', 'remarcacoes', 'pausasParq']
 const existe = async (p: string) => (await db.doc(p).get()).exists
 const login = async (uid: string) => {
   try { await auth.getUser(uid); return true } catch { return false }
@@ -40,6 +40,7 @@ async function semear(uid: string, papel: string, pedido: boolean) {
   await db.doc(`cardios/${uid}_2026-10-01`).set({ alunoId: uid, dia: '2026-10-01', em: Timestamp.now() })
   await db.doc(`cardios/${uid}_2026-10-02`).set({ alunoId: uid, dia: '2026-10-02', em: Timestamp.now(), min: 30 })
   await db.doc(`feedbacks/f-${uid}`).set({ nota: 5, assunto: 'app', alunoId: uid, em: Timestamp.now() })
+  await db.doc(`reports/rp-${uid}`).set({ tipo: 'bug', tela: '#/', versao: 'v', aparelho: 'a', prints: ['data:image/jpeg;base64,AAAA'], autorId: uid, papel: 'aluno', em: Timestamp.now() })
   await db.doc(`avaliacoes/av-${uid}`).set({ alunoId: uid, data: '2026-11-09', pesoKg: 70, dobras: { triceps: 12 }, liberado: true })
   await db.doc(`avaliacoes/av2-${uid}`).set({ alunoId: uid, data: '2026-08-10', pesoKg: 72, liberado: false })
   await db.doc(`anamneses/an-${uid}`).set({ alunoId: uid, respostas: { lesoes: 'segredo' }, versao: 1 })
@@ -55,7 +56,7 @@ async function semear(uid: string, papel: string, pedido: boolean) {
 }
 const tudoDe = async (uid: string) =>
   [`usuarios/${uid}`, `mesos/m-${uid}`, `registros/r-${uid}`, `relatorios/m-${uid}`, `notas/${uid}`, `fotos/${uid}`, `ranking/${uid}`, `logs/l-${uid}`,
-   `cardios/${uid}_2026-10-01`, `cardios/${uid}_2026-10-02`, `feedbacks/f-${uid}`, `avaliacoes/av-${uid}`, `avaliacoes/av2-${uid}`, `anamneses/an-${uid}`, `fisioOrientacoes/fi-${uid}`, `fisioDores/fd-${uid}`, `fisioCheckins/fc-${uid}`, `midias/md-${uid}`, `agenda/${uid}`, `remarcacoes/${uid}_2026-12-07_1`, `pausasParq/${uid}`]
+   `cardios/${uid}_2026-10-01`, `cardios/${uid}_2026-10-02`, `feedbacks/f-${uid}`, `reports/rp-${uid}`, `avaliacoes/av-${uid}`, `avaliacoes/av2-${uid}`, `anamneses/an-${uid}`, `fisioOrientacoes/fi-${uid}`, `fisioDores/fd-${uid}`, `fisioCheckins/fc-${uid}`, `midias/md-${uid}`, `agenda/${uid}`, `remarcacoes/${uid}_2026-12-07_1`, `pausasParq/${uid}`]
 
 beforeEach(async () => {
   for (const c of COLECOES) for (const d of (await db.collection(c).get()).docs) await d.ref.delete()

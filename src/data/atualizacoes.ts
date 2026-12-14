@@ -6,6 +6,36 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-14-beta-e-report', // PR do report por balanço; data e versao conferir na publicação
+    data: '2026-12-14',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'App em beta: balance o celular para reportar',
+        texto: 'Viu um problema, uma tela para melhorar ou teve uma ideia? Balance o celular em qualquer tela. O print da tela vai junto e dá para juntar mais dois.',
+        onde: 'Qualquer tela: balance o celular. Durante o treino aparece só um aviso pequeno com Reportar.',
+      },
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Selo Beta em todas as telas',
+        texto: 'O selo Beta fica discreto na borda direita. Toque nele para reportar sem balançar o celular.',
+        onde: 'Borda direita de qualquer tela, fora do treino. Também em Conta → Sobre o app → Reportar agora.',
+      },
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Mini tutorial do report',
+        texto: 'Um passo a passo curto mostra o selo e deixa você testar o balanço na hora. Para rever, abra Conta → Sobre o app → Como reportar.',
+        onde: 'Aparece uma vez em cada aparelho. Para rever: Conta → Sobre o app → Como reportar.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Reports dos alunos em Feedbacks',
+        texto: 'Os reports chegam com tela, versão, aparelho e prints. Copie o texto para corrigir, marque como lido e apague quando resolver, porque os prints mostram a tela do aluno.',
+        onde: 'Feedbacks → Reports.',
+      },
+    ],
+  },
+  {
     id: '2026-12-13-teto-de-series', // #384, Publicar c8481df nas duas marcas (run 49131519406)
     data: '2026-12-13',
     notas: [

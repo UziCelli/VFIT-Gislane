@@ -5,6 +5,7 @@ import { chaveExercicio } from '../data/catalogo'
 import { corrigirDigitacao, isometrico, prescreverSessao, repsEfetivas, rmEstimado, type Meso } from '../engine'
 import { docsParaRegistros, docsParaRegistrosReps, docsParaRegistrosRir, lerPc, type RegistroDoc } from './conversores'
 import { doisLados } from './lados'
+import { aparelhoDoTreino } from './maquinas'
 import { corpoEhCarga } from './pesoCorporal'
 
 // `rm` é null quando o treino não serve para estimar o 1RM (mais de 15 reps, peso do corpo, 2 lados, isometria) mas tem resposta de RIR.
@@ -14,7 +15,8 @@ type Reg = RegistroDoc & { mesoId: string }
 // Um ponto por treino em que o exercício (pelo nome) tem 1RM estimável (o maior 1RM implícito das séries, já sem erro de digitação
 // óbvio) ou resposta de "quantas ainda faria" da última série normal. As duas coisas são independentes: o RIR vale mesmo quando o
 // treino não serve para estimar o 1RM. Ordem: meso (como veio), semana, treino.
-export function pontosRm(mesos: { id: string; meso: Meso }[], registros: Reg[], nome: string): PontoRmCoach[] {
+// `aparelho` (#395): só o aparelho escolhido ('' = sem máquina definida); sem valor = todos.
+export function pontosRm(mesos: { id: string; meso: Meso }[], registros: Reg[], nome: string, aparelho?: string): PontoRmCoach[] {
   const out: PontoRmCoach[] = []
   for (const { id, meso } of mesos) {
     const docs = registros.filter((r) => r.mesoId === id)
@@ -27,6 +29,7 @@ export function pontosRm(mesos: { id: string; meso: Meso }[], registros: Reg[], 
       const chave = `${d.semana}-${d.treino}`
       for (const e of prescreverSessao(meso, d.semana, d.treino)?.exercicios ?? []) {
         if (chaveExercicio(e.slot.nome) !== chaveExercicio(nome)) continue
+        if (aparelho !== undefined && (aparelhoDoTreino(meso, d.semana, d.treino, e.slot).aparelho ?? '') !== aparelho) continue
         // Série comum com carga total: fora do 1RM ficam 2 lados, isometria, peso do corpo (a % vale para o total, não para o extra).
         const serveParaRm = !(doisLados(e.slot) || isometrico(e.slot) || corpoEhCarga(nome) || (pcs[chave]?.[e.slot.slotId] ?? 0) > 0)
         let rm: number | null = null

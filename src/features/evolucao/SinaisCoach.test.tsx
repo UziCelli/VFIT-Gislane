@@ -27,7 +27,7 @@ describe('sinais do topo da Evolução (coach)', () => {
       desempenho: {
         estado: 'atencao', periodo, outroAparelho: ['Leg Press Horizontal'],
         subiram: [{ nome: 'Agachamento', antes: 40, agora: 45, dia: 20_420 }],
-        mantiveram: [],
+        mantiveram: [{ nome: 'Supino', antes: 20, agora: 20, dia: 20_421 }],
         cairam: [{ nome: 'Remada', aparelho: 'r1', aparelhoNome: 'Remada Máquina A', antes: 50, agora: 45, dia: 20_421 }],
       },
       checkin: {
@@ -39,9 +39,11 @@ describe('sinais do topo da Evolução (coach)', () => {
     expect(html).toContain('Abaixo do previsto')
     expect(html).toContain('<b class="text-slate-100">5</b> de 8 treinos previstos feitos')
     expect(html).toContain('Caiu em 1')
-    expect(html).toContain('1 subiu · 0 mantiveram · 1 caiu')
+    expect(html).toContain('1 subiu · 1 manteve · 1 caiu')
     expect(html).toContain('1 exercício trocou de aparelho e não foi comparado.')
-    expect(html).toContain('Remada Máquina A')
+    expect(html).toMatch(/Remada Máquina A[\s\S]*?50 → 45 kg[\s\S]*?<span aria-hidden="true">↓<\/span>Caiu/)
+    expect(html).toMatch(/Agachamento[\s\S]*?40 → 45 kg[\s\S]*?<span aria-hidden="true">↑<\/span>Subiu/)
+    expect(html).toMatch(/Supino[\s\S]*?20 → 20 kg[\s\S]*?<span aria-hidden="true">=<\/span>Manteve/)
     expect(html).toContain('Recuperação boa')
     expect(html).toContain('Há 2 dias')
     expect(html).toContain('href="#/aluno/a/registros"')

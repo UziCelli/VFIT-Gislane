@@ -71,7 +71,7 @@ test('coach vê o painel do aluno', async ({ page }) => {
   const ySinais = (await sinais.boundingBox())!.y
   const yTotais = (await page.getByRole('heading', { name: 'Totais' }).boundingBox())!.y
   expect(ySinais).toBeLessThan(yTotais)
-  await expect(page.getByText('4 semanas completas', { exact: false })).toBeVisible()
+  await expect(page.getByText('4 semanas completas ·', { exact: false })).toBeVisible()
   for (const largura of [320, 390]) {
     await page.setViewportSize({ width: largura, height: 800 })
     await page.waitForTimeout(300)

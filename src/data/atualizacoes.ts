@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-14-uso-das-telas', // #402, Publicar b732b36 nas duas marcas (run 49299715933)
+    data: '2026-12-14',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Uso das telas',
+        texto: 'Veja as telas que você mais e menos abre em 7, 30 ou 90 dias e copie a lista para pedir melhorias. A contagem começou em 14/12.',
+        onde: 'Minha conta → Uso das telas.',
+      },
+    ],
+  },
+  {
     id: '2026-12-13-teto-de-series', // #384, Publicar c8481df nas duas marcas (run 49131519406)
     data: '2026-12-13',
     notas: [

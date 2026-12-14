@@ -1,5 +1,5 @@
 // Limpeza LGPD: para cada pedido em `exclusoes/{uid}` apaga o que o app não alcança
-// (registros, relatórios, mesos, cardios, vídeos, feedbacks com nome, avaliações físicas, notas, foto, perfil, logs e o login do Auth). Roda no workflow "Limpeza LGPD".
+// (registros, relatórios, mesos, cardios, vídeos, feedbacks com nome, reports do beta, avaliações físicas, notas, foto, perfil, logs e o login do Auth). Roda no workflow "Limpeza LGPD".
 // O resumo só tem contagens: nunca nome, e-mail ou uid (o log do Actions não guarda dado pessoal).
 // Uso local: PROJETO=forca--app (ou gislane-personal-trainer) GOOGLE_APPLICATION_CREDENTIALS=sa.json node limpeza-lgpd.mjs
 import { appendFileSync, readFileSync } from 'node:fs'
@@ -68,6 +68,7 @@ for (const pedido of (await db.collection('exclusoes').get()).docs) {
     ...(await refsDe('mesos', 'alunoId', uid)),
     ...(await refsDe('cardios', 'alunoId', uid)),
     ...(await refsDe('feedbacks', 'alunoId', uid)),
+    ...(await refsDe('reports', 'autorId', uid)), // reports do beta (prints da tela do aluno)
     ...(await refsDe('avaliacoes', 'alunoId', uid)),
     ...(await refsDe('anamneses', 'alunoId', uid)),
     ...(await refsDe('fisioOrientacoes', 'alunoId', uid)),

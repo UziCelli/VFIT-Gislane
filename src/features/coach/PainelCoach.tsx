@@ -2,6 +2,9 @@ import { Suspense, useEffect, useMemo, useState } from 'react'
 import { collection, query, where } from 'firebase/firestore'
 import { AnimatePresence } from 'motion/react'
 import Logo from '@marca/Logo'
+import OnboardingReport, { onboardingBetaNaoVisto } from '../report/OnboardingReport'
+import ReportBeta from '../report/ReportBeta'
+import { aoPedirOnboardingBeta } from '../../lib/reports'
 import marca from '@marca/marca.json'
 import { faltaSegundoFator, type Usuario } from '../../lib/acesso'
 import { consultaRegistrosRecentes } from '../../lib/acoes'
@@ -26,6 +29,7 @@ import { useSugestoesFisio } from '../fisio/useSugestoes'
 import GuiasCoach, { ROTAS_GUIA } from '../metodos/GuiasCoach'
 import Alertas, { calcularAlertas, useArquivados, type Reg } from './alertas/Alertas'
 import Feedbacks, { useFeedbacks } from './feedbacks/Feedbacks'
+import { useReportsNovos } from './feedbacks/Reports'
 import Inicio from './inicio/Inicio'
 import Grupo, { limparGrupo } from './presencial/Presencial'
 import BolhaTreino from '../treino/BolhaTreino'
@@ -81,7 +85,7 @@ function Menu({ rota, propostas }: { rota: string; propostas: number }) {
   const registros = useLista<Reg>(useMemo(() => consultaRegistrosRecentes(agora), [chave]))
   const arquivados = useArquivados()
   // Mesma consulta do Início (o Firestore junta, sem leitura extra).
-  const naoLidos = useFeedbacks().dados.filter((f) => !f.lido).length
+  const naoLidos = useFeedbacks().dados.filter((f) => !f.lido).length + useReportsNovos()
   const fisio = useSugestoesFisio(alunos.dados as AlunoComId[], arquivados.chaves).visiveis.length
   // Memo: o Coach re-renderiza a cada rota; sem isto recalculava os alertas toda vez. recalcula quando os dados mudam ou o dia vira.
   const alertas = useMemo(
@@ -141,6 +145,8 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
   const consulta = useConsulta()
   const [semFator, setSemFator] = useState(false)
   const [tutorial, setTutorial] = useState(tutorialCoachNaoVisto)
+  const [beta, setBeta] = useState(onboardingBetaNaoVisto) // mini onboarding do report do beta (1x por aparelho)
+  useEffect(() => aoPedirOnboardingBeta(() => setBeta(true)), [])
   const { lista: propostasMcp, verificando: verificandoMcp } = usePropostasMcp(true) // treinos que o assistente (Claude, ChatGPT…) preparou e aguardam o coach
   useAjustesCatalogo() // correções do coach no catálogo base: carga por lado, equipamento e degrau de carga
   useExerciciosProprios() // exercícios cadastrados pelo coach: entram na busca da montagem do treino e nas pílulas
@@ -196,7 +202,10 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
   return (
     <div className="lg:flex">
       <Brilho />
-      <AnimatePresence>{tutorial && <TutorialCoach nome={nome} fechar={() => setTutorial(false)} />}</AnimatePresence>
+      <AnimatePresence>
+        {tutorial && <TutorialCoach nome={nome} fechar={() => setTutorial(false)} />}
+        {beta && !tutorial && !presencial && <OnboardingReport papel="coach" fechar={() => setBeta(false)} />}
+      </AnimatePresence>
       {!presencial && <Menu rota={rota} propostas={propostasMcp.length} />}
       <div className={`min-w-0 flex-1 min-h-lvh ${presencial ? '' : 'pb-barra lg:pb-0'}`}>
         <header hidden={presencial} className="pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-topo lg:hidden">
@@ -221,6 +230,8 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
         {(presencial || grupoVivo) && <Grupo rota={rota} visivel={presencial} aoEncerrar={() => setGrupoVivo(false)} />}
       </div>
       <BolhaTreino esconder={presencial} reserva={grupoVivo ? rotaPresencial : null} />
+      {/* Report do beta: selo na borda direita; no presencial, balançar só mostra um aviso pequeno. */}
+      <ReportBeta uid={uid} papel="coach" emTreino={presencial} selo={!presencial} />
     </div>
   )
 }

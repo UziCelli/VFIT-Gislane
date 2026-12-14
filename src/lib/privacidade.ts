@@ -10,6 +10,7 @@
 // 2026-11-14: o coach pode usar o assistente Claude (Anthropic) para analisar treino e anamnese e montar o treino.
 // 2026-11-15: consulta por assistentes externos e envio ao respectivo fornecedor.
 // 2026-11-15b: propostas de treino de assistentes confirmadas pelo coach.
+// 2026-12-14: reports do beta (texto e print da tela), só o coach vê.
 // 2026-12-14b: convites para dar opinião (Cloudflare guarda as datas dos convites e o "Não me convide").
 export const VERSAO_PRIVACIDADE = '2026-12-14b'
 

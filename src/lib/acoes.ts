@@ -56,6 +56,7 @@ import { arquivadosVencidos } from './alertas'
 import { paraDoc, somarDias, type AvaliacaoForm } from './avaliacao'
 import { idCardio, type TipoCardio } from './cardio'
 import type { NovoFeedback } from './feedback'
+import type { NovoReport } from './reports'
 import { caminhosParaCancelar, docParaMeso, mesoParaDoc, registroId, type MesoDoc, type RegistroGravado } from './conversores'
 import { auth, authCadastro, db, apagarCacheAoSair, concluirSaida, reabrirAposFalha } from './firebase'
 import { descartarEnviosAoSair, enviosNoAparelho } from './envioVideo'
@@ -503,6 +504,11 @@ export const desfazerCardio = (uid: string, dia: string) => deleteDoc(doc(db, 'c
 export const enviarFeedback = (f: NovoFeedback) => addDoc(collection(db, 'feedbacks'), { ...f, em: serverTimestamp() })
 export const marcarFeedbackLido = (id: string, lido: boolean) => updateDoc(doc(db, 'feedbacks', id), { lido })
 export const apagarFeedback = (id: string) => deleteDoc(doc(db, 'feedbacks', id))
+
+// Report do beta (selo Beta ou balançar o celular): reports/{id}. Só o coach lê, marca e apaga.
+export const enviarReport = (r: NovoReport) => addDoc(collection(db, 'reports'), { ...r, em: serverTimestamp() })
+export const marcarReportLido = (id: string, lido: boolean) => updateDoc(doc(db, 'reports', id), { lido })
+export const apagarReport = (id: string) => deleteDoc(doc(db, 'reports', id))
 
 // Apaga os arquivados com mais de 14 dias que não batem com nenhum alerta atual (chavesAtuais em
 // calcularAlertas.ts). Chamar só com tudo carregado. Erro vai para o log; ninguém espera a promessa.

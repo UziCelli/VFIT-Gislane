@@ -267,6 +267,40 @@ service cloud.firestore {
                 && 'texto' in request.resource.data));
     }
 
+    // Report do beta (selo Beta ou balançar o celular): reports/{id automático} =
+    // { tipo, tela, versao, aparelho, prints, autorId, papel, em, texto? }. Prints = até 3 JPEG em data URL (projeto sem Storage).
+    // Aluno liberado e coach criam o próprio; só o coach lê, marca `lido` e apaga (os prints mostram a tela de quem reportou).
+    match /reports/{id} {
+      allow read, delete: if isCoach();
+      allow update: if isCoach()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lido'])
+        && request.resource.data.lido is bool;
+
+      allow create: if (liberado() || isCoach())
+        && request.resource.data.keys().hasOnly(['tipo', 'texto', 'tela', 'versao', 'aparelho', 'prints', 'autorId', 'papel', 'em'])
+        && request.resource.data.keys().hasAll(['tipo', 'tela', 'versao', 'aparelho', 'prints', 'autorId', 'papel', 'em'])
+        && request.resource.data.autorId == request.auth.uid
+        && request.resource.data.papel == me().papel
+        && request.resource.data.em == request.time
+        && request.resource.data.tipo in ['bug', 'tela', 'ideia']
+        && request.resource.data.tela is string && request.resource.data.tela.size() <= 100
+        && request.resource.data.versao is string && request.resource.data.versao.size() <= 40
+        && request.resource.data.aparelho is string && request.resource.data.aparelho.size() <= 200
+        && (!('texto' in request.resource.data)
+            || (request.resource.data.texto is string
+                && request.resource.data.texto.size() >= 1 && request.resource.data.texto.size() <= 1000))
+        && request.resource.data.prints is list
+        && request.resource.data.prints.size() <= 3
+        && (request.resource.data.prints.size() > 0 || 'texto' in request.resource.data)
+        && (request.resource.data.prints.size() < 1 || printOk(request.resource.data.prints[0]))
+        && (request.resource.data.prints.size() < 2 || printOk(request.resource.data.prints[1]))
+        && (request.resource.data.prints.size() < 3 || printOk(request.resource.data.prints[2]));
+    }
+
+    function printOk(p) {
+      return p is string && p.size() <= 280000 && p.matches('data:image/jpeg;base64,.*');
+    }
+
     // Pausa por saúde (PAR-Q com "sim" grave): pausasParq/{uid} = { alunoId }. Enquanto existir, o aluno não lê mesos
     // nem grava registros. O aluno cria (junto da anamnese, no mesmo lote) e nunca apaga; só o coach apaga, ao liberar.
     function semPausaParq() {

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import marca from '@marca/marca.json'
 import { ATUALIZACOES } from '../../data/atualizacoes'
 import { dataCurtaAtualizacao, historicoPara, rotuloVersao, temVersaoNova, type AtualizacaoVisivel, type Publico } from '../../lib/atualizacoes'
-import { versaoDisponivel } from '../../lib/atualizar'
+import { buscarAtualizacao, versaoDisponivel, type ResultadoBusca } from '../../lib/atualizar'
 import { pedirOnboardingBeta, pedirReport } from '../../lib/reports'
 import { IcBaixar } from '../../icones'
 import { Botao, Painel } from '../../ui'
@@ -24,7 +24,7 @@ export function VersaoEmUso({ emUso, disponivel }: { emUso: string; disponivel: 
       {temVersaoNova(emUso, disponivel) && (
         <p className="mt-2 flex items-start gap-2 text-sm text-marca-300">
           <IcBaixar className="mt-0.5 size-4 shrink-0" />
-          <span>Disponível: {rotuloVersao(disponivel)}. Feche e abra o app para usar.</span>
+          <span>Disponível: {rotuloVersao(disponivel)}. Toque em Buscar atualização para usar.</span>
         </p>
       )}
     </div>
@@ -54,6 +54,32 @@ export function ListaAtualizacoes({ itens }: { itens: AtualizacaoVisivel[] }) {
   )
 }
 
+const AVISO_BUSCA: Partial<Record<ResultadoBusca | 'buscando', string>> = {
+  buscando: 'Procurando versão nova…',
+  'em-dia': 'Você já está na versão mais nova.',
+  'sem-conexao': 'Sem conexão. Tente de novo com internet.',
+  recarregar: 'Atualizando…',
+  limpar: 'Atualizando…',
+}
+
+// Procura a versão publicada e, se houver uma mais nova, recarrega o app já nela.
+export function BuscarAtualizacao({ papel }: { papel: Publico }) {
+  const [estado, setEstado] = useState<ResultadoBusca | 'buscando' | null>(null)
+  const buscar = () => {
+    setEstado('buscando')
+    buscarAtualizacao().then(setEstado, () => setEstado('sem-conexao'))
+  }
+  const ocupado = estado === 'buscando' || estado === 'recarregar' || estado === 'limpar'
+  return (
+    <div className="space-y-1">
+      <Botao type="button" tipo={papel === 'aluno' ? 'vidro' : 'secundario'} className="w-full" disabled={ocupado} carregando={ocupado} onClick={buscar}>
+        Buscar atualização
+      </Botao>
+      {estado && <p role="status" className="text-sm text-slate-400">{AVISO_BUSCA[estado]}</p>}
+    </div>
+  )
+}
+
 // Conta → Sobre o app, a mesma para coach (MinhaConta) e aluno (ContaAluno), nas duas marcas.
 export default function SobreApp({ papel }: { papel: Publico }) {
   const [disponivel, setDisponivel] = useState<string | null>(null)
@@ -77,6 +103,7 @@ export default function SobreApp({ papel }: { papel: Publico }) {
         <Botao type="button" tipo="fantasma" className="flex-1" onClick={pedirOnboardingBeta}>Como reportar</Botao>
       </div>
       <VersaoEmUso emUso={__VERSAO__} disponivel={disponivel} />
+      <BuscarAtualizacao papel={papel} />
       <Botao type="button" tipo={papel === 'aluno' ? 'vidro' : 'secundario'} className="w-full" aria-expanded={aberto} onClick={() => setAberto((v) => !v)}>
         Histórico de atualizações
       </Botao>

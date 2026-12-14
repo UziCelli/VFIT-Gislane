@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ATUALIZACOES } from '../../data/atualizacoes'
 import { historicoPara } from '../../lib/atualizacoes'
-import { ListaAtualizacoes, VersaoEmUso } from './SobreApp'
+import { BuscarAtualizacao, ListaAtualizacoes, VersaoEmUso } from './SobreApp'
 
 describe('Conta → Sobre o app', () => {
   it('mostra a versão em uso pelo identificador embutido, sem depender da rede', () => {
@@ -33,5 +33,12 @@ describe('Conta → Sobre o app', () => {
     expect(aluno).not.toContain('Alunos com notificações')
     expect(aluno).not.toContain('Onde:')
     expect(aluno).not.toContain('Feedbacks')
+  })
+})
+
+describe('Conta → Sobre o app → Buscar atualização', () => {
+  it('mostra o botão para coach e aluno', () => {
+    expect(renderToStaticMarkup(<BuscarAtualizacao papel="coach" />)).toContain('Buscar atualização')
+    expect(renderToStaticMarkup(<BuscarAtualizacao papel="aluno" />)).toContain('Buscar atualização')
   })
 })

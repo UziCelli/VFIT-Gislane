@@ -64,6 +64,10 @@ for (const largura of [1280, 440, 390]) {
     await ctx.route('**/campanha', rota => rota.fulfill(rota.request().method() === 'OPTIONS'
       ? { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Firebase-AppCheck', 'Access-Control-Allow-Methods': 'POST, OPTIONS' } }
       : { headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true, ativa: false, em: null, historico: [] } }))
+    // Convites da campanha (#352): sem Worker real na varredura (não convida, com CORS para o app local).
+    await ctx.route('**/convite', rota => rota.fulfill(rota.request().method() === 'OPTIONS'
+      ? { status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Firebase-AppCheck', 'Access-Control-Allow-Methods': 'POST, OPTIONS' } }
+      : { headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true, pode: false, nova: false, recusou: false, pausado: false } }))
     let page = await ctx.newPage()
     const erros: string[] = []
     const ouvir = (p: Page) => {

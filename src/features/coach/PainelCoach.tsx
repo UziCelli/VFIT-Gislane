@@ -12,6 +12,7 @@ import { VIDEOS_PRIVADOS } from '../../lib/midias'
 import { usePropostasMcp } from '../../lib/propostasMcp'
 import { inscreverAvisos } from '../../lib/push'
 import { inicioJanela, type AlunoComId } from '../../lib/resumo'
+import { contarTela, iniciarUsoTelas, ROTA_USO } from '../../lib/usoTelas'
 import { baixarDepois, tela as preguicosa } from '../../lib/telas'
 import { casar, useConsulta, useRota } from '../../rota'
 import { Aviso, Tela } from '../../ui'
@@ -56,11 +57,13 @@ const Maquinas = preguicosa(() => import('../catalogo/Maquinas').then((m) => m.d
 const MinhaConta = preguicosa(() => import('../conta/MinhaConta').then((m) => m.default))
 const ConectarClaude = preguicosa(() => import('../conta/ConectarClaude').then((m) => m.default))
 const ConfirmarTreinoMcp = preguicosa(() => import('../conta/ConfirmarTreinoMcp').then((m) => m.default))
-const TELAS = [Alunos, Leads, Planos, Agenda, MesosDoAluno, EditorMeso, VisaoSemana, NovoAluno, RankingAlunos, RelatorioCoach, AvaliacoesCoach, AvaliacaoCoach, AnamneseCoach, EvolucaoCoach, HistoricoAluno, FisioCoach, RegistrosAluno, Catalogo, Maquinas, MinhaConta, ConectarClaude, ConfirmarTreinoMcp]
+const UsoTelas = preguicosa(() => import('./usoTelas/UsoTelas').then((m) => m.default))
+const TELAS = [Alunos, Leads, Planos, Agenda, MesosDoAluno, EditorMeso, VisaoSemana, NovoAluno, RankingAlunos, RelatorioCoach, AvaliacoesCoach, AvaliacaoCoach, AnamneseCoach, EvolucaoCoach, HistoricoAluno, FisioCoach, RegistrosAluno, Catalogo, Maquinas, MinhaConta, ConectarClaude, ConfirmarTreinoMcp, UsoTelas]
 
 const ativaAba = (rota: string) =>
   rota.startsWith('/confirmar-treino-mcp') ? 'propostas'
   : rota === '/alertas' || rota === '/ranking' || rota === '/feedbacks' || rota === '/metodos' || rota === '/conta' ? rota.slice(1)
+  : rota === ROTA_USO ? 'conta'
   : rota === '/fisio' || rota === '/referencias' || rota === '/videos' || rota === '/catalogo' || rota === '/maquinas' ? 'metodos'
   : rota === '/alunos' || rota === '/leads' || rota === '/planos' || rota === '/agenda' || rota.startsWith('/alunos/') || rota.startsWith('/aluno/') || rota.startsWith('/meso/') ? 'alunos'
   : 'inicio' // '/' e rotas desconhecidas (a tela padrão é o Início)
@@ -142,6 +145,8 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
   useAjustesCatalogo() // correções do coach no catálogo base: carga por lado, equipamento e degrau de carga
   useExerciciosProprios() // exercícios cadastrados pelo coach: entram na busca da montagem do treino e nas pílulas
   useEffect(() => baixarDepois(TELAS), [])
+  useEffect(() => iniciarUsoTelas(), []) // conta as telas abertas (ranking em Minha conta → Uso das telas)
+  useEffect(() => contarTela(rota), [rota])
   useEffect(() => {
     // O token vale até o próximo login: quem acabou de ativar o 2º fator precisa sair e entrar de novo.
     auth.currentUser?.getIdTokenResult().then((t) => setSemFator(faltaSegundoFator(t.claims))).catch(() => {})
@@ -187,6 +192,7 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
   else if (rota.startsWith('/confirmar-treino-mcp')) tela = <ConfirmarTreinoMcp id={consulta.get('id')} pendentes={propostasMcp} verificando={verificandoMcp} />
   else if (rota.startsWith('/conectar-claude')) tela = <ConectarClaude pedido={consulta.get('pedido')} />
   else if (rota === '/conta') tela = <MinhaConta uid={uid} email={email} abrirTutorial={() => setTutorial(true)} />
+  else if (rota === ROTA_USO) tela = <UsoTelas />
   return (
     <div className="lg:flex">
       <Brilho />

@@ -36,6 +36,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 | Relatório do fim do ciclo (tela, PDF, story) | `src/lib/relatorio.ts` + `src/features/relatorio/` |
 | PDF (canvas → arquivo) | `src/lib/pdf.ts` (`montarPdf`) + `src/features/relatorio/pdfRelatorio.ts` (+ `pdf.test.ts`) |
 | **Desligado em 14/11/2026** (sem botão no editor nem na Conta; religar: `<VozTreino>` no `EditorMeso` e `<AssistenteIA>` no `MinhaConta`) — Assistente de voz (IA): montar o meso falando (divisão, séries e reps, volume, métodos) | `src/lib/voz.ts` (ditado) + `src/lib/iaTreino.ts` (pedido/resposta, puro) + `src/lib/ia.ts` (chave e chamada ao Haiku) + `src/features/coach/meso/VozTreino.tsx` + `src/features/conta/AssistenteIA.tsx` + `firestore.rules` (`segredos`) |
+| Uso das telas do coach (contagem por dia, ranking em Minha conta → Uso das telas, lista para os agentes) | `src/lib/usoTelas.ts` (+ teste; tela nova no `PainelCoach.tsx` entra na lista `DEFS`) + `src/features/coach/usoTelas/UsoTelas.tsx` + `firestore.rules` (`usoTelas`) |
 | Guarda contra emoji | `src/semEmoji.test.ts` (varre `src/**`; usar `src/icones.tsx`) |
 
 ## Árvore por pasta

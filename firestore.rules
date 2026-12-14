@@ -1282,5 +1282,19 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.em == request.time;
     }
+
+    // Uso das telas do coach: contagem por dia ({AAAA-MM-DD}_coach), sem quem nem dados de aluno.
+    // Só o coach lê e soma (o app grava com increment em lote); ninguém apaga pelo app.
+    match /usoTelas/{id} {
+      allow read: if isCoach();
+      allow create, update: if isCoach()
+        && id.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_coach$')
+        && request.resource.data.keys().hasOnly(['telas', 'em'])
+        && request.resource.data.keys().hasAll(['telas', 'em'])
+        && request.resource.data.telas is map
+        && request.resource.data.telas.size() <= 60
+        && request.resource.data.em == request.time;
+      allow delete: if false;
+    }
   }
 }

@@ -255,6 +255,15 @@ export default function MinhaConta({ uid, email, abrirTutorial }: { uid: string;
         )}
         {perfil?.papel === 'coach' && !carregando && <NotificacoesCoach />}
         {perfil?.papel === 'coach' && !carregando && <DuasEtapas />}
+        {perfil?.papel === 'coach' && !carregando && (
+          <a href="#/uso-telas" className="flex min-h-11 items-center justify-between rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 hover:border-slate-700">
+            <span>
+              <span className="block font-semibold">Uso das telas</span>
+              <span className="block text-sm text-slate-400">Quais você mais e menos abre</span>
+            </span>
+            <span aria-hidden className="text-slate-400">›</span>
+          </a>
+        )}
         <Cartao>
           <SobreApp papel="coach" />
         </Cartao>

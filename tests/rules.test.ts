@@ -922,6 +922,39 @@ describe('exclusoes', () => {
   });
 });
 
+// Uso das telas: só o coach (com 2º fator) soma e lê; aluno nem lê; ninguém apaga.
+describe('usoTelas', () => {
+  const uso = (uid: string | undefined, id = '2026-12-14_coach') => doc(db(uid), 'usoTelas', id);
+  const soma = (extra: object = {}) => ({ telas: { inicio: increment(2), alunos: increment(1) }, em: serverTimestamp(), ...extra });
+
+  it('coach soma (cria e acumula) e lê o período', async () => {
+    await assertSucceeds(setDoc(uso('coach'), soma(), { merge: true }));
+    await assertSucceeds(setDoc(uso('coach'), soma(), { merge: true }));
+    const lido = await getDoc(uso('coach'));
+    if (lido.data()?.telas.inicio !== 4) throw new Error('não acumulou');
+    await assertSucceeds(getDocs(collection(db('coach'), 'usoTelas')));
+  });
+
+  it('aluno, sem login e coach sem 2º fator não leem nem gravam', async () => {
+    await assertFails(setDoc(uso('ana'), soma(), { merge: true }));
+    await assertFails(getDocs(collection(db('ana'), 'usoTelas')));
+    await assertFails(setDoc(uso(undefined), soma(), { merge: true }));
+    const coachSemFator = contexto('coach', SEM_FATOR).firestore() as unknown as Firestore;
+    await assertFails(setDoc(doc(coachSemFator, 'usoTelas', '2026-12-14_coach'), soma(), { merge: true }));
+    await assertFails(getDocs(collection(coachSemFator, 'usoTelas')));
+  });
+
+  it('nega id fora do formato, campo extra, hora do aparelho e apagar', async () => {
+    await assertFails(setDoc(uso('coach', '2026-12-14_aluno'), soma(), { merge: true }));
+    await assertFails(setDoc(uso('coach', 'qualquer'), soma(), { merge: true }));
+    await assertFails(setDoc(uso('coach'), soma({ uid: 'coach' }), { merge: true }));
+    await assertFails(setDoc(uso('coach'), soma({ em: futuro }), { merge: true }));
+    await assertFails(setDoc(uso('coach'), { telas: 'x', em: serverTimestamp() }));
+    await assertSucceeds(setDoc(uso('coach'), soma(), { merge: true }));
+    await assertFails(deleteDoc(uso('coach')));
+  });
+});
+
 // Logs limitados por conta ativa/dia; só o coach lê e apaga; ninguém edita.
 describe('logs', () => {
   const log = (uid: string | undefined, id = `${uid}_${new Date().toISOString().slice(0, 10)}_0`) => doc(db(uid), 'logs', id);

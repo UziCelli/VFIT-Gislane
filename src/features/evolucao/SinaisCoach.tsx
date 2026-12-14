@@ -22,11 +22,11 @@ const periodoTexto = ({ de, ate }: Periodo) => `${dataCurta(de)} a ${dataCurta(a
 const n = (q: number, um: string, varios: string) => `${q} ${q === 1 ? um : varios}`
 const botaoLink = 'inline-flex min-h-11 items-center text-sm font-semibold text-marca-300 underline-offset-2 hover:underline'
 
-function Estado({ estado, children }: { estado: EstadoSinal; children: string }) {
+function Estado({ estado, simbolo, children }: { estado: EstadoSinal; simbolo?: string; children: string }) {
   const e = ESTILO[estado]
   return (
     <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${e.chip}`}>
-      <span aria-hidden>{e.simbolo}</span>
+      <span aria-hidden>{simbolo ?? e.simbolo}</span>
       {children}
     </span>
   )
@@ -48,35 +48,48 @@ function Linha({ icone: Ic, titulo, estado, rotulo, periodo, children }: { icone
   )
 }
 
-function ItemComparacao({ c, abrir }: { c: Comparacao; abrir?: (c: Comparacao) => void }) {
+const DIRECAO = {
+  caiu: { titulo: 'Caíram', estado: 'atencao', simbolo: '↓', rotulo: 'Caiu' },
+  subiu: { titulo: 'Subiram', estado: 'bom', simbolo: '↑', rotulo: 'Subiu' },
+  manteve: { titulo: 'Mantiveram', estado: 'neutro', simbolo: '=', rotulo: 'Manteve' },
+} as const
+
+type Direcao = keyof typeof DIRECAO
+
+function ItemComparacao({ c, direcao, abrir }: { c: Comparacao; direcao: Direcao; abrir?: (c: Comparacao) => void }) {
+  const { estado, simbolo, rotulo } = DIRECAO[direcao]
+  const linha = 'flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm'
   const texto = (
     <>
-      <span className="min-w-0 flex-1 truncate">
+      <span className="min-w-0 flex-[1_1_10rem] wrap-anywhere font-medium text-slate-100">
         {c.nome}
-        {c.aparelhoNome && <span className="text-slate-400"> · {c.aparelhoNome}</span>}
+        {c.aparelhoNome && <span className="font-normal text-slate-400"> · {c.aparelhoNome}</span>}
       </span>
-      <span className="shrink-0 tabular-nums text-slate-300">{fmt(c.antes)} → {fmt(c.agora)} kg</span>
+      <span className="ml-auto inline-flex max-w-full flex-wrap items-center justify-end gap-x-2 gap-y-1">
+        <span className="tabular-nums text-slate-300">{fmt(c.antes)} → {fmt(c.agora)} kg</span>
+        <Estado estado={estado} simbolo={simbolo}>{rotulo}</Estado>
+      </span>
     </>
   )
   return (
     <li>
       {abrir ? (
-        <button type="button" onClick={() => abrir(c)} className="flex min-h-11 w-full items-center gap-3 text-left text-sm hover:text-white">
+        <button type="button" onClick={() => abrir(c)} className={`${linha} min-h-11 w-full rounded text-left hover:bg-slate-800/60`}>
           {texto}
         </button>
       ) : (
-        <p className="flex min-h-9 items-center gap-3 text-sm">{texto}</p>
+        <p className={linha}>{texto}</p>
       )}
     </li>
   )
 }
 
-function Grupo({ titulo, lista, abrir }: { titulo: string; lista: Comparacao[]; abrir?: (c: Comparacao) => void }) {
+function Grupo({ direcao, lista, abrir }: { direcao: Direcao; lista: Comparacao[]; abrir?: (c: Comparacao) => void }) {
   if (!lista.length) return null
   return (
     <div>
-      <p className="mt-2 text-xs font-semibold text-slate-400">{titulo}</p>
-      <ul className="divide-y divide-slate-800">{lista.map((c) => <ItemComparacao key={`${c.nome}|${c.aparelhoNome ?? ''}`} c={c} abrir={abrir} />)}</ul>
+      <p className="mt-2 text-xs font-semibold text-slate-400">{DIRECAO[direcao].titulo}</p>
+      <ul className="divide-y divide-slate-800">{lista.map((c) => <ItemComparacao key={`${c.nome}|${c.aparelhoNome ?? ''}`} c={c} direcao={direcao} abrir={abrir} />)}</ul>
     </div>
   )
 }
@@ -136,9 +149,9 @@ export default function SinaisCoach({ sinais, acoes = {} }: { sinais: Sinais; ac
                 <span className="group-open:hidden">Ver exercícios</span>
                 <span className="hidden group-open:inline">Esconder exercícios</span>
               </summary>
-              <Grupo titulo="Caíram" lista={d.cairam} abrir={acoes.verExercicio} />
-              <Grupo titulo="Subiram" lista={d.subiram} abrir={acoes.verExercicio} />
-              <Grupo titulo="Mantiveram" lista={d.mantiveram} abrir={acoes.verExercicio} />
+              <Grupo direcao="caiu" lista={d.cairam} abrir={acoes.verExercicio} />
+              <Grupo direcao="subiu" lista={d.subiram} abrir={acoes.verExercicio} />
+              <Grupo direcao="manteve" lista={d.mantiveram} abrir={acoes.verExercicio} />
             </details>
           )}
         </Linha>

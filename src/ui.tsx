@@ -264,6 +264,12 @@ const Camada = ({ children, ...p }: { children: ReactNode; custom?: number; vari
   )
 }
 
+// Camada própria que sai por cima de outra tela (ex.: minimizar o presencial): os `Fixo` dela ficam inertes como na saída da Tela.
+export const SaindoDaTela = ({ ativo, children }: { ativo: boolean; children: ReactNode }) => {
+  const pai = useContext(Saindo)
+  return <Saindo.Provider value={pai || ativo}>{children}</Saindo.Provider>
+}
+
 // `dentro`: Tela aninhada numa tela que já anima a própria entrada; não anima de novo ao montar (sem fade dobrado).
 export const Tela = ({ chave, abrir = false, lado, dentro = false, children }: { chave: string; abrir?: boolean; lado?: number; dentro?: boolean; children: ReactNode }) => {
   const quieto = useReducedMotion()

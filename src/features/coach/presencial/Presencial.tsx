@@ -1,16 +1,18 @@
 import { collection, doc, query, where } from 'firebase/firestore'
 import { m, useReducedMotion } from 'motion/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Avatar } from '../../../avatar'
 import type { Usuario } from '../../../lib/acesso'
 import { db } from '../../../lib/firebase'
 import { useDoc, useLista } from '../../../lib/hooks'
 import { IcMais, IcMinimizar, IcSair } from '../../../icones'
-import { Botao, Campo, Escondido, mexe, sobe } from '../../../ui'
+import { Botao, Campo, Escondido, mexe, SaindoDaTela, sobe } from '../../../ui'
+import { Brilho } from '../../../vidro'
 import { casar, ir, posicaoNaPilha, rotaAnterior, trocarRota, voltarAte } from '../../../rota'
 import { agil, suave } from '../../../movimento'
 import Hoje from '../../aluno/Hoje'
 import Treino from '../../aluno/Treino'
+import { proximaCamada, quadrosCamada, tempoCamada, terminou, type Camada, type Quadro } from './camada'
 
 const CHAVE = 'forca-presencial-grupo'
 const RECENTES = 'forca-presencial-recentes' // últimos alunos do presencial neste aparelho (só ids)
@@ -51,6 +53,17 @@ export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; vis
   const [rotas, setRotas] = useState<Record<string, string>>({})
   const [folha, setFolha] = useState(false)
   const quieto = useReducedMotion()
+  // Minimizar e voltar: a apresentação muda (camada.ts), o Grupo segue montado. `naTela` = à vista e na página.
+  const [camada, setCamada] = useState<Camada>(visivel ? 'fluxo' : 'escondida')
+  const proxima = proximaCamada(camada, visivel)
+  if (proxima !== camada) setCamada(proxima)
+  const naTela = visivel && camada === 'fluxo'
+  const saindo = camada === 'saindo'
+  const flutuando = saindo || camada === 'entrando'
+  const mostra = visivel || saindo // Barra, seletor e o aluno ativo seguem desenhados enquanto descem
+  const caixa = useRef<HTMLDivElement>(null)
+  const animacao = useRef<Animation | null>(null)
+  const topo = useRef(0) // onde o presencial começa na página (o que há acima dele, ex.: aviso do 2º fator)
   const rolagem = useRef<Record<string, number>>({})
   const saiu = useRef('') // quem acabou de sair: enquanto for o ativo, o grupo já restante vale como está
   const abertos = useRef(new Set<string>()) // alunos que já abriram sozinhos no treino de hoje (só 1x por presencial)
@@ -68,15 +81,52 @@ export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; vis
   useEffect(() => { if (ativo) guardarRecente(ativo) }, [ativo])
   // Rolagem de cada aluno: volta a ela ao ficar à vista (trocar de aluno ou de volta ao presencial). A rolagem é guardada
   // enquanto à vista; `agora` descarta o "scroll" que o navegador dispara ao esconder/trocar (ajuste da página, não do coach).
-  const agora = useRef({ ativo, visivel })
-  agora.current = { ativo, visivel }
+  // Durante a camada flutuante a página não tem o presencial: a rolagem dela não é a do coach e não é guardada.
+  const agora = useRef({ ativo, naTela })
+  agora.current = { ativo, naTela }
   useEffect(() => {
-    if (!visivel) return
+    if (!naTela) return
     window.scrollTo(0, rolagem.current[ativo] ?? 0)
-    const guardar = () => { if (agora.current.visivel && agora.current.ativo === ativo) rolagem.current[ativo] = window.scrollY }
+    if (caixa.current) topo.current = caixa.current.getBoundingClientRect().top + window.scrollY
+    const guardar = () => { if (agora.current.naTela && agora.current.ativo === ativo) rolagem.current[ativo] = window.scrollY }
     window.addEventListener('scroll', guardar, { passive: true })
     return () => window.removeEventListener('scroll', guardar)
-  }, [ativo, visivel])
+  }, [ativo, naTela])
+
+  // Antes da pintura: a camada flutuante abre na mesma rolagem em que o coach estava (sem salto) e anima no WAAPI.
+  // Interrompida (voltou pela bolha no meio da saída), continua de onde estava, no sentido contrário.
+  useLayoutEffect(() => {
+    const el = caixa.current
+    if (!el) return
+    const anterior = animacao.current
+    if (!flutuando) {
+      anterior?.cancel() // nada de transform parado na página: viraria bloco de contenção dos `fixed` do treino
+      animacao.current = null
+      el.scrollTop = 0
+      el.style.paddingTop = ''
+      if (camada === 'fluxo' && anterior) window.scrollTo(0, rolagem.current[ativo] ?? 0) // voltou: mesma rolagem
+      return
+    }
+    let de: Quadro | undefined
+    if (anterior?.playState === 'running') {
+      const cs = getComputedStyle(el)
+      de = { transform: cs.transform === 'none' ? 'translateY(0px)' : cs.transform, opacity: Number(cs.opacity) }
+    }
+    anterior?.cancel()
+    const y = (rolagem.current[ativo] ?? 0) - topo.current
+    el.scrollTop = Math.max(0, y)
+    el.style.paddingTop = y < 0 ? `${-y}px` : ''
+    if (typeof el.animate !== 'function') { // sem WAAPI: troca direta, com a bolha à vista
+      animacao.current = null
+      setCamada(terminou)
+      return
+    }
+    const t = tempoCamada(!!quieto)
+    const a = el.animate(quadrosCamada(saindo ? 'sai' : 'entra', !!quieto, de), { duration: t.duracaoMs, easing: t.curva, fill: 'forwards' })
+    a.onfinish = () => { if (animacao.current === a) setCamada(terminou) }
+    animacao.current = a
+  }, [camada]) // eslint-disable-line react-hooks/exhaustive-deps -- só a troca de camada anima; o resto é lido na hora
+  useEffect(() => () => animacao.current?.cancel(), [])
 
   const rotaDe = (u: string) => (u === ativo && visivel ? rota : rotas[u] ?? padrao(u))
   const trocar = (b: string) => {
@@ -116,9 +166,19 @@ export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; vis
 
   return (
     <>
-      {visivel && <Barra uid={ativo} grupo={membros.length > 1} onAdicionar={() => setFolha(true)} onMinimizar={minimizar} onSair={sair} />}
-      {membros.map((u) => <Membro key={u} uid={u} ativo={visivel && u === ativo} rota={rotaDe(u)} abrirHoje={abrirHoje(u)} />)}
-      {visivel && membros.length > 1 && (
+      {/* Saindo: por cima do destino (e da barra de abas), sem toque nem foco; o toque já vai para a tela de destino. */}
+      <div
+        ref={caixa}
+        data-camada={camada}
+        inert={saindo}
+        aria-hidden={saindo || undefined}
+        className={flutuando ? `fixed inset-0 z-[45] overflow-hidden bg-slate-950 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${saindo ? 'pointer-events-none' : ''}` : undefined}
+      >
+      {flutuando && <Brilho />}
+      <SaindoDaTela ativo={saindo}>
+      {mostra && <Barra uid={ativo} grupo={membros.length > 1} onAdicionar={() => setFolha(true)} onMinimizar={minimizar} onSair={sair} />}
+      {membros.map((u) => <Membro key={u} uid={u} ativo={mostra && u === ativo} rota={rotaDe(u)} abrirHoje={abrirHoje(u)} />)}
+      {mostra && membros.length > 1 && (
         <nav aria-label="Alunos do grupo" className="fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 px-4">
           <div className="vidro !bg-slate-900/95 mx-auto max-w-[400px] rounded-full p-1">
             <div className="relative flex">
@@ -138,6 +198,8 @@ export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; vis
           </div>
         </nav>
       )}
+      </SaindoDaTela>
+      </div>
       {visivel && folha && <EscolherAluno excluir={membros} onEscolher={adicionar} onFechar={() => setFolha(false)} />}
     </>
   )

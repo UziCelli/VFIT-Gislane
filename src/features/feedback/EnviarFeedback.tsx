@@ -14,6 +14,12 @@ import { esquecerConvite, OpcoesConvite } from './ConviteFeedback'
 const TRAVA_MS = 60_000
 let travaAte = 0 // freio no app: depois de enviar, o botão fica travado por 60 s
 
+// Pausa de 60 dias no servidor depois de responder com nome. Sem resposta, tenta de novo quando a internet voltar.
+async function pausarNoServidor() {
+  if (await pedirConvite('respondeu')) return
+  addEventListener('online', () => void pedirConvite('respondeu'), { once: true })
+}
+
 const chip = (on: boolean) => classesOpcao(on, 'min-h-11 rounded-full px-4 text-sm')
 
 function Opcao({ marcada, onChange, children }: { marcada: boolean; onChange: (v: boolean) => void; children: string }) {
@@ -53,12 +59,14 @@ export default function EnviarFeedback({ uid, nome }: { uid: string; nome: strin
   function enviar() {
     // Sem await: offline a gravação só termina quando voltar a internet.
     // No anônimo, nem o erro vai para os logs (o log guarda o uid e ligaria o aluno ao envio).
-    enviarFeedback(montarFeedback(entrada, uid)).catch((e) => { if (!anonimo) registrarErro('gravacao', `feedback: ${e?.code ?? e}`, e) })
     // Respondeu: sem convites por 60 dias. Neste aparelho sempre; no servidor (todos os aparelhos e o lembrete) só com nome,
     // para o envio anônimo não ficar ligado ao aluno. No anônimo, a pausa no servidor é um botão na tela seguinte.
+    // Com nome, a pausa no servidor vai depois que o feedback gravou (offline: quando a internet voltar).
+    enviarFeedback(montarFeedback(entrada, uid))
+      .then(() => { if (!anonimo) void pausarNoServidor() })
+      .catch((e) => { if (!anonimo) registrarErro('gravacao', `feedback: ${e?.code ?? e}`, e) })
     silenciar(DIAS_PAUSA)
     esquecerConvite()
-    if (!anonimo) void pedirConvite('respondeu')
     travaAte = Date.now() + TRAVA_MS
     setEnviado(nota)
   }

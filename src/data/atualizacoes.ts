@@ -36,6 +36,23 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: '2026-12-14-encolher-ate-a-bolha', // #407; entra no ar com o Publicar desta PR
+    data: '2026-12-14',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Presencial encolhe até a bolha',
+        texto: 'Ao minimizar, o treino encolhe até a bolha; ao tocar nela, cresce de volta. A bolha fica onde você a arrastou, e arrastar não abre mais o treino sem querer.',
+        onde: 'Treino presencial → botão Minimizar na barra de cima; volte tocando na bolha.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Bolha do treino no lugar certo',
+        texto: 'A bolha do treino fica onde você a arrastou, e arrastar não abre mais o treino sem querer.',
+      },
+    ],
+  },
+  {
     id: '2026-12-14-uso-das-telas', // #402, Publicar b732b36 nas duas marcas (run 49299715933)
     data: '2026-12-14',
     notas: [

@@ -17,6 +17,7 @@ import {
   increment,
   doc,
   getDoc,
+  getCountFromServer,
   getDocs,
   query,
   runTransaction,
@@ -1764,6 +1765,81 @@ describe('feedbacks', () => {
       await assertFails(updateDoc(doc(c, 'feedbacks', 'f1'), { lido: true }));
       await assertFails(deleteDoc(doc(c, 'feedbacks', 'f1')));
     });
+  });
+});
+
+// Report do beta: reports/{id automático} = { tipo, tela, versao, aparelho, prints, autorId, papel, em, texto? }.
+// Aluno liberado e coach criam o próprio (prints JPEG em data URL, até 3); só o coach lê, marca lido e apaga.
+describe('reports', () => {
+  const rp = (uid: string | undefined, id = 'r1') => doc(db(uid), 'reports', id);
+  const PRINT = 'data:image/jpeg;base64,' + 'A'.repeat(100);
+  const novo = (uid = 'ana', extra: object = {}) => ({
+    tipo: 'bug', tela: '#/treino', versao: '2026-12-14 12:00', aparelho: 'Mozilla/5.0', prints: [PRINT],
+    autorId: uid, papel: uid === 'coach' ? 'coach' : 'aluno', em: serverTimestamp(), ...extra,
+  });
+  const existente = () =>
+    env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore() as unknown as Firestore, 'reports', 'r1'), { ...novo(), em: Timestamp.now() }),
+    );
+
+  it('aluno liberado e coach enviam o próprio, com print, texto ou os dois', async () => {
+    await assertSucceeds(setDoc(rp('ana', 'a'), novo()));
+    await assertSucceeds(setDoc(rp('ana', 'b'), novo('ana', { prints: [], texto: 'Travou ao salvar' })));
+    await assertSucceeds(setDoc(rp('ana', 'c'), novo('ana', { prints: [PRINT, PRINT, PRINT], texto: 'x'.repeat(1000) })));
+    for (const tipo of ['tela', 'ideia']) await assertSucceeds(setDoc(rp('ana', tipo), novo('ana', { tipo })));
+    await assertSucceeds(setDoc(rp('coach', 'k'), novo('coach')));
+  });
+
+  it('nega dados inválidos', async () => {
+    const ruins = [
+      novo('bia'), // autor de outra pessoa
+      novo('ana', { papel: 'coach' }),
+      novo('ana', { prints: [] }), // sem print nem texto
+      novo('ana', { prints: [PRINT, PRINT, PRINT, PRINT] }),
+      novo('ana', { prints: ['data:image/png;base64,AAAA'] }),
+      novo('ana', { prints: ['https://exemplo.com/a.jpg'] }),
+      novo('ana', { prints: [PRINT, 7] }),
+      novo('ana', { prints: ['data:image/jpeg;base64,' + 'A'.repeat(280000)] }),
+      novo('ana', { prints: 'x' }),
+      novo('ana', { tipo: 'outro' }),
+      novo('ana', { texto: '' }), novo('ana', { texto: 'x'.repeat(1001) }), novo('ana', { texto: 7 }),
+      novo('ana', { tela: 'x'.repeat(101) }), novo('ana', { versao: 'x'.repeat(41) }), novo('ana', { aparelho: 'x'.repeat(201) }),
+      novo('ana', { lido: true }), novo('ana', { extra: 1 }),
+      novo('ana', { em: passado }),
+    ];
+    for (const [i, d] of ruins.entries()) await assertFails(setDoc(rp('ana', `r${i}`), d));
+  });
+
+  it('aluno nunca lê, lista, edita nem apaga (nem o próprio)', async () => {
+    await existente();
+    await assertFails(getDoc(rp('ana')));
+    await assertFails(getDocs(collection(db('ana'), 'reports')));
+    await assertFails(getCountFromServer(collection(db('ana'), 'reports')));
+    await assertFails(updateDoc(rp('ana'), { lido: true }));
+    await assertFails(deleteDoc(rp('ana')));
+  });
+
+  it('vencido, bloqueado, aguardando e sem login: não enviam', async () => {
+    for (const uid of ['exp', 'blq', 'agu']) await assertFails(setDoc(rp(uid, uid), novo(uid)));
+    await assertFails(setDoc(rp(undefined, 'x'), novo('ana')));
+  });
+
+  it('coach lê, lista, marca lido e apaga; só muda `lido`', async () => {
+    await existente();
+    await assertSucceeds(getDocs(collection(db('coach'), 'reports')));
+    // Selo de não lidos: só contagem (total e lidos), sem baixar os prints.
+    await assertSucceeds(getCountFromServer(query(collection(db('coach'), 'reports'), where('lido', '==', true))));
+    await assertSucceeds(updateDoc(rp('coach'), { lido: true }));
+    await assertFails(updateDoc(rp('coach'), { lido: 'sim' }));
+    await assertFails(updateDoc(rp('coach'), { texto: 'editado' }));
+    await assertSucceeds(deleteDoc(rp('coach')));
+  });
+
+  it('coach sem 2º fator: não lê nem envia', async () => {
+    await existente();
+    const c = contexto('coach', SEM_FATOR).firestore() as unknown as Firestore;
+    await assertFails(getDoc(doc(c, 'reports', 'r1')));
+    await assertFails(setDoc(doc(c, 'reports', 'k2'), novo('coach')));
   });
 });
 

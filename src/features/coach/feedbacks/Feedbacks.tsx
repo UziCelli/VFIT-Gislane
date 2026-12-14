@@ -13,6 +13,7 @@ import { Botao, classesOpcao, Msg, Pagina } from '../../../ui'
 import { Quadro } from '../../../vidro'
 import BotaoCompartilhar from '../../evolucao/BotaoCompartilhar'
 import ControleCampanha from './ControleCampanha'
+import Reports, { useReportsNovos } from './Reports'
 import { gerarCartaoDepoimento, type DadosDepoimento } from './cartaoDepoimento'
 
 type Doc = Omit<Feedback, 'em' | 'id'> & { em: Timestamp | null }
@@ -84,6 +85,9 @@ export default function Feedbacks() {
   const alunos = useLista<Usuario>(useMemo(() => query(collection(db, 'usuarios'), where('papel', '==', 'aluno')), []))
   const semInternet = useSemInternet()
   const [filtro, setFiltro] = useState<Filtro>('todos')
+  // Opiniões (nota e texto) ou Reports do beta (bug, tela, ideia, com prints).
+  const [aba, setAba] = useState<'opinioes' | 'reports'>('opinioes')
+  const reportsNovos = useReportsNovos()
   const [msg, setMsg] = useState('')
   const timerMsg = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timerMsg.current), [])
@@ -112,6 +116,19 @@ export default function Feedbacks() {
   const lista = filtrar(fb.dados, filtro)
   return (
     <Pagina titulo="Feedbacks">
+      <div role="group" aria-label="Tipo de retorno" className="mb-3 flex gap-2">
+        {([['opinioes', 'Opiniões'], ['reports', reportsNovos ? `Reports ${reportsNovos}` : 'Reports']] as const).map(([k, t]) => (
+          <button key={k} type="button" aria-pressed={aba === k} onClick={() => setAba(k)} className={classesOpcao(aba === k, 'min-h-11 flex-1 rounded-full px-4 text-sm')}>{t}</button>
+        ))}
+      </div>
+      {/* Fora do fluxo: o aviso não empurra os cartões. */}
+      <div className="relative h-0">
+        <Msg className="pointer-events-none absolute inset-x-0 top-0 z-10 text-center">{msg && <p role="status" className="inline-block rounded-lg bg-slate-900/95 px-3 py-1.5 text-sm text-emerald-400">{msg}</p>}</Msg>
+      </div>
+      {aba === 'reports' ? (
+        <Reports nomes={nomes} aviso={avisar} />
+      ) : (
+      <>
       <ControleCampanha />
       <Quadro className="mb-3 flex items-center gap-4">
         <div className="shrink-0">
@@ -160,10 +177,6 @@ export default function Feedbacks() {
           </button>
         ))}
       </div>
-      {/* Fora do fluxo: o aviso não empurra os cartões. */}
-      <div className="relative h-0">
-        <Msg className="pointer-events-none absolute inset-x-0 top-0 z-10 text-center">{msg && <p role="status" className="inline-block rounded-lg bg-slate-900/95 px-3 py-1.5 text-sm text-emerald-400">{msg}</p>}</Msg>
-      </div>
       {lista.length === 0 ? (
         <p className="py-6 text-center text-slate-400">{fb.carregando ? 'Carregando…' : semInternet ? TEXTO_SEM_INTERNET : 'Nenhum feedback aqui.'}</p>
       ) : (
@@ -172,6 +185,8 @@ export default function Feedbacks() {
             <Cartao key={f.id} f={f} nome={f.alunoId ? (nomes.get(f.alunoId) ?? null) : 'Anônimo'} aluno={f.alunoId ? perfis.get(f.alunoId) : undefined} aviso={avisar} />
           ))}
         </div>
+      )}
+      </>
       )}
     </Pagina>
   )

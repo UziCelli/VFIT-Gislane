@@ -57,6 +57,7 @@ export default function Politica() {
           <li>Check-in de recuperação do fim do treino (sono, estresse, cansaço e alimentação, em notas de 1 a 5).</li>
           <li>Sua opinião e depoimentos (nota, assunto e texto).</li>
           <li>Registros técnicos de erro (aparelho/navegador, tela, horário).</li>
+          <li>Reports do beta que você enviar: tipo, texto, print da tela, a tela aberta, a versão do app e o aparelho/navegador.</li>
         </Lista>
         <p>
           A foto de perfil é opcional: só você e o seu coach a veem, e ela fica guardada em tamanho pequeno no banco de dados do app.
@@ -65,6 +66,10 @@ export default function Politica() {
         <p>
           Sua opinião: você escolhe enviar com o seu nome ou anônima. A anônima não guarda quem enviou. Só {marca.responsavel.nome} lê. O depoimento só é usado com a autorização que você marca ao enviar, só com o seu primeiro nome, na divulgação de {marca.nome} (Instagram e
           site). Você pode pedir para retirar a qualquer momento, e ele sai junto no "apagar de vez".
+        </p>
+        <p>
+          Reports do beta: só são enviados quando você balança o celular ou toca no selo Beta e confirma. O print mostra a sua tela naquele momento, e você pode tirá-lo antes de enviar.
+          Só {marca.responsavel.nome} vê, e apaga depois de resolver.
         </p>
         <p>
           Avaliação física: quem mede e registra é {marca.responsavel.nome}. Só você e o seu coach veem, e você só vê depois que ele libera.
@@ -113,7 +118,7 @@ export default function Politica() {
         <Lista>
           <li>Enquanto você for aluno.</li>
           <li>
-            Se você pedir a exclusão, apagamos tudo (perfil, login, treinos, cargas, anotações, cardio, avaliações físicas, anamneses, orientações Físio e seus relatos/liberações, opiniões enviadas com nome e registros de erro) em até 24 horas,
+            Se você pedir a exclusão, apagamos tudo (perfil, login, treinos, cargas, anotações, cardio, avaliações físicas, anamneses, orientações Físio e seus relatos/liberações, opiniões enviadas com nome, reports do beta e registros de erro) em até 24 horas,
             inclusive das cópias de segurança.
           </li>
           <li>Registros de erro e cópias de segurança são apagados sozinhos após 30 dias.</li>

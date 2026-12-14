@@ -78,6 +78,9 @@ export const IcEstrela = ({ className = 'size-6', cheia = false }: P & { cheia?:
   </svg>
 )
 export const IcBalao = svg(<path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />)
+// Report do beta: celular balançando (onboarding e selo Beta) e fechar (x) das miniaturas de print.
+export const IcBalancar = svg(<><rect x="8" y="3" width="8" height="18" rx="2" /><path d="M11 18h2M4.5 8.5c-1 2-1 5 0 7M19.5 8.5c1 2 1 5 0 7" /></>)
+export const IcFechar = svg(<path d="M6 6l12 12M18 6 6 18" />)
 
 // Equipamentos e modos do catálogo de exercícios (pílulas, src/features/catalogo/PilulasExercicio.tsx).
 export const IcHalteres = svg(<path d="M5 4v6M10 4v6M3 5.5v3M12 5.5v3M5 7h5M14 14v6M19 14v6M12 15.5v3M21 15.5v3M14 17h5" />)

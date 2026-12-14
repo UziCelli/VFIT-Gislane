@@ -34,7 +34,7 @@ Aba e celular antigos continuam rodando versões velhas do app (o service worker
 - `src/lib/conversores.ts`: `normalizarCargas`, `docsParaRegistros(docs, meso?)` (usa a normalização; é por onde passam todas as telas), `docParaCargas` (cru, só dentro da normalização e do `concluir`).
 - `src/lib/pesoCorporal.ts`: `fracaoPC`, `corpoEhCarga`, `rebasear`, `preencherCorpo`.
 - `src/lib/treino.ts`: `cargaAnterior`. `src/lib/acoes.ts`: `registrarPc`.
-- Consumidores: `Treino.tsx`, `EvolucaoAluno.tsx`, `VisaoSemana.tsx` (alimenta `SessaoCard`, `Monitoramento`, `EvolucaoCoach`), `EditorMeso.tsx` (só testa "há carga"; usa a normalização sem meso).
+- Consumidores: `Treino.tsx`, `EvolucaoAluno.tsx`, `VisaoSemana.tsx` (alimenta `SessaoCard`), `EditorMeso.tsx` (só testa "há carga"; usa a normalização sem meso).
 
 ## Testes
 - `src/lib/conversores.test.ts` (normalização i/ii/iii, drop, sem pc, concluído ou não, com reps), `pesoCorporal.test.ts`, `treino.test.ts` (`cargaAnterior` com pcs), `tests/aluno-exemplo.test.ts`.

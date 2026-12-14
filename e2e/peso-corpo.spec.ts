@@ -123,7 +123,7 @@ test('formato antigo concluído: coach soma o corpo (80 + extra) e o aluno vê "
     const pc = await ctx.newPage()
     await entrar(pc, COACH.email, COACH.senha, 'Início')
     await pc.goto(`/#/meso/${mesoId}/semana/1`)
-    const linha = pc.locator('tr').filter({ hasText: 'Desenvolvimento Militar Barra' }).first()
+    const linha = pc.locator('li[data-exercicio="Desenvolvimento Militar Barra"]').first()
     await expect(linha.getByText('Inclui peso do corpo: 80 kg')).toBeVisible()
     await expect(linha).toContainText('1.936') // 8 × (82 + 80 + 80)
     await expect(linha).toContainText('80,7') // (82 + 80 + 80) / 3
@@ -164,7 +164,7 @@ test('formato antigo NÃO concluído: série em branco e sem reps não conta o c
   const pc = await ctx.newPage()
   await entrar(pc, COACH.email, COACH.senha, 'Início')
   await pc.goto(`/#/meso/${mesoId}/semana/1`)
-  const linha = pc.locator('tr').filter({ hasText: 'Desenvolvimento Militar Barra' }).first()
+  const linha = pc.locator('li[data-exercicio="Desenvolvimento Militar Barra"]').first()
   await expect(linha.getByText('Inclui peso do corpo: 80 kg')).toBeVisible()
   await expect(linha).toContainText('656') // só a S1: 8 × 82
   await expect(linha).not.toContainText('1.936')

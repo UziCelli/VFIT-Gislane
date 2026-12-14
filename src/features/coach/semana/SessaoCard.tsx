@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { isometrico, metricasSessao, type Cargas, type Sessao } from '../../../engine'
 import { registrarCarga, registrarCargaLados, salvarNota } from '../../../lib/acoes'
 import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../../lib/notas'
@@ -10,8 +10,14 @@ import type { NotasDoc } from '../../../lib/conversores'
 import { fmt } from './format'
 import LoadInput from './LoadInput'
 import CampoLados, { BotaoLadosDiferentes } from './CampoLados'
+import SeloEstado from './EstadoTreino'
+import type { EstadoTreino } from './resumoSemana'
 import { doisLados, ladosDiferentes, lerCelula } from '../../../lib/lados'
-import { IcCheck, IcLixeira } from '../../../icones'
+import { IcLixeira, IcRelogio } from '../../../icones'
+
+// Cartão de um treino na semana do coach (redesenho de 14/12/2026). Uma coisa por cartão: as séries de cada exercício,
+// com a carga editável (correção do coach) e as reps feitas × prescritas. Números por exercício ficam numa linha de
+// apoio; a tendência entre semanas mora na Evolução do aluno, não aqui.
 
 const CORES: Record<string, string> = {
   Dropset: 'bg-purple-900/50 text-purple-300',
@@ -23,31 +29,35 @@ const CORES: Record<string, string> = {
   Clusterset: 'bg-pink-900/50 text-pink-300',
 }
 
-function Chips({ rotulo }: { rotulo: string }) {
+function Metodos({ rotulo }: { rotulo: string }) {
   if (!rotulo) return null
   return (
     <div className="mt-1 flex flex-wrap gap-1">
-      {rotulo.split('; ').map((parte, i) => {
-        const metodo = parte.split(' [')[0]
-        return (
-          <span key={i} className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${CORES[metodo] ?? 'bg-slate-800 text-slate-300'}`}>
-            {parte}
-          </span>
-        )
-      })}
+      {rotulo.split('; ').map((parte, i) => (
+        <span key={i} className={`rounded px-1.5 py-0.5 text-xs font-semibold ${CORES[parte.split(' [')[0]] ?? 'bg-slate-800 text-slate-300'}`}>
+          {parte}
+        </span>
+      ))}
     </div>
   )
 }
 
-// Reps feitas ≠ prescritas: mostra "alvo→feita" em destaque.
+// Reps feitas ≠ prescritas: "alvo→feita" em destaque (seta + cor, não só cor).
 function RepsFeitas({ alvo, feita, iso = false }: { alvo: number; feita: number | null | undefined; iso?: boolean }) {
-  if (feita == null || feita === alvo) return <div className="mb-1 text-slate-400">{alvo}{iso ? ' s' : ''}</div>
+  if (feita == null || feita === alvo) return <div className="text-xs text-slate-400">{alvo}{iso ? ' s' : ''}</div>
+  return <div className="text-xs font-semibold text-amber-300">{alvo}→{feita}{iso ? ' s' : ''}</div>
+}
+
+// Um número de apoio com rótulo. O valor fica num elemento próprio (data-metrica) para conferir e testar.
+function Metrica({ rotulo, nome, children }: { rotulo: string; nome: string; children: ReactNode }) {
   return (
-    <div className="mb-1 font-semibold text-amber-400">
-      {alvo}→{feita}{iso ? ' s' : ''}
-    </div>
+    <span>
+      {rotulo} <b data-metrica={nome} className="font-semibold tabular-nums text-slate-200">{children}</b>
+    </span>
   )
 }
+
+const Separador = () => <span aria-hidden> · </span>
 
 export default function SessaoCard({
   mesoId,
@@ -63,7 +73,7 @@ export default function SessaoCard({
   inicioEm,
   realizadoEm,
   limite,
-  hoje,
+  estado,
   maquinaOculta = false,
 }: {
   mesoId: string
@@ -79,176 +89,155 @@ export default function SessaoCard({
   inicioEm?: { toMillis(): number } | null
   realizadoEm?: { toMillis(): number } | null
   limite?: number
-  hoje?: 'feito' | 'andamento'
+  estado: EstadoTreino
   maquinaOculta?: boolean // treino registrado sem cópia: a máquina daquele dia é desconhecida (#261)
 }) {
   const [edAberto, setEdAberto] = useState<Record<string, boolean>>({}) // "lados diferentes" aberto, por exercício
   const m = metricasSessao(sessao, cargas, reps)
   const pausaPrincipais = sessao.exercicios.find((e) => e.pos <= 2 && e.slot.pausaS == null)?.pausaS // sem pausa própria do slot
-  const nEtapas = Math.max(0, ...sessao.exercicios.map((e) => e.reps.length - e.n))
   const real = realizado ? duracaoTreino(inicioEm?.toMillis(), realizadoEm?.toMillis()) : null // acima de 3 h: sem tempo falso
+  const acima = acimaDoLimite(sessao.tempoMin, limite)
+  const hoje = estado === 'feitoHoje' || estado === 'treinando'
 
   return (
     <Cartao className={hoje ? 'ring-2 ring-inset ring-marca-400' : undefined}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="font-semibold">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="flex flex-wrap items-center gap-2 text-lg font-bold">
             Treino {sessao.treino}
-            {hoje && (
-              <span className={`ml-2 rounded px-1.5 py-0.5 text-[11px] font-semibold ${hoje === 'feito' ? 'bg-green-900/50 text-green-300' : 'bg-amber-900/50 text-amber-300'}`}>
-                {hoje === 'feito' ? <>Feito hoje <IcCheck className="inline size-3 align-[-1px]" /></> : 'Treinando hoje'}
-              </span>
-            )}
+            {hoje && <SeloEstado estado={estado} />}
           </h3>
-          <p className="text-xs text-slate-400">
-            <b className={`text-sm ${acimaDoLimite(sessao.tempoMin, limite) ? 'text-red-400' : 'text-slate-100'}`}>{fmtMin(sessao.tempoMin)}</b> · pausa {pausaPrincipais !== undefined && pausaPrincipais !== sessao.pausaS ? `${pausaPrincipais}s/` : ''}{sessao.pausaS}s
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1 text-xs text-slate-400">
+            <IcRelogio className="size-3.5" />
+            <span className={acima ? 'font-semibold text-red-300' : 'text-slate-200'}>{fmtMin(sessao.tempoMin)}</span>
+            {acima && <span className="text-red-300">acima do limite</span>}
+            <Separador />
+            pausa {pausaPrincipais !== undefined && pausaPrincipais !== sessao.pausaS ? `${pausaPrincipais}s/` : ''}{sessao.pausaS}s
             {real != null && (
               <>
-                {' '}· real {Math.ceil(real / 60000)} min · previsto {fmtMin(sessao.tempoMin)}
+                <Separador />
+                real {Math.ceil(real / 60000)} min
               </>
             )}
           </p>
         </div>
-        <label className="flex items-center gap-2 text-sm text-slate-300">
-          <input type="checkbox" checked={realizado} onChange={(e) => onRealizado(e.target.checked)} className="h-4 w-4" />
-          Realizado
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-slate-200">
+          <input type="checkbox" checked={realizado} onChange={(e) => onRealizado(e.target.checked)} className="size-5 accent-marca-500" />
+          Feito
         </label>
       </div>
-      <div className="overflow-x-auto">
-      <table className="w-full text-left text-xs">
-        <thead className="border-b border-slate-800 text-slate-400">
-          <tr>
-            <th className="p-2">#</th>
-            <th className="p-2">Exercício</th>
-            {Array.from({ length: sessao.series }, (_, i) => (
-              <th key={`s${i}`} className="p-2 text-center">
-                S{i + 1}
-              </th>
-            ))}
-            {Array.from({ length: nEtapas }, (_, i) => (
-              <th key={`d${i}`} className="p-2 text-center">
-                Drop
-              </th>
-            ))}
-            <th className="p-2 text-right">Movimentos / tempo sob tensão</th>
-            <th className="p-2 text-right">Carga média</th>
-            <th className="p-2 text-right">Volume</th>
-          </tr>
-        </thead>
-        <tbody>
-          {sessao.exercicios.map((e, i) => {
-            const cs = cargas[e.slot.slotId] ?? []
-            const rs = reps[e.slot.slotId] ?? []
-            // `cargas` é o total normalizado: o campo mostra o extra (total - corpo) e grava extra + corpo, como a tela do aluno.
-            const corpo = pc[e.slot.slotId] > 0 ? pc[e.slot.slotId] : 0
-            const extra = (c: number | null | undefined) => (c != null ? Math.max(0, Math.round((c - corpo) * 100) / 100) : null)
-            const dois = doisLados(e.slot)
-            const cel = (k: number) => lerCelula(cs[k], lados[e.slot.slotId]?.[k], corpo)
-            const ed = dois && (edAberto[e.slot.slotId] || ladosDiferentes(cs.map((_, k) => cel(k))))
-            const gravarLados = (coluna: number) => (esq: number | null, dir: number | null) =>
-              registrarCargaLados(mesoId, alunoId, sessao.semana, sessao.treino, e.slot.slotId, coluna, esq, dir, corpo)
-            const gravar = (coluna: number) => (v: number | null) =>
-              registrarCarga(mesoId, alunoId, sessao.semana, sessao.treino, e.slot.slotId, coluna, v == null ? null : Math.round((v + corpo) * 100) / 100)
-            return (
-              <tr key={e.slot.slotId} className="border-b border-slate-800 last:border-0 align-top">
-                <td className="p-2">{e.pos}</td>
-                <td className="p-2">
-                  {e.slot.nome}
+
+      <ol className="mt-3 divide-y divide-slate-800">
+        {sessao.exercicios.map((e, i) => {
+          const id = e.slot.slotId
+          const nome = e.slot.nome.trim()
+          const cs = cargas[id] ?? []
+          const rs = reps[id] ?? []
+          const iso = isometrico(e.slot)
+          // `cargas` é o total normalizado: o campo mostra o extra (total - corpo) e grava extra + corpo, como a tela do aluno.
+          const corpo = pc[id] > 0 ? pc[id] : 0
+          const extra = (c: number | null | undefined) => (c != null ? Math.max(0, Math.round((c - corpo) * 100) / 100) : null)
+          const dois = doisLados(e.slot)
+          const cel = (k: number) => lerCelula(cs[k], lados[id]?.[k], corpo)
+          const diferentes = ladosDiferentes(cs.map((_, k) => cel(k)))
+          const ed = dois && (edAberto[id] || diferentes)
+          const gravarLados = (coluna: number) => (esq: number | null, dir: number | null) =>
+            registrarCargaLados(mesoId, alunoId, sessao.semana, sessao.treino, id, coluna, esq, dir, corpo)
+          const gravar = (coluna: number) => (v: number | null) =>
+            registrarCarga(mesoId, alunoId, sessao.semana, sessao.treino, id, coluna, v == null ? null : Math.round((v + corpo) * 100) / 100)
+          const nota = notaDoExercicio(notas, nome)
+          const mex = m.exercicios[i]
+
+          // Uma célula por série (e por etapa de drop): rótulo, reps e o campo de carga.
+          const celula = (coluna: number, rotulo: string, placeholder?: number | null) => (
+            <div key={coluna} className="rounded-lg bg-slate-950/40 p-1.5 text-center">
+              <div className="text-xs font-semibold text-slate-400">{rotulo}</div>
+              <RepsFeitas iso={iso} alvo={e.reps[coluna]} feita={rs[coluna]} />
+              <div className="mt-1">
+                {dois ? (
+                  <CampoLados className="w-full" cel={cel(coluna)} ed={!!ed} placeholder={placeholder} onGravar={gravarLados(coluna)} />
+                ) : (
+                  <LoadInput className="w-full" ariaLabel={`${nome}, ${rotulo}, carga em kg`} valor={extra(cs[coluna])} placeholder={placeholder} onSalvar={gravar(coluna)} />
+                )}
+              </div>
+            </div>
+          )
+
+          return (
+            <li key={id} data-exercicio={nome} className="py-3 first:pt-0 last:pb-0">
+              <div className="flex items-start gap-2">
+                <span className="mt-0.5 w-4 shrink-0 text-xs font-semibold tabular-nums text-slate-500">{e.pos}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="wrap-anywhere text-sm font-semibold text-slate-100">{e.slot.nome}</p>
                   <PilulasExercicio nome={e.slot.nome} className="mt-1" />
                   {!maquinaOculta && <LinhaMaquina maquina={e.slot.maquina} className="mt-1" />}
-                  {notaDoExercicio(notas, e.slot.nome).texto && (() => {
-                    const nome = e.slot.nome.trim()
-                    const { texto, em, outras } = notaDoExercicio(notas, nome)
-                    const data = dataDaNota(em)
-                    return (
-                      <div className="mt-0.5 flex max-w-[14rem] items-start gap-1 whitespace-normal text-[11px] text-slate-400">
-                        <span className="min-w-0 break-words">
-                          {texto}
-                          <span className="block text-slate-500">{data}</span>
-                        </span>
-                        <button
-                          onClick={() => confirmarExclusao(nome, texto, data, 'o aluno') && salvarNota(alunoId, nome, '', outras)}
-                          aria-label={`Excluir anotação de ${nome}`}
-                          className="shrink-0 rounded p-1 text-slate-500 hover:text-red-400"
-                        >
-                          <IcLixeira className="size-3.5" />
-                        </button>
-                      </div>
-                    )
-                  })()}
-                  {pc[e.slot.slotId] > 0 && <div className="mt-0.5 text-[11px] text-slate-400">Inclui peso do corpo: {fmt(pc[e.slot.slotId])} kg</div>}
+                  <Metodos rotulo={e.rotulo} />
+                  {iso && <p className="mt-1 text-xs text-marca-300">Isometria · segundos</p>}
+                  {corpo > 0 && <p className="mt-1 text-xs text-slate-400">Inclui peso do corpo: {fmt(corpo)} kg</p>}
                   {dois && (
-                    <div className="mt-1 whitespace-normal text-[11px] text-slate-400">
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
                       kg em cada lado
-                      {!ladosDiferentes(cs.map((_, k) => cel(k))) && (
-                        <div className="mt-1"><BotaoLadosDiferentes aberto={!!edAberto[e.slot.slotId]} onAlternar={() => setEdAberto((p) => ({ ...p, [e.slot.slotId]: !p[e.slot.slotId] }))} /></div>
-                      )}
+                      {!diferentes && <BotaoLadosDiferentes aberto={!!edAberto[id]} onAlternar={() => setEdAberto((p) => ({ ...p, [id]: !p[id] }))} />}
                     </div>
                   )}
-                  {isometrico(e.slot) && <p className="text-xs text-marca-300">Isometria · segundos</p>}
-                  <Chips rotulo={e.rotulo} />
-                </td>
-                {Array.from({ length: sessao.series }, (_, k) =>
-                  k < e.n ? (
-                    <td key={k} className="p-2 text-center">
-                      <RepsFeitas iso={isometrico(e.slot)} alvo={e.reps[k]} feita={rs[k]} />
-                      {dois ? (
-                        <CampoLados className={ed ? 'w-20' : 'w-16'} cel={cel(k)} ed={!!ed} onGravar={gravarLados(k)} />
-                      ) : (
-                        <LoadInput
-                          valor={extra(cs[k])}
-                          onSalvar={gravar(k)}
-                        />
-                      )}
-                    </td>
-                  ) : (
-                    <td key={k} className="p-2 text-center text-slate-700">
-                      —
-                    </td>
-                  ),
-                )}
-                {Array.from({ length: nEtapas }, (_, j) => {
+                  {nota.texto && (
+                    <div className="mt-1 flex items-start gap-1 text-xs text-slate-400">
+                      <span className="min-w-0 flex-1 break-words pt-1">
+                        Nota do aluno: {nota.texto}
+                        <span className="block text-slate-500">{dataDaNota(nota.em)}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => confirmarExclusao(nome, nota.texto, dataDaNota(nota.em), 'o aluno') && salvarNota(alunoId, nome, '', nota.outras)}
+                        aria-label={`Excluir anotação de ${nome}`}
+                        className="flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:text-red-400"
+                      >
+                        <IcLixeira className="size-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div data-campos-serie className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
+                {Array.from({ length: e.n }, (_, k) => celula(k, `S${k + 1}`))}
+                {e.reps.slice(e.n).map((_, j) => {
                   const coluna = e.n + j
-                  const tem = coluna < e.reps.length
-                  return (
-                    <td key={j} className="p-2 text-center">
-                      {tem ? (
-                        <>
-                          {e.drops[j] && <div className="text-[10px] font-semibold text-rose-300">S{e.drops[j].serie}·D{e.drops[j].etapa}</div>}
-                          <RepsFeitas iso={isometrico(e.slot)} alvo={e.reps[coluna]} feita={rs[coluna]} />
-                          {dois ? (
-                            <CampoLados className={ed ? 'w-20' : 'w-16'} cel={cel(coluna)} ed={!!ed} placeholder={e.cargaSugerida[coluna] ?? null} onGravar={gravarLados(coluna)} />
-                          ) : (
-                            <LoadInput
-                              valor={extra(cs[coluna])}
-                              placeholder={e.cargaSugerida[coluna] ?? null}
-                              onSalvar={gravar(coluna)}
-                            />
-                          )}
-                        </>
-                      ) : (
-                        <span className="text-slate-700">—</span>
-                      )}
-                    </td>
-                  )
+                  const drop = e.drops[j]
+                  return celula(coluna, drop ? `S${drop.serie}·D${drop.etapa}` : `Drop ${j + 1}`, e.cargaSugerida[coluna] ?? null)
                 })}
-                <td className="p-2 text-right">{isometrico(e.slot) ? `${fmt(m.exercicios[i].tempoSobTensaoS)} s` : fmt(m.exercicios[i].movimentos)}</td>
-                <td className="p-2 text-right">{fmt(m.exercicios[i].cargaMedia)}</td>
-                <td className="p-2 text-right">{fmt(m.exercicios[i].volume)}</td>
-              </tr>
-            )
-          })}
-          <tr className="font-semibold text-slate-200">
-            <td className="p-2" colSpan={2 + sessao.series + nEtapas}>
-              Sessão
-            </td>
-            <td className="p-2 text-right">{fmt(m.movimentos)}{m.tempoSobTensaoS > 0 && <div className="text-xs text-marca-300">Tempo sob tensão: {fmt(m.tempoSobTensaoS)} s</div>}</td>
-            <td className="p-2 text-right">{fmt(m.cargaMedia)}</td>
-            <td className="p-2 text-right">{fmt(m.volume)}</td>
-          </tr>
-        </tbody>
-      </table>
-</div>
+              </div>
+
+              <p className="mt-2 text-xs text-slate-400">
+                {iso ? (
+                  <Metrica rotulo="Tempo sob tensão" nome="tempoSobTensao">{fmt(mex.tempoSobTensaoS)} s</Metrica>
+                ) : (
+                  <>
+                    <Metrica rotulo="Carga média" nome="cargaMedia">{fmt(mex.cargaMedia)}</Metrica>
+                    <Separador />
+                    <Metrica rotulo="Volume" nome="volume">{fmt(mex.volume)}</Metrica>
+                  </>
+                )}
+              </p>
+            </li>
+          )
+        })}
+      </ol>
+
+      <p data-total-treino className="mt-3 border-t border-slate-800 pt-3 text-xs text-slate-400">
+        <span className="font-semibold text-slate-300">Total do treino: </span>
+        <Metrica rotulo="Movimentos" nome="movimentos">{fmt(m.movimentos)}</Metrica>
+        <Separador />
+        <Metrica rotulo="Carga média" nome="cargaMedia">{fmt(m.cargaMedia)}</Metrica>
+        <Separador />
+        <Metrica rotulo="Volume" nome="volume">{fmt(m.volume)}</Metrica>
+        {m.tempoSobTensaoS > 0 && (
+          <>
+            <Separador />
+            <Metrica rotulo="Tempo sob tensão" nome="tempoSobTensao">{fmt(m.tempoSobTensaoS)} s</Metrica>
+          </>
+        )}
+      </p>
     </Cartao>
   )
 }

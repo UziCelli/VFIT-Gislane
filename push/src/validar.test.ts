@@ -375,9 +375,9 @@ describe('interruptor da campanha', () => {
   })
   it('com o estado, o lote só leva convite de quem está no público', () => {
     const lote = [{ tipo: 'campanha-feedback', uid: 'a' }, { tipo: 'campanha-feedback', uid: 'b' }, { tipo: 'pesquisa', uid: 'c' }]
-    expect(filtrarCampanha(lote, true, { ativa: true, em: 1, historico: [], publico: 'piloto', piloto: ['a'] }).map((x) => x.uid)).toEqual(['a', 'c'])
-    expect(filtrarCampanha(lote, true, { ativa: true, em: 1, historico: [] }).map((x) => x.uid)).toEqual(['c']) // piloto vazio
-    expect(filtrarCampanha(lote, true, { ativa: true, em: 1, historico: [], publico: 'todos' })).toHaveLength(3)
+    expect(filtrarCampanha(lote, true, { publico: 'piloto', piloto: ['a'] }).map((x) => x.uid)).toEqual(['a', 'c'])
+    expect(filtrarCampanha(lote, true, {}).map((x) => x.uid)).toEqual(['c']) // piloto vazio
+    expect(filtrarCampanha(lote, true, { publico: 'todos' })).toHaveLength(3)
   })
   it('mudar o público não liga nem mexe no histórico; a resposta nasce com piloto vazio', () => {
     expect(respostaCampanha(null)).toEqual({ ativa: false, em: null, historico: [], publico: 'piloto', piloto: [], contagem: {} })

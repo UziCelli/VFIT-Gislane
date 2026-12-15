@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Meso } from '../../../engine'
+import { MAX_EXERCICIOS_TREINO, type Meso } from '../../../engine'
 import { agruparTrocas, aplicarAcoes, aplicarAdicao, aplicarTroca, copiarTreino, grupoTemCarga, limitarPlanejamento, moverExercicio, nomeImportado, posicoesAdicionadas, removerExercicio, removerGrupo, trocarExercicio } from './util'
 import { mesoSchema } from '../../../lib/prescricaoSchema'
 
@@ -140,10 +140,12 @@ describe('aplicarAcoes', () => {
     expect(r.aplicados).toEqual(['Treino 1: +1'])
   })
 
-  it('adicionar funciona mesmo com carga registrada (nada muda de posição) e para no limite de 10', () => {
+  it('adicionar funciona mesmo com carga registrada (nada muda de posição) e para no teto de MAX_EXERCICIOS_TREINO', () => {
     expect(aplicarAcoes(meso, reg, [{ tipo: 'adicionar', treino: 1, exercicios: ex('Remada') }]).aplicados).toEqual(['Treino 1: +1'])
-    const cheio = { ...meso, divisao: [Array.from({ length: 10 }, (_, i) => ({ slotId: `s${i}`, nome: `E${i}` })), [], []] } as unknown as Meso
-    const r = aplicarAcoes(cheio, {}, [{ tipo: 'adicionar', treino: 1, exercicios: ex('Novo') }])
+    const com = (n: number) => ({ ...meso, divisao: [Array.from({ length: n }, (_, i) => ({ slotId: `s${i}`, nome: `E${i}` })), [], []] }) as unknown as Meso
+    // 10 já não é teto (15/12/2026): o 11º entra.
+    expect(aplicarAcoes(com(10), {}, [{ tipo: 'adicionar', treino: 1, exercicios: ex('Novo') }]).aplicados).toEqual(['Treino 1: +1'])
+    const r = aplicarAcoes(com(MAX_EXERCICIOS_TREINO), {}, [{ tipo: 'adicionar', treino: 1, exercicios: ex('Novo') }])
     expect(r.aplicados).toEqual([])
     expect(r.bloqueios).toHaveLength(1)
   })

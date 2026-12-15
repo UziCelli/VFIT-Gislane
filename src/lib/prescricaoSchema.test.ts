@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { mesoPadrao } from '../features/coach/meso/mesoPadrao'
 import { mesoSchema, metodoSchema } from './prescricaoSchema'
+import { MAX_EXERCICIOS_TREINO } from '../engine/tipos'
 
 it('meso antigo com cargaEtapa, adicional e pausa/blocos de Biset ainda passa no schema', () => {
   const base = { ativo: true, semana: 1, treino: 1, exercicio: 1, escopo: 'Todas as séries' as const }
@@ -23,4 +24,14 @@ it('receita aceita o alvo de vários treinos e continua aceitando o de um treino
   expect(comAlvo({ tipo: 'treinos', treinos: [1, 3] })).toBe(true)
   expect(comAlvo({ tipo: 'treinos', treinos: [] })).toBe(false)
   expect(comAlvo({ tipo: 'treinos', treinos: [8] })).toBe(false)
+})
+
+it('treino aceita mais de 10 exercícios, até o teto MAX_EXERCICIOS_TREINO (15/12/2026)', () => {
+  const m = mesoPadrao()
+  const treino = (n: number) => Array.from({ length: n }, (_, i) => ({ slotId: `x${i}`, nome: `Ex ${i}` }))
+  const com = (n: number, extra = {}) => mesoSchema.safeParse({ ...m, divisao: [treino(n), ...m.divisao.slice(1)], ...extra }).success
+  expect(com(11)).toBe(true)
+  expect(com(MAX_EXERCICIOS_TREINO)).toBe(true)
+  expect(com(MAX_EXERCICIOS_TREINO + 1)).toBe(false)
+  expect(metodoSchema.safeParse({ ativo: true, semana: 1, treino: 1, exercicio: 12, metodo: 'Dropset', escopo: 'Todas as séries' }).success).toBe(true)
 })

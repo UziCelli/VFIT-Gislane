@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-15-sem-limite-10-exercicios', // PR sem limite de 10 exercícios; entra no ar com o Publicar desta PR
+    data: '2026-12-15',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Treino com mais de 10 exercícios',
+        texto: 'O treino não para mais em 10 exercícios: dá para montar até 30 em cada treino, no editor, no presencial e pelo Claude.',
+        onde: 'Ficha do aluno → Editar treino → Divisão: a linha "Adicionar…" continua aparecendo depois do 10º.',
+      },
+    ],
+  },
+  {
     id: '2026-12-15-tutorial-selo-beta', // mini tutorial do beta passa a ensinar o selo Beta em vez do balanço
     data: '2026-12-15',
     notas: [

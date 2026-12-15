@@ -47,8 +47,8 @@ describe('lerResposta', () => {
     expect(r.acoes).toEqual([{ tipo: 'definir', treino: 2, exercicios: [{ nome: 'Supino', noCatalogo: false }] }])
   })
 
-  it('limita a 10 por ação e guarda os avisos da IA (no máximo 5, só texto)', () => {
-    const muitos = Array.from({ length: 15 }, (_, i) => `Exercício ${i}`)
+  it('limita a MAX_POR_TREINO por ação e guarda os avisos da IA (no máximo 5, só texto)', () => {
+    const muitos = Array.from({ length: MAX_POR_TREINO + 5 }, (_, i) => `Exercício ${i}`)
     const r = lerResposta(resposta([{ acao: 'adicionar', treino: 1, exercicios: muitos }], ['a', 2, ' ', 'b', 'c', 'd', 'e', 'f']), DIV)
     expect(r.acoes[0]).toMatchObject({ tipo: 'adicionar' })
     expect((r.acoes[0] as { exercicios: unknown[] }).exercicios).toHaveLength(MAX_POR_TREINO)

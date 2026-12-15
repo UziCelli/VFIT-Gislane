@@ -113,3 +113,13 @@ describe('cópia congelada sem nenhuma série', () => {
     expect(prescreverSessao(depois, 1, 1)).toEqual(valida.sessao)
   })
 })
+
+it('lê a cópia de um treino com mais de 10 exercícios e Dropset em todas as séries (15/12/2026)', () => {
+  const m = { ...mesoPadrao(), divisao: [[{ slotId: 'sup', nome: 'Supino Reto Barra' }], [], []] }
+  const sessao = prescreverSessao(m, 1, 1)!
+  const ex = sessao.exercicios[0]
+  const exercicios = Array.from({ length: 21 }, (_, i) => ({ ...ex, pos: i + 1, slot: { ...ex.slot, slotId: `s${i}` } }))
+  const metodos = exercicios.flatMap((e) => Array.from({ length: 6 }, (_, s) => ({ ativo: true, semana: sessao.semana, treino: sessao.treino, exercicio: e.pos, metodo: 'Dropset', escopo: 'Série específica', serie: s + 1 })))
+  expect(metodos).toHaveLength(126)
+  expect(lerPrescricaoRegistrada(JSON.stringify({ versao: 1, sessao: { ...sessao, exercicios }, metodos }))).not.toBeNull()
+})

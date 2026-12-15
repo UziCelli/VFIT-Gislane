@@ -24,7 +24,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       {
         publico: ['coach'],
         titulo: 'Semana do aluno mais limpa',
-        texto: 'No topo, um selo por treino mostra o que foi feito; toque nele para ir ao treino. As séries aparecem em blocos, fáceis de corrigir no celular. A evolução fica num atalho.',
+        texto: 'No topo, um selo por treino mostra o que foi feito; toque nele para ir ao treino. As séries aparecem em blocos, fáceis de corrigir no celular. Ver evolução do aluno abre a tela de Evolução.',
         onde: 'Ficha do aluno → Ver e editar a semana.',
       },
     ],
@@ -47,9 +47,9 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     notas: [
       {
         publico: ['coach', 'aluno'],
-        titulo: 'Balançar o celular agora abre o report',
-        texto: 'O balanço não era reconhecido em vários celulares, inclusive no teste do mini tutorial. Agora duas ou três balançadas firmes já abrem o report.',
-        onde: 'Qualquer tela: balance o celular. Para testar: Conta → Sobre o app → Como reportar → Testar agora.',
+        titulo: 'Balanço é uma alternativa para reportar',
+        texto: 'Se o balanço for reconhecido pelo seu aparelho, ele também pode abrir o report. Se não funcionar, toque no selo Beta.',
+        onde: 'Borda direita da tela → selo Beta, fora do treino.',
       },
     ],
   },
@@ -77,9 +77,9 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     notas: [
       {
         publico: ['coach', 'aluno'],
-        titulo: 'App em beta: balance o celular para reportar',
-        texto: 'Viu um problema, uma tela para melhorar ou teve uma ideia? Balance o celular em qualquer tela. O print da tela vai junto e dá para juntar mais dois.',
-        onde: 'Qualquer tela: balance o celular. Durante o treino aparece só um aviso pequeno com Reportar.',
+        titulo: 'App em beta: envie problemas ou ideias',
+        texto: 'Viu um problema, uma tela para melhorar ou teve uma ideia? Abra o formulário pelo selo Beta. O print da tela vai junto e dá para juntar mais dois.',
+        onde: 'Fora do treino: selo Beta na borda direita. Durante o treino, use Reportar se o aviso aparecer.',
       },
       {
         publico: ['coach', 'aluno'],
@@ -90,7 +90,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       {
         publico: ['coach', 'aluno'],
         titulo: 'Mini tutorial do report',
-        texto: 'Um passo a passo curto mostra o selo e deixa você testar o balanço na hora. Para rever, abra Conta → Sobre o app → Como reportar.',
+        texto: 'Um passo a passo curto ensina a tocar no selo Beta e deixa você testar num selo de exemplo.',
         onde: 'Aparece uma vez em cada aparelho. Para rever: Conta → Sobre o app → Como reportar.',
       },
       {
@@ -149,7 +149,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       {
         publico: ['coach'],
         titulo: 'Resumo da semana antes dos treinos',
-        texto: 'Veja o período da semana aberta e quantos treinos previstos já foram concluídos. Ver dados da semana leva à linha dela no Monitoramento sem sair da tela.',
+        texto: 'Veja o período da semana aberta e quantos treinos previstos já foram concluídos. A tela atual tem o botão Ver evolução do aluno.',
         onde: 'Aluno → mesociclo → Ver e editar a semana, no topo, antes dos cartões dos treinos.',
       },
     ],

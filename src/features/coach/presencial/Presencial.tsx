@@ -82,7 +82,8 @@ export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; vis
   }
   if (saiu.current && saiu.current !== ativo) saiu.current = ''
   const voltouAoTirado = visivel && !!daRota && tirados.current.has(daRota) && grupo.some((u) => u !== daRota) && ehPresencial(rotaAnterior())
-  if (visivel && daRota && tirados.current.has(daRota) && !voltouAoTirado) {
+  // Tirar em andamento (render antes do hashchange): `daRota` ainda é quem saiu e a exclusão precisa ficar.
+  if (visivel && daRota && tirados.current.has(daRota) && !voltouAoTirado && saiu.current !== daRota) {
     tirados.current.delete(daRota)
     guardarTirados()
   }

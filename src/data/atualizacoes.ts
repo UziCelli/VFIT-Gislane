@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-15-presencial-encerrar', // presencial em dupla: Encerrar e Minimizar sem loop; data conferir na publicação
+    data: '2026-12-15',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Presencial em dupla fecha de primeira',
+        texto: 'Encerrar e Minimizar voltam para a tela de antes do presencial, mesmo que o app tenha recarregado no meio do treino. O Voltar não reabre mais o presencial, e quem você tirou do grupo não volta sozinho.',
+        onde: 'Treino presencial → Tirar, Encerrar ou Minimizar treino.',
+      },
+    ],
+  },
+  {
     id: '2026-12-15-tutorial-selo-beta', // mini tutorial do beta passa a ensinar o selo Beta em vez do balanço
     data: '2026-12-15',
     notas: [

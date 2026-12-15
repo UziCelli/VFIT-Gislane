@@ -8,7 +8,7 @@ import { useDoc, useLista } from '../../../lib/hooks'
 import { IcMais, IcMinimizar, IcSair } from '../../../icones'
 import { Botao, Campo, Escondido, mexe, SaindoDaTela, sobe } from '../../../ui'
 import { Brilho } from '../../../vidro'
-import { casar, ir, posicaoNaPilha, rotaAnterior, trocarRota, voltarAte } from '../../../rota'
+import { casar, ir, rotaAnterior, sairDoFluxo, trocarRota } from '../../../rota'
 import { agil, suave } from '../../../movimento'
 import Hoje from '../../aluno/Hoje'
 import Treino from '../../aluno/Treino'
@@ -16,20 +16,24 @@ import { posicaoBolha } from '../../treino/posicaoBolha'
 import { alvoBolha, proximaCamada, quadrosCamada, tempoCamada, terminou, type Alvo, type Camada, type Quadro } from './camada'
 
 const CHAVE = 'forca-presencial-grupo'
+const TIRADOS = 'forca-presencial-tirados' // quem saiu do grupo pelo "Tirar" (só ids), até "Encerrar"
 const RECENTES = 'forca-presencial-recentes' // últimos alunos do presencial neste aparelho (só ids)
 const padrao = (uid: string) => `/aluno/${uid}/presencial`
 const useNome = (uid: string) => useDoc<Usuario>(doc(db, 'usuarios', uid)).dados?.nome ?? ''
 const primeiro = (nome: string) => nome.split(' ')[0]
+// Telas do presencial (as mesmas que o PainelCoach esconde o menu): "Encerrar" e "Minimizar" saem de todas elas.
+export const ehPresencial = (rota: string) => rota.startsWith('/aluno/') && rota.includes('/presencial')
 
-function lerGrupo(): string[] {
+function lerIds(chave: string): string[] {
   try {
-    const g = JSON.parse(sessionStorage.getItem(CHAVE) ?? '[]')
+    const g = JSON.parse(sessionStorage.getItem(chave) ?? '[]')
     return Array.isArray(g) ? g.filter((x) => typeof x === 'string') : []
   } catch { return [] }
 }
+const lerGrupo = () => lerIds(CHAVE)
 
 export const limparGrupo = () => {
-  try { sessionStorage.removeItem(CHAVE) } catch { /* ok */ }
+  try { sessionStorage.removeItem(CHAVE); sessionStorage.removeItem(TIRADOS) } catch { /* ok */ }
 }
 
 export function lerRecentes(): string[] {
@@ -69,17 +73,27 @@ export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; vis
   const rolagem = useRef<Record<string, number>>({})
   const saiu = useRef('') // quem acabou de sair: enquanto for o ativo, o grupo já restante vale como está
   const abertos = useRef(new Set<string>()) // alunos que já abriram sozinhos no treino de hoje (só 1x por presencial)
-  // Posição na pilha da tela de antes do presencial: "Encerrar" volta para ela (-1: abriu direto no presencial).
-  const [antes] = useState(() => (rotaAnterior() && !rotaAnterior().includes('/presencial') ? posicaoNaPilha() - 1 : -1))
+  // Tirados do grupo: voltar (gesto ou botão do Android) até uma tela antiga deles não os põe de volta no grupo.
+  // Entrar de novo de fora do presencial (ficha, Início) ou pelo "+ Aluno" vale e tira o aluno desta lista.
+  const tirados = useRef<Set<string> | null>(null)
+  tirados.current ??= new Set(lerIds(TIRADOS))
+  const guardarTirados = () => {
+    try { sessionStorage.setItem(TIRADOS, JSON.stringify([...tirados.current!])) } catch { /* vale só nesta tela */ }
+  }
   if (saiu.current && saiu.current !== ativo) saiu.current = ''
+  const voltouAoTirado = visivel && !!daRota && tirados.current.has(daRota) && grupo.some((u) => u !== daRota) && ehPresencial(rotaAnterior())
+  if (visivel && daRota && tirados.current.has(daRota) && !voltouAoTirado) {
+    tirados.current.delete(daRota)
+    guardarTirados()
+  }
   // Presencial de outro aluno com o grupo vivo (ex.: aberto pela ficha dele): entra no grupo, não o substitui.
-  const membros = grupo.includes(ativo) || saiu.current === ativo ? grupo : [...grupo, ativo]
+  const membros = grupo.includes(ativo) || saiu.current === ativo || voltouAoTirado ? grupo.filter((u) => !voltouAoTirado || u !== ativo) : [...grupo, ativo]
 
   useEffect(() => {
     setGrupo(membros)
     try { sessionStorage.setItem(CHAVE, JSON.stringify(membros)) } catch { /* sem armazenamento: o grupo vale só nesta tela */ }
   }, [membros.join()]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (visivel) setRotas((r) => ({ ...r, [ativo]: rota })) }, [ativo, rota, visivel])
+  useEffect(() => { if (visivel && !voltouAoTirado) setRotas((r) => ({ ...r, [ativo]: rota })) }, [ativo, rota, visivel, voltouAoTirado])
   useEffect(() => { if (ativo) guardarRecente(ativo) }, [ativo])
   // Rolagem de cada aluno: volta a ela ao ficar à vista (trocar de aluno ou de volta ao presencial). A rolagem é guardada
   // enquanto à vista; `agora` descarta o "scroll" que o navegador dispara ao esconder/trocar (ajuste da página, não do coach).
@@ -138,23 +152,30 @@ export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; vis
   useEffect(() => () => animacao.current?.cancel(), [])
 
   const rotaDe = (u: string) => (u === ativo && visivel ? rota : rotas[u] ?? padrao(u))
+  // Caiu numa tela de quem já foi tirado: segue no aluno do grupo, sem criar tela nova.
+  useEffect(() => { if (voltouAoTirado && membros[0]) trocarRota(rotaDe(membros[0])) }) // eslint-disable-line react-hooks/exhaustive-deps
   const trocar = (b: string) => {
     rolagem.current[ativo] = window.scrollY
     ir(rotaDe(b))
   }
   // Minimizar: volta à tela de antes do presencial (ou ao Início) sem desfazer nada; o Grupo segue montado e a bolha traz de volta.
+  // Minimizar e Encerrar voltam até a última tela de fora do presencial, pulando as telas de todos os alunos do grupo
+  // (rota.ts guarda a pilha, mesmo depois de o app recarregar). Antes, sem saber a tela de antes (app recarregado no
+  // iPhone ou atualizado), empilhavam a ficha por cima e o Voltar reabria o presencial: o loop de não conseguir fechar.
   const minimizar = () => {
     rolagem.current[ativo] = window.scrollY
-    voltarAte(antes, '/')
+    sairDoFluxo(ehPresencial, '/')
   }
   const sair = () => {
     const resto = membros.filter((u) => u !== ativo)
     if (!resto.length) {
       limparGrupo()
       aoEncerrar()
-      return voltarAte(antes, `/aluno/${ativo}`)
+      return sairDoFluxo(ehPresencial, `/aluno/${ativo}`)
     }
     saiu.current = ativo
+    tirados.current!.add(ativo)
+    guardarTirados()
     setGrupo(resto)
     ir(rotaDe(resto[0]))
   }
@@ -168,6 +189,7 @@ export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; vis
     // Guarda a rolagem de quem estava à vista, como no `trocar`: sem isso, voltar a ele caía no topo
     // (e o scrollTo do efeito podia desfazer uma rolagem feita logo depois da troca).
     rolagem.current[ativo] = window.scrollY
+    if (tirados.current!.delete(b)) guardarTirados()
     setGrupo([...membros, b])
     setFolha(false)
     ir(padrao(b))

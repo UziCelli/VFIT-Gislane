@@ -199,6 +199,38 @@ test('grupo de 3: Sair no primeiro mantém os outros dois', async ({ page }) => 
   await expect(seletor.getByRole('button', { name: 'Dani' })).toBeVisible()
 })
 
+// Bug da dupla (15/12/2026): com o app recarregado no meio do treino (iPhone, atualização), o Encerrar empilhava a ficha
+// e o Voltar reabria o presencial; o Voltar depois do "Tirar" punha o aluno tirado de volta no grupo.
+test('dupla: recarregou, Tirar e Encerrar saem do presencial sem loop', async ({ page }) => {
+  const { alunoId } = await semear(false)
+  await criarAluno('Caio Grupo', 'caio.pres-e2e@teste.com', 'senha123', 70)
+  await entrar(page, COACH.email, COACH.senha)
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await page.goto(`/#/aluno/${alunoId}/presencial`)
+  const bar = page.getByRole('region', { name: 'Presencial' })
+  await expect(bar.getByText(ALUNO.nome)).toBeVisible()
+  await bar.getByRole('button', { name: 'Adicionar aluno' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /Caio Grupo/ }).click()
+  await expect(bar.getByText('Caio Grupo')).toBeVisible()
+  const seletor = page.getByRole('navigation', { name: 'Alunos do grupo' })
+  await seletor.getByRole('button', { name: 'Bia' }).click()
+  await expect(seletor.getByRole('button', { name: 'Bia' })).toHaveAttribute('aria-current', 'true')
+
+  await page.reload()
+  await expect(bar.getByText(ALUNO.nome)).toBeVisible()
+  await bar.getByRole('button', { name: /^Tirar Bia/ }).click()
+  await expect(bar.getByText('Caio Grupo')).toBeVisible()
+  await page.goBack() // voltar do celular até a tela antiga da Bia: ela não volta ao grupo
+  await expect(bar.getByText('Caio Grupo')).toBeVisible()
+  await expect(seletor).toHaveCount(0)
+
+  await bar.getByRole('button', { name: 'Encerrar', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await expect(bar).toHaveCount(0)
+  await page.waitForTimeout(300)
+  await expect(bar).toHaveCount(0) // nada reabre o presencial sozinho
+})
+
 test('coach edita o treino do dia: troca, método, adiciona, tira e volta ao planejado', async ({ page }) => {
   const { alunoId, mesoId } = await semear(false)
   await entrar(page, COACH.email, COACH.senha)

@@ -10,16 +10,24 @@ import { comVolta, diasDaSemana, semanaAbreEm } from '../../../lib/agenda'
 import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet } from '../../../lib/hooks'
 import { ir, trocarRota } from '../../../rota'
-import { Botao, Cartao, Centro, Deslizar, Msg, Pagina } from '../../../ui'
+import { Botao, Cartao, Centro, Deslizar, Pagina } from '../../../ui'
 import { BotaoVoltar } from '../../../voltar'
-import EvolucaoCoach from './EvolucaoCoach'
+import { IcGrafico, IcSeta, IcVoltar } from '../../../icones'
 import { fmtData } from './format'
-import Monitoramento from './Monitoramento'
 import SessaoCard from './SessaoCard'
-import { resumoSemana } from './resumoSemana'
+import SeloEstado from './EstadoTreino'
+import { estadoTreino, resumoSemana } from './resumoSemana'
 import { maquinaDesconhecida } from '../../../lib/maquinas'
 
+// Semana do aluno, visão do coach (redesenho de 14/12/2026, regras de hierarquia visual do CODE_STYLE).
+// Ordem: qual semana → quanto do previsto foi feito (um selo por treino, toque leva ao cartão) → os treinos, com a
+// carga editável. Tendência entre semanas e por exercício fica na Evolução do aluno (atalho no topo), não repetida aqui.
+
 type RegistroDocCompleto = RegistroDoc & { realizado?: boolean; pc?: Record<string, number>; inicioEm?: Timestamp | null; realizadoEm?: Timestamp | null; atualizadoEm?: Timestamp | null }
+
+const botaoSeta = 'flex size-11 shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-slate-800 text-slate-100 hover:bg-slate-700 disabled:opacity-40'
+
+const irAoTreino = (treino: number) => document.querySelector(`[data-treino="${treino}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
 export default function VisaoSemana({ id, semana }: { id: string; semana: number }) {
   const { dados, carregando } = useDoc<MesoSalvo>(doc(db, 'mesos', id))
@@ -31,7 +39,6 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
 
   // Treinos de hoje (dia de São Paulo) desta semana: feito ou em andamento.
   // Carga lançada sem Iniciar é correção: não aparece.
-  const monitoramento = useRef<HTMLDivElement>(null)
   const agora = new Date()
   const hoje = diaSP(agora.getTime())
   const deHoje: Record<number, 'feito' | 'andamento'> = {}
@@ -40,7 +47,7 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
     if (ms != null && diaSP(ms) === hoje) deHoje[d.treino] = d.realizado ? 'feito' : 'andamento'
   }
   const primeiro = Math.min(...Object.keys(deHoje).map(Number))
-  // Rola uma vez por semana até o primeiro cartão destacado (os registros chegam depois da montagem).
+  // Rola uma vez por semana até o primeiro cartão de hoje (os registros chegam depois da montagem).
   const rolou = useRef<number | null>(null)
   useEffect(() => {
     if (!Number.isFinite(primeiro) || rolou.current === semana) return
@@ -69,88 +76,84 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
     historicoConfirmado: !carregandoRegistros && !erroRegistros && !registrosEmCache
       && !meso.historicoIncerto?.some((chave) => chave.startsWith(`${semanaAtual}-`)),
   })
+  const estado = (treino: number) => estadoTreino(!!realizados[`${semanaAtual}-${treino}`], deHoje[treino])
 
   return (
     <Pagina
       voltar={<BotaoVoltar para={'/aluno/' + dados.alunoId} />}
       titulo={dados.nome}
-      acoes={
-        <>
-          <Botao onClick={() => ir('/meso/' + id)}>Editar meso</Botao>
-          <Botao onClick={() => ir('/aluno/' + dados.alunoId)}>Ver aluno</Botao>
-        </>
-      }
+      acoes={<Botao onClick={() => ir('/meso/' + id)}>Editar treino</Botao>}
     >
-      {!!meso.historicoIncerto?.length && <p role="status" className="mb-3 text-sm text-amber-200">Há registros antigos sem versão da prescrição. As prescrições anteriores são referências; confira as cargas registradas.</p>}
-      <div className="relative mb-4 flex flex-wrap items-center justify-center gap-3">
-        <Botao disabled={semanaAtual <= 1} onClick={() => trocarRota(`/meso/${id}/semana/${semanaAtual - 1}`)}>
-          ← Semana
-        </Botao>
-        <span className="font-semibold">
-          Semana {semanaAtual} de {meso.semanas}
-        </span>
-        <Botao disabled={semanaAtual >= meso.semanas} onClick={() => trocarRota(`/meso/${id}/semana/${semanaAtual + 1}`)}>
-          Semana →
-        </Botao>
-        {/* Fora do fluxo (27/11/2026): ao aparecer, não recentra a linha nem empurra os botões de semana. */}
-        <Msg className="pointer-events-none absolute inset-x-0 top-full text-center">{pendente && <span className="text-xs text-amber-400">sincronizando…</span>}</Msg>
-      </div>
-
-      <Cartao className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <div>
-          <h2 className="text-sm font-semibold">Resumo da semana {semanaAtual}</h2>
-          <p className="text-xs text-slate-400">{fmtData(dias[0].data)} a {fmtData(dias[6].data)}</p>
-          <p className="mt-1 text-sm text-slate-200">{carregandoRegistros ? 'Carregando registros…' : resumo}</p>
+      <Cartao className="mb-4">
+        <div className="flex items-center justify-between gap-2">
+          <button type="button" aria-label="Semana anterior" className={botaoSeta} disabled={semanaAtual <= 1} onClick={() => trocarRota(`/meso/${id}/semana/${semanaAtual - 1}`)}>
+            <IcVoltar className="size-5" />
+          </button>
+          <div className="min-w-0 text-center">
+            <h2 className="text-lg font-bold">Semana {semanaAtual} de {meso.semanas}</h2>
+            <p className="text-xs text-slate-400">{fmtData(dias[0].data)} a {fmtData(dias[6].data)}</p>
+          </div>
+          <button type="button" aria-label="Próxima semana" className={botaoSeta} disabled={semanaAtual >= meso.semanas} onClick={() => trocarRota(`/meso/${id}/semana/${semanaAtual + 1}`)}>
+            <IcSeta className="size-5" />
+          </button>
         </div>
+
+        <p className="mt-3 text-sm font-semibold text-slate-100">{carregandoRegistros ? 'Carregando registros…' : resumo}</p>
+        {!carregandoRegistros && sessoes.length > 0 && (
+          <ul className="mt-2 flex flex-wrap gap-2" aria-label="Treinos da semana">
+            {sessoes.map(({ treino }) => (
+              <li key={treino}>
+                <button type="button" onClick={() => irAoTreino(treino)} className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-700 px-3 text-sm font-semibold hover:bg-slate-800">
+                  Treino {treino}
+                  <SeloEstado estado={estado(treino)} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {pendente && <p role="status" className="mt-2 text-xs text-amber-300">Sincronizando…</p>}
+        {!!meso.historicoIncerto?.length && (
+          <p role="status" className="mt-2 text-xs text-amber-200">Há registros antigos sem versão da prescrição: confira as cargas registradas.</p>
+        )}
         <button
           type="button"
-          className="min-h-11 text-sm font-semibold text-marca-300 underline-offset-2 hover:underline"
-          onClick={() => {
-            const linha = monitoramento.current?.querySelector<HTMLTableRowElement>(`[data-semana="${semanaAtual}"]`)
-            linha?.focus({ preventScroll: true })
-            linha?.scrollIntoView({ block: 'center', inline: 'nearest' })
-          }}
+          onClick={() => ir(`/aluno/${dados.alunoId}/evolucao`)}
+          className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-marca-300 underline-offset-2 hover:underline"
         >
-          Ver dados da semana
+          <IcGrafico className="size-4" />
+          Ver evolução do aluno
         </button>
       </Cartao>
 
       <Deslizar chave={semanaAtual}>
-      <div className="space-y-4">
-        {sessoes.map((sessao) => {
-          const { treino } = sessao
-          const chave = `${semanaAtual}-${treino}`
-          return (
-            <div key={treino} data-treino={treino}>
-            <SessaoCard
-              mesoId={id}
-              alunoId={dados.alunoId}
-              notas={notas}
-              sessao={sessao}
-              cargas={registros[chave] ?? {}}
-              reps={reps[chave] ?? {}}
-              lados={lados[chave] ?? {}}
-              pc={lerPc(tempos[chave]?.pc)}
-              realizado={!!realizados[chave]}
-              inicioEm={tempos[chave]?.inicioEm}
-              realizadoEm={tempos[chave]?.realizadoEm}
-              limite={meso.tempoLimiteMin}
-              hoje={deHoje[treino]}
-              maquinaOculta={maquinaDesconhecida(meso, semanaAtual, treino, tempos[chave])}
-              onRealizado={(v) => marcarRealizado(id, dados.alunoId, semanaAtual, treino, v, !!tempos[chave]?.realizadoEm)}
-            />
-            </div>
-          )
-        })}
-      </div>
-      </Deslizar>
-
-      <div className="mt-6 space-y-4">
-        <div ref={monitoramento}>
-          <Monitoramento meso={meso} registros={registros} reps={reps} />
+        <div className="space-y-4">
+          {sessoes.map((sessao) => {
+            const { treino } = sessao
+            const chave = `${semanaAtual}-${treino}`
+            return (
+              <div key={treino} data-treino={treino} className="scroll-mt-4">
+                <SessaoCard
+                  mesoId={id}
+                  alunoId={dados.alunoId}
+                  notas={notas}
+                  sessao={sessao}
+                  cargas={registros[chave] ?? {}}
+                  reps={reps[chave] ?? {}}
+                  lados={lados[chave] ?? {}}
+                  pc={lerPc(tempos[chave]?.pc)}
+                  realizado={!!realizados[chave]}
+                  inicioEm={tempos[chave]?.inicioEm}
+                  realizadoEm={tempos[chave]?.realizadoEm}
+                  limite={meso.tempoLimiteMin}
+                  estado={estado(treino)}
+                  maquinaOculta={maquinaDesconhecida(meso, semanaAtual, treino, tempos[chave])}
+                  onRealizado={(v) => marcarRealizado(id, dados.alunoId, semanaAtual, treino, v, !!tempos[chave]?.realizadoEm)}
+                />
+              </div>
+            )
+          })}
         </div>
-        <EvolucaoCoach meso={meso} registros={registros} reps={reps} />
-      </div>
+      </Deslizar>
     </Pagina>
   )
 }

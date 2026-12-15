@@ -246,7 +246,7 @@ test('prints do coach', async ({ browser }) => {
   await print(page, '08-coach-editor-divisao')
 
   await ir(page, `/meso/${mesoAna}/semana/9`)
-  await expect(page.getByRole('button', { name: 'Editar meso' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Ver evolução do aluno' })).toBeVisible()
   await print(page, '09-coach-semana')
 
   await ir(page, `/aluno/${ids['Bruno M.']}/presencial`)

@@ -227,7 +227,7 @@ for (const vp of [
 
     await page.goto(`/#/meso/${mesoId}/semana/1`)
     await expect(page.getByText('Semana 1 de 4')).toBeVisible()
-    await expect(page.getByText('Monitoramento')).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Treinos da semana' })).toBeVisible()
     await confere(page)
     await foto('31-coach-semana-iphone')
 

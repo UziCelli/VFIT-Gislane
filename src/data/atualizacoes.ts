@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-15-tutorial-selo-beta', // mini tutorial do beta passa a ensinar o selo Beta em vez do balanço
+    data: '2026-12-15',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Tutorial do report agora ensina o selo Beta',
+        texto: 'Para reportar um problema ou uma ideia, toque no selo Beta na borda direita da tela. O mini tutorial mostra como e aparece mais uma vez para quem já viu.',
+        onde: 'Borda direita de qualquer tela, fora do treino. Para rever: Conta → Sobre o app → Como reportar.',
+      },
+    ],
+  },
+  {
     id: '2026-12-14-semana-redesenhada', // #411; entra no ar com o Publicar desta PR
     data: '2026-12-14',
     notas: [

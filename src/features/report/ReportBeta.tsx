@@ -10,9 +10,10 @@ import { IcBalancar, IcCamera, IcFechar } from '../../icones'
 import { Botao, classesOpcao, Fixo } from '../../ui'
 
 // Report do beta, em todas as telas do coach e do aluno (as duas marcas):
-// - selo "Beta" discreto na borda direita (marca o app como beta e abre o report; serve também sem sensor);
+// - selo "Beta" discreto na borda direita de toda tela, treino incluído (marca o app como beta e abre o report; serve também sem sensor);
+//   no treino (aluno e presencial do coach) ele fica mais fino (16 px, a margem px-4 do conteúdo): não cobre o OK das séries;
 // - balançar o celular abre o mesmo report com o print da tela já tirado;
-// - no treino (aluno e presencial do coach) o balanço só mostra um aviso pequeno: o celular no bolso não abre a folha sozinho.
+// - no treino o balanço só mostra um aviso pequeno: o celular no bolso não abre a folha sozinho.
 // Camadas: selo z-30 (como as barras flutuantes), aviso e folha z-50 (folhas). `data-sem-print`: fica fora do print.
 
 const PLACEHOLDER: Record<TipoReport, string> = {
@@ -23,7 +24,7 @@ const PLACEHOLDER: Record<TipoReport, string> = {
 const TRAVA_MS = 30_000
 let travaAte = 0 // freio no app: depois de enviar, espera 30 s para outro report
 
-export default function ReportBeta({ uid, papel, emTreino, selo }: { uid: string; papel: 'aluno' | 'coach'; emTreino: boolean; selo: boolean }) {
+export default function ReportBeta({ uid, papel, emTreino }: { uid: string; papel: 'aluno' | 'coach'; emTreino: boolean }) {
   const [aberto, setAberto] = useState(false)
   const [aviso, setAviso] = useState(false)
   const emTreinoRef = useRef(emTreino)
@@ -49,7 +50,7 @@ export default function ReportBeta({ uid, papel, emTreino, selo }: { uid: string
 
   return (
     <>
-      {selo && !aberto && (
+      {!aberto && (
         <Fixo>
           <button
             type="button"
@@ -60,7 +61,7 @@ export default function ReportBeta({ uid, papel, emTreino, selo }: { uid: string
               setAberto(true)
             }}
             aria-label="App em beta: reportar um problema ou uma ideia"
-            className="fixed right-0 top-[42%] z-30 flex min-h-16 w-7 items-center justify-center rounded-l-xl border border-r-0 border-white/10 bg-slate-950/85 text-[11px] font-bold uppercase tracking-wider text-marca-300"
+            className={`fixed right-0 top-[42%] z-30 flex items-center justify-center rounded-l-xl border border-r-0 border-white/10 bg-slate-950/85 font-bold uppercase tracking-wider text-marca-300 ${emTreino ? 'min-h-14 w-4 text-[9px]' : 'min-h-16 w-7 text-[11px]'}`}
           >
             <span className="[writing-mode:vertical-rl] rotate-180">Beta</span>
           </button>

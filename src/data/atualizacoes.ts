@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-15-selo-beta-treino', // selo Beta também no treino; conferir data na publicação
+    data: '2026-12-15',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Selo Beta também no treino',
+        texto: 'O selo Beta agora aparece em toda tela, inclusive durante o treino. No treino ele fica mais fino, para não atrapalhar as séries.',
+        onde: 'Borda direita de qualquer tela. Coach: também no treino presencial.',
+      },
+    ],
+  },
+  {
     id: '2026-12-15-tutorial-selo-beta', // mini tutorial do beta passa a ensinar o selo Beta em vez do balanço
     data: '2026-12-15',
     notas: [

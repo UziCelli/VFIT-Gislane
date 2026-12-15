@@ -230,8 +230,8 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
         {(presencial || grupoVivo) && <Grupo rota={rota} visivel={presencial} aoEncerrar={() => setGrupoVivo(false)} />}
       </div>
       <BolhaTreino esconder={presencial} reserva={grupoVivo ? rotaPresencial : null} />
-      {/* Report do beta: selo na borda direita; no presencial, balançar só mostra um aviso pequeno. */}
-      <ReportBeta uid={uid} papel="coach" emTreino={presencial} selo={!presencial} />
+      {/* Report do beta: selo na borda direita em toda tela (mais fino no presencial); no presencial, balançar só mostra um aviso pequeno. */}
+      <ReportBeta uid={uid} papel="coach" emTreino={presencial} />
     </div>
   )
 }

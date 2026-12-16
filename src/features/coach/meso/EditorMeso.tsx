@@ -73,7 +73,8 @@ export default function EditorMeso({ id }: { id: string }) {
   useEffect(() => {
     const d = mesoDoc.dados
     if (!d) return
-    const { atualizadoEm: _a, criadoEm: _c, adaptadoEm: _d, ...resto } = d as MesoSalvo & { atualizadoEm?: unknown; criadoEm?: unknown }
+    // dicasCarga (#425): o editor nunca grava (mesoParaDoc não leva); uma dica salva na semana não é conflito.
+    const { atualizadoEm: _a, criadoEm: _c, adaptadoEm: _d, dicasCarga: _dc, ...resto } = d as MesoSalvo & { atualizadoEm?: unknown; criadoEm?: unknown }
     const json = estavel(resto)
     if (json === base.current) {
       setConflito(false)

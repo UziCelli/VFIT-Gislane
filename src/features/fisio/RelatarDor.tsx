@@ -8,6 +8,9 @@ import { relatarDor } from './acoesFisio'
 import { useTextosVoz } from '../aluno/voz'
 
 export const ROTULO_LOCAL: Record<LocalDor, string> = { ombro: 'Ombro', cotovelo: 'Cotovelo', punho: 'Punho', cervical: 'Cervical', lombar: 'Lombar', quadril: 'Quadril', joelho: 'Joelho', tornozelo: 'Tornozelo', outro: 'Outro' }
+// Botões da linha de ações do exercício no treino ("Sentiu dor", "Calcular carga"): mesma cor, tamanho e área de toque
+// (#441). A margem fica com a linha (Treino.tsx), não com o botão.
+export const CLASSE_BOTAO_EXERCICIO = 'inline-flex min-h-11 items-center gap-1.5 !border !border-amber-400 !px-3 !text-amber-300'
 const chip = (on: boolean) => `min-h-11 rounded-xl border px-3 text-sm ${on ? 'border-marca-400 bg-marca-600 text-white' : 'border-slate-700 bg-slate-950'}`
 const vazio = (exercicio: string): DorForm => ({ exercicio, articulacao: '' as LocalDor, tipo: 'dor', intensidade: -1, momento: 'durante', texto: '' })
 
@@ -34,7 +37,7 @@ export default function RelatarDor({ uid, exercicio = '', exercicios, momentoIni
   }
   const dica = enviado ? dicaDaDor(enviado.intensidade) : null
   return <>
-    {!semBotao && <Botao tipo="fantasma" onClick={abrir} className="mb-3 inline-flex min-h-11 items-center gap-1.5 !border !border-amber-400 !px-3 !text-amber-300"><IcFisio className="size-5" />{t.dorBotao}</Botao>}
+    {!semBotao && <Botao tipo="fantasma" onClick={abrir} className={CLASSE_BOTAO_EXERCICIO}><IcFisio className="size-5" />{t.dorBotao}</Botao>}
     <AnimatePresence>
       {aberto && <Modal rotulo={t.dorBotao} aoFechar={fechar}>
         <h2 className="mb-1 text-lg font-bold">{t.dorBotao}</h2>

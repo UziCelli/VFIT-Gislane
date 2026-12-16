@@ -3,6 +3,7 @@ import { anilhasPorLado, barraPadrao, CARGA_MAX_BARRA, degrauDasSetas } from '..
 import { IcCalculadora, IcInfo } from '../../icones'
 import { baseDaTroca, estimarNaVariacao, estimarParaReps, variacoesDoMovimento, type SlotCalculadora } from '../../lib/calculadoraCarga'
 import { Botao, campoBase, Modal } from '../../ui'
+import { CLASSE_BOTAO_EXERCICIO } from '../fisio/RelatarDor'
 
 // Calculadora de carga no treino (#426). SÓ ESTIMATIVA: nada aqui grava, preenche ou muda o campo de carga, a dica ou
 // o registro (a carga é do aluno). Os números digitados aqui ficam só nesta janela. Contas em lib/calculadoraCarga.ts.
@@ -158,8 +159,8 @@ export default function BotaoCalculadora(props: PropsCalculadora) {
   const [aberta, setAberta] = useState(false)
   return (
     <>
-      <Botao tipo="fantasma" className="-ml-2 mb-1 inline-flex items-center gap-1.5 !px-2" aria-haspopup="dialog" aria-label={`Calcular carga: ${props.slot.nome}`} onClick={() => setAberta(true)}>
-        <IcCalculadora className="size-4" />Calcular carga
+      <Botao tipo="fantasma" className={CLASSE_BOTAO_EXERCICIO} aria-haspopup="dialog" aria-label={`Calcular carga: ${props.slot.nome}`} onClick={() => setAberta(true)}>
+        <IcCalculadora className="size-5" />Calcular carga
       </Botao>
       {aberta && <Calculadora {...props} aoFechar={() => setAberta(false)} />}
     </>

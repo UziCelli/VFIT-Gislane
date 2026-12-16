@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-16-calculadora-alinhada', // #441; entra no ar com o Publicar desta PR
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Calcular carga mais visível',
+        texto: 'O botão Calcular carga agora tem a mesma cor e o mesmo tamanho do botão de dor, lado a lado no exercício.',
+        onde: 'Treino → exercício → Calcular carga, ao lado de Senti dor.',
+      },
+    ],
+  },
+  {
     id: '2026-12-16-assistente-catalogo-proprio', // #263 (PR #434); entra no ar com o Publicar desta PR (conferir data na publicação)
     data: '2026-12-16',
     notas: [

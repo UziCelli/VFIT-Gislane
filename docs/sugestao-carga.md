@@ -1,0 +1,42 @@
+# Sugestão de carga do coach (#424)
+
+Parte do mecanismo de carga (#421), Fase 2. Código: `src/engine/sugestaoCarga.ts` (regra) e `src/lib/sugestaoCarga.ts`
+(quais check-ins contam). A carga continua sendo do aluno: a sugestão só aparece para o coach, que aceita ou ajusta (#425).
+
+## Regra, em ordem
+
+1. **Check-ins**: das 2 semanas do meso logo antes da semana sugerida. Precisa de frequência × 2, nunca menos de 3. Abaixo: **manter**.
+2. **Outra máquina** no último treino (#262): **manter**.
+3. **Alguma série abaixo das reps do alvo**: **manter**.
+4. **Recuperação** (sono + estresse + cansaço, média dos check-ins): baixa = **manter**; média = sobe no máximo 2,5%; boa = no máximo 5%.
+   Faixas iguais às do resto do app (média/3 abaixo de 2,5 baixa, abaixo de 3,5 média).
+5. **Folga de reps** (tabela de Nuzzo 2023, a mesma do RM do app): perto de 10 reps, 1 rep a mais ≈ 2,4% e 2 reps a mais ≈ 5%.
+   A série mais justa manda. Folga abaixo de 2,5%: **manter**.
+6. **Degraus do equipamento** (setas da Fase 1): a faixa vai do primeiro degrau acima da carga até o último dentro do limite.
+   Se nem o primeiro degrau cabe: **manter**, dizendo o degrau.
+
+## Exemplos (entrada → saída → motivo)
+
+Todos: frequência 3 (precisa de 6 check-ins), alvo 10 reps, barra de 2,5 kg, salvo quando dito.
+
+| # | Entrada | Saída | Motivo |
+|---|---|---|---|
+| 1 | 100 kg, fez 12/12/12; 6 check-ins, recuperação 12/15 | **Subir 2,5% a 5% (102,5 a 105 kg)** | 2 reps de folga; recuperação boa |
+| 2 | Igual ao 1, mas 5 check-ins | **Manter** | Só 5 de 6 check-ins nas últimas 2 semanas |
+| 3 | 100 kg, fez 11/11/11 | **Manter** | 1 rep a mais ≈ 2,4%: sem sobra |
+| 4 | 100 kg, fez 12/12/9 | **Manter** | Ficou abaixo das reps em 1 de 3 séries |
+| 5 | Igual ao 1, recuperação 9/15 | **Subir 2,5% (102,5 kg)** | Recuperação média: no máximo 2,5% |
+| 6 | Igual ao 1, recuperação 7/15 | **Manter** | Recuperação baixa |
+| 7 | Halter 12 kg, fez 12/12/12 | **Manter** | O menor degrau (14 kg, +16,7%) passa do limite de 5% |
+| 8 | Pilha de 5 kg, 60 kg, fez 12/12/12 | **Manter** | O menor degrau (65 kg, +8,3%) passa do limite |
+| 9 | Passo de 1 kg, 100 kg, fez 12/12/12 | **Subir 1% a 5% (101 a 105 kg)** | Degrau pequeno cabe várias vezes |
+| 10 | Último treino em outra máquina | **Manter** | Não mistura máquinas (#262) |
+| 11 | Frequência 1, 3 check-ins | Segue a regra (precisa de 3) | Mínimo de 3 |
+
+## Pontos para o Celli decidir
+
+- **A. Degrau grande** (exemplos 7 e 8): hoje fica em "manter". Alternativa: sugerir o degrau quando a folga de reps for grande (ex.: 3 reps ou mais).
+- **B. Semanas 1 e 2 do meso**: só contam check-ins do mesmo meso, então elas ficam em "manter". Alternativa: usar as últimas semanas do meso anterior.
+- **C. 1 rep a mais** não basta (exemplo 3). Precisa de 2.
+- **D. Recuperação média** limita a 2,5% (exemplo 5).
+- **E. Degrau menor que 2,5%** deixa a faixa começar abaixo de 2,5% (exemplo 9).

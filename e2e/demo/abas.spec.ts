@@ -11,7 +11,7 @@ const ABAS = [
   { rotulo: 'Alunos', titulo: 'Alunos' },
   { rotulo: 'Alertas', titulo: 'Alertas' },
   { rotulo: 'Opiniões', titulo: /Feedbacks|Opiniões/ },
-  { rotulo: 'Guias', titulo: /Consultas|Guias|Métodos/ },
+  { rotulo: 'Guias', titulo: 'Guia de métodos' },
   { rotulo: 'Conta', titulo: /Minha conta|Conta/ },
 ]
 

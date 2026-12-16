@@ -19,8 +19,16 @@ const passoAnima = (desloca: number) => ({
 
 // Passo prático (`pratica`, o aviso de enquanto falta o teste): a ilustração recebe `feito` e só libera o Próximo depois dele.
 // `pronto` diz se o teste já foi feito (ao voltar para o passo, o desenho mostra o teste concluído).
+// `informativo`: a ilustração tem conteúdo que o texto não diz (ex.: a lista de melhorias), então o leitor de tela lê.
 export type Pratica = { feito: () => void; pronto: boolean }
-export type Passo = { rotulo: string; titulo: ReactNode; texto: ReactNode; ilustracao: ReactNode | ((p: Pratica) => ReactNode); pratica?: string }
+export type Passo = {
+  rotulo: string
+  titulo: ReactNode
+  texto: ReactNode
+  ilustracao: ReactNode | ((p: Pratica) => ReactNode)
+  pratica?: string
+  informativo?: boolean
+}
 export type Atalho = { Icone: Icone; texto: string; href: string }
 // Último passo: por padrão é o "Tudo pronto"; as Novidades trocam o texto e o botão (href: o botão leva para a tela).
 export type Fim = { rotulo: string; titulo: string; texto: ReactNode; botao: string; href?: string }
@@ -171,8 +179,8 @@ export default function Onboarding({
               <Pronto id={`onboarding-titulo-${i}`} atalhos={atalhos} sair={sair} fim={fim} testes={praticas} />
             ) : (
               <>
-                {/* O desenho é só enfeite; no passo prático ele é o teste, então fica acessível. */}
-                <div aria-hidden={!p.pratica || undefined}>
+                {/* O desenho é só enfeite; no passo prático ele é o teste e no informativo é conteúdo, então fica acessível. */}
+                <div aria-hidden={!(p.pratica || p.informativo) || undefined}>
                   {typeof p.ilustracao === 'function'
                     ? p.ilustracao({ pronto: feitos.has(i), feito: () => { const n = i; setFeitos((f) => (f.has(n) ? f : new Set(f).add(n))) } })
                     : p.ilustracao}

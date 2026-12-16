@@ -37,4 +37,9 @@ describe('tour das novidades (aluno)', () => {
     expect(desenho(2, false)).toContain('Toque ▲ até 22 kg')
     expect(desenho(2, true)).toContain('Isso! 22 kg')
   })
+
+  it('a lista das outras melhorias fica para o leitor de tela (Codex, #465)', () => {
+    expect(passos.at(-1)!.informativo).toBe(true)
+    expect(passos[0].informativo).toBeUndefined()
+  })
 })

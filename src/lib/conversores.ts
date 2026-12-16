@@ -15,6 +15,8 @@ export type MesoDoc = Omit<Meso, 'divisao' | 'progressao' | 'progressaoExercicio
   divisao: Linhas<Slot>
   progressaoExercicio?: Record<string, Linhas<number | null>>
   progressao: { principais: Linhas<number | null>; auxiliares: Linhas<number | null>; padrao?: Linhas<number | null> }
+  // Dicas de carga do coach (#425): fora do Meso, lidas só por lerDicasCarga (lib/dicaCarga.ts). Desconfiado: unknown.
+  dicasCarga?: unknown
 }
 
 // Documento completo em mesos/{id}, como gravado por salvarMeso.
@@ -27,7 +29,9 @@ const deMapa = <T>(m: Linhas<T>, p: string): T[][] => Object.keys(m).map((_, i) 
 
 // `sessoes` (treinos ajustados no presencial) nunca sai daqui: o editor do meso grava com updateDoc e não pode
 // apagar nem regravar um ajuste feito no celular do coach. Só salvarSessaoEditada/voltarAoPlanejado mexem nelas.
-export function mesoParaDoc({ sessoes: _s, prescricoesRegistradas: _p, prescricoesAnteriores: _a, historicoIncerto: _i, receita, ordens, ...meso }: Meso): MesoDoc {
+// Idem `dicasCarga` (#425): não é do Meso, mas se um objeto chegar com ela, não vai junto (nem para o próximo ciclo,
+// nem para a cópia); só salvarDicaCarga grava.
+export function mesoParaDoc({ sessoes: _s, prescricoesRegistradas: _p, prescricoesAnteriores: _a, historicoIncerto: _i, dicasCarga: _d, receita, ordens, ...meso }: Meso & { dicasCarga?: unknown }): MesoDoc {
   return {
     ...meso,
     // Só com alguma ordem escolhida (#366): o meso demo não pode ter o campo. salvarMeso apaga o que sobrar.

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { collection, doc, query, where, type Timestamp } from 'firebase/firestore'
 import { prescreverSessao } from '../../../engine'
 import { marcarRealizado } from '../../../lib/acoes'
@@ -18,6 +18,10 @@ import SessaoCard from './SessaoCard'
 import SeloEstado from './EstadoTreino'
 import { estadoTreino, resumoSemana, semanaPassada } from './resumoSemana'
 import { maquinaDesconhecida } from '../../../lib/maquinas'
+import { useCheckins } from '../../fisio/useCheckins'
+import { anteriorDe, mesoAnterior } from '../../../lib/fonteAnterior'
+import { sugestaoDoExercicio, type SugestaoDoExercicio } from '../../../lib/sugestaoCarga'
+import { lerDicasCarga } from '../../../lib/dicaCarga'
 
 // Semana do aluno, visão do coach (redesenho de 14/12/2026, regras de hierarquia visual do CODE_STYLE).
 // Ordem: qual semana → quanto do previsto foi feito (um selo por treino, toque leva ao cartão) → os treinos, com a
@@ -36,6 +40,32 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
   const { dados: docsRegistros, pendente, carregando: carregandoRegistros, erro: erroRegistros, cache: registrosEmCache } = useLista<RegistroDocCompleto>(
     query(collection(db, 'registros'), where('mesoId', '==', id)),
   )
+  // Sugestão de carga (#425): check-ins do aluno, mesos dele (para achar o anterior) e os registros do anterior.
+  const alunoId = dados?.alunoId ?? null
+  const { todos: checkins } = useCheckins(alunoId)
+  const { dados: mesosAluno } = useLista<MesoSalvo>(alunoId ? query(collection(db, 'mesos'), where('alunoId', '==', alunoId)) : null)
+  const anteriorId = useMemo(() => (dados ? anteriorDe(id, dados.inicio, mesosAluno)?.id ?? null : null), [dados, id, mesosAluno])
+  const { dados: registrosAnteriores } = useLista<RegistroDocCompleto & { mesoId: string }>(anteriorId ? query(collection(db, 'registros'), where('mesoId', '==', anteriorId)) : null)
+  const diaHoje = diaSP(Date.now())
+  // Por treino e posição do exercício. Só em semana que não é passada (#422) e em treino ainda não feito.
+  const sugestoes = useMemo(() => {
+    if (!dados || carregandoRegistros) return null
+    const agora = new Date()
+    const meso = comPrescricoesRegistradas(comVolta(docParaMeso(dados), docsRegistros, agora), docsRegistros)
+    const alvo = Math.min(Math.max(1, semana), meso.semanas)
+    if (semanaPassada(meso, agora, alvo)) return null
+    // Mesmo plano da tela (semana de volta incluída).
+    const atual = { meso, registros: docsParaRegistros(docsRegistros, meso), reps: docsParaRegistrosReps(docsRegistros), lados: docsParaLados(docsRegistros), pcs: Object.fromEntries(docsRegistros.map((d) => [`${d.semana}-${d.treino}`, lerPc(d.pc)])) }
+    const anterior = mesoAnterior(id, dados.inicio, mesosAluno, registrosAnteriores)
+    const r: Record<number, Record<number, SugestaoDoExercicio | null>> = {}
+    for (let treino = 1; treino <= meso.frequencia; treino++) {
+      if (docsRegistros.some((d) => d.semana === alvo && d.treino === treino && d.realizado)) continue
+      const exs = prescreverSessao(meso, alvo, treino)?.exercicios ?? []
+      r[treino] = Object.fromEntries(exs.map((e) => [e.pos, sugestaoDoExercicio({ atual, mesoId: id, semana: alvo, treino, pos: e.pos, checkins, anterior })]))
+    }
+    return r
+  }, [dados, carregandoRegistros, docsRegistros, semana, id, mesosAluno, registrosAnteriores, checkins, diaHoje]) // eslint-disable-line react-hooks/exhaustive-deps
+  const dicas = useMemo(() => lerDicasCarga(dados?.dicasCarga), [dados])
 
   // Treinos de hoje (dia de São Paulo) desta semana: feito ou em andamento.
   // Carga lançada sem Iniciar é correção: não aparece.
@@ -152,6 +182,8 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
                   estado={estado(treino)}
                   soLeitura={soLeitura}
                   maquinaOculta={maquinaDesconhecida(meso, semanaAtual, treino, tempos[chave])}
+                  sugestoes={sugestoes?.[treino]}
+                  dicas={dicas[chave]}
                   onRealizado={(v) => marcarRealizado(id, dados.alunoId, semanaAtual, treino, v, !!tempos[chave]?.realizadoEm)}
                 />
               </div>

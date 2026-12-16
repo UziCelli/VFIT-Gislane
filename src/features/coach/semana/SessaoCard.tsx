@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import { degrauDasSetas, isometrico, metricasSessao, type Cargas, type Sessao } from '../../../engine'
-import { registrarCarga, registrarCargaLados, salvarNota } from '../../../lib/acoes'
+import { degrauDasSetas, isometrico, metricasSessao, type Cargas, type DicaCarga, type Sessao } from '../../../engine'
+import { registrarCarga, registrarCargaLados, salvarDicaCarga, salvarNota } from '../../../lib/acoes'
+import type { SugestaoDoExercicio } from '../../../lib/sugestaoCarga'
+import SugestaoCarga from './SugestaoCarga'
 import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../../lib/notas'
 import PilulasExercicio, { LinhaMaquina } from '../../catalogo/PilulasExercicio'
 import { duracaoTreino } from '../../../lib/resumo'
@@ -13,6 +15,7 @@ import CampoLados, { BotaoLadosDiferentes } from './CampoLados'
 import SeloEstado from './EstadoTreino'
 import type { EstadoTreino } from './resumoSemana'
 import { doisLados, ladosDiferentes, lerCelula, type CelulaLados } from '../../../lib/lados'
+import { alvoDaDica, dicaValeParaSlot } from '../../../lib/dicaCarga'
 import { IcLixeira, IcRelogio } from '../../../icones'
 
 // Cartão de um treino na semana do coach (redesenho de 14/12/2026). Uma coisa por cartão: as séries de cada exercício,
@@ -95,6 +98,8 @@ export default function SessaoCard({
   estado,
   maquinaOculta = false,
   soLeitura = false,
+  sugestoes,
+  dicas = {},
 }: {
   mesoId: string
   alunoId: string
@@ -112,6 +117,9 @@ export default function SessaoCard({
   estado: EstadoTreino
   maquinaOculta?: boolean // treino registrado sem cópia: a máquina daquele dia é desconhecida (#261)
   soLeitura?: boolean // semana passada (#422): carga do aluno só para ler, sem campos nem "Feito"
+  // Sugestão de carga por posição do exercício (#425); sem o campo, a sugestão não aparece (semana passada, treino feito).
+  sugestoes?: Record<number, SugestaoDoExercicio | null>
+  dicas?: Record<string, DicaCarga> // dicas já gravadas deste treino, por slotId
 }) {
   const [edAberto, setEdAberto] = useState<Record<string, boolean>>({}) // "lados diferentes" aberto, por exercício
   const m = metricasSessao(sessao, cargas, reps)
@@ -226,6 +234,19 @@ export default function SessaoCard({
                   )}
                 </div>
               </div>
+
+              {sugestoes && !soLeitura && !iso && e.n > 0 && (
+                <SugestaoCarga
+                  nome={nome}
+                  resultado={sugestoes[e.pos] ?? null}
+                  dica={dicaValeParaSlot(dicas[id], e.slot)}
+                  n={e.n}
+                  dois={dois}
+                  alvo={alvoDaDica(e.slot)}
+                  passo={passo}
+                  onSalvar={(d) => void salvarDicaCarga(mesoId, sessao.semana, sessao.treino, id, d).catch(() => {})}
+                />
+              )}
 
               <div data-campos-serie className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
                 {Array.from({ length: e.n }, (_, k) => celula(k, `S${k + 1}`))}

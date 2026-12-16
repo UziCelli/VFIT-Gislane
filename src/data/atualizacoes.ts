@@ -6,6 +6,23 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-16-dica-carga', // #425; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Sugestão de carga',
+        texto: 'Nas próximas semanas, cada exercício mostra manter ou subir, com o motivo (reps feitas e check-ins). Toque em Usar ou ajuste com ▲▼: o aluno vê como dica.',
+        onde: 'Ficha do aluno → Ver e editar a semana → próxima semana → embaixo do exercício.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Dica de carga do coach',
+        texto: 'Alguns exercícios mostram “Coach sugeriu X kg”. É só dica: o campo fica vazio e você anota o que fez.',
+      },
+    ],
+  },
+  {
     id: '2026-12-16-setas-carga', // #423; entra no ar com o Publicar desta PR (conferir data na publicação)
     data: '2026-12-16',
     notas: [

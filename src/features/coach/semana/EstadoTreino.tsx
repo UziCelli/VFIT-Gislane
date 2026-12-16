@@ -6,6 +6,7 @@ const ESTILO: Record<EstadoTreino, { simbolo: string; texto: string; chip: strin
   feito: { simbolo: '✓', texto: 'Feito', chip: 'bg-emerald-500/15 text-emerald-300' },
   treinando: { simbolo: '●', texto: 'Treinando hoje', chip: 'bg-amber-500/15 text-amber-200' },
   aFazer: { simbolo: '○', texto: 'A fazer', chip: 'bg-slate-800 text-slate-300' },
+  naoFeito: { simbolo: '–', texto: 'Não feito', chip: 'bg-slate-800 text-slate-400' },
 }
 
 export default function SeloEstado({ estado }: { estado: EstadoTreino }) {

@@ -24,4 +24,13 @@ describe('Firestore no Worker', () => {
     const verificacoes = corpo!.writes.filter((w) => w.verify).map((w) => [w.verify!.split('/documents/')[1], w.currentDocument])
     expect(verificacoes).toEqual([['usuarios/aluno', { exists: true }], ['registros/a', { updateTime: 'v2' }], ['registros/b', { exists: false }]])
   })
+  it('edição só troca os campos enviados: a dica de carga do coach (#425) e as sessões ficam no documento', async () => {
+    let corpo: { writes: { updateMask?: { fieldPaths: string[] } }[] } | undefined
+    const buscar = (async (_u: string, i?: RequestInit) => { corpo = JSON.parse(String(i?.body)); return Response.json({}) }) as typeof fetch
+    await new Firestore('p', 't', buscar).gravarMeso('ciclo', { nome: 'Ciclo', pausaS: 50 }, 'v1')
+    const campos = corpo!.writes[0].updateMask!.fieldPaths
+    expect(campos).toContain('pausaS')
+    expect(campos).not.toContain('dicasCarga')
+    expect(campos).not.toContain('sessoes')
+  })
 })

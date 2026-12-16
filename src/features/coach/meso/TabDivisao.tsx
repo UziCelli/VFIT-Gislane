@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { MAX_EXERCICIOS_TREINO, type Meso, type Registros, type Slot } from '../../../engine'
+import { degrauDasSetas, MAX_EXERCICIOS_TREINO, OPCOES_PASSO_KG, rotuloDegrau, type Meso, type Registros, type Slot } from '../../../engine'
 import { Aviso, Botao, campoBase, Cartao, Msg } from '../../../ui'
 import CampoExercicio from './CampoExercicio'
 import { maquinaUnica } from '../../../lib/academias'
@@ -210,6 +210,18 @@ export default function TabDivisao({
     onAtualizar({ divisao })
   }
 
+  // Passo das setinhas ▲▼ da carga (#423): vazio = padrão do equipamento (remove o campo).
+  function mudarPasso(t: number, p: number, v: string) {
+    const slot = meso.divisao[t - 1]?.[p - 1]
+    if (!slot) return
+    const n = v === '' ? undefined : Number(v)
+    if (n === slot.passoKg) return
+    const { passoKg: _, ...resto } = slot
+    const divisao = [...meso.divisao]
+    divisao[t - 1] = meso.divisao[t - 1].map((x, i) => (i === p - 1 ? (n === undefined ? resto : { ...resto, passoKg: n }) : x))
+    onAtualizar({ divisao })
+  }
+
   // Máquina do exercício (#261): vale para as próximas vezes que o aluno abrir o treino. Treino já iniciado guarda a
   // própria cópia (prescricaoRegistrada), então trocar aqui não muda o histórico.
   function mudarMaquina(t: number, p: number, m: MaquinaTreino | null) {
@@ -303,6 +315,20 @@ export default function TabDivisao({
                     <label className="flex min-h-11 items-center gap-2 text-xs text-slate-400">
                       <input type="checkbox" checked={doisLados(slot)} onChange={(e) => mudarLados(t, p, e.target.checked)} className="size-5" />
                       2 lados (2 halteres / articulado)
+                    </label>
+                    <label className="flex min-h-11 items-center gap-1 text-xs text-slate-400">
+                      Setas ▲▼
+                      <select
+                        aria-label={`Passo das setas da carga, posição ${p}`}
+                        value={slot.passoKg ?? ''}
+                        onChange={(e) => mudarPasso(t, p, e.target.value)}
+                        className={`${campoBase} min-h-11 px-1 text-xs`}
+                      >
+                        <option value="">Padrão ({rotuloDegrau(degrauDasSetas({ nome: slot.nome, maquina: slot.maquina }, doisLados(slot)))})</option>
+                        {OPCOES_PASSO_KG.map((kg) => (
+                          <option key={kg} value={kg}>{kg.toLocaleString('pt-BR')} kg</option>
+                        ))}
+                      </select>
                     </label>
                     <button type="button" aria-label={`Excluir exercício, posição ${p}`} onClick={() => commit(t, p, '')} className="min-h-11 shrink-0 px-2 text-xs text-slate-500 hover:text-red-400">
                       Excluir

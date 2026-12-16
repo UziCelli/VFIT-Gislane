@@ -5,6 +5,8 @@ import { IcCheck } from '../../../icones'
 import { cargaSuspeita } from '../../../lib/conferirCarga'
 import { fmt } from './format'
 import { mexe } from '../../../ui'
+import { proximaCarga, rotuloDegrau, type Degrau } from '../../../engine'
+import { useModoCarga } from './modoCarga'
 
 // Próximo campo de série do mesmo exercício (ordem da tela: carga, reps, próxima série). Só campos com `proximo`.
 function campoSeguinte(campo: HTMLInputElement) {
@@ -14,6 +16,9 @@ function campoSeguinte(campo: HTMLInputElement) {
 
 // Input de carga (kg): grava no blur/Enter, sem esperar confirmação do servidor (offline-first).
 // Com `proximo`, o Enter do teclado ("Próximo") grava e pula para o campo seguinte da série.
+// Com `passo` (#423), tocar no campo abre setinhas ▲▼ no lugar do teclado (campo só leitura no toque); "Digitar números" troca
+// para o teclado (escolha do aparelho, ver modoCarga.ts). As setas só mudam o campo: grava ao sair, como digitar.
+// Foco sem toque (Tab, Enter "Próximo", teste automático) não abre as setas: digitar continua valendo.
 export default function LoadInput({
   valor,
   placeholder,
@@ -24,7 +29,9 @@ export default function LoadInput({
   referencia,
   proximo = false,
   aoConferir,
+  passo,
 }: {
+  passo?: Degrau | null
   aoConferir?: (pendente: boolean) => void // avisa quando o "Confere?" abre ou fecha (o cartão não recolhe com ele aberto, #370)
   proximo?: boolean
   ariaLabel?: string
@@ -36,6 +43,11 @@ export default function LoadInput({
   className?: string
 }) {
   const [salvo, setSalvo] = useState(false)
+  const [modo, setModo] = useModoCarga()
+  const setas = !!passo && modo === 'setas'
+  const [aberto, setAberto] = useState(false) // setinhas abertas (só com o campo em foco)
+  const [rascunho, setRascunho] = useState<number | null>(null) // número mostrado nas setas
+  const tocou = useRef(false) // o foco veio de um toque no campo
   const [conferir, setConferir] = useState<number | null>(null) // valor digitado bem fora da referência, esperando 1 toque
   const campoRef = useRef<HTMLInputElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -93,6 +105,21 @@ export default function LoadInput({
     pularBlur.current = false
   }
   const chave = String(valor ?? 'vazio')
+  const lerCampo = (): number | null => {
+    const t = campoRef.current?.value.trim().replace(',', '.') ?? ''
+    return t !== '' && /^(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : null
+  }
+  const base = referencia ?? (typeof placeholder === 'number' ? placeholder : null)
+  const andar = (dir: 1 | -1) => {
+    const campo = campoRef.current
+    if (!campo || !passo) return
+    const novo = proximaCarga(passo, lerCampo(), dir, base)
+    if (novo == null) return
+    campo.value = String(novo)
+    setRascunho(novo)
+    setConferir(null)
+  }
+  const segura = (e: { preventDefault(): void }) => e.preventDefault() // botão das setas não tira o foco do campo
   return (
     <div className={`relative ${className}`}>
     <input
@@ -107,15 +134,28 @@ export default function LoadInput({
       defaultValue={valor ?? ''}
       disabled={disabled}
       placeholder={placeholder == null ? undefined : String(placeholder)}
+      onPointerDown={(e) => {
+        // Toque com setas: o campo fica só leitura antes do foco, e o celular não abre o teclado (as setas abrem no lugar).
+        if (!setas || disabled) return
+        tocou.current = true
+        e.currentTarget.readOnly = true
+      }}
       onFocus={(e) => {
         chaveFoco.current = chave
         aoFocar.current = { valor, texto: e.target.value }
         setFocado(true)
         setConferir(null)
+        if (setas && tocou.current) {
+          setRascunho(lerCampo())
+          setAberto(true)
+        }
+        tocou.current = false
       }}
       onChange={() => setConferir(null)}
       onBlur={(e) => {
         setFocado(false)
+        setAberto(false)
+        e.target.readOnly = false
         if (!pularBlur.current) commit(e.target)
       }}
       onKeyDown={(e) => {
@@ -126,6 +166,53 @@ export default function LoadInput({
       }}
       className={`min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-1 py-1 text-center font-display text-base font-bold text-slate-100 outline-none focus:border-marca-500 disabled:opacity-50`}
     />
+    {setas && aberto && focado && passo && !disabled && conferir == null && (
+      // Acima do campo: não cobre a série de baixo, que é o próximo toque.
+      <div role="group" aria-label="Ajustar carga com setas" className="absolute bottom-full left-1/2 z-30 mb-1 w-56 -translate-x-1/2 rounded-xl border border-slate-600 bg-slate-900 p-2 shadow-lg">
+        <div className="flex items-center justify-between gap-2">
+          <button type="button" aria-label="Diminuir carga" onPointerDown={segura} onClick={() => andar(-1)} className="flex size-11 items-center justify-center rounded-lg bg-slate-800 text-lg font-bold text-slate-100 hover:bg-slate-700">▼</button>
+          <output aria-live="polite" className="min-w-0 flex-1 text-center font-display text-2xl font-bold tabular-nums text-slate-100">
+            {rascunho == null ? '—' : fmt(rascunho)}<span className="ml-1 text-xs font-normal text-slate-400">kg</span>
+          </output>
+          <button type="button" aria-label="Aumentar carga" onPointerDown={segura} onClick={() => andar(1)} className="flex size-11 items-center justify-center rounded-lg bg-slate-800 text-lg font-bold text-slate-100 hover:bg-slate-700">▲</button>
+        </div>
+        <p className="mt-1 text-center text-xs text-slate-400">de {rotuloDegrau(passo)} em {rotuloDegrau(passo)}</p>
+        <div className="mt-2 flex gap-2">
+          <button
+            type="button"
+            onPointerDown={segura}
+            onClick={() => {
+              const campo = campoRef.current
+              setModo('teclado')
+              setAberto(false)
+              // Reabre o foco sem o "só leitura": o celular mostra o teclado de números.
+              if (campo) campo.readOnly = false
+              requestAnimationFrame(() => { campo?.blur(); campo?.focus() })
+            }}
+            className="min-h-11 flex-1 rounded-lg border border-slate-600 px-2 text-xs font-semibold text-slate-200"
+          >
+            Digitar números
+          </button>
+          <button type="button" onPointerDown={segura} onClick={() => campoRef.current?.blur()} className="min-h-11 flex-1 rounded-lg bg-marca-500 px-2 text-sm font-semibold text-white">
+            OK
+          </button>
+        </div>
+      </div>
+    )}
+    {passo && !setas && focado && !disabled && conferir == null && (
+      <button
+        type="button"
+        onPointerDown={segura}
+        onClick={() => {
+          setModo('setas')
+          setRascunho(lerCampo())
+          setAberto(true)
+        }}
+        className="absolute bottom-full left-1/2 z-20 mb-1 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-lg border border-slate-600 bg-slate-900 px-3 text-xs font-semibold text-slate-200 shadow-lg"
+      >
+        ▲▼ Usar setas
+      </button>
+    )}
     {conferir != null && !disabled && (
       <div role="alert" className="absolute left-0 top-full z-20 mt-1 w-44 rounded-lg border border-amber-500/60 bg-slate-900 p-2 text-left text-xs text-slate-200 shadow-lg">
         <p>Confere? {fmt(conferir)} kg está bem diferente de {referencia != null ? fmt(referencia) : '—'} kg.</p>

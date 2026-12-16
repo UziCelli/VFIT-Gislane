@@ -3,7 +3,7 @@ import { collection, doc, query, where } from 'firebase/firestore'
 import { AnimatePresence, animate, m, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
 import { contagem, elastico, saida, suave } from '../../movimento'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
-import { ALVO_ABERTO, cargaDoDrop, copiaVazia, mecanicaMetodo, serieDoDrop, isometrico, mecanicasDoExercicio, metricasSessao, metodosDaSessao, partesDoExercicio, prescreverSessao, type Cargas, type ExercicioPrescrito, type Meso, type Metodo, type PartesSerie } from '../../engine'
+import { ALVO_ABERTO, cargaDoDrop, copiaVazia, degrauDasSetas, mecanicaMetodo, serieDoDrop, isometrico, mecanicasDoExercicio, metricasSessao, metodosDaSessao, partesDoExercicio, prescreverSessao, type Cargas, type ExercicioPrescrito, type Meso, type Metodo, type PartesSerie } from '../../engine'
 import { COR_METODO, METODOS, metodoDoRotulo } from '../../data/metodos'
 import { limparTreino, marcarTreino } from '../../lib/inatividade'
 import { chaveIsometria, descreverCronometro, ehIsometria, lerChaveIsometria, mmss, useContagemDescanso, useDescanso, type ContagemDescanso } from '../../lib/descanso'
@@ -660,6 +660,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
   const gc = grupo ? COR_METODO[grupo.metodo] : undefined
   const frac = fracaoPC(e.slot.nome)
   const dois = doisLados(e.slot)
+  const passo = degrauDasSetas(e.slot, dois) // setinhas ▲▼ da carga (#423); em 2 lados, o degrau de um lado
   const celula = (k: number) => lerCelula(colunasCargas[k], colunasLados[k], corpo)
   const ed = dois && (edAberto || ladosDiferentes(colunasCargas.map((_, k) => celula(k))))
   const gravaPc = (kg: number) => {
@@ -891,6 +892,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
               {dois ? (
                 <CampoLados
                   className="min-w-0"
+                  passo={passo}
                   proximo
                   disabled={travado}
                   cel={celula(k)}
@@ -908,6 +910,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
               ) : (
                 <LoadInput
                   className="w-full min-w-0"
+                  passo={passo}
                   proximo
                   disabled={travado}
                   ariaLabel={mini ? `Carga da ${rotuloCol}: ${e.slot.nome}` : undefined}

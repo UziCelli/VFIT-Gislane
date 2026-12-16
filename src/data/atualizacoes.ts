@@ -6,6 +6,23 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-16-setas-carga', // #423; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['aluno'],
+        titulo: 'Setinhas para anotar a carga',
+        texto: 'Toque no campo de carga e use ▲▼ para subir ou descer no peso que existe no aparelho (barra de 2,5 em 2,5 kg, halter de 1 em 1 kg até 10 kg, polia de 2,5 kg, máquina de placas de 5 kg). Prefere digitar? Toque em Digitar números.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Setinhas na carga e passo por exercício',
+        texto: 'O campo de carga abre setinhas ▲▼ no lugar do teclado, com o passo do equipamento. Você pode mudar o passo de um exercício.',
+        onde: 'Ficha do aluno → Editar treino → Divisão → Setas ▲▼ embaixo do exercício.',
+      },
+    ],
+  },
+  {
     id: '2026-12-15-presencial-encerrar', // presencial em dupla: Encerrar e Minimizar sem loop; data conferir na publicação
     data: '2026-12-15',
     notas: [

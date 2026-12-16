@@ -36,6 +36,19 @@ describe('prescrições do conector', () => {
     expect(fs.gravarMeso.mock.calls[0][2]).toBe(documento.updateTime)
     await expect(prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', meso: { ...m, inicio: '2026-11-02' } }, agora)).rejects.toThrow('offline')
   })
+  it('meso com dica de carga do coach (#425) continua editável e a dica não vai na gravação (fica no documento)', async () => {
+    const fs = banco()
+    const comDica = { ...documento, dados: { ...documento.dados, dicasCarga: { '2-1': { x: { kg: [102.5], aceitou: true } } } } }
+    fs.doc.mockImplementation(async (p: string) => p === 'usuarios/aluno' ? { id: 'aluno', dados: { papel: 'aluno' } } : p === 'mesos/ciclo' ? comDica : null)
+    const m = { ...mesoPadrao(), inicio: '2026-11-01', pausaS: 45 }
+    for (const entrada of [{ meso: m }, { alteracoes: [{ tipo: 'configurar' as const, pausaS: 50 }] }]) {
+      fs.gravarMeso.mockClear()
+      const p = await prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', ...entrada }, agora)
+      expect(p.dados).not.toHaveProperty('dicasCarga')
+      await salvarPrescricao(fs as unknown as Firestore, p, 'dica', agora)
+      expect(fs.gravarMeso.mock.calls[0][1]).not.toHaveProperty('dicasCarga')
+    }
+  })
   it('recusa dados inesperados e retorna resultado idempotente', async () => {
     expect(entradaPrescricaoSchema.safeParse({ acao: 'criar', alunoId: 'aluno', cargas: {} }).success).toBe(false)
     const fs = banco()

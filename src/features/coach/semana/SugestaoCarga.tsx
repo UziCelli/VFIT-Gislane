@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Degrau, DicaCarga } from '../../../engine'
+import type { AlvoDica, Degrau, DicaCarga } from '../../../engine'
 import { dicaDaSugestao, kgDaDica, mesmaDica } from '../../../lib/dicaCarga'
 import type { SugestaoDoExercicio } from '../../../lib/sugestaoCarga'
 import LoadInput from './LoadInput'
@@ -18,6 +18,7 @@ export default function SugestaoCarga({
   dica,
   n,
   dois,
+  alvo,
   passo,
   onSalvar,
 }: {
@@ -26,11 +27,12 @@ export default function SugestaoCarga({
   dica: DicaCarga | null // já gravada para o aluno
   n: number // séries do exercício nesta semana
   dois: boolean // kg em cada lado
+  alvo: AlvoDica // o exercício como está agora (vai junto com a dica)
   passo: Degrau // setinhas (de um lado, em 2 lados)
   onSalvar: (dica: DicaCarga | null) => void
 }) {
   const [ajustando, setAjustando] = useState(false)
-  const sugerida = resultado ? dicaDaSugestao(resultado.sugestao, resultado.base, n, dois) : null
+  const sugerida = resultado ? dicaDaSugestao(resultado.sugestao, resultado.base, n, alvo) : null
   if (!sugerida && !dica) return null
   const s = resultado?.sugestao
   const texto = s ? (s.tipo === 'subir' ? s.texto : `Manter · ${s.texto}`) : null
@@ -39,7 +41,7 @@ export default function SugestaoCarga({
   const gravarSerie = (k: number) => (v: number | null) => {
     if (v == null || !(v > 0)) return // vazio não apaga: para tirar a dica, "Tirar"
     const kg = atual.map((x, i) => (i === k ? v : x))
-    onSalvar({ kg, aceitou: !!sugerida && mesmaDica(kg, sugerida.kg), doisLados: dois })
+    onSalvar({ kg, aceitou: !!sugerida && mesmaDica(kg, sugerida.kg), ...alvo })
   }
   const usar = sugerida && (new Set(sugerida.kg).size === 1 ? `Usar ${kgDaDica(sugerida.kg.slice(0, 1), false)}` : 'Usar a sugestão')
 

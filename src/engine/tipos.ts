@@ -160,12 +160,17 @@ export interface Sessao {
 // Dica de carga do coach para o aluno (#425). Fica em mesos/{id}.dicasCarga, FORA do tipo Meso (não é prescrição: o
 // editor do meso e o conector nunca a leem, gravam ou copiam; só salvarDicaCarga mexe). Chave `${semana}-${treino}` ->
 // slotId -> dica. `kg`: um número por série; em 2 lados, o kg de CADA lado (mesmo número nos dois). `aceitou`: o coach
-// usou a sugestão sem mudar. `doisLados`: a modalidade do exercício quando o coach gravou; se o exercício mudar entre
-// 1 e 2 lados, a dica deixa de valer (100 kg no total não vira 100 kg em cada lado sem o coach ver de novo).
+// usou a sugestão sem mudar. `exercicio`, `maquina` (ref, null = sem máquina) e `doisLados`: o exercício como estava
+// quando o coach gravou; se o coach trocar o exercício, a máquina ou a modalidade de lados no mesmo slot, a dica deixa de
+// valer (100 kg numa máquina não vira 100 kg em outra, nem 100 kg no total vira 100 kg em cada lado) até gravar de novo.
 // É só texto para o aluno: nunca preenche o campo de carga nem vira registro.
-export interface DicaCarga {
+export interface AlvoDica {
+  exercicio: string
+  maquina: string | null
+  doisLados: boolean
+}
+export interface DicaCarga extends AlvoDica {
   kg: number[]
   aceitou: boolean
-  doisLados: boolean
 }
 export type DicasCarga = Record<string /* `${semana}-${treino}` */, Record<string /* slotId */, DicaCarga>>

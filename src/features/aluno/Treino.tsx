@@ -1420,7 +1420,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               colunasLados={ladosFeitos[chave]?.[slot] ?? SEM}
               ok={okDia[slot] ?? SEM_OK}
               reaberto={!!reabertos[chaveReaberto(slot)]}
-              dicaCoach={((d) => (d ? textoDica(d, doisLados(e.slot)) : ''))(dicaDe(dicas, semana, treino, slot, doisLados(e.slot)))}
+              dicaCoach={((d) => (d ? textoDica(d, doisLados(e.slot)) : ''))(dicaDe(dicas, semana, treino, e.slot))}
               anterior={cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, estimarRm ? repsFeitas : undefined, { anterior: estimarRm ? fonteAnterior : null, modelos: estimarRm ? modelosRm : null })} // só o extra, com o corpo do registro de origem
               corpo={corpo}
               auto={auto}

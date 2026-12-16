@@ -2,7 +2,8 @@
 // O coach aceita ou ajusta a sugestão (engine/sugestaoCarga.ts) na semana futura e isso vira uma DICA em
 // mesos/{id}.dicasCarga (gravada por salvarDicaCarga, lib/acoes.ts). Regra firme do Celli: a carga é do aluno. A dica é
 // só a linha "Coach sugeriu X kg"; o campo de carga continua em branco e nada aqui grava registro.
-import type { DicaCarga, DicasCarga, SugestaoCarga } from '../engine'
+import type { AlvoDica, DicaCarga, DicasCarga, Slot, SugestaoCarga } from '../engine'
+import { doisLados } from './lados'
 
 export const MAX_SERIES_DICA = 6
 export const MAX_KG_DICA = 500
@@ -20,29 +21,38 @@ export function lerDicasCarga(v: unknown): DicasCarga {
     for (const [slotId, d] of Object.entries(porSlot)) {
       if (!slotId || slotId.length > 128 || !ehObj(d) || !Array.isArray(d.kg)) continue
       if (d.kg.length < 1 || d.kg.length > MAX_SERIES_DICA || !d.kg.every(kgOk)) continue
-      ;(r[chave] ??= {})[slotId] = { kg: [...d.kg], aceitou: d.aceitou === true, doisLados: d.doisLados === true }
+      if (typeof d.exercicio !== 'string' || !(d.maquina === null || typeof d.maquina === 'string')) continue // sem alvo: não se sabe para qual exercício
+      ;(r[chave] ??= {})[slotId] = { kg: [...d.kg], aceitou: d.aceitou === true, exercicio: d.exercicio, maquina: d.maquina, doisLados: d.doisLados === true }
     }
   }
   return r
 }
 
-// Dica do exercício, só se foi gravada na mesma modalidade (1 ou 2 lados) que o exercício tem agora.
-export function dicaDe(dicas: DicasCarga, semana: number, treino: number, slotId: string, doisLados: boolean): DicaCarga | null {
-  const d = dicas[`${semana}-${treino}`]?.[slotId]
-  return d && d.doisLados === doisLados ? d : null
+// O exercício como está agora (nome, máquina e lados), para gravar com a dica e conferir na leitura.
+export const alvoDaDica = (slot: Pick<Slot, 'nome' | 'doisLados' | 'maquina'>): AlvoDica =>
+  ({ exercicio: slot.nome.trim(), maquina: slot.maquina?.ref ?? null, doisLados: doisLados(slot) })
+
+// A dica gravada vale para este exercício? Só com o mesmo exercício, a mesma máquina e a mesma modalidade de lados.
+export const dicaValeParaSlot = (d: DicaCarga | null | undefined, slot: Pick<Slot, 'nome' | 'doisLados' | 'maquina'>): DicaCarga | null => {
+  if (!d) return null
+  const a = alvoDaDica(slot)
+  return d.exercicio === a.exercicio && d.maquina === a.maquina && d.doisLados === a.doisLados ? d : null
 }
+
+export const dicaDe = (dicas: DicasCarga, semana: number, treino: number, slot: Pick<Slot, 'slotId' | 'nome' | 'doisLados' | 'maquina'>): DicaCarga | null =>
+  dicaValeParaSlot(dicas[`${semana}-${treino}`]?.[slot.slotId], slot)
 
 const arred = (x: number) => Math.round(x * 1000) / 1000
 
 // Dica a partir da sugestão: UM número por série (nunca a faixa). Subir: o `de` (primeiro degrau) de cada série. Manter:
 // a carga de cada série do último treino (`base`). `n` = séries da semana sugerida (até 6); série a mais que a base
 // repete a última. Sem número válido: null.
-export function dicaDaSugestao(s: SugestaoCarga, base: readonly number[], n: number, doisLados: boolean): DicaCarga | null {
+export function dicaDaSugestao(s: SugestaoCarga, base: readonly number[], n: number, alvo: AlvoDica): DicaCarga | null {
   const fonte = s.tipo === 'subir' ? s.series.map((x) => x.de) : [...base]
   const validos = fonte.filter(kgOk)
   if (!validos.length || validos.length !== fonte.length) return null
   const total = Math.min(MAX_SERIES_DICA, Math.max(1, n))
-  return { kg: Array.from({ length: total }, (_, k) => arred(fonte[Math.min(k, fonte.length - 1)])), aceitou: true, doisLados }
+  return { kg: Array.from({ length: total }, (_, k) => arred(fonte[Math.min(k, fonte.length - 1)])), aceitou: true, ...alvo }
 }
 
 const kgTexto = (x: number) => x.toLocaleString('pt-BR', { maximumFractionDigits: 3 })

@@ -15,6 +15,7 @@ import CampoLados, { BotaoLadosDiferentes } from './CampoLados'
 import SeloEstado from './EstadoTreino'
 import type { EstadoTreino } from './resumoSemana'
 import { doisLados, ladosDiferentes, lerCelula, type CelulaLados } from '../../../lib/lados'
+import { alvoDaDica, dicaValeParaSlot } from '../../../lib/dicaCarga'
 import { IcLixeira, IcRelogio } from '../../../icones'
 
 // Cartão de um treino na semana do coach (redesenho de 14/12/2026). Uma coisa por cartão: as séries de cada exercício,
@@ -238,9 +239,10 @@ export default function SessaoCard({
                 <SugestaoCarga
                   nome={nome}
                   resultado={sugestoes[e.pos] ?? null}
-                  dica={dicas[id]?.doisLados === dois ? dicas[id] : null}
+                  dica={dicaValeParaSlot(dicas[id], e.slot)}
                   n={e.n}
                   dois={dois}
+                  alvo={alvoDaDica(e.slot)}
                   passo={passo}
                   onSalvar={(d) => void salvarDicaCarga(mesoId, sessao.semana, sessao.treino, id, d).catch(() => {})}
                 />

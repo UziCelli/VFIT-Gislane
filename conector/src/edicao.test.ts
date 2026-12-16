@@ -85,7 +85,8 @@ describe('edição completa pelo MCP', () => {
   it('reordena e substitui sem reaproveitar a identidade nem perder a progressão', () => {
     const base = { ...mesoPadrao(), divisao: [[{ slotId: 'a', nome: 'Supino Reto Barra' }, { slotId: 'b', nome: 'Remada Curvada com Barra' }], [], []], progressaoExercicio: { a: [[12], [12], [12], [12]] } }
     const r = aplicarAlteracoes(base, [{ tipo: 'mover', slotId: 'a' }, { tipo: 'substituir', slotId: 'a', nome: 'Supino Reto Halter' }])
-    expect(r.divisao[0].map((s) => s.nome)).toEqual(['Remada Curvada com Barra', 'Supino Reto Halter'])
+    // Nome antigo resolve para o nome atual, como o painel grava (#263).
+    expect(r.divisao[0].map((s) => s.nome)).toEqual(['Remada Curvada com Barra', 'Supino Reto Halteres'])
     expect(r.divisao[0][1].slotId).not.toBe('a')
     expect(r.progressaoExercicio?.[r.divisao[0][1].slotId]).toEqual([[12], [12], [12], [12]])
   })

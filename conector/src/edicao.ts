@@ -1,5 +1,7 @@
 import { z } from 'zod'
-import { EXERCICIOS, nomesConhecidos } from '../../src/data/catalogo'
+import type { Maquina } from '../../src/lib/maquinas'
+import { REF_MAQUINA } from '../../src/lib/prescricaoSchema'
+import { CatalogoConta, maquinaEscolhida } from './catalogo'
 import { MAX_EXERCICIOS_TREINO, METODOS, emGrupo, isometrico, limparMetodo, linhaIsometrica, linhaPrescrita, migrarProgressao, padraoMetodo, progressaoIsometrica, salvarLinha, totalCerto, type Meso } from '../../src/engine'
 import { moverExercicio, removerExercicio, redimensionar } from '../../src/features/coach/meso/util'
 import { idSchema as id, nomeSchema as nome, metodoCamposSchema, repsSchema } from '../../src/lib/prescricaoSchema'
@@ -16,14 +18,18 @@ export const alteracaoSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('mover'), slotId: id, antesDeSlotId: id.optional(), motivo }).strict(),
   z.object({ tipo: z.literal('prescricao'), slotId: id, semanas, reps: repsSchema.min(1), pausaS: z.number().min(0).max(3600).optional(), doisLados: z.boolean().optional(), motivo }).strict(),
   z.object({ tipo: z.literal('metodo'), slotIds: z.array(id).min(1).max(MAX_EXERCICIOS_TREINO), semanas, metodo: z.enum(METODOS), remover: z.boolean().optional(), escopo: metodoCamposSchema.shape.escopo.optional(), ajustes: dadosMetodo.optional(), motivo }).strict(),
+  z.object({ tipo: z.literal('maquina'), slotId: id, ref: z.string().regex(REF_MAQUINA).nullable().describe('ref de catalogo_exercicios (com alunoId) ou null para tirar a máquina.'), motivo }).strict(),
   z.object({ tipo: z.literal('configurar'), inicio: z.iso.date().optional(), semanas: z.number().int().min(1).max(12).optional(), frequencia: treino.optional(), dias: z.array(z.number().int().min(0).max(6)).max(7).optional(), pausaS: z.number().min(0).max(3600).optional(), pausaPrincipaisS: z.number().min(0).max(3600).optional(), tempoLimiteMin: z.number().int().min(1).max(600).optional(), progressaoPct: z.number().min(0).max(100).optional(), motivo }).strict(),
 ])
 export type Alteracao = z.infer<typeof alteracaoSchema>
-// Aceita o nome atual, o novo (gerado) e os apelidos: o app já grava o nome novo (épico #255).
-const nomes = new Set(EXERCICIOS.flatMap(nomesConhecidos))
+// Catálogo e máquinas da requisição (#263). Sem contexto: só o catálogo base, sem máquinas.
+export type ContextoEdicao = { catalogo: CatalogoConta; maquinas?: readonly Maquina[] }
+const SO_BASE: ContextoEdicao = { catalogo: new CatalogoConta(new Map(), []) }
 const erro = (mensagem: string): never => { throw new ErroConector(mensagem, 'VALIDACAO', 'validacao', false) }
 
-export function aplicarAlteracoes(base: Meso, alteracoes: Alteracao[]): Meso {
+export function aplicarAlteracoes(base: Meso, alteracoes: Alteracao[], ctx: ContextoEdicao = SO_BASE): Meso {
+  // Nome atual, antigo, apelido ou ID: o treino recebe o nome atual (o app já grava o nome novo, épico #255).
+  const escolher = (nome: string) => ctx.catalogo.resolver(nome) ?? erro('Use um exercício do catálogo.')
   let m = structuredClone(migrarProgressao(base))
   const referencias = new Map<string, string>()
   const resolver = (ref: string) => referencias.get(ref) ?? ref
@@ -44,13 +50,13 @@ export function aplicarAlteracoes(base: Meso, alteracoes: Alteracao[]): Meso {
       continue
     }
     if (a.tipo === 'adicionar') {
-      if (!nomes.has(a.nome)) erro('Use um exercício do catálogo.')
+      const escolha = escolher(a.nome)
       if (a.treino > m.frequencia || m.divisao[a.treino - 1].length >= MAX_EXERCICIOS_TREINO) erro(`Treino inválido ou com ${MAX_EXERCICIOS_TREINO} exercícios.`)
       if (a.referencia && (referencias.has(a.referencia) || m.divisao.flat().some((s) => s.slotId === a.referencia))) erro('Referência local repetida.')
       const slotId = crypto.randomUUID()
       const posicaoNova = m.divisao[a.treino - 1].length + 1
       m.metodos = m.metodos.map((x) => x.treino === a.treino && x.exercicio >= posicaoNova ? { ...x, exercicio: x.exercicio + 1 } : x)
-      m.divisao[a.treino - 1].push({ slotId, nome: a.nome })
+      m.divisao[a.treino - 1].push({ slotId, nome: escolha.nome, ...ctx.catalogo.atributos(escolha) })
       if (a.referencia) referencias.set(a.referencia, slotId)
       if (a.antesDeSlotId) {
         const destino = localizar(a.antesDeSlotId)
@@ -80,10 +86,10 @@ export function aplicarAlteracoes(base: Meso, alteracoes: Alteracao[]): Meso {
       m = { ...m, ...moverExercicio(m, t + 1, p + 1, pos + 1) }
     }
     if (a.tipo === 'substituir') {
-      if (!nomes.has(a.nome)) erro('Use um exercício do catálogo.')
-      // A máquina é do exercício antigo (#261): o substituto começa sem ela.
-      const { maquina: _maquina, ...resto } = slot
-      const novo = { ...resto, nome: a.nome, slotId: crypto.randomUUID() }
+      const escolha = escolher(a.nome)
+      // Máquina, lados e resumo são do exercício antigo (#261, #257): o substituto começa só com os dele.
+      const { maquina: _maquina, doisLados: _lados, resumo: _resumo, ...resto } = slot
+      const novo = { ...resto, nome: escolha.nome, slotId: crypto.randomUUID(), ...ctx.catalogo.atributos(escolha) }
       m.divisao[t][p] = novo
       for (const [ref, atual] of referencias) if (atual === slot.slotId) referencias.set(ref, novo.slotId)
       referencias.set(slot.slotId, novo.slotId)
@@ -100,6 +106,11 @@ export function aplicarAlteracoes(base: Meso, alteracoes: Alteracao[]): Meso {
           return limparMetodo(semContagens)
         })
       }
+    }
+    if (a.tipo === 'maquina') {
+      // Só a escolha explícita monta a cópia da máquina, a partir do cadastro da academia do aluno (nunca do pedido).
+      if (a.ref === null) delete slot.maquina
+      else slot.maquina = maquinaEscolhida(ctx.maquinas ?? [], ctx.catalogo.resolver(slot.nome), a.ref) ?? erro('Máquina não disponível para este exercício na academia do aluno.')
     }
     if (a.tipo === 'prescricao') {
       m.progressaoExercicio ??= {}

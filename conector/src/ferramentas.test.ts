@@ -181,9 +181,9 @@ describe('resumirCargas', () => {
 })
 
 describe('catalogo_exercicios', () => {
-  it('nomes por grupo e os métodos', () => {
-    const c = catalogoExercicios()
-    expect(c.grupos[0].exercicios).toContain('Agachamento Livre Barra')
+  it('nomes por grupo e os métodos', async () => {
+    const c = await catalogoExercicios(banco({}).fs)
+    expect(c.grupos?.[0].exercicios).toContain('Agachamento Livre Barra')
     expect(c.metodos).toContain('Rest-pause')
   })
 })

@@ -12,6 +12,7 @@ A autorização OAuth v2 existente continua válida. Concessões antigas de leit
 
 - `verificar_conexao`: renova e verifica o login, identidade/MFA, App Check, papel do coach e leitura do armazenamento de propostas. Não retorna UID nem credenciais. `build` identifica o commit publicado.
 - `ver_mesos(alunoId, mesoId?, incluirPrescricao?)`: resumo por semana, IDs e origem dos exercícios (`divisao`, `troca`, `adicao`, `presencial`, `registrada`). `incluirPrescricao=true` exige `mesoId` e acrescenta configuração completa e `versao`.
+- `catalogo_exercicios(busca?, grupo?, alunoId?)` (#263): o mesmo catálogo que o painel deixa escolher nesta conta (marca): base com os ajustes do coach (`ajustesCatalogo`) e os exercícios cadastrados por ele (`exerciciosProprios`). Sem parâmetros, o formato de sempre: nomes atuais por grupo e os métodos. Com `busca` ou `grupo`: até 40 itens com `id`, nome atual, `nomesAntigos`, equipamento, lateralidade, modo, unidade, carga e `proprio`. Com `alunoId` (validado no servidor): `maquinas` de cada item, só da academia do aluno e só `ref` + nome que o aluno vê (sem local, marca, observações ou id do catálogo).
 - `preparar_treino`: `acao` é `criar`, `proximo` ou `editar`; edição exige `mesoId`. `versao` opcional deve ser copiada da consulta para recusar uma base desatualizada.
 - `preparar_treino` exige `objetivo` (o que o treino busca e por quê); aceita `destaques` (até 5), `motivos` (criar/próximo: slotId ou nome → motivo), `motivo` em cada alteração e `respondeA` (id de uma proposta em `ajustes_pedidos`: a nova guarda `versao` = anterior + 1 e a anterior vira `substituida`). `proximo` também guarda `antes` (meso de origem).
 - `respostas_do_coach`: propostas da conta em `ajustes_pedidos` com o pedido do coach (geral e por exercício).
@@ -21,12 +22,13 @@ Prefira `alteracoes` para pedidos pontuais. Não combine esse campo com `meso` o
 
 | tipo | Parâmetros principais | Efeito |
 |---|---|---|
-| adicionar | treino, nome, referencia?, antesDeSlotId? | UUID novo no servidor; nome do catálogo; fim da divisão por padrão |
-| substituir | slotId, nome | Nova identidade; preserva linhas próprias e sessões registradas |
+| adicionar | treino, nome, referencia?, antesDeSlotId? | UUID novo no servidor; nome atual, antigo ou id do catálogo da conta (grava o nome atual; cadastrado entra com lados e resumo); fim da divisão por padrão |
+| substituir | slotId, nome | Nova identidade; preserva linhas próprias e sessões registradas; não herda máquina, lados nem resumo do anterior |
 | remover | slotId | Retira da divisão e remapeia métodos/trocas |
 | mover | slotId, antesDeSlotId? | Reordena dentro do mesmo treino; sem destino move ao fim |
 | prescricao | slotId, semanas, reps, pausaS?, doisLados? | Altera séries/reps das semanas; pausa e carga por lado pertencem ao slot |
 | metodo | slotIds, semanas, metodo, remover?, escopo?, ajustes? | Aplica/remove método, usando o motor e grupos válidos |
+| maquina | slotId, ref (ou null) | Só escolha explícita: `ref` de `catalogo_exercicios` com `alunoId`; o servidor confere academia e exercício e monta a cópia pelo cadastro; null tira a máquina |
 | configurar | inicio?, semanas?, frequencia?, dias?, pausaS?, pausaPrincipaisS?, tempoLimiteMin?, progressaoPct? | Configuração do ciclo |
 
 `referencia` identifica localmente um exercício recém-adicionado no mesmo lote; operações seguintes podem usá-la como `slotId`. IDs locais devem ser distintos dos IDs existentes. As operações de slot atuam na divisão planejada; trocas/adições semanais podem ser ajustadas pela prescrição completa em `meso`. Mudanças são validadas integralmente: uma operação inválida recusa o lote todo.
@@ -39,7 +41,7 @@ Exemplo com IDs fictícios:
 {"acao":"editar","alunoId":"aluno","mesoId":"ciclo","alteracoes":[{"tipo":"remover","slotId":"face1"},{"tipo":"remover","slotId":"face5"}]}
 ```
 
-`removerSlotIds` continua aceito para compatibilidade. A prescrição completa usa o contrato comum do editor: 1–7 treinos, 1–12 semanas, até 30 exercícios efetivos por sessão (`MAX_EXERCICIOS_TREINO`; eram dez até 15/12/2026) e seis séries. Séries vazias ficam no fim; `[10,null,20]` é recusado. Exercícios legados existentes podem ser mantidos/copiados; identidades não podem ser reaproveitadas para outro exercício. Novos exercícios usam o catálogo.
+`removerSlotIds` continua aceito para compatibilidade. A prescrição completa usa o contrato comum do editor: 1–7 treinos, 1–12 semanas, até 30 exercícios efetivos por sessão (`MAX_EXERCICIOS_TREINO`; eram dez até 15/12/2026) e seis séries. Séries vazias ficam no fim; `[10,null,20]` é recusado. Exercícios legados existentes podem ser mantidos/copiados; identidades não podem ser reaproveitadas para outro exercício. Novos exercícios usam o catálogo da conta (nome atual, antigo ou id; o treino recebe o nome atual). Na prescrição completa, `maquina` e `resumo` enviados no pedido são descartados: exercício que já existia mantém os que tinha; novo entra só com os atributos do cadastro.
 
 No editor, reduzir semanas ou dias retira métodos, trocas e adições do intervalo descartado antes de validar o salvamento. Sessões e cópias históricas permanecem preservadas. O estado “Salvo” aguarda a confirmação da gravação; enquanto ela estiver pendente, outro salvamento e o aviso ao aluno ficam desabilitados.
 

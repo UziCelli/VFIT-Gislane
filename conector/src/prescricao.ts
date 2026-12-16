@@ -1,6 +1,6 @@
 // Prescrições: apenas mesociclos, nunca registros ou sessões presenciais.
 import { z } from 'zod'
-import { EXERCICIOS, nomesConhecidos } from '../../src/data/catalogo'
+import { catalogoDaConta, maquinasDoAluno, type CatalogoConta } from './catalogo'
 import { emGrupo, totalCerto, type Meso } from '../../src/engine'
 import { mesoParaDoc, docParaMeso, type MesoSalvo } from '../../src/lib/conversores'
 import { fimISO } from '../../src/lib/relatorio'
@@ -17,10 +17,30 @@ import { ErroConector, ErroPrescricaoRecusada, type Firestore, type Condicao } f
 
 import { idSchema as id, nomeSchema as nome, mesoSchema } from '../../src/lib/prescricaoSchema'
 import { alteracaoSchema, aplicarAlteracoes } from './edicao'
-export const entradaPrescricaoSchema = z.object({ objetivo: z.string().trim().min(1).max(300).describe('O que este treino busca e por quê (1-2 frases, o coach lê primeiro).').default('Objetivo não informado. Confira a divisão antes de salvar.'), destaques: z.array(z.string().trim().min(1).max(140)).max(5).optional().describe('Até 5 principais decisões, frases curtas.'), motivos: z.record(z.string().min(1).max(128), z.string().trim().min(1).max(200)).optional().refine((m) => !m || Object.keys(m).length <= 70, 'Muitos motivos.').describe('Para criar/proximo: slotId ou nome do exercício -> motivo curto.'), respondeA: z.string().uuid().optional().describe('id da proposta anterior (em ajustes pedidos) que esta nova versão responde.'), acao: z.enum(['criar', 'proximo', 'editar']), alunoId: id, mesoId: id.optional(), nome: nome.optional(), meso: mesoSchema.optional(), versao: z.string().max(100).optional(), alteracoes: z.array(alteracaoSchema).min(1).max(100).optional(), removerSlotIds: z.array(id).min(1).max(70).optional().describe('Somente para acao editar com mesoId: use os slotId de ver_mesos.divisaoPlanejada e omita meso. Remove da divisão preservando registros e sessões.') }).strict().superRefine((v, c) => { if (v.alteracoes && (v.meso || v.removerSlotIds)) c.addIssue({ code: 'custom', message: 'Envie alterações ou mesociclo completo, sem combiná-los.' }); if (v.removerSlotIds && (v.acao !== 'editar' || !v.mesoId || v.meso || new Set(v.removerSlotIds).size !== v.removerSlotIds.length)) c.addIssue({ code: 'custom', message: 'Para remover exercícios informe IDs distintos, em edição, sem enviar outro mesociclo.' }); if (v.acao === 'editar' && !v.mesoId) c.addIssue({ code: 'custom', message: 'Informe mesoId para editar.' }); if (v.acao !== 'editar' && v.mesoId) c.addIssue({ code: 'custom', message: 'mesoId só pode ser usado para editar.' }); if (v.meso && v.acao !== 'editar') { const nomes = new Set(EXERCICIOS.flatMap(nomesConhecidos)); const slots = [...v.meso.divisao.flat(), ...Object.values(v.meso.trocas ?? {}), ...Object.values(v.meso.adicoes ?? {}).flat()]; if (slots.some((s) => !nomes.has(s.nome))) c.addIssue({ code: 'custom', message: 'Use exercícios do catálogo.' }) } })
+export const entradaPrescricaoSchema = z.object({ objetivo: z.string().trim().min(1).max(300).describe('O que este treino busca e por quê (1-2 frases, o coach lê primeiro).').default('Objetivo não informado. Confira a divisão antes de salvar.'), destaques: z.array(z.string().trim().min(1).max(140)).max(5).optional().describe('Até 5 principais decisões, frases curtas.'), motivos: z.record(z.string().min(1).max(128), z.string().trim().min(1).max(200)).optional().refine((m) => !m || Object.keys(m).length <= 70, 'Muitos motivos.').describe('Para criar/proximo: slotId ou nome do exercício -> motivo curto.'), respondeA: z.string().uuid().optional().describe('id da proposta anterior (em ajustes pedidos) que esta nova versão responde.'), acao: z.enum(['criar', 'proximo', 'editar']), alunoId: id, mesoId: id.optional(), nome: nome.optional(), meso: mesoSchema.optional(), versao: z.string().max(100).optional(), alteracoes: z.array(alteracaoSchema).min(1).max(100).optional(), removerSlotIds: z.array(id).min(1).max(70).optional().describe('Somente para acao editar com mesoId: use os slotId de ver_mesos.divisaoPlanejada e omita meso. Remove da divisão preservando registros e sessões.') }).strict().superRefine((v, c) => { if (v.alteracoes && (v.meso || v.removerSlotIds)) c.addIssue({ code: 'custom', message: 'Envie alterações ou mesociclo completo, sem combiná-los.' }); if (v.removerSlotIds && (v.acao !== 'editar' || !v.mesoId || v.meso || new Set(v.removerSlotIds).size !== v.removerSlotIds.length)) c.addIssue({ code: 'custom', message: 'Para remover exercícios informe IDs distintos, em edição, sem enviar outro mesociclo.' }); if (v.acao === 'editar' && !v.mesoId) c.addIssue({ code: 'custom', message: 'Informe mesoId para editar.' }); if (v.acao !== 'editar' && v.mesoId) c.addIssue({ code: 'custom', message: 'mesoId só pode ser usado para editar.' }); })
 export type EntradaPrescricao = z.infer<typeof entradaPrescricaoSchema>
 export type AlteracaoResumo = { tipo: string; slotId?: string; nome?: string; motivo: string }
 export type PropostaPrescricao = { objetivo?: string; destaques?: string[]; motivos?: Record<string, string>; alteracoes?: AlteracaoResumo[]; respondeA?: string; versao?: number; acao: EntradaPrescricao['acao']; alunoId: string; alunoNome: string; mesoId?: string; nome: string; resumo: string; dados: Record<string, unknown>; antes?: Record<string, unknown>; previaDados?: Record<string, unknown>; remocoes?: { slotId: string; nome: string; treino: number; posicao: number }[]; diferencas?: { tipo: 'retirado' | 'incluido'; nome: string; treino: number }[]; avisos?: string[]; esperado?: string; origem?: { id: string; updateTime: string }; criadaEm: number; condicoes?: Condicao[]; sessoesPreservadas?: string[] }
+
+// Mesociclo inteiro vindo do assistente (#263): exercício novo entra pelo catálogo da conta (nome atual e atributos do
+// cadastro); máquina e resumo nunca vêm do pedido. Exercício que já existia mantém a máquina e o resumo que tinha.
+export function normalizarSlots(m: Meso, base: Meso, catalogo: CatalogoConta): Meso {
+  const existentes = new Map([...base.divisao.flat(), ...Object.values(base.trocas ?? {}), ...Object.values(base.adicoes ?? {}).flat()].map((x) => [x.slotId, x]))
+  const ajustar = <T extends Meso['divisao'][number][number]>(s: T): T => {
+    const { maquina: _m, resumo: _r, ...resto } = s
+    const antes = existentes.get(s.slotId)
+    if (antes && antes.nome === s.nome) return { ...resto, ...(antes.maquina && { maquina: antes.maquina }), ...(antes.resumo && { resumo: antes.resumo }) } as T
+    const escolha = catalogo.resolver(s.nome)
+    if (!escolha) throw new ErroConector('Use exercícios do catálogo.', 'VALIDACAO', 'validacao', false)
+    return { ...resto, nome: escolha.nome, ...catalogo.atributos(escolha) } as T
+  }
+  return {
+    ...m,
+    divisao: m.divisao.map((slots) => slots.map(ajustar)),
+    ...(m.trocas && { trocas: Object.fromEntries(Object.entries(m.trocas).map(([k, x]) => [k, ajustar(x)])) }),
+    ...(m.adicoes && { adicoes: Object.fromEntries(Object.entries(m.adicoes).map(([k, xs]) => [k, xs.map(ajustar)])) }),
+  }
+}
 
 export async function prepararPrescricao(fs: Firestore, entrada: EntradaPrescricao, agoraMs: number): Promise<PropostaPrescricao> {
   const analiseEntrada = entradaPrescricaoSchema.safeParse(entrada)
@@ -49,8 +69,12 @@ export async function prepararPrescricao(fs: Firestore, entrada: EntradaPrescric
     const depois = somarDias(fimISO(atual.meso), 1)
     base = { ...atual.meso, polimentos: {}, inicio: depois > hoje ? depois : hoje }; titulo = `Mesociclo ${docs.length + 1}`
   } else { base = { ...mesoPadrao(), inicio: hoje }; titulo = `Mesociclo ${docs.length + 1}` }
+  // Catálogo desta conta (#263): base com ajustes e próprios. Máquinas só se o lote escolhe uma.
+  const catalogo = await catalogoDaConta(fs)
+  const maquinas = e.alteracoes?.some((a) => a.tipo === 'maquina' && a.ref) ? await maquinasDoAluno(fs, e.alunoId) : []
   let escolhido: Meso = e.acao === 'proximo' ? { ...(e.meso ?? base), inicio: base.inicio } : e.meso ?? base
-  if (e.alteracoes) escolhido = aplicarAlteracoes(escolhido, e.alteracoes)
+  if (e.meso) escolhido = normalizarSlots(escolhido, base, catalogo)
+  if (e.alteracoes) escolhido = aplicarAlteracoes(escolhido, e.alteracoes, { catalogo, maquinas })
   const nomeDe = new Map(base.divisao.flat().map((x) => [x.slotId, x.nome]))
   const alteracoes: AlteracaoResumo[] = (e.alteracoes ?? []).flatMap((a) => {
     if (!a.motivo) return []
@@ -94,10 +118,9 @@ export async function prepararPrescricao(fs: Firestore, entrada: EntradaPrescric
     }
   }
   identificar([...base.divisao.flat(), ...Object.values(base.trocas ?? {}), ...Object.values(base.adicoes ?? {}).flat(), ...Object.values(base.sessoes ?? {}).flatMap((s) => s.exercicios), ...Object.values(base.prescricoesRegistradas ?? {}).flatMap((p) => p?.sessao.exercicios.map((e) => e.slot) ?? []), ...Object.values(base.prescricoesAnteriores ?? {}).flatMap((ps) => ps.flatMap((p) => p.sessao.exercicios.map((e) => e.slot)))])
-  const nomesCatalogo = new Set(EXERCICIOS.flatMap(nomesConhecidos))
   const validarIdentidades = () => {
     for (const s of [...escolhido.divisao.flat(), ...Object.values(escolhido.trocas ?? {}), ...Object.values(escolhido.adicoes ?? {}).flat()]) {
-      if ((antigos.has(s.slotId) && antigos.get(s.slotId) !== s.nome) || (!antigos.has(s.slotId) && !nomesCatalogo.has(s.nome))) throw new ErroConector('Use o catálogo e uma identidade nova ao substituir um exercício.', 'VALIDACAO', 'validacao', false)
+      if ((antigos.has(s.slotId) && antigos.get(s.slotId) !== s.nome) || (!antigos.has(s.slotId) && !catalogo.resolver(s.nome))) throw new ErroConector('Use o catálogo e uma identidade nova ao substituir um exercício.', 'VALIDACAO', 'validacao', false)
     }
   }
   validarIdentidades()

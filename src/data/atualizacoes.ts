@@ -6,6 +6,17 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-16-previa-2027', // #457 (PRs #464 e da tela); entra no ar com o Publicar do lote da Calculadora v2 (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['aluno'],
+        titulo: 'Uma prévia de 2027',
+        texto: 'No Início, toque em Uma prévia de 2027 para ver duas ideias para o app no ano que vem: um Início mais direto e um treino com um exercício por vez. São imagens de exemplo, ainda em desenvolvimento.',
+      },
+    ],
+  },
+  {
     id: '2026-12-16-calculadora-alinhada', // #441; entra no ar com o Publicar desta PR
     data: '2026-12-16',
     notas: [

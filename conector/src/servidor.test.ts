@@ -21,6 +21,23 @@ describe('lista de ferramentas MCP', () => {
       await servidor.close()
     }
   })
+  it('catalogo_exercicios continua aceitando chamada sem parâmetros e aceita filtros (#263)', async () => {
+    const pedidos: unknown[] = []
+    const servidor = criarServidor(async (ler) => { pedidos.push(ler); return { content: [{ type: 'text' as const, text: '{}' }] } })
+    const cliente = new Client({ name: 'teste', version: '1.0.0' })
+    const [c, s] = InMemoryTransport.createLinkedPair()
+    await servidor.connect(s)
+    await cliente.connect(c)
+    try {
+      expect((await cliente.callTool({ name: 'catalogo_exercicios', arguments: {} })).isError).toBeFalsy()
+      expect((await cliente.callTool({ name: 'catalogo_exercicios', arguments: { busca: 'supino', alunoId: 'al1' } })).isError).toBeFalsy()
+      expect((await cliente.callTool({ name: 'catalogo_exercicios', arguments: { busca: 'x'.repeat(61) } })).isError).toBe(true)
+      expect(pedidos).toHaveLength(2)
+    } finally {
+      await cliente.close()
+      await servidor.close()
+    }
+  })
   it('verifica a conexão atual sem expor credenciais ou identidade', async () => {
     for (const [props, estado] of [
       [{ refreshToken: 'segredo', uid: 'identidade', writeApproved: true }, 'aprovada'],

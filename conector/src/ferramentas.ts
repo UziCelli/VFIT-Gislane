@@ -12,6 +12,7 @@ import { lerDor } from '../../src/lib/dor'
 import { fimISO } from '../../src/lib/relatorio'
 import { semanaAtual } from '../../src/lib/treino'
 import { ErroConector, type Doc, type Firestore } from './firestore'
+import { catalogoDaConta, maquinasDoAluno, maquinasDoItem } from './catalogo'
 import { Ts } from './rest'
 
 import { comPrescricoesRegistradas } from '../../src/lib/prescricaoRegistrada'
@@ -173,7 +174,15 @@ export async function verMesos(fs: Firestore, alunoId: string, mesoId?: string, 
   })
 }
 
-export const catalogoExercicios = () => ({
-  grupos: catalogo.map((g) => ({ grupo: g.grupo, exercicios: g.exercicios.map((e) => e.nome) })),
-  metodos: [...METODOS],
-})
+// Sem filtro: o formato agrupado de sempre (nomes atuais dos ativos e os próprios desta conta). Com busca/grupo: itens
+// com id e atributos; com alunoId, as máquinas da academia do aluno (ref opaca + rótulo) para escolha explícita.
+export type FiltroCatalogo = { busca?: string; grupo?: string; alunoId?: string }
+const LIMITE_ITENS = 40
+export async function catalogoExercicios(fs: Firestore, filtro: FiltroCatalogo = {}) {
+  const cat = await catalogoDaConta(fs)
+  if (!filtro.busca && !filtro.grupo && !filtro.alunoId) return { grupos: cat.grupos(), metodos: [...METODOS] }
+  const maquinas = filtro.alunoId ? await maquinasDoAluno(fs, filtro.alunoId) : null
+  const achados = cat.buscar(filtro.busca, filtro.grupo)
+  const itens = achados.slice(0, LIMITE_ITENS).map((i) => (maquinas ? { ...i, maquinas: maquinasDoItem(maquinas, i.id) } : i))
+  return { itens, ...(achados.length > LIMITE_ITENS && { aviso: `Mostrando ${LIMITE_ITENS} de ${achados.length}. Refine a busca.` }), metodos: [...METODOS] }
+}

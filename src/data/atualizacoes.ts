@@ -18,6 +18,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: '2026-12-16-assistente-catalogo-proprio', // #263 (PR #434); entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Assistente usa o mesmo catálogo do app',
+        texto: 'O Claude agora enxerga os exercícios que você cadastrou, os ajustes que você fez no catálogo e as máquinas da academia do aluno. Ele só põe uma máquina no treino quando escolhe uma de propósito, e a proposta continua esperando você conferir e confirmar.',
+        onde: 'No Claude, peça um treino para um aluno e confira a proposta que aparece no app.',
+      },
+    ],
+  },
+  {
     id: '2026-12-16-carga-por-maquina', // #262 (PR #433); entra no ar com o Publicar desta PR (conferir data na publicação)
     data: '2026-12-16',
     notas: [

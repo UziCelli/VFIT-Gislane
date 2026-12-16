@@ -68,10 +68,14 @@ function CargaLida({ valor, rotulo }: { valor: string; rotulo: string }) {
   )
 }
 
-// Dois lados em leitura: um número se iguais; "E x · D y" se diferentes; célula antiga (sem lados) pelo número anotado.
+// Carga lida com a precisão anotada (1,25 por lado, plaquinha 0,625): sem o arredondamento de 1 casa do `fmt`.
+const kgLido = (v: number | null) => (v == null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: 3 }))
+
+// Dois lados em leitura: um número se iguais; "E x · D y" se diferentes. Célula antiga (sem lados) é o TOTAL anotado,
+// não um lado: aparece como "total x", para não parecer x em cada lado.
 function textoLados(c: CelulaLados): string {
-  if (c.esq == null) return fmt(c.antigo ?? null)
-  return c.esq === c.dir ? fmt(c.esq) : `E ${fmt(c.esq)} · D ${fmt(c.dir)}`
+  if (c.esq == null) return c.antigo == null ? '—' : `total ${kgLido(c.antigo)}`
+  return c.esq === c.dir ? kgLido(c.esq) : `E ${kgLido(c.esq)} · D ${kgLido(c.dir)}`
 }
 
 export default function SessaoCard({
@@ -176,7 +180,7 @@ export default function SessaoCard({
               <RepsFeitas iso={iso} alvo={e.reps[coluna]} feita={rs[coluna]} />
               <div className="mt-1">
                 {soLeitura ? (
-                  <CargaLida valor={dois ? textoLados(cel(coluna)) : fmt(extra(cs[coluna]))} rotulo={`${nome}, ${rotulo}, carga registrada`} />
+                  <CargaLida valor={dois ? textoLados(cel(coluna)) : kgLido(extra(cs[coluna]))} rotulo={`${nome}, ${rotulo}, carga registrada`} />
                 ) : dois ? (
                   <CampoLados className="w-full" cel={cel(coluna)} ed={!!ed} placeholder={placeholder} onGravar={gravarLados(coluna)} />
                 ) : (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estadoTreino, resumoSemana } from './resumoSemana'
+import { estadoTreino, resumoSemana, semanaPassada } from './resumoSemana'
 
 const sessoes = [
   { treino: 1, exercicios: [{ n: 3 }] },
@@ -31,5 +31,21 @@ describe('estado de cada treino na semana do coach', () => {
     expect(estadoTreino(true)).toBe('feito')
     expect(estadoTreino(false, 'andamento')).toBe('treinando')
     expect(estadoTreino(false)).toBe('aFazer')
+  })
+})
+
+describe('semana passada fica só leitura (#422)', () => {
+  const meso = { inicio: '2026-12-01', semanas: 4 }
+  const dia = (iso: string) => new Date(`${iso}T12:00-03:00`)
+  it('antes da semana em curso é passada; a em curso e as futuras não', () => {
+    const hoje = dia('2026-12-16') // semana 3
+    expect(semanaPassada(meso, hoje, 1)).toBe(true)
+    expect(semanaPassada(meso, hoje, 2)).toBe(true)
+    expect(semanaPassada(meso, hoje, 3)).toBe(false)
+    expect(semanaPassada(meso, hoje, 4)).toBe(false)
+  })
+  it('meso que não começou: nenhuma passada; meso encerrado: todas', () => {
+    expect(semanaPassada(meso, dia('2026-11-20'), 1)).toBe(false)
+    expect(semanaPassada(meso, dia('2027-02-01'), 4)).toBe(true)
   })
 })

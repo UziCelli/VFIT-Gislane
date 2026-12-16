@@ -10,6 +10,7 @@ export type { AnaliseProgressao, FormaProgressao, TipoPolimento } from './volume
 export { metricasExercicio, metricasSessao, metricasSemana, evolucaoExercicio, repsEfetivas, repsParaVolume } from './metricas'
 export type { Passo } from './rm'
 export { passoDoAparelho, passoPorLado, PASSOS } from './passo'
+export { degrauDasSetas, OPCOES_PASSO_KG, proximaCarga, rotuloDegrau, type Degrau } from './setas'
 export { arredondarKg, cargaEquivalente, corrigirDigitacao, fracaoDoRM, LIMITE_DIGITACAO, logDesvio, PASSO_KG, REPS_MAX_ALVO, REPS_MAX_ORIGEM, rmEstimado } from './rm'
 export { ajustarRm, cargaPessoal } from './rmPessoal'
 export { checkinsNecessarios, SUBIR_MAX, SUBIR_MIN, sugerirCarga } from './sugestaoCarga'

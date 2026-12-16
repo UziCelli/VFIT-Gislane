@@ -17,4 +17,9 @@ describe('tour das novidades (aluno)', () => {
     const html = renderToStaticMarkup(<>{passos.at(-1)!.ilustracao}</>)
     expect(html).toContain('Carga em kg ou lb')
   })
+
+  it('a lista das outras melhorias fica para o leitor de tela (Codex, #465)', () => {
+    expect(passos.at(-1)!.informativo).toBe(true)
+    expect(passos[0].informativo).toBeUndefined()
+  })
 })

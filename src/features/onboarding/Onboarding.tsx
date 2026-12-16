@@ -17,7 +17,8 @@ const passoAnima = (desloca: number) => ({
 // Onboarding em tela cheia (aluno e coach, as duas marcas): passos curtos, barra de progresso estilo story,
 // arrastar para os lados, setas do teclado e Esc. Abre 1x por aparelho (chave no localStorage).
 
-export type Passo = { rotulo: string; titulo: ReactNode; texto: ReactNode; ilustracao: ReactNode }
+// `informativo`: a ilustração tem conteúdo que o texto não diz (ex.: a lista de melhorias), então o leitor de tela lê.
+export type Passo = { rotulo: string; titulo: ReactNode; texto: ReactNode; ilustracao: ReactNode; informativo?: boolean }
 export type Atalho = { Icone: Icone; texto: string; href: string }
 // Último passo: por padrão é o "Tudo pronto"; as Novidades trocam o texto e o botão (href: o botão leva para a tela).
 export type Fim = { rotulo: string; titulo: string; texto: ReactNode; botao: string; href?: string }
@@ -163,7 +164,7 @@ export default function Onboarding({
               <Pronto id={`onboarding-titulo-${i}`} atalhos={atalhos} sair={sair} fim={fim} />
             ) : (
               <>
-                <div aria-hidden>{p.ilustracao}</div>
+                <div aria-hidden={!p.informativo || undefined}>{p.ilustracao}</div>
                 <p className="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-marca-300">{p.rotulo}</p>
                 <h2 id={`onboarding-titulo-${i}`} className="mt-1.5 font-display text-[28px] font-extrabold leading-[1.1] text-white">{p.titulo}</h2>
                 <p className="mt-2.5 text-base leading-snug text-slate-200">{p.texto}</p>

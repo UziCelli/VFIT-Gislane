@@ -86,6 +86,7 @@ const outras: Passo = {
   rotulo: 'E mais',
   titulo: 'Outras melhorias',
   texto: 'Não precisa fazer nada: já está funcionando.',
+  informativo: true, // a lista é o conteúdo da tela (Codex, #465)
   ilustracao: (
     <ul className="space-y-1.5 text-left">
       {MELHORIAS.map(({ Icone, titulo, texto }, n) => (
@@ -96,7 +97,7 @@ const outras: Passo = {
           transition={{ delay: 0.05 + n * 0.05 }}
           className="flex items-start gap-2.5 rounded-xl bg-slate-800/80 px-3 py-2"
         >
-          <Icone className="mt-0.5 size-4 shrink-0 text-marca-400" />
+          <Icone aria-hidden className="mt-0.5 size-4 shrink-0 text-marca-400" />
           <span className="text-sm text-white">
             <b className="font-semibold">{titulo}</b>
             {texto && <span className="block text-xs text-slate-400">{texto}</span>}

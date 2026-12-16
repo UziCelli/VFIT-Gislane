@@ -277,7 +277,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 - `alterar-email.mjs`, `backup.mjs` — utilitários admin
 
 ### `.github/workflows/` — CI/CD
-- `ci.yml` — só PR pronto: job `verificar` (typecheck, testes, build, regras, MCP) e, se passar, e2e em 4 partes paralelas (só documentação: passa sem testes)
+- `ci.yml` — só PR pronto: job `verificar` (gitleaks, typecheck, testes, build, regras, MCP) e, se passar, e2e em 2 partes paralelas; num envio novo, o e2e só repete o que pode ter mudado (só documentação: passa sem testes)
 - `push.yml` — publica o Worker `push/` na Cloudflare (push em `push/**` ou manual) e mostra a URL
 - `conector.yml` — publica o Worker `conector/` (mudança em `conector/**`, `push/src/**` ou `src/**`) e confere `/mcp` sem token = 401
 - `deploy.yml` — build e deploy Firebase Hosting; job `deploy` (VFIT) e job `gislane` (separado, com trava no `dist/`, `--project gislane`)
@@ -456,7 +456,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 
 | Workflow | Trigger | O que faz |
 |----------|---------|----------|
-| `ci.yml` | PR pronto | `verificar` (typecheck, testes, build, regras, MCP) + e2e em 4 partes |
+| `ci.yml` | PR pronto | `verificar` (gitleaks, typecheck, testes, build, regras, MCP) + e2e em 2 partes |
 | `deploy.yml` | push main | build + deploy Firebase Hosting |
 | `android.yml` | push com tag `android-*` | gera APK (TWA) |
 | `apk.yml` | dispatch manual | idem |

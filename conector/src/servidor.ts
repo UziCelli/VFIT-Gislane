@@ -28,11 +28,15 @@ export function criarServidor(rodar: Rodar, propostas?: { preparar: (entrada: En
     },
     ({ alunoId, mesoId, incluirPrescricao }) => rodar((fs) => verMesos(fs, alunoId, mesoId, new Date(), incluirPrescricao)),
   )
-  s.registerTool('catalogo_exercicios', { annotations, description: 'Nomes dos exercícios do catálogo (use exatamente estes) e os métodos disponíveis.' }, () => rodar(async () => catalogoExercicios()))
+  s.registerTool('catalogo_exercicios', {
+    annotations,
+    description: 'Exercícios que o coach pode escolher (catálogo e cadastrados por ele) e os métodos. Sem parâmetros: nomes por grupo. Com busca ou grupo: id, nome atual, nomes antigos e atributos (equipamento, lateralidade, modo, unidade, carga). Com alunoId: também as máquinas da academia do aluno (ref e nome) para preparar_treino com alteração maquina. Aceita nome atual, antigo ou id.',
+    inputSchema: z.object({ busca: z.string().trim().min(1).max(60).optional().describe('parte do nome ou id'), grupo: z.string().trim().min(1).max(60).optional(), alunoId: alunoId.optional() }),
+  }, (filtro) => rodar((fs) => catalogoExercicios(fs, filtro ?? {})))
   if (propostas) {
     s.registerTool('preparar_treino', {
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-      description: 'Prepara criação, próximo ciclo ou edição por alteracoes: adicionar, substituir, remover, mover, prescricao, metodo e configurar. Use slotId e versao de ver_mesos; novos exercícios podem usar referencia local no lote. Não combine alteracoes com meso ou removerSlotIds. Sessões registradas e presenciais são preservadas. Nenhum treino é salvo até o coach revisar e confirmar no app. Sempre preencha objetivo (o que o treino busca e por quê); use destaques (até 5 decisões), motivo em cada alteração e motivos (criar/proximo: slotId ou nome do exercício -> motivo). Se o coach disser que respondeu/pediu ajustes, chame respostas_do_coach e prepare a nova versão com respondeA igual ao id da proposta respondida.',
+      description: 'Prepara criação, próximo ciclo ou edição por alteracoes: adicionar, substituir, remover, mover, prescricao, metodo, maquina (ref de catalogo_exercicios com alunoId) e configurar. Exercício pelo nome atual, antigo ou id de catalogo_exercicios. Use slotId e versao de ver_mesos; novos exercícios podem usar referencia local no lote. Não combine alteracoes com meso ou removerSlotIds. Sessões registradas e presenciais são preservadas. Nenhum treino é salvo até o coach revisar e confirmar no app. Sempre preencha objetivo (o que o treino busca e por quê); use destaques (até 5 decisões), motivo em cada alteração e motivos (criar/proximo: slotId ou nome do exercício -> motivo). Se o coach disser que respondeu/pediu ajustes, chame respostas_do_coach e prepare a nova versão com respondeA igual ao id da proposta respondida.',
       inputSchema: entradaPrescricaoSchema,
     }, (entrada) => propostas.preparar(entrada))
     s.registerTool('consultar_proposta', {

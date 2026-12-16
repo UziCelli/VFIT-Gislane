@@ -76,20 +76,25 @@ export const mecanismoDe = (e: Equipamento): Mecanismo => COMO_A_CARGA_ENTRA[e]
 let AJUSTES = new Map<string, Ajuste>()
 let versao = 0 // muda a cada definirAjustes: componentes memorizados a recebem como prop para re-renderizar
 let MESCLADOS = new Map<string, Exercicio>()
+// Parte do ajuste que vale para o exercício (sem globais: o conector usa por requisição). null = nada a aplicar.
+export function ajusteUtil(id: string, aj: Ajuste): Ajuste | null {
+  const base = POR_ID.get(id)
+  if (!base) return null
+  const { equipamento, mecanismo, lateralidade, carga } = aj
+  const usa = base.sufixo ? {} : { equipamento, mecanismo } // equipamento no nome: não troca
+  const util: Ajuste = { ...usa, lateralidade, carga }
+  for (const k of Object.keys(util) as (keyof Ajuste)[]) if (util[k] === undefined) delete util[k]
+  return Object.keys(util).length ? util : null
+}
 export function definirAjustes(lista: Record<string, Ajuste>) {
   AJUSTES = new Map()
   MESCLADOS = new Map()
   versao++
   for (const [id, aj] of Object.entries(lista)) {
-    const base = POR_ID.get(id)
-    if (!base) continue
-    const { equipamento, mecanismo, lateralidade, carga } = aj
-    const usa = base.sufixo ? {} : { equipamento, mecanismo } // equipamento no nome: não troca
-    const util: Ajuste = { ...usa, lateralidade, carga }
-    for (const k of Object.keys(util) as (keyof Ajuste)[]) if (util[k] === undefined) delete util[k]
-    if (!Object.keys(util).length) continue
+    const util = ajusteUtil(id, aj)
+    if (!util) continue
     AJUSTES.set(id, util)
-    MESCLADOS.set(id, { ...base, ...util })
+    MESCLADOS.set(id, { ...POR_ID.get(id)!, ...util })
   }
 }
 export const versaoAjustes = () => versao
@@ -102,6 +107,9 @@ const POR_NOME = new Map(EXERCICIOS.flatMap((e) => [e.nomeCatalogo, e.nome, ...e
 export const EXERCICIOS_ATIVOS: readonly Exercicio[] = EXERCICIOS.filter((e) => !e.oculto)
 
 export const exercicioPorId = (id: string): Exercicio | null => MESCLADOS.get(id) ?? POR_ID.get(id) ?? null
+
+// Só o catálogo base, sem os ajustes carregados (o conector aplica os da conta por requisição).
+export const basePorNome = (nome: string): Exercicio | null => POR_NOME.get(chave(nome)) ?? null
 
 // Nome fora do catálogo (texto livre): null. Nunca adivinha por semelhança.
 export const resolverExercicio = (nome: string): Exercicio | null => {

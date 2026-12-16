@@ -4,6 +4,7 @@ import { apagarReport, marcarReportLido } from '../../../lib/acoes'
 import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet } from '../../../lib/hooks'
 import { registrarErro } from '../../../lib/log'
+import { aoVoltar } from '../../../lib/voltar'
 import { rotuloTipoReport, telaLegivel, textoParaCorrigir, type Report } from '../../../lib/reports'
 import { rotuloVersao } from '../../../lib/atualizacoes'
 import { Botao, Fixo } from '../../../ui'
@@ -37,13 +38,12 @@ export function useReportsNovos(): number {
     }
     contar()
     const t = setInterval(contar, 60_000)
-    const aoVoltar = () => document.visibilityState === 'visible' && contar()
-    document.addEventListener('visibilitychange', aoVoltar)
+    const pararVolta = aoVoltar(contar) // na volta ao app, depois que a tela apareceu
     recontar.add(contar)
     return () => {
       vivo = false
       clearInterval(t)
-      document.removeEventListener('visibilitychange', aoVoltar)
+      pararVolta()
       recontar.delete(contar)
     }
   }, [])

@@ -1,6 +1,7 @@
 // Conversão entre os tipos do motor (src/engine) e os documentos do Firestore. Funções puras.
 import { MAX_COLUNAS_REGISTRO, prescreverSessao, type Cargas, type Meso, type Registros, type Slot } from '../engine'
 import { problemasAparelho } from '../engine/aparelho'
+import { resumoSlotSchema } from './prescricaoSchema'
 
 // O Firestore proíbe array dentro de array. Por isso, no documento:
 //   divisao:    Slot[][]            -> { t1: Slot[], t2: Slot[], … }       (t = treino, 1-based)
@@ -15,6 +16,8 @@ export type MesoDoc = Omit<Meso, 'divisao' | 'progressao' | 'progressaoExercicio
   divisao: Linhas<Slot>
   progressaoExercicio?: Record<string, Linhas<number | null>>
   progressao: { principais: Linhas<number | null>; auxiliares: Linhas<number | null>; padrao?: Linhas<number | null> }
+  // Dicas de carga do coach (#425): fora do Meso, lidas só por lerDicasCarga (lib/dicaCarga.ts). Desconfiado: unknown.
+  dicasCarga?: unknown
 }
 
 // Documento completo em mesos/{id}, como gravado por salvarMeso.
@@ -27,7 +30,9 @@ const deMapa = <T>(m: Linhas<T>, p: string): T[][] => Object.keys(m).map((_, i) 
 
 // `sessoes` (treinos ajustados no presencial) nunca sai daqui: o editor do meso grava com updateDoc e não pode
 // apagar nem regravar um ajuste feito no celular do coach. Só salvarSessaoEditada/voltarAoPlanejado mexem nelas.
-export function mesoParaDoc({ sessoes: _s, prescricoesRegistradas: _p, prescricoesAnteriores: _a, historicoIncerto: _i, receita, ordens, ...meso }: Meso): MesoDoc {
+// Idem `dicasCarga` (#425): não é do Meso, mas se um objeto chegar com ela, não vai junto (nem para o próximo ciclo,
+// nem para a cópia); só salvarDicaCarga grava.
+export function mesoParaDoc({ sessoes: _s, prescricoesRegistradas: _p, prescricoesAnteriores: _a, historicoIncerto: _i, dicasCarga: _d, receita, ordens, ...meso }: Meso & { dicasCarga?: unknown }): MesoDoc {
   return {
     ...meso,
     // Só com alguma ordem escolhida (#366): o meso demo não pode ter o campo. salvarMeso apaga o que sobrar.
@@ -106,7 +111,7 @@ const ehSlot = (x: unknown) => ehObj(x) && typeof x.slotId === 'string' && typeo
 // Slot do meso demo: o lead grava só { slotId, nome } (a regra confere o tamanho, não o conteúdo). Depois o coach pode
 // editar e acrescentar pausaS, doisLados e maquina: esses valem se tiverem a forma que as telas usam. Outra chave, ou
 // valor torto (ex.: máquina de tipo desconhecido, que derruba o ícone), invalida o doc.
-const CHAVES_SLOT_DEMO = new Set(['slotId', 'nome', 'pausaS', 'doisLados', 'maquina'])
+const CHAVES_SLOT_DEMO = new Set(['slotId', 'nome', 'pausaS', 'doisLados', 'maquina', 'passoKg', 'resumo'])
 const ehMaquinaTreino = (m: unknown) =>
   ehObj(m) && typeof m.ref === 'string' && problemasAparelho({ ...m, id: 'x', local: 'x' }).length === 0
 const ehSlotDemo = (x: unknown) => {
@@ -117,6 +122,8 @@ const ehSlotDemo = (x: unknown) => {
     && (s.pausaS == null || (typeof s.pausaS === 'number' && Number.isFinite(s.pausaS) && s.pausaS >= 0))
     && (s.doisLados == null || typeof s.doisLados === 'boolean')
     && (s.maquina == null || ehMaquinaTreino(s.maquina))
+    && (s.passoKg == null || (typeof s.passoKg === 'number' && Number.isFinite(s.passoKg) && s.passoKg > 0 && s.passoKg <= 50))
+    && (s.resumo == null || resumoSlotSchema.safeParse(s.resumo).success)
 }
 const ehNumOuNulo = (x: unknown) => x === null || (typeof x === 'number' && Number.isFinite(x))
 const ehProgressao = (m: unknown) => mapaSeq(m, 'w', ehNumOuNulo)

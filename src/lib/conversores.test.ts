@@ -123,6 +123,14 @@ describe('meso <-> documento', () => {
     expect(docParaMeso({ ...mesoParaDoc(meso), sessoes: {} })).not.toHaveProperty('sessoes')
   })
 
+  it('dicas de carga do coach (#425): fora do Meso; o editor e o próximo ciclo nunca as gravam nem copiam', () => {
+    const dicasCarga = { '2-1': { x: { kg: [102.5, 102.5], aceitou: true } } }
+    expect(temArrayDeArray({ dicasCarga })).toBe(false)
+    expect(docParaMeso({ ...mesoParaDoc(meso), dicasCarga })).not.toHaveProperty('dicasCarga')
+    expect(mesoParaDoc({ ...meso, dicasCarga } as Meso)).not.toHaveProperty('dicasCarga')
+    expect(docParaMesoSeguro({ ...mesoParaDoc(meso), dicasCarga: 'torto' })).toEqual(meso)
+  })
+
   it('ignora campos do documento que não são do motor', () => {
     const doc = { ...mesoParaDoc(meso), alunoId: 'ana', nome: 'Meso 1', criadoEm: 1, atualizadoEm: 2 }
     expect(docParaMeso(doc)).toEqual(meso)
@@ -364,6 +372,20 @@ describe('docParaMesoSeguro (doc de terceiros malformado)', () => {
     expect(mesoDocValido(d)).toBe(true)
     expect(docParaMesoSeguro(d)).not.toBeNull()
     expect(mesoDocValido({ ...bom(), origem: 'demo', divisao: { t1: [{ slotId: 'a', nome: 'x', doisLados: 'sim' }] } })).toBe(false)
+  })
+
+  it('meso demo com passo das setas escolhido pelo coach continua válido', () => {
+    const d = { ...bom(), origem: 'demo', divisao: { t1: [{ slotId: 'a', nome: 'x', passoKg: 2.5 }] } } as never
+    expect(mesoDocValido(d)).toBe(true)
+    expect(mesoDocValido({ ...bom(), origem: 'demo', divisao: { t1: [{ slotId: 'a', nome: 'x', passoKg: 0 }] } })).toBe(false)
+    expect(mesoDocValido({ ...bom(), origem: 'demo', divisao: { t1: [{ slotId: 'a', nome: 'x', passoKg: 'x' }] } })).toBe(false)
+  })
+
+  it('meso demo com resumo do exercício cadastrado (#257) continua válido; resumo torto invalida', () => {
+    const resumo = { equipamento: 'polia', lateralidade: 'bilateral', modo: ['isometrico'], unidade: 'tempo' }
+    expect(mesoDocValido({ ...bom(), origem: 'demo', divisao: { t1: [{ slotId: 'a', nome: 'x', resumo }] } } as never)).toBe(true)
+    expect(mesoDocValido({ ...bom(), origem: 'demo', divisao: { t1: [{ slotId: 'a', nome: 'x', resumo: { ...resumo, unidade: 'reps' } }] } } as never)).toBe(false)
+    expect(mesoDocValido({ ...bom(), origem: 'demo', divisao: { t1: [{ slotId: 'a', nome: 'x', resumo: { ...resumo, grupo: 'Dorsais' } }] } } as never)).toBe(false)
   })
 
   it('meso do coach com slot de chave extra (maquina) continua válido', () => {

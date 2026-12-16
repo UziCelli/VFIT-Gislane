@@ -563,7 +563,7 @@ service cloud.firestore {
           'medicine_ball', 'caneleira', 'peso_do_corpo', 'suspensao', 'bola_suica', 'landmine', 'outro']
         && request.resource.data.sufixo is bool
         && request.resource.data.lateralidade in ['bilateral', 'unilateral', 'alternado']
-        && request.resource.data.modo is list && request.resource.data.modo.size() <= 1 && request.resource.data.modo.hasOnly(['excentrico'])
+        && request.resource.data.modo is list && request.resource.data.modo.size() <= 1 && request.resource.data.modo.hasOnly(['excentrico', 'isometrico'])
         && request.resource.data.carga in ['total', 'por_lado', 'corporal']
         && nomeValido(request.resource.data.por)
         && request.resource.data.em == request.time;

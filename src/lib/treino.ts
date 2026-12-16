@@ -1,5 +1,5 @@
 // Ajudas da tela do aluno. Funções puras.
-import { arredondarKg, arredondarNoAparelho, cargaEquivalente, cargaPessoal, corrigirDigitacao, isometrico, passoDoAparelho, passoPorLado, prescreverSessao, REPS_MAX_ORIGEM, repsEfetivas, type Aparelho, type Meso, type ModeloRm, type Registros } from '../engine'
+import { arredondarKg, arredondarNoAparelho, cargaEquivalente, cargaPessoal, corrigirDigitacao, isometrico, passoDoAparelho, passoPorLado, prescreverSessao, REPS_MAX_ORIGEM, repsEfetivas, type Aparelho, type Meso, type ModeloRm, type Registros, type Slot } from '../engine'
 import { cargaPolimento } from '../engine/degrauPolimento'
 import { corpoEhCarga } from './pesoCorporal'
 import { diaSP } from './acesso'
@@ -20,6 +20,12 @@ export type Pcs = Record<string, Record<string, number> | undefined>
 // Registros de um meso, já convertidos (docsParaRegistros e companhia). `meso` com as prescrições registradas aplicadas.
 export type Fonte = { meso: Meso; registros: Registros; reps?: Registros; lados?: Registros; pcs?: Pcs }
 export type Origem = { semana: number; treino: number; anterior?: true } // anterior: veio do meso anterior
+
+// Mesmo exercício para a carga anterior (e para a sugestão de carga, lib/sugestaoCarga.ts). No meso anterior, só pela
+// identidade (chaveExercicio) com o mesmo `doisLados` e a mesma isometria; no atual, o mesmo nome também vale.
+export const mesmoExercicio = (slot: Pick<Slot, 'nome' | 'doisLados'>, alvo: Pick<Slot, 'nome' | 'doisLados'>, doAnterior: boolean) =>
+  (!doAnterior && slot.nome === alvo.nome)
+  || (chaveExercicio(slot.nome) === chaveExercicio(alvo.nome) && doisLados(slot) === doisLados(alvo) && isometrico(slot) === isometrico(alvo))
 
 // Cargas da última vez em que o aluno anotou o mesmo exercício (pelo nome, já com trocas e sessões editadas).
 // 1º, o mesmo treino da semana anterior mais recente (mesma prescrição; de preferência na mesma posição).
@@ -54,7 +60,6 @@ export function cargaAnterior(
   if (!hoje || !alvo) return null
   const dois = doisLados(alvo)
   const iso = isometrico(alvo)
-  const nomeAlvo = chaveExercicio(alvo.nome)
   const ajusta = !!repsFeitas
   const modelo = ajusta ? opcoes?.modelos?.get(chaveModelo(alvo.nome, dois, iso)) : undefined
   const emNivel = opcoes?.aparelho?.unidade === 'nivel'
@@ -71,10 +76,7 @@ export function cargaAnterior(
     const reg = f.registros[chave]
     if (!reg) return null // sem registro: nem monta a sessão daquele dia
     const exs = prescreverSessao(f.meso, w, t)?.exercicios ?? []
-    const mesmo = (e: (typeof exs)[number]) =>
-      doAnterior
-        ? chaveExercicio(e.slot.nome) === nomeAlvo && doisLados(e.slot) === dois && isometrico(e.slot) === iso
-        : e.slot.nome === alvo.nome || (chaveExercicio(e.slot.nome) === nomeAlvo && doisLados(e.slot) === dois && isometrico(e.slot) === iso)
+    const mesmo = (e: (typeof exs)[number]) => mesmoExercicio(e.slot, alvo, doAnterior)
     // 2 lados: só vale célula no formato novo (a antiga não diz se o número era por lado ou total).
     const comCarga = (e: (typeof exs)[number]) => {
       const cs = reg[e.slot.slotId]

@@ -1,3 +1,4 @@
+import type { Equipamento, Lateralidade, Modo, Unidade } from '../data/catalogo'
 import type { MaquinaTreino } from './aparelho'
 
 // Teto de exercícios por treino (sessão: divisão + adições). Era 10 até 15/12/2026; virou 30 para não limitar o
@@ -48,6 +49,18 @@ export interface Slot {
   // `maquinas`; local e observação ficam só no catálogo). Vai junto na cópia do treino gravada no registro ao iniciar:
   // trocar depois não muda o treino já feito.
   maquina?: MaquinaTreino
+  // Passo das setinhas ▲▼ da carga (kg) escolhido pelo coach (#423); sem valor = padrão do equipamento (engine/setas.ts).
+  passoKg?: number
+  // Atributos do exercício cadastrado pelo coach (#257), copiados no slot ao montar: o aluno não lê exerciciosProprios.
+  // Só exercício fora do catálogo base usa (o catálogo base resolve pelo nome). Sem valor = ficha antiga: vale o nome.
+  resumo?: ResumoExercicio
+}
+
+export interface ResumoExercicio {
+  equipamento: Equipamento
+  lateralidade: Lateralidade
+  modo: Exclude<Modo, 'dinamico'>[] // vazio = dinâmico; no máximo um de 'excentrico' ou 'isometrico'
+  unidade: Unidade // 'tempo' = isometria (segundos); 'reps' = movimentos
 }
 
 // Exercício de uma sessão editada na hora. `de` = posição do treino planejado cuja progressão (séries/reps)
@@ -154,3 +167,21 @@ export interface Sessao {
   exercicios: ExercicioPrescrito[]
   tempoMin: number
 }
+
+// Dica de carga do coach para o aluno (#425). Fica em mesos/{id}.dicasCarga, FORA do tipo Meso (não é prescrição: o
+// editor do meso e o conector nunca a leem, gravam ou copiam; só salvarDicaCarga mexe). Chave `${semana}-${treino}` ->
+// slotId -> dica. `kg`: um número por série; em 2 lados, o kg de CADA lado (mesmo número nos dois). `aceitou`: o coach
+// usou a sugestão sem mudar. `exercicio`, `maquina` (ref, null = sem máquina) e `doisLados`: o exercício como estava
+// quando o coach gravou; se o coach trocar o exercício, a máquina ou a modalidade de lados no mesmo slot, a dica deixa de
+// valer (100 kg numa máquina não vira 100 kg em outra, nem 100 kg no total vira 100 kg em cada lado) até gravar de novo.
+// É só texto para o aluno: nunca preenche o campo de carga nem vira registro.
+export interface AlvoDica {
+  exercicio: string
+  maquina: string | null
+  doisLados: boolean
+}
+export interface DicaCarga extends AlvoDica {
+  kg: number[]
+  aceitou: boolean
+}
+export type DicasCarga = Record<string /* `${semana}-${treino}` */, Record<string /* slotId */, DicaCarga>>

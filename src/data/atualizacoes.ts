@@ -6,6 +6,128 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-16-isometrico-proprio', // #257 (PR #432); entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Exercício próprio isométrico',
+        texto: 'Ao cadastrar um exercício seu, escolha o tipo de execução: Normal, Excêntrico ou Isométrico. Isométrico é medido em segundos, com cronômetro, no treino do aluno.',
+        onde: 'Catálogo → Novo exercício → Tipo de execução.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Cronômetro nos exercícios isométricos do coach',
+        texto: 'Exercícios isométricos cadastrados pelo seu coach agora aparecem em segundos, com cronômetro, como a prancha.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-16-sem-tela-branca', // #419 fundo escuro no index.html antes do CSS; entra no ar com o Publicar desta PR
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Sem piscar branco ao recarregar',
+        texto: 'Quando o app recarrega (puxando a tela para baixo, numa atualização ou ao reabrir depois de um tempo), o fundo já aparece escuro, sem a tela branca no meio.',
+        onde: 'Puxe a tela para baixo no topo de qualquer tela para recarregar.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-16-calculadora-carga', // #426; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Calculadora de carga',
+        texto: 'No treino, Calcular carga estima o peso para outras reps, na troca de implemento (quando há fator) e as anilhas por lado. É só estimativa: o campo de carga não muda.',
+        onde: 'Treino → exercício → Calcular carga, acima de Peso do corpo.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-16-abas-mais-rapidas', // #418 troca de aba sem esperar a saída + rolagem livre no Android; entra no ar com o Publicar desta PR
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Menu e rolagem mais rápidos',
+        texto: 'Ao tocar numa aba do menu, a tela nova aparece logo, sem esperar a anterior sumir. No Android, a rolagem das listas também ficou mais solta.',
+        onde: 'Barra de baixo: toque em Início, Alunos, Alertas e as outras abas.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-16-voltar-ao-app', // #417; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'App volta mais rápido depois de bloquear o celular',
+        texto: 'Ao desbloquear o celular com o app aberto, a tela aparece primeiro e só depois o app confere avisos, data e atualizações. Isso evita a tela preta de alguns segundos na volta.',
+        onde: 'Bloqueie o celular com o app aberto e desbloqueie de novo.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-16-setas-carga-correcao', // correção das setinhas (#423) no celular; entra no ar com o Publicar desta PR
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Setinhas da carga consertadas',
+        texto: 'No celular, as setinhas ▲▼ fechavam ao tocar e o Digitar números não abria o teclado. Agora elas ficam abertas até o OK ou um toque fora, e o teclado abre.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-16-dica-carga', // #425; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Sugestão de carga',
+        texto: 'Nas próximas semanas, cada exercício mostra manter ou subir, com o motivo (reps feitas e check-ins). Toque em Usar ou ajuste com ▲▼: o aluno vê como dica.',
+        onde: 'Ficha do aluno → Ver e editar a semana → próxima semana → embaixo do exercício.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Dica de carga do coach',
+        texto: 'Alguns exercícios mostram “Coach sugeriu X kg”. É só dica: o campo fica vazio e você anota o que fez.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-16-setas-carga', // #423; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['aluno'],
+        titulo: 'Setinhas para anotar a carga',
+        texto: 'Toque no campo de carga e use ▲▼ para subir ou descer no peso que existe no aparelho (barra de 2,5 em 2,5 kg, halter de 1 em 1 kg até 10 kg, polia de 2,5 kg, máquina de placas de 5 kg). Prefere digitar? Toque em Digitar números.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Setinhas na carga e passo por exercício',
+        texto: 'O campo de carga abre setinhas ▲▼ no lugar do teclado, com o passo do equipamento. Você pode mudar o passo de um exercício.',
+        onde: 'Ficha do aluno → Editar treino → Divisão → Setas ▲▼ embaixo do exercício.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-16-semana-passada-leitura', // #422; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Semana passada só para ler',
+        texto: 'Nas semanas que já passaram, a semana do aluno mostra as cargas que ele registrou, sem campos para editar. A semana em curso e as próximas continuam editáveis.',
+        onde: 'Ficha do aluno → Ver e editar a semana → setas para uma semana anterior.',
+      },
+    ],
+  },
+  {
     id: '2026-12-15-presencial-encerrar', // presencial em dupla: Encerrar e Minimizar sem loop; data conferir na publicação
     data: '2026-12-15',
     notas: [

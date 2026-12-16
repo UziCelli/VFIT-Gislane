@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { MAX_EXERCICIOS_TREINO, type Meso, type Registros, type Slot } from '../../../engine'
+import { degrauDasSetas, MAX_EXERCICIOS_TREINO, OPCOES_PASSO_KG, rotuloDegrau, type Meso, type Registros, type Slot } from '../../../engine'
 import { Aviso, Botao, campoBase, Cartao, Msg } from '../../../ui'
 import CampoExercicio from './CampoExercicio'
 import { maquinaUnica } from '../../../lib/academias'
 import SeletorMaquina from '../../catalogo/SeletorMaquina'
 import { useMaquinas } from '../../catalogo/useMaquinas'
 import type { MaquinaTreino } from '../../../engine/aparelho'
-import { ladosDoCadastro } from '../../../lib/catalogoProprio'
+import { atributosDoCadastro } from '../../../lib/catalogoProprio'
 import { doisLados, doisLadosPadrao } from '../../../lib/lados'
 import { comProgressaoIsometrica, agruparTrocas, aplicarAdicao, aplicarTroca, copiarTreino, grupoTemCarga, moverEditado, moverExercicio, posicoesDoGrupo, removerExercicio, removerGrupo, semanasComHistorico, trocarExercicio, type GrupoTroca } from './util'
 import { IcSubir } from '../../../icones'
@@ -62,7 +62,7 @@ export default function TabDivisao({
     if (p === arr.length + 1) {
       if (!nome) return
       const divisao = [...meso.divisao]
-      divisao[t - 1] = [...arr, comMaquinaUnica({ slotId: crypto.randomUUID(), nome, ...ladosDoCadastro(nome) })]
+      divisao[t - 1] = [...arr, comMaquinaUnica({ slotId: crypto.randomUUID(), nome, ...atributosDoCadastro(nome) })]
       onAtualizar({ divisao, progressaoExercicio: comProgressaoIsometrica(meso, divisao) })
       return
     }
@@ -210,6 +210,18 @@ export default function TabDivisao({
     onAtualizar({ divisao })
   }
 
+  // Passo das setinhas ▲▼ da carga (#423): vazio = padrão do equipamento (remove o campo).
+  function mudarPasso(t: number, p: number, v: string) {
+    const slot = meso.divisao[t - 1]?.[p - 1]
+    if (!slot) return
+    const n = v === '' ? undefined : Number(v)
+    if (n === slot.passoKg) return
+    const { passoKg: _, ...resto } = slot
+    const divisao = [...meso.divisao]
+    divisao[t - 1] = meso.divisao[t - 1].map((x, i) => (i === p - 1 ? (n === undefined ? resto : { ...resto, passoKg: n }) : x))
+    onAtualizar({ divisao })
+  }
+
   // Máquina do exercício (#261): vale para as próximas vezes que o aluno abrir o treino. Treino já iniciado guarda a
   // própria cópia (prescricaoRegistrada), então trocar aqui não muda o histórico.
   function mudarMaquina(t: number, p: number, m: MaquinaTreino | null) {
@@ -299,6 +311,23 @@ export default function TabDivisao({
                 )}
                 {slot && <SeletorMaquina nome={slot.nome} atual={slot.maquina} maquinas={maquinas} academiaId={academiaId} mudar={(m) => mudarMaquina(t, p, m)} className="basis-full pl-[3.5rem]" />}
                 {slot && (
+                  // Linha própria: o select ocupa o que sobra e corta o texto longo, sem empurrar nada para fora da tela.
+                  <label className="flex min-h-11 min-w-0 basis-full items-center gap-2 pl-[3.5rem] text-xs text-slate-400">
+                    <span className="shrink-0">Setas ▲▼</span>
+                    <select
+                      aria-label={`Passo das setas da carga, posição ${p}`}
+                      value={slot.passoKg ?? ''}
+                      onChange={(e) => mudarPasso(t, p, e.target.value)}
+                      className={`${campoBase} min-h-11 w-0 min-w-0 flex-1 px-1 text-base`}
+                    >
+                      <option value="">Padrão ({rotuloDegrau(degrauDasSetas({ nome: slot.nome, maquina: slot.maquina }, doisLados(slot)))})</option>
+                      {OPCOES_PASSO_KG.map((kg) => (
+                        <option key={kg} value={kg}>{kg.toLocaleString('pt-BR')} kg</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {slot && (
                   <div className="flex basis-full items-center justify-between gap-2 pl-[3.5rem]">
                     <label className="flex min-h-11 items-center gap-2 text-xs text-slate-400">
                       <input type="checkbox" checked={doisLados(slot)} onChange={(e) => mudarLados(t, p, e.target.checked)} className="size-5" />
@@ -382,7 +411,7 @@ function TrocasEAdicoes({ meso, registros, onAtualizar }: { meso: Meso; registro
     const t = Math.min(treino, meso.frequencia)
     const a = Math.min(ate, meso.semanas)
     const d = Math.min(de, a)
-    const slot = { slotId: crypto.randomUUID(), nome: nome.trim(), ...ladosDoCadastro(nome) }
+    const slot = { slotId: crypto.randomUUID(), nome: nome.trim(), ...atributosDoCadastro(nome) }
     if (tipo === 'troca') {
       const escondeCarga = Array.from({ length: a - d + 1 }, (_, i) => d + i).some((w) => {
         const antiga = meso.trocas?.[`${w}-${t}-${pos}`]

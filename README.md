@@ -24,6 +24,7 @@ npm test             # motor de cálculo
 npm run test:rules   # regras do Firestore (precisa de Java; usa o emulador)
 npm run test:e2e     # fluxo completo no navegador (emuladores)
 npm run emuladores   # banco de teste local; rode o app com VITE_USE_EMULATOR=1
+npm run dev:emuladores  # app em modo de teste com dados de mentira (docs/emuladores-demo.md)
 npm run build
 ```
 - Especificação das fórmulas: [`docs/logica-planilha.md`](docs/logica-planilha.md)
@@ -35,7 +36,7 @@ npm run build
 - **Gerar APK**: ver [`docs/apk.md`](docs/apk.md).
 
 ## Direitos de uso
-Este repositório é público para consulta, mas **não tem licença de código aberto**. A visibilidade pública não autoriza republicar, redistribuir ou comercializar o código original do projeto, nem obras derivadas dele, sem autorização por escrito dos titulares.
+Este repositório é público para consulta, mas **não tem licença de código aberto**. A visibilidade pública não autoriza republicar, redistribuir ou comercializar o código original do projeto, nem obras derivadas dele, sem autorização por escrito dos titulares. Texto completo: [`LICENSE.md`](LICENSE.md).
 
 - Continuam valendo a visualização e o fork dentro do GitHub, nos termos da plataforma ([Termos de Serviço do GitHub, seção D.5](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#5-license-grant-to-other-users)), e os usos permitidos em lei (por exemplo, Lei 9.610/1998, art. 46, e Lei 9.609/1998, art. 6º).
 - Bibliotecas, fontes e demais componentes de terceiros seguem as próprias licenças e avisos ([inventário](docs/security/IP_AND_LICENSING.md)).

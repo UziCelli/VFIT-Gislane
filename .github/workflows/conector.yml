@@ -51,7 +51,9 @@ jobs:
             echo "::error::Publique o app deste commit primeiro e depois execute o conector."
             exit 1
           fi
-          estado=$(gh api --paginate "repos/$GH_REPO/actions/runs/$run_id/jobs?per_page=100" --jq '.jobs[] | select(.name == "deploy") | .conclusion')
+          # Issue #250: o portão de Publicar pode terminar o job verde sem publicar (commit ultrapassado). Vale o passo
+          # que publica, não só o job.
+          estado=$(gh api --paginate "repos/$GH_REPO/actions/runs/$run_id/jobs?per_page=100" --jq '.jobs[] | select(.name == "deploy") | if .conclusion != "success" then (.conclusion // "pendente") else ([.steps[]? | select(.name == "Publicar no Firebase")][0].conclusion // "sem passo") end')
           if [ "$estado" != success ]; then
             echo "::error::App ou regras não publicados; conector preservado."
             exit 1
@@ -167,7 +169,8 @@ jobs:
             echo "::error::Publique o app deste commit primeiro e depois execute o conector."
             exit 1
           fi
-          estado=$(gh api --paginate "repos/$GH_REPO/actions/runs/$run_id/jobs?per_page=100" --jq '.jobs[] | select(.name == "gislane") | .conclusion')
+          # Issue #250: vale o passo que publica, não só o job (o portão pode deixar o job verde sem publicar).
+          estado=$(gh api --paginate "repos/$GH_REPO/actions/runs/$run_id/jobs?per_page=100" --jq '.jobs[] | select(.name == "gislane") | if .conclusion != "success" then (.conclusion // "pendente") else ([.steps[]? | select(.name == "Publicar no Firebase (Gislane)")][0].conclusion // "sem passo") end')
           if [ "$estado" != success ]; then
             echo "::error::App ou regras da Gislane não publicados; conector preservado."
             exit 1

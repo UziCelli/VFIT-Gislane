@@ -109,7 +109,10 @@ export default function LoadInput({
     const t = campoRef.current?.value.trim().replace(',', '.') ?? ''
     return t !== '' && /^(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : null
   }
-  const base = referencia ?? (typeof placeholder === 'number' ? placeholder : null)
+  // Base do primeiro toque: a referência ou o número em cinza (nas minisséries vem formatado, ex.: "42,5").
+  const numeroDoPlaceholder = typeof placeholder === 'number' ? placeholder
+    : typeof placeholder === 'string' && /^\d+([.,]\d+)?$/.test(placeholder.trim()) ? Number(placeholder.trim().replace(',', '.')) : null
+  const base = referencia ?? numeroDoPlaceholder
   const andar = (dir: 1 | -1) => {
     const campo = campoRef.current
     if (!campo || !passo) return
@@ -211,8 +214,15 @@ export default function LoadInput({
         onPointerDown={segura}
         onClick={() => {
           setModo('setas')
-          setRascunho(lerCampo())
-          setAberto(true)
+          // Fecha o teclado: sai do campo sem gravar e volta a ele só leitura; o foco de volta abre as setas.
+          const campo = campoRef.current
+          if (!campo) return
+          pularBlur.current = true
+          campo.blur()
+          pularBlur.current = false
+          campo.readOnly = true
+          tocou.current = true
+          campo.focus()
         }}
         className="absolute bottom-full left-1/2 z-20 mb-1 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-lg border border-slate-600 bg-slate-900 px-3 text-xs font-semibold text-slate-200 shadow-lg"
       >

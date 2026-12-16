@@ -59,12 +59,17 @@ ci() { # verificar e2e1 e2e2 (status/conclusão; "rodando" = em andamento)
   for par in "verificar:$1" "e2e (1/2):$2" "e2e (2/2):$3"; do
     n="${par%%:*}"; s="${par#*:}"; [ "$s" = - ] && continue
     if [ "$s" = rodando ]; then c='"status":"in_progress","conclusion":null'; else c="\"status\":\"completed\",\"conclusion\":\"$s\""; fi
-    itens+="${itens:+,}{\"name\":\"$n\",$c,$gha}"
+    itens+="${itens:+,}{\"name\":\"$n\",$c,\"started_at\":\"2026-12-16T23:30:00Z\",$gha}"
   done
-  echo "{\"check_runs\":[$itens,{\"name\":\"verificar\",\"status\":\"completed\",\"conclusion\":\"success\",\"app\":{\"slug\":\"outro-app\"}}]}"
+  # Sempre junto: o "verificar" pulado de quando a PR abriu em rascunho (mais antigo) e um de outro app.
+  rascunho="{\"name\":\"verificar\",\"status\":\"completed\",\"conclusion\":\"skipped\",\"started_at\":\"2026-12-16T23:00:00Z\",$gha}"
+  outro='{"name":"verificar","status":"completed","conclusion":"success","app":{"slug":"outro-app"}}'
+  if [ "${ORDEM:-}" = rascunho-primeiro ]; then echo "{\"check_runs\":[$rascunho,$itens,$outro]}"
+  else echo "{\"check_runs\":[$itens,$rascunho,$outro]}"; fi
 }
 
 caso verde                  publica success "$main_ok"   "$seg_ok"    "$pr"     "$(ci success success success)"
+ORDEM=rascunho-primeiro caso rascunho-antes-do-verde publica success "$main_ok" "$seg_ok" "$pr" "$(ORDEM=rascunho-primeiro ci success success success)"
 caso e2e-pulado-pelo-ci     publica success "$main_ok"   "$seg_ok"    "$pr"     "$(ci success skipped skipped)"
 caso manual-segredos-api    publica ""      "$main_ok"   "$seg_ok"    "$pr"     "$(ci success success success)"
 caso sha-antigo             ignora  success "$main_nova" "$seg_ok"    "$pr"     "$(ci success success success)"

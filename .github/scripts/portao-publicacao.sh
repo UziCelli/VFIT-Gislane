@@ -50,10 +50,11 @@ numero=$(jq -r '.number' <<<"$pr")
 cabeca=$(jq -r '.head.sha' <<<"$pr")
 
 checks=$(gh api "repos/$GH_REPO/commits/$cabeca/check-runs?per_page=100&filter=latest" \
-  --jq '[.check_runs[] | select(.app.slug == "github-actions") | {name, status, conclusion}]') \
+  --jq '[.check_runs[] | select(.app.slug == "github-actions") | {name, status, conclusion, started_at}]') \
   || nao_publica "não deu para ler o CI da PR #$numero."
 
-verificar=$(jq -r '[.[] | select(.name == "verificar")][0] | if . == null then "não rodou" elif .status != "completed" then "ainda rodando" else .conclusion end' <<<"$checks")
+# A rodada de quando a PR abriu em rascunho deixa um "verificar" pulado no mesmo commit: vale o mais recente.
+verificar=$(jq -r '[.[] | select(.name == "verificar")] | sort_by(.started_at // "") | last | if . == null then "não rodou" elif .status != "completed" then "ainda rodando" else .conclusion end' <<<"$checks")
 [ "$verificar" = success ] || nao_publica "o CI (verificar) da PR #$numero não está verde: $verificar. Quando terminar verde, rode Publicar à mão."
 
 e2e_ruim=$(jq -r '[.[] | select(.name | startswith("e2e ("))

@@ -3,7 +3,7 @@
 import type { Timestamp } from 'firebase/firestore'
 import { nomeAtualizado } from '../data/catalogo'
 import { comPrescricoesRegistradas } from './prescricaoRegistrada'
-import { aparelhoDoTreino } from './maquinas'
+import { aparelhoDoTreino, maquinaUsada } from './maquinas'
 import { isometrico, metricasExercicio, prescreverSessao, repsParaVolume, type Meso, type Registros } from '../engine'
 import { diaSP } from './acesso'
 import { docsParaRegistros, docsParaRegistrosReps, type RegistroDoc } from './conversores'
@@ -111,7 +111,9 @@ function ocorrencias(mesos: MesoEvolucao[], feitos: Feito[]): Record<string, Oco
     }
     const k = `${semana}-${treino}`
     for (const e of prescreverSessao(l.meso, semana, treino)?.exercicios ?? []) {
-      const { cargaMax, volume, movimentos, tempoSobTensaoS } = metricasExercicio(repsParaVolume(e.reps, l.reps[k]?.[e.slot.slotId]), l.cargas[k]?.[e.slot.slotId] ?? [], isometrico(e.slot))
+      const { cargaMax, volume: v, movimentos, tempoSobTensaoS } = metricasExercicio(repsParaVolume(e.reps, l.reps[k]?.[e.slot.slotId]), l.cargas[k]?.[e.slot.slotId] ?? [], isometrico(e.slot))
+      const u = maquinaUsada(l.meso, semana, treino, e.slot.slotId)
+      const volume = u !== 'legado' && u.maquina?.unidade === 'nivel' ? null : v // nível do pino × reps não é tonelagem (#262)
       ;(out[nomeAtualizado(e.slot.nome)] ??= []).push({ mesoId, semana, treino, dia, conta, cargaMax, volume, movimentos, ...(tempoSobTensaoS > 0 && { tempoSobTensaoS }), ...aparelhoDoTreino(l.meso, semana, treino, e.slot) })
     }
   }
@@ -137,7 +139,8 @@ export const historicoExercicios = (mesos: MesoEvolucao[], registros: RegistroEv
 // Ocorrências que passaram a maior carga anterior do mesmo exercício (a 1ª carga do exercício não é recorde).
 export function recordesDe(hist: Record<string, Ocorrencia[]>) {
   const out: (Ocorrencia & { nome: string })[] = []
-  for (const [nome, os] of Object.entries(hist)) {
+  // Recorde só contra o mesmo aparelho e escala (#262): 45 kg na A não compara com 55 kg na B.
+  for (const [nome, todas] of Object.entries(hist)) for (const os of porAparelho(todas)) {
     let max = 0
     for (const o of os) {
       if (!positiva(o.cargaMax) || o.cargaMax <= max) continue
@@ -289,9 +292,10 @@ export function comparacaoToneladas(kg: number) {
 }
 
 // Maior carga máx já feita no exercício (ignorando o registro `excluir`); null se nunca teve carga > 0.
-export function recordeAnterior(historico: Record<string, Ocorrencia[]>, nome: string, excluir?: { mesoId: string; semana: number; treino: number }) {
+// `aparelho` (#262, `aparelhoDeHoje`): só conta o histórico no mesmo aparelho e escala ('' = sem máquina).
+export function recordeAnterior(historico: Record<string, Ocorrencia[]>, nome: string, excluir?: { mesoId: string; semana: number; treino: number }, aparelho?: string) {
   const cs = cargasPositivas(
-    (historico[nomeAtualizado(nome)] ?? []).filter((o) => !(o.mesoId === excluir?.mesoId && o.semana === excluir.semana && o.treino === excluir.treino)),
+    (historico[nomeAtualizado(nome)] ?? []).filter((o) => !(o.mesoId === excluir?.mesoId && o.semana === excluir.semana && o.treino === excluir.treino) && (aparelho === undefined || (o.aparelho ?? '') === aparelho)),
   )
   return cs.length ? Math.max(...cs) : null
 }
@@ -307,12 +311,21 @@ export function resumoTreino(historico: Record<string, Ocorrencia[]>, atual: { m
     r.volumeKg += soma(agoras.map((o) => o.volume ?? 0))
     const tensao = soma(agoras.map((o) => o.tempoSobTensaoS ?? 0))
     if (tensao > 0) r.tempoSobTensaoS = (r.tempoSobTensaoS ?? 0) + tensao
-    const agora = Math.max(0, ...cargasPositivas(agoras))
-    const antes = cargasPositivas(os.slice(0, i))
-    if (!agora || !antes.length) continue
-    const recorde = Math.max(...antes)
-    if (agora > recorde) r.recordes.push({ nome, kg: agora, antes: recorde })
-    else if (agora > antes.at(-1)!) r.subiram.push({ nome, antes: antes.at(-1)!, agora })
+    // Por aparelho (#262): cada máquina e escala de hoje só contra o seu próprio histórico. Uma linha por exercício:
+    // recorde vence "subiu"; entre dois do mesmo tipo, o maior ganho.
+    let recorde: { nome: string; kg: number; antes: number } | null = null
+    let subiu: { nome: string; antes: number; agora: number } | null = null
+    for (const ap of new Set(agoras.map((o) => o.aparelho ?? ''))) {
+      const mesmo = (o: Ocorrencia) => (o.aparelho ?? '') === ap
+      const agora = Math.max(0, ...cargasPositivas(agoras.filter(mesmo)))
+      const antes = cargasPositivas(os.slice(0, i).filter(mesmo))
+      if (!agora || !antes.length) continue
+      const max = Math.max(...antes)
+      if (agora > max) { if (!recorde || agora - max > recorde.kg - recorde.antes) recorde = { nome, kg: agora, antes: max } }
+      else if (agora > antes.at(-1)! && (!subiu || agora - antes.at(-1)! > subiu.agora - subiu.antes)) subiu = { nome, antes: antes.at(-1)!, agora }
+    }
+    if (recorde) r.recordes.push(recorde)
+    else if (subiu) r.subiram.push(subiu)
   }
   r.volumeKg = arred(r.volumeKg)
   return r

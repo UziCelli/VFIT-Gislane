@@ -56,7 +56,9 @@ test('coach importa um mesociclo da planilha', async ({ page }) => {
 
   await page.evaluate((id) => { location.hash = `/meso/${id}/semana/1` }, mesoId)
   await page.waitForURL(/#\/meso\/.+\/semana\/1/)
-  await expect(page.locator('input[inputmode="decimal"]').first()).toHaveValue('20')
+  // Meso importado de 2024: semana passada, só leitura (#422). A carga aparece como texto, sem campo.
+  await expect(page.locator('[data-carga]').first()).toHaveText('20')
+  await expect(page.locator('[data-campos-serie] input')).toHaveCount(0)
   expect((await lerDoc(`registros/${mesoId}_s01_t1`))?.fields).toMatchObject({ alunoId: { stringValue: alunoId }, realizado: { booleanValue: true } })
 
   await page.goto(`/#/aluno/${alunoId}`)

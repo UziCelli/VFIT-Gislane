@@ -1,3 +1,4 @@
+import type { Equipamento, Lateralidade, Modo, Unidade } from '../data/catalogo'
 import type { MaquinaTreino } from './aparelho'
 
 // Teto de exercícios por treino (sessão: divisão + adições). Era 10 até 15/12/2026; virou 30 para não limitar o
@@ -50,6 +51,16 @@ export interface Slot {
   maquina?: MaquinaTreino
   // Passo das setinhas ▲▼ da carga (kg) escolhido pelo coach (#423); sem valor = padrão do equipamento (engine/setas.ts).
   passoKg?: number
+  // Atributos do exercício cadastrado pelo coach (#257), copiados no slot ao montar: o aluno não lê exerciciosProprios.
+  // Só exercício fora do catálogo base usa (o catálogo base resolve pelo nome). Sem valor = ficha antiga: vale o nome.
+  resumo?: ResumoExercicio
+}
+
+export interface ResumoExercicio {
+  equipamento: Equipamento
+  lateralidade: Lateralidade
+  modo: Exclude<Modo, 'dinamico'>[] // vazio = dinâmico; no máximo um de 'excentrico' ou 'isometrico'
+  unidade: Unidade // 'tempo' = isometria (segundos); 'reps' = movimentos
 }
 
 // Exercício de uma sessão editada na hora. `de` = posição do treino planejado cuja progressão (séries/reps)

@@ -9,6 +9,7 @@ import { Botao, Folha } from '../../../ui'
 import IconeMetodo from '../../metodos/IconeMetodo'
 import CampoExercicio from '../meso/CampoExercicio'
 import FormAjusteExercicio from '../../catalogo/FormAjusteExercicio'
+import { atributosDoCadastro } from '../../../lib/catalogoProprio'
 import SeletorMaquina from '../../catalogo/SeletorMaquina'
 import { useMaquinas } from '../../catalogo/useMaquinas'
 
@@ -64,7 +65,7 @@ export function EditarExercicio({ meso, mesoId, semana, treino, pos, nome, n, te
         <Folha titulo={nome} onFechar={fechar}>
           <div>
             <div className="mb-1 text-sm font-semibold text-slate-300">Trocar exercício</div>
-            <CampoExercicio placeholder="Novo exercício" onConfirmar={(t) => aplicar(trocarExercicio(s, pos, t, crypto.randomUUID()), true)} />
+            <CampoExercicio placeholder="Novo exercício" onConfirmar={(t) => aplicar(trocarExercicio(s, pos, t, crypto.randomUUID(), atributosDoCadastro(t)), true)} />
           </div>
           {s.exercicios[pos - 1] && (
             <MaquinaDeHoje nome={s.exercicios[pos - 1].nome} atual={s.exercicios[pos - 1].maquina} mudar={(m) => aplicar(trocarMaquina(s, pos, m))} />
@@ -146,7 +147,7 @@ export function AdicionarExercicio({ meso, mesoId, semana, treino }: Base) {
       <Botao className="w-full" onClick={() => setAberto(true)}>+ Adicionar exercício</Botao>
       {aberto && (
         <Folha titulo="Adicionar exercício" onFechar={() => setAberto(false)}>
-          <CampoExercicio placeholder="Nome do exercício" onConfirmar={(t) => { grava(mesoId, adicionarExercicio(s, t, crypto.randomUUID())); setAberto(false) }} />
+          <CampoExercicio placeholder="Nome do exercício" onConfirmar={(t) => { grava(mesoId, adicionarExercicio(s, t, crypto.randomUUID(), atributosDoCadastro(t))); setAberto(false) }} />
         </Folha>
       )}
     </>

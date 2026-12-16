@@ -526,7 +526,7 @@ const assinaturaPlano = (r: RegistroFlag & { id: string }, anteriores?: Record<s
 type Vivo = {
   descanso: ReturnType<typeof useDescanso>
   cargasCruas: Cargas
-  aoGravar: (nome: string, total: number | null) => void // recorde e festa
+  aoGravar: (nome: string, total: number | null, slotId: string) => void // recorde e festa (slotId: a máquina daquele exercício, #262)
   setPcLocal: Dispatch<SetStateAction<Record<string, number>>>
   setEdAberto: Dispatch<SetStateAction<Record<string, boolean>>>
   setDropsAbertos: Dispatch<SetStateAction<Record<string, boolean>>>
@@ -848,7 +848,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
           const aposGravar = (total: number | null) => {
             if (auto && total != null) gravaPc(corpo) // fixa a escolha antes da 1ª carga
             if (temDrop && total != null && dropsAbertos[chaveDrop] === undefined) vivo.current.setDropsAbertos((p) => ({ ...p, [chaveDrop]: true })) // série feita: o drop vem logo depois
-            vivo.current.aoGravar(e.slot.nome, total)
+            vivo.current.aoGravar(e.slot.nome, total, e.slot.slotId)
           }
           // OK da série (#370): o rótulo S1, S2… é o botão (checkbox de alvo ≥ 44 px). Drop não tem OK: vale o da série.
           const feita = !dropStage && ok[k] === true
@@ -1316,10 +1316,10 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   vivo.current = {
     descanso,
     cargasCruas,
-    aoGravar: (nome, total) => {
-      const slotDoNome = sessao?.exercicios.find((x) => x.slot.nome === nome)?.slot
-      // Recorde só contra a mesma máquina e escala de hoje (#262).
-      const anterior = recordeAnterior(historico, nome, { mesoId, semana, treino }, slotDoNome ? aparelhoDeHoje(meso, semana, treino, slotDoNome) : undefined)
+    aoGravar: (nome, total, slotId) => {
+      const slot = sessao?.exercicios.find((x) => x.slot.slotId === slotId)?.slot
+      // Recorde só contra a mesma máquina e escala de hoje (#262), pela série gravada (o mesmo exercício pode estar 2 vezes).
+      const anterior = recordeAnterior(historico, nome, { mesoId, semana, treino }, slot ? aparelhoDeHoje(meso, semana, treino, slot) : undefined)
       const ganho = Math.round(((total ?? 0) - (anterior ?? 0)) * 10) / 10 // abaixo de 0,05 kg (peso do corpo) não festeja "+0 kg"
       if (comecou && !festejados.current.has(nome) && ehRecorde(anterior, total) && ganho > 0) {
         festejados.current.add(nome)

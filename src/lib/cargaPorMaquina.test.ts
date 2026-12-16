@@ -82,6 +82,11 @@ describe('recorde e RM por máquina', () => {
     expect(resumoTreino(hist, { mesoId: 'm', semana: 3, treino: 1 }).recordes).toEqual([{ nome: NOME, kg: 45, antes: 40 }])
   })
 
+  it('mesmo exercício em duas máquinas no treino: o recorde de B aparece mesmo com A sem aumento', () => {
+    const h = { [NOME]: [oc(1, 40, 'a'), oc(2, 55, 'b'), oc(3, 40, 'a'), oc(3, 60, 'b')] }
+    expect(resumoTreino(h, { mesoId: 'm', semana: 3, treino: 1 }).recordes).toEqual([{ nome: NOME, kg: 60, antes: 55 }])
+  })
+
   it('modelo de RM separado por máquina; nível fica fora', () => {
     const regs = [iniciar(comMaquina(base, A), 1), iniciar(comMaquina(base, B), 2)]
     const cargas: Registros = { '1-1': { ext: [40, 40, 40] }, '2-1': { ext: [55, 55, 55] } }

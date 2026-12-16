@@ -311,17 +311,21 @@ export function resumoTreino(historico: Record<string, Ocorrencia[]>, atual: { m
     r.volumeKg += soma(agoras.map((o) => o.volume ?? 0))
     const tensao = soma(agoras.map((o) => o.tempoSobTensaoS ?? 0))
     if (tensao > 0) r.tempoSobTensaoS = (r.tempoSobTensaoS ?? 0) + tensao
-    // Por aparelho (#262): cada máquina e escala de hoje só contra o seu próprio histórico; uma linha por exercício.
+    // Por aparelho (#262): cada máquina e escala de hoje só contra o seu próprio histórico. Uma linha por exercício:
+    // recorde vence "subiu"; entre dois do mesmo tipo, o maior ganho.
+    let recorde: { nome: string; kg: number; antes: number } | null = null
+    let subiu: { nome: string; antes: number; agora: number } | null = null
     for (const ap of new Set(agoras.map((o) => o.aparelho ?? ''))) {
       const mesmo = (o: Ocorrencia) => (o.aparelho ?? '') === ap
       const agora = Math.max(0, ...cargasPositivas(agoras.filter(mesmo)))
       const antes = cargasPositivas(os.slice(0, i).filter(mesmo))
       if (!agora || !antes.length) continue
-      const recorde = Math.max(...antes)
-      if (agora > recorde) r.recordes.push({ nome, kg: agora, antes: recorde })
-      else if (agora > antes.at(-1)!) r.subiram.push({ nome, antes: antes.at(-1)!, agora })
-      break
+      const max = Math.max(...antes)
+      if (agora > max) { if (!recorde || agora - max > recorde.kg - recorde.antes) recorde = { nome, kg: agora, antes: max } }
+      else if (agora > antes.at(-1)! && (!subiu || agora - antes.at(-1)! > subiu.agora - subiu.antes)) subiu = { nome, antes: antes.at(-1)!, agora }
     }
+    if (recorde) r.recordes.push(recorde)
+    else if (subiu) r.subiram.push(subiu)
   }
   r.volumeKg = arred(r.volumeKg)
   return r

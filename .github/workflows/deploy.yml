@@ -3,8 +3,17 @@ name: Publicar
 # Toda mudança aprovada na main vai ao ar: site (Hosting) + regras e índices do Firestore.
 # Credencial: secret FIREBASE_SERVICE_ACCOUNT (JSON de uma conta de serviço com o papel
 # "Administrador do Firebase" no projeto forca--app).
+#
+# Issue #250 (Victor, 16/12/2026): só publica o commit da main que passou nos testes. Ordem na fila:
+# push na main -> "Segredos no código" -> Publicar (este) -> conector. O passo "Portão" de cada job confere, pela API,
+# que o commit ainda é a main, que a busca de segredos dele passou e que o CI da PR que o gerou terminou verde
+# (.github/scripts/portao-publicacao.sh). Nenhum teste roda de novo e nenhuma execução nova entra na fila.
+# Commit ultrapassado: sai sem publicar e sem erro (a main mais nova publica). Teste pendente ou vermelho: para com
+# erro; depois que o CI ficar verde, rode Publicar à mão (Actions -> Publicar -> Run workflow).
 on:
-  push:
+  workflow_run:
+    workflows: ['Segredos no código']
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -15,23 +24,47 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read # o portão lê a busca de segredos
+  checks: read # o portão lê o CI da PR
+  pull-requests: read # o portão acha a PR do commit
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Portão (main atual, segredos e CI da PR verdes)
+        id: portao
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+          SEGREDOS: ${{ github.event.workflow_run.conclusion }}
+        run: .github/scripts/portao-publicacao.sh
+      - if: steps.portao.outputs.publicar == 'true'
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm ci --prefix conector
-      - run: npm test
-      - run: npm run build
+      - if: steps.portao.outputs.publicar == 'true'
+        run: npm ci
+      - if: steps.portao.outputs.publicar == 'true'
+        run: npm ci --prefix conector
+      - if: steps.portao.outputs.publicar == 'true'
+        run: npm test
+      - if: steps.portao.outputs.publicar == 'true'
+        run: npm run build
       - name: Publicar no Firebase
+        if: steps.portao.outputs.publicar == 'true'
         env:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
@@ -42,22 +75,42 @@ jobs:
   # Gislane: job separado. Não depende do da VFIT nem o bloqueia. Falha até a conta de serviço ter acesso
   # ao projeto gislane-personal-trainer e o "dominio" de marcas/gislane/marca.json estar preenchido.
   gislane:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Portão (main atual, segredos e CI da PR verdes)
+        id: portao
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+          SEGREDOS: ${{ github.event.workflow_run.conclusion }}
+        run: .github/scripts/portao-publicacao.sh
+      - if: steps.portao.outputs.publicar == 'true'
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run build:gislane
+      - if: steps.portao.outputs.publicar == 'true'
+        run: npm ci
+      - if: steps.portao.outputs.publicar == 'true'
+        run: npm run build:gislane
       - name: Trava (nunca publicar build trocado ou incompleto)
+        if: steps.portao.outputs.publicar == 'true'
         run: |
           if grep -rlE "A CONFIRMAR|forca--app" dist; then echo "dist da Gislane com 'A CONFIRMAR' ou 'forca--app'"; exit 1; fi
           grep -rq "gislane-personal-trainer" dist || { echo "dist sem o projeto da Gislane"; exit 1; }
       - name: Publicar no Firebase (Gislane)
+        if: steps.portao.outputs.publicar == 'true'
         env:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |

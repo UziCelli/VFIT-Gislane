@@ -17,10 +17,13 @@ export interface Anilhas {
 // Em gramas inteiras: 1,25 + 2,5 em ponto flutuante não erra a sobra.
 const g = (kg: number) => Math.round(kg * 1000)
 
+// Teto da conta: acima disso é número colado por engano, não carga de barra (e o laço guloso não pode ficar sem fim).
+export const CARGA_MAX_BARRA = 1000
+
 // `total`: carga com a barra. `discos`: anilhas disponíveis (qualquer ordem; repetidas e não positivas são ignoradas).
-// null com número inválido.
+// null com número inválido ou acima de CARGA_MAX_BARRA.
 export function anilhasPorLado(total: number, barra: number, discos: readonly number[] = ANILHAS_PADRAO): Anilhas | null {
-  if (!Number.isFinite(total) || !Number.isFinite(barra) || total < 0 || barra < 0) return null
+  if (!Number.isFinite(total) || !Number.isFinite(barra) || total < 0 || barra < 0 || total > CARGA_MAX_BARRA || barra > CARGA_MAX_BARRA) return null
   if (g(total) < g(barra)) return { barra, porLado: [], falta: 0, montado: barra, abaixoDaBarra: true }
   const lista = [...new Set(discos.filter((d) => Number.isFinite(d) && d > 0).map(g))].sort((a, b) => b - a)
   let resto = Math.floor((g(total) - g(barra)) / 2)

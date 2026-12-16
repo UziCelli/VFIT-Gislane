@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ANILHAS_PADRAO, anilhasPorLado, barraPadrao } from './anilhas'
+import { ANILHAS_PADRAO, anilhasPorLado, barraPadrao, CARGA_MAX_BARRA } from './anilhas'
 
 describe('anilhasPorLado', () => {
   it('maior anilha primeiro, quantas couberem', () => {
@@ -31,6 +31,13 @@ describe('anilhasPorLado', () => {
     expect(anilhasPorLado(NaN, 20)).toBeNull()
     expect(anilhasPorLado(50, -1)).toBeNull()
     expect(anilhasPorLado(-5, 20)).toBeNull()
+  })
+
+  it('carga absurda (número colado) não monta lista: null, sem travar', () => {
+    expect(anilhasPorLado(1e20, 20)).toBeNull()
+    expect(anilhasPorLado(CARGA_MAX_BARRA + 1, 20)).toBeNull()
+    expect(anilhasPorLado(100, 1e20)).toBeNull()
+    expect(anilhasPorLado(CARGA_MAX_BARRA, 20)?.falta).toBe(0)
   })
 
   it('lista padrão da maior para a menor, com a de 1,25', () => {

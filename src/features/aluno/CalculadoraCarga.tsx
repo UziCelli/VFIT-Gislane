@@ -1,5 +1,5 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
-import { anilhasPorLado, barraPadrao, degrauDasSetas } from '../../engine'
+import { anilhasPorLado, barraPadrao, CARGA_MAX_BARRA, degrauDasSetas } from '../../engine'
 import { IcCalculadora, IcInfo } from '../../icones'
 import { baseDaTroca, estimarNaVariacao, estimarParaReps, variacoesDoMovimento, type SlotCalculadora } from '../../lib/calculadoraCarga'
 import { Botao, campoBase, Modal } from '../../ui'
@@ -130,7 +130,7 @@ export function Calculadora({ slot, doisLados, kgInicial, repsInicial, aoFechar 
                 </div>
                 <Resultado>
                   {kgBarra == null || barra == null || barra < 0 || !anilhas ? (
-                    'Digite a carga de referência e o peso da barra.'
+                    (kgBarra ?? 0) > CARGA_MAX_BARRA || (barra ?? 0) > CARGA_MAX_BARRA ? 'Carga fora da faixa.' : 'Digite a carga de referência e o peso da barra.'
                   ) : anilhas.abaixoDaBarra ? (
                     `${fmt(kgBarra)} kg é menos que a barra vazia.`
                   ) : (

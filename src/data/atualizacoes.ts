@@ -18,6 +18,17 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: '2026-12-16-carga-por-maquina', // #262 (PR #433); entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Carga anterior e recordes por máquina',
+        texto: 'A carga em cinza e os recordes agora só comparam a mesma máquina. Se a máquina de hoje é outra, aparece "Sem referência nesta máquina" e você anota normalmente.',
+      },
+    ],
+  },
+  {
     id: '2026-12-16-pilulas-exercicio-proprio', // #258 (PR #431); entra no ar com o Publicar desta PR (conferir data na publicação)
     data: '2026-12-16',
     notas: [

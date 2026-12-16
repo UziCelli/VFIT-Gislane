@@ -7,8 +7,11 @@ import { chaveExercicio } from '../data/catalogo'
 import { doisLados, lerCelula } from './lados'
 import { corpoEhCarga } from './pesoCorporal'
 import type { Fonte } from './treino'
+import { aparelhoDoTreino, maquinaUsada } from './maquinas'
 
-export const chaveModelo = (nome: string, dois: boolean, iso: boolean) => `${chaveExercicio(nome)}|${dois ? 2 : 1}|${iso ? 'i' : 'd'}`
+// `aparelho` (#262): chave da máquina comprovada (ref + escala, `aparelhoDoTreino`); '' = sem máquina. Máquinas diferentes,
+// ou a mesma com outra escala, têm modelos separados.
+export const chaveModelo = (nome: string, dois: boolean, iso: boolean, aparelho = '') => `${chaveExercicio(nome)}|${dois ? 2 : 1}|${iso ? 'i' : 'd'}${aparelho ? `|${aparelho}` : ''}`
 
 // `antes`: só entra o que foi feito antes deste (semana, treino) (o treino de hoje e os posteriores ficam de fora).
 // `deslocamento`: semanas somadas ao tempo (o meso anterior termina logo antes da semana 1 do atual).
@@ -24,9 +27,11 @@ function pontosDe(f: Fonte, deslocamento: number, antes: { semana: number; trein
       if (e.polimento != null || iso || corpoEhCarga(e.slot.nome) || (f.pcs?.[chave]?.[e.slot.slotId] ?? 0) > 0) continue
       const cargas = reg[e.slot.slotId]
       if (!cargas) continue
+      const u = maquinaUsada(f.meso, w, t, e.slot.slotId)
+      if ((u === 'legado' ? e.slot.maquina : u.maquina)?.unidade === 'nivel') continue // nível do pino não é kg
       const feitas = repsEfetivas(e.reps, f.reps?.[chave]?.[e.slot.slotId])
       const tempo = w + (t - 1) / Math.max(1, f.meso.frequencia) + deslocamento
-      const k = chaveModelo(e.slot.nome, dois, iso)
+      const k = chaveModelo(e.slot.nome, dois, iso, aparelhoDoTreino(f.meso, w, t, e.slot).aparelho)
       for (let s = 0; s < e.n; s++) {
         const cel = dois ? lerCelula(cargas[s], f.lados?.[chave]?.[e.slot.slotId]?.[s]) : null
         const kg = cel ? (cel.esq != null && cel.dir != null ? (cel.esq + cel.dir) / 2 : null) : cargas[s]

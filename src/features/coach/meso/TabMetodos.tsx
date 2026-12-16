@@ -24,6 +24,8 @@ export default function TabMetodos({ meso, registros = [], onAtualizar }: { meso
   const adicionadas = posicoesAdicionadas(meso, sel) // exercícios de "Trocas e adições" (aba Divisão)
   const adicionada = (p: number) => adicionadas.find((a) => a.pos === p)
   const nome = (p: number) => exercicios[p - 1]?.nome ?? adicionada(p)?.nome ?? `Posição ${p}`
+  // Slot da posição (planejado ou o primeiro adicionado nela): a isometria vem dos atributos, não só do nome (#257).
+  const slotDe = (p: number) => exercicios[p - 1] ?? Array.from({ length: meso.semanas }, (_, w) => meso.adicoes?.[`${w + 1}-${sel}`]?.[p - exercicios.length - 1]).find(Boolean) ?? { nome: nome(p) }
   const maxPos = Math.max(exercicios.length, ...adicionadas.map((a) => a.pos), ...metodos.filter((m) => m.treino === sel).map((m) => m.exercicio))
 
   const avisos = useMemo(() => {
@@ -96,6 +98,7 @@ export default function TabMetodos({ meso, registros = [], onAtualizar }: { meso
           treino={sel}
           aberta={aberta}
           nome={nome}
+          iso={isometrico(slotDe(aberta.pos))}
           semanasDoExercicio={adicionada(aberta.pos)?.semanas}
           congeladas={congeladas}
           outros={[...exercicios.map((_, i) => i + 1), ...adicionadas.map((a) => a.pos)].filter((p) => p !== aberta.pos)}
@@ -107,9 +110,8 @@ export default function TabMetodos({ meso, registros = [], onAtualizar }: { meso
   )
 }
 
-function FolhaMetodo({ meso, treino, aberta, nome, semanasDoExercicio, congeladas, outros, onFechar, onAtualizar }: { meso: Meso; treino: number; aberta: Aberta; nome: (p: number) => string; semanasDoExercicio?: number[]; congeladas: number[]; outros: number[]; onFechar: () => void; onAtualizar: (patch: Partial<Meso>) => void }) {
+function FolhaMetodo({ meso, treino, aberta, nome, iso, semanasDoExercicio, congeladas, outros, onFechar, onAtualizar }: { meso: Meso; treino: number; aberta: Aberta; nome: (p: number) => string; iso: boolean; semanasDoExercicio?: number[]; congeladas: number[]; outros: number[]; onFechar: () => void; onAtualizar: (patch: Partial<Meso>) => void }) {
   const { pos, linha } = aberta
-  const iso = isometrico({ nome: nome(pos) })
   // Exercício adicionado só existe em algumas semanas: o método só pode ir nelas.
   const todas = semanasDoExercicio ?? Array.from({ length: meso.semanas }, (_, i) => i + 1)
   const [r, setR] = useState<Rascunho>(linha ? { metodo: linha.metodo, semanas: linha.semanas.filter((w) => todas.includes(w)), modelo: linha.modelo, parceiros: linha.parceiros, etapasPorSemana: linha.etapasPorSemana } : { metodo: null, semanas: todas, modelo: [], parceiros: [] })

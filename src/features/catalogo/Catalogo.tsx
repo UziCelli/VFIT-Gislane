@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { EQUIPAMENTOS, EXERCICIOS_ATIVOS, exercicioPorId, type ConvencaoCarga, type Equipamento, type Lateralidade } from '../../data/catalogo'
 import { apagarProprio, gravarProprio } from '../../lib/acoes'
 import { norm } from '../../lib/busca'
-import { cargaPadrao, GRUPOS, MAX_BASE, nomeDoProprio, validarProprio, type ExercicioProprio } from '../../lib/catalogoProprio'
+import { cargaPadrao, GRUPOS, MAX_BASE, nomeDoProprio, validarProprio, type ExercicioProprio, type ModoProprio } from '../../lib/catalogoProprio'
 import { TEXTO_SEM_INTERNET, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import { pilulasDosAtributos } from '../../lib/pilulas'
@@ -30,6 +30,12 @@ const CARGAS: { id: ConvencaoCarga; rotulo: string }[] = [
   { id: 'por_lado', rotulo: 'Por lado' },
 ]
 const EQUIP = Object.entries(EQUIPAMENTOS) as [Equipamento, string][]
+// Como o aluno faz e anota (#257). Isométrico: cronômetro e segundos no treino; os outros: repetições.
+const MODOS: { id: ModoProprio | null; rotulo: string }[] = [
+  { id: null, rotulo: 'Normal' },
+  { id: 'excentrico', rotulo: 'Excêntrico' },
+  { id: 'isometrico', rotulo: 'Isométrico' },
+]
 
 function Novo({ existentes, nome, confirmado, fechar, aviso }: { existentes: readonly ExercicioProprio[]; nome: string; confirmado: boolean; fechar: () => void; aviso: (t: string) => void }) {
   const [base, setBase] = useState('')
@@ -37,19 +43,19 @@ function Novo({ existentes, nome, confirmado, fechar, aviso }: { existentes: rea
   const [equipamento, setEquipamento] = useState<Equipamento | ''>('')
   const [sufixo, setSufixo] = useState(true)
   const [lateralidade, setLateralidade] = useState<Lateralidade>('bilateral')
-  const [excentrico, setExcentrico] = useState(false)
+  const [modo, setModo] = useState<ModoProprio | null>(null)
   const [carga, setCarga] = useState<ConvencaoCarga>('total')
   const [erro, setErro] = useState('')
   const trocarEquip = (e: Equipamento | '') => {
     setEquipamento(e)
     if (e) setCarga(cargaPadrao(e))
   }
-  const dados = equipamento ? { base, grupo, equipamento, sufixo, lateralidade, modo: excentrico ? (['excentrico'] as const) : [], carga } : null
-  const previa = dados && base.trim().length >= 3 ? validarProprio({ ...dados, modo: [...dados.modo] }, existentes, nome) : null
+  const dados = equipamento ? { base, grupo, equipamento, sufixo, lateralidade, modo: modo ? [modo] : [], carga } : null
+  const previa = dados && base.trim().length >= 3 ? validarProprio(dados, existentes, nome) : null
   const salvar = () => {
     if (!confirmado) return setErro('Sem internet. Conecte-se para salvar.')
     if (!dados) return setErro('Escolha o equipamento.')
-    const r = validarProprio({ ...dados, modo: [...dados.modo] }, existentes, nome)
+    const r = validarProprio(dados, existentes, nome)
     if ('erro' in r) return setErro(r.erro ?? '')
     gravarProprio(r.id, { ...r.dados }).catch((e) => {
       registrarErro('gravacao', `exerciciosProprios: ${e?.code ?? e}`, e)
@@ -99,10 +105,16 @@ function Novo({ existentes, nome, confirmado, fechar, aviso }: { existentes: rea
           ))}
         </div>
       )}
-      <label className="flex min-h-11 items-center gap-3 text-sm">
-        <input type="checkbox" checked={excentrico} onChange={(e) => setExcentrico(e.target.checked)} className="size-5 accent-marca-500" />
-        Excêntrico
-      </label>
+      <div>
+        <div role="radiogroup" aria-label="Tipo de execução" className="grid grid-cols-3 gap-2">
+          {MODOS.map((m) => (
+            <button key={m.rotulo} type="button" role="radio" aria-checked={modo === m.id} onClick={() => setModo(m.id)} className={classesOpcao(modo === m.id, 'min-h-11 rounded-xl text-sm')}>
+              {m.rotulo}
+            </button>
+          ))}
+        </div>
+        {modo === 'isometrico' && <p className="mt-1 text-xs text-slate-400">O aluno segura a posição: o treino mostra cronômetro e ele anota segundos.</p>}
+      </div>
       {dados && base.trim() && (
         <div className="rounded-xl border border-slate-700 p-3">
           <p className="text-xs text-slate-400">Nome no treino</p>

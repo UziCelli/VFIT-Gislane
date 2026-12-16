@@ -6,6 +6,23 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-16-isometrico-proprio', // #257 (PR #432); entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Exercício próprio isométrico',
+        texto: 'Ao cadastrar um exercício seu, escolha o tipo de execução: Normal, Excêntrico ou Isométrico. Isométrico é medido em segundos, com cronômetro, no treino do aluno.',
+        onde: 'Catálogo → Novo exercício → Tipo de execução.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Cronômetro nos exercícios isométricos do coach',
+        texto: 'Exercícios isométricos cadastrados pelo seu coach agora aparecem em segundos, com cronômetro, como a prancha.',
+      },
+    ],
+  },
+  {
     id: '2026-12-16-voltar-ao-app', // #417; entra no ar com o Publicar desta PR (conferir data na publicação)
     data: '2026-12-16',
     notas: [

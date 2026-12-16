@@ -2357,11 +2357,18 @@ describe('exerciciosProprios', () => {
     await assertFails(updateDoc(ex('coach', 'p-com-sufixo'), { equipamento: 'barra', em: serverTimestamp() }));
   });
 
+  it('coach cadastra isométrico ou excêntrico, um modo só (#257)', async () => {
+    await assertSucceeds(setDoc(ex('coach', 'p-prancha-alta-suspensao'), ok({ modo: ['isometrico'] })));
+    await assertSucceeds(setDoc(ex('coach', 'p-remada-lenta-polia'), ok({ modo: ['excentrico'] })));
+    await assertFails(updateDoc(ex('coach', 'p-prancha-alta-suspensao'), { modo: [], em: serverTimestamp() }));
+  });
+
   it('coach: nega id, equipamento, lados, modo, carga e campos inválidos', async () => {
     await assertFails(setDoc(ex('coach', 'supino'), ok()));
     await assertFails(setDoc(ex('coach'), ok({ equipamento: 'maquina' })));
     await assertFails(setDoc(ex('coach'), ok({ lateralidade: 'dois' })));
-    await assertFails(setDoc(ex('coach'), ok({ modo: ['isometrico'] })));
+    await assertFails(setDoc(ex('coach'), ok({ modo: ['isometrico', 'excentrico'] })));
+    await assertFails(setDoc(ex('coach'), ok({ modo: ['concentrico'] })));
     await assertFails(setDoc(ex('coach'), ok({ carga: 'kg' })));
     await assertFails(setDoc(ex('coach'), ok({ base: 'ab' })));
     await assertFails(setDoc(ex('coach'), ok({ base: 'x'.repeat(61) })));

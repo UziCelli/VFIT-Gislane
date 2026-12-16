@@ -5,7 +5,11 @@ import { isometrico } from './isometria'
 import { limparMetodo, serieDoDrop } from './metodo'
 export { serieDoDrop } from './metodo'
 import type { MaquinaTreino } from './aparelho'
-import type { AplicacaoMetodo, Escopo, Meso, Metodo, SessaoEditada } from './tipos'
+import type { AplicacaoMetodo, Escopo, Meso, Metodo, SessaoEditada, Slot } from './tipos'
+
+// Atributos do exercício escolhido que vão no slot (lados explícitos e resumo do cadastro do coach, #257). Quem chama
+// resolve (src/lib/catalogoProprio.ts, atributosDoCadastro); o engine só copia.
+export type AtributosSlot = Pick<Slot, 'doisLados' | 'resumo'>
 
 const SEQUENCIA: Metodo[] = ['Biset', 'Triset', 'Superset', 'Circuito']
 
@@ -56,14 +60,15 @@ export function iniciarEdicao(meso: Meso, semana: number, treino: number): Sessa
 }
 
 // Troca o exercício da posição por outro (id novo): progressão, pausa e métodos da posição continuam.
-export function trocarExercicio(s: SessaoEditada, pos: number, nome: string, slotId: string): SessaoEditada {
+export function trocarExercicio(s: SessaoEditada, pos: number, nome: string, slotId: string, atributos: AtributosSlot = {}): SessaoEditada {
   const atual = s.exercicios[pos - 1]
   if (!atual || !nome.trim() || nome.trim() === atual.nome.trim()) return s
-  // A máquina é do exercício antigo: não passa para o novo.
-  return { ...s, exercicios: s.exercicios.map((e, i) => (i === pos - 1 ? { ...semMaquina(e), slotId, nome: nome.trim() } : e)) }
+  // A máquina e o resumo são do exercício antigo: não passam para o novo. Os lados só mudam se o novo trouxer os seus.
+  return { ...s, exercicios: s.exercicios.map((e, i) => (i === pos - 1 ? { ...semResumo(semMaquina(e)), slotId, nome: nome.trim(), ...atributos } : e)) }
 }
 
 const semMaquina = <T extends { maquina?: unknown }>({ maquina: _m, ...resto }: T) => resto
+const semResumo = <T extends { resumo?: unknown }>({ resumo: _r, ...resto }: T) => resto
 
 // Máquina do exercício só nesta sessão (#261); null tira.
 export function trocarMaquina(s: SessaoEditada, pos: number, maquina: MaquinaTreino | null): SessaoEditada {
@@ -72,9 +77,9 @@ export function trocarMaquina(s: SessaoEditada, pos: number, maquina: MaquinaTre
   return { ...s, exercicios: s.exercicios.map((e, i) => (i === pos - 1 ? (maquina ? { ...e, maquina } : semMaquina(e)) : e)) }
 }
 
-export function adicionarExercicio(s: SessaoEditada, nome: string, slotId: string): SessaoEditada {
+export function adicionarExercicio(s: SessaoEditada, nome: string, slotId: string, atributos: AtributosSlot = {}): SessaoEditada {
   if (!nome.trim()) return s
-  return { ...s, exercicios: [...s.exercicios, { slotId, nome: nome.trim() }] }
+  return { ...s, exercicios: [...s.exercicios, { slotId, nome: nome.trim(), ...atributos }] }
 }
 
 // Grupo de sequência (Biset…) com menos de 2 exercícios deixa de existir.

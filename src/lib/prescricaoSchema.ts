@@ -1,5 +1,6 @@
 // Contrato comum ao editor e ao conector: não inclui registros ou sessões presenciais.
 import { z } from 'zod'
+import { EQUIPAMENTOS, type Equipamento } from '../data/catalogo'
 import { problemasAparelho, type MaquinaTreino } from '../engine/aparelho'
 import { MAX_EXERCICIOS_TREINO as MAX_EX } from '../engine/tipos'
 export const idSchema = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
@@ -16,7 +17,14 @@ export const maquinaSlotSchema = z.object({
   complementos: z.array(kg).max(4).optional(), niveis: z.number().int().min(1).max(40).optional(), kgNivel: z.array(kg.nullable()).max(40).optional(),
   polia: z.enum(['1:1', '2:1']).optional(), porLado: z.boolean().optional(),
 }).strict().refine((m) => problemasAparelho({ ...m, id: m.ref, local: '-' }).length === 0, 'Máquina inválida.').transform((m) => m as MaquinaTreino)
-const slot = z.object({ slotId: idSchema, nome: nomeSchema, pausaS: z.number().min(0).max(3600).optional(), doisLados: z.boolean().optional(), maquina: maquinaSlotSchema.optional(), passoKg: z.number().positive().max(50).optional() }).strict()
+// Resumo do exercício cadastrado pelo coach (#257): só atributos públicos (sem grupo, autor nem id do catálogo privado).
+// Modo: no máximo um; a unidade tem de bater com ele (isométrico = tempo).
+const EQUIP = Object.keys(EQUIPAMENTOS) as [Equipamento, ...Equipamento[]]
+export const resumoSlotSchema = z.object({
+  equipamento: z.enum(EQUIP), lateralidade: z.enum(['bilateral', 'unilateral', 'alternado']),
+  modo: z.array(z.enum(['excentrico', 'isometrico'])).max(1), unidade: z.enum(['reps', 'tempo']),
+}).strict().refine((r) => (r.unidade === 'tempo') === r.modo.includes('isometrico'), 'Unidade incompatível com o modo.')
+const slot = z.object({ slotId: idSchema, nome: nomeSchema, pausaS: z.number().min(0).max(3600).optional(), doisLados: z.boolean().optional(), maquina: maquinaSlotSchema.optional(), passoKg: z.number().positive().max(50).optional(), resumo: resumoSlotSchema.optional() }).strict()
 export const repsSchema = z.array(inteiro(1, 600).nullable()).max(6).superRefine((l, c) => { const vazio = l.indexOf(null); if (vazio >= 0 && l.slice(vazio).some((v) => v !== null)) c.addIssue({ code: 'custom', message: 'Séries vazias devem ficar no fim da linha.' }) })
 const linha = z.array(repsSchema).min(1).max(12)
 const alvoReceita = z.union([

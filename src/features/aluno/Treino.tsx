@@ -33,7 +33,7 @@ import { db } from '../../lib/firebase'
 import { useAnamnese } from '../anamnese/useAnamnese'
 import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet, useUsuarioAtual } from '../../lib/hooks'
 import PilulasExercicio, { LinhaMaquina } from '../catalogo/PilulasExercicio'
-import { maquinaDesconhecida } from '../../lib/maquinas'
+import { aparelhoDeHoje, maquinaDesconhecida } from '../../lib/maquinas'
 import { historicoExercicios, recordeAnterior, resumoTreino, type RegistroEvolucao } from '../../lib/evolucao'
 import { ehRecorde } from '../../lib/recorde'
 import { cargaAnterior, semanaAtual, type Fonte } from '../../lib/treino'
@@ -528,7 +528,7 @@ const assinaturaPlano = (r: RegistroFlag & { id: string }, anteriores?: Record<s
 type Vivo = {
   descanso: ReturnType<typeof useDescanso>
   cargasCruas: Cargas
-  aoGravar: (nome: string, total: number | null) => void // recorde e festa
+  aoGravar: (nome: string, total: number | null, slotId: string) => void // recorde e festa (slotId: a máquina daquele exercício, #262)
   setPcLocal: Dispatch<SetStateAction<Record<string, number>>>
   setEdAberto: Dispatch<SetStateAction<Record<string, boolean>>>
   setDropsAbertos: Dispatch<SetStateAction<Record<string, boolean>>>
@@ -553,6 +553,7 @@ type PropsCartao = {
   ok: boolean[] // séries confirmadas (#370), por coluna
   reaberto: boolean // exercício concluído que a pessoa reabriu
   anterior: ReturnType<typeof cargaAnterior>
+  semReferenciaMaquina: boolean // #262: há carga anterior, mas em outra máquina ou escala; nesta não há referência
   dicaCoach: string // "Coach sugeriu X kg" (#425); '' = sem dica. Só texto: o campo de carga continua em branco
   corpo: number
   auto: boolean
@@ -653,7 +654,7 @@ function PartesDaSerie({ partes: p, aberto, alternar, linha }: { partes: PartesS
 // Cartão de um exercício. Só redesenha quando os dados DELE mudam (#237): anotar a carga de um exercício não refaz os
 // outros nove. Tudo que aparece na tela vem por prop (comparada por valor); o que só vale no toque vem de `vivo`.
 const CartaoExercicio = memo(function CartaoExercicio({
-  e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, partesMetodo, colunasCargas, colunasReps, colunasLados, ok, reaberto, anterior, dicaCoach, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
+  e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, partesMetodo, colunasCargas, colunasReps, colunasLados, ok, reaberto, anterior, semReferenciaMaquina, dicaCoach, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
   meso, mesoId, uid, semana, treino, som, contagem, rodando, isoAtivo, isoRodando, notaTexto, notaEm, notaOutras, fisio, rir, dropsAbertos, pesoKg, demo, videos, vivo,
 }: PropsCartao) {
   const t = useTextosVoz()
@@ -746,7 +747,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
       <div className="mb-3 space-y-2.5">
         <div>
           <div className="break-words text-base font-semibold leading-snug tracking-tight" data-treino-nome>{e.slot.nome}</div>
-          <PilulasExercicio nome={e.slot.nome} className="mt-1.5" />
+          <PilulasExercicio nome={e.slot.nome} resumo={e.slot.resumo} className="mt-1.5" />
           {!maquinaOculta && <LinhaMaquina maquina={e.slot.maquina} className="mt-1.5" />}
           {demo && <Demonstracao nome={e.slot.nome.trim()} fonte={demo} />}
           {prog.concluido ? (
@@ -802,6 +803,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
       <RelatarDor uid={uid} exercicio={e.slot.nome.trim()} sessao={{ mesoId, semana, treino }} slots={{ [e.slot.nome.trim()]: e.slot.slotId }} />
       {/* Dica do coach (#425): só texto. A carga é do aluno: nada preenche o campo nem grava por ele. */}
       {dicaCoach && <p data-dica-coach className="mb-2 text-sm font-semibold text-marca-300">{dicaCoach}</p>}
+      {semReferenciaMaquina && <p data-sem-referencia className="mb-2 text-xs text-slate-400">Sem referência nesta máquina</p>}
       {anterior && (anterior.estimada || anterior.origem.anterior || anterior.origem.treino !== treino) && <p className="mb-2 text-xs text-slate-400">Cargas em cinza: {anterior.estimada ? 'ajustadas às repetições de hoje, a partir do' : 'última vez no'} Treino {anterior.origem.treino} · {anterior.origem.anterior ? `ciclo anterior (semana ${anterior.origem.semana})` : anterior.origem.semana === semana ? 'esta semana' : `semana ${anterior.origem.semana}`}</p>}
       {/* Calculadora de carga (#426): só estimativa, abre com a carga já anotada hoje e nunca grava nem preenche o campo. */}
       {calculadoraCabe(e.slot, { isometrico: iso, corpo }) && (() => {
@@ -853,7 +855,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
           const aposGravar = (total: number | null) => {
             if (auto && total != null) gravaPc(corpo) // fixa a escolha antes da 1ª carga
             if (temDrop && total != null && dropsAbertos[chaveDrop] === undefined) vivo.current.setDropsAbertos((p) => ({ ...p, [chaveDrop]: true })) // série feita: o drop vem logo depois
-            vivo.current.aoGravar(e.slot.nome, total)
+            vivo.current.aoGravar(e.slot.nome, total, e.slot.slotId)
           }
           // OK da série (#370): o rótulo S1, S2… é o botão (checkbox de alvo ≥ 44 px). Drop não tem OK: vale o da série.
           const feita = !dropStage && ok[k] === true
@@ -1321,8 +1323,10 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   vivo.current = {
     descanso,
     cargasCruas,
-    aoGravar: (nome, total) => {
-      const anterior = recordeAnterior(historico, nome, { mesoId, semana, treino })
+    aoGravar: (nome, total, slotId) => {
+      const slot = sessao?.exercicios.find((x) => x.slot.slotId === slotId)?.slot
+      // Recorde só contra a mesma máquina e escala de hoje (#262), pela série gravada (o mesmo exercício pode estar 2 vezes).
+      const anterior = recordeAnterior(historico, nome, { mesoId, semana, treino }, slot ? aparelhoDeHoje(meso, semana, treino, slot) : undefined)
       const ganho = Math.round(((total ?? 0) - (anterior ?? 0)) * 10) / 10 // abaixo de 0,05 kg (peso do corpo) não festeja "+0 kg"
       if (comecou && !festejados.current.has(nome) && ehRecorde(anterior, total) && ganho > 0) {
         festejados.current.add(nome)
@@ -1429,6 +1433,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               reaberto={!!reabertos[chaveReaberto(slot)]}
               dicaCoach={((d) => (d ? textoDica(d, doisLados(e.slot)) : ''))(dicaDe(dicas, semana, treino, e.slot))}
               anterior={cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, estimarRm ? repsFeitas : undefined, { anterior: estimarRm ? fonteAnterior : null, modelos: estimarRm ? modelosRm : null })} // só o extra, com o corpo do registro de origem
+              semReferenciaMaquina={!!aparelhoDeHoje(meso, semana, treino, e.slot) && !cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, undefined, { anterior: estimarRm ? fonteAnterior : null }) && !!cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, undefined, { anterior: estimarRm ? fonteAnterior : null, qualquerMaquina: true })}
               corpo={corpo}
               auto={auto}
               pol={mudancasPolimento(e, normal?.exercicios.find((x) => x.slot.slotId === slot))}

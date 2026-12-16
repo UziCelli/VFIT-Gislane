@@ -2,6 +2,7 @@
 // Neutras (sem cor de método): só apoio visual; o texto vai junto do ícone.
 import { IcAlternado, IcAnilha, IcArticulada, IcBarra, IcBola, IcDuasPolias, IcElastico, IcExcentrico, IcHaltere, IcHalteres, IcKettlebell, IcPessoa, IcPolia, IcRelogio, IcSeletora, IcSmith, IcUnilateral, type Icone } from '../../icones'
 import type { Aparelho, MaquinaTreino } from '../../engine/aparelho'
+import type { ResumoExercicio } from '../../engine/tipos'
 import { textoMaquina } from '../../lib/maquinas'
 import { pilulasDo, type IdPilula, type Pilula } from '../../lib/pilulas'
 
@@ -14,8 +15,9 @@ const ICONE: Partial<Record<IdPilula, Icone>> = {
   unilateral: IcUnilateral, alternado: IcAlternado, isometrico: IcRelogio, excentrico: IcExcentrico,
 }
 
-export default function PilulasExercicio({ nome, className = '' }: { nome: string; className?: string }) {
-  return <ListaPilulas pilulas={pilulasDo(nome)} className={className} />
+// `resumo`: atributos gravados no slot ao escolher um exercício do coach (#257); o aluno só tem esse.
+export default function PilulasExercicio({ nome, resumo, className = '' }: { nome: string; resumo?: ResumoExercicio; className?: string }) {
+  return <ListaPilulas pilulas={pilulasDo(nome, resumo)} className={className} />
 }
 
 // Prévia do cadastro: pílulas de atributos que ainda não viraram exercício.

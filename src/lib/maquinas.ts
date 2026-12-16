@@ -246,11 +246,34 @@ export function maquinaUsada(meso: Pick<Meso, 'prescricoesRegistradas' | 'sessoe
 // presencial). Treino antigo sem cópia cujo plano tem máquina fica num grupo à parte ("não confirmado"): a máquina do plano
 // não é atribuída a ele e ele nunca se compara com um aparelho comprovado. Sem cópia e sem máquina no plano (histórico de
 // antes das máquinas) segue como "sem aparelho", como sempre foi.
+// A chave do aparelho comprovado é a máquina física (`ref`) + a escala daquele dia (#262): trocar só o rótulo não quebra a
+// série; mudar a escala (unidade, incremento, limites, plaquinhas, níveis, polia, por lado) começa outra.
 export const APARELHO_NAO_CONFIRMADO = '?'
 export function aparelhoDoTreino(meso: Pick<Meso, 'prescricoesRegistradas' | 'sessoes'>, semana: number, treino: number, slot: { slotId: string; maquina?: MaquinaTreino }): { aparelho?: string; aparelhoNome?: string } {
   const u = maquinaUsada(meso, semana, treino, slot.slotId)
   if (u === 'legado') return slot.maquina ? { aparelho: APARELHO_NAO_CONFIRMADO, aparelhoNome: 'Aparelho não confirmado' } : {}
-  return u.maquina ? { aparelho: u.maquina.ref, aparelhoNome: u.maquina.nome } : {}
+  return u.maquina ? { aparelho: chaveMaquina(u.maquina), aparelhoNome: u.maquina.nome } : {}
+}
+
+// Chave de comparação de uma cópia de máquina (#262): ref opaca + assinatura da escala. Sem rótulo, local, marca ou modelo
+// (a cópia já não traz os três últimos). Plaquinhas em qualquer ordem são a mesma escala.
+export function chaveMaquina(m: MaquinaTreino): string {
+  const { nome: _rotulo, ref, ...escala } = m
+  const e = escala.unidade === 'kg' && escala.complementos ? { ...escala, complementos: [...escala.complementos].sort((a, b) => a - b) } : escala
+  return `${ref}~${resumoHash(JSON.stringify(ordenar(e)))}`
+}
+const resumoHash = (t: string) => {
+  let h = 5381
+  for (let i = 0; i < t.length; i++) h = (Math.imul(h, 33) ^ t.charCodeAt(i)) >>> 0
+  return h.toString(36)
+}
+
+// Aparelho de HOJE para buscar referência (#262): a cópia gravada, se o treino já começou; senão, a máquina do plano.
+// '' = sem máquina (segue o fluxo de antes: qualquer histórico do exercício serve).
+export function aparelhoDeHoje(meso: Pick<Meso, 'prescricoesRegistradas' | 'sessoes'>, semana: number, treino: number, slot: { slotId: string; maquina?: MaquinaTreino }): string {
+  const u = maquinaUsada(meso, semana, treino, slot.slotId)
+  const m = u === 'legado' ? slot.maquina : u.maquina
+  return m ? chaveMaquina(m) : ''
 }
 
 // Slots do exercício na mesma ordem das ocorrências de `evolucaoExercicio` (semana, treino, posição): o índice

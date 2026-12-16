@@ -1,0 +1,53 @@
+name: Fatores de implemento (leitura)
+
+# Manutenção manual (#426): lê as cargas registradas (SÓ LEITURA) e escreve no resumo da execução a tabela de fatores entre
+# variações do mesmo movimento (ex.: Tríceps Pulley Barra Reta x Corda), só com agregados, para o Celli validar.
+on:
+  workflow_dispatch:
+    inputs:
+      marca:
+        description: Marca (projeto Firebase)
+        type: choice
+        default: vfit
+        options:
+          - vfit
+          - gislane
+
+concurrency:
+  group: repository-workflows
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: read
+
+jobs:
+  fatores:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Projeto da marca
+        id: proj
+        env:
+          MARCA: ${{ inputs.marca }}
+        run: |
+          case "$MARCA" in
+            vfit) echo "p=forca--app" >> "$GITHUB_OUTPUT" ;;
+            gislane) echo "p=gislane-personal-trainer" >> "$GITHUB_OUTPUT" ;;
+            *) echo "Marca inválida: '$MARCA'"; exit 1 ;;
+          esac
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci --ignore-scripts
+      - name: Ler as cargas e montar a tabela
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PROJETO: ${{ steps.proj.outputs.p }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" node tools/fatores-implemento.mjs

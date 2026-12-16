@@ -250,8 +250,8 @@ test('aceite no iPhone: pop-up na tela inteira e, ao aceitar, a saída não guar
   await page.getByRole('button', { name: 'Aceitar e continuar' }).tap()
   await expect.poll(() => page.evaluate(() => (window as unknown as { __saida?: unknown }).__saida ?? null), { timeout: 3000 })
     .toEqual({ focoDentro: false, toqueNoPopup: false, escondido: 'true' })
-  // Ainda na transição. Por papel não dá: o pop-up já está aria-hidden e getByRole o ignora.
-  await expect(page.locator('[data-fixo] [role=dialog]')).toBeAttached()
+  // Desde 16/12/2026 a tela que sai por troca de aba (d = 0) sai na hora (ui.tsx, `camada.sai`), então o pop-up pode já
+  // ter saído aqui. Com ou sem ele na tela, o segundo toque onde estava "Não aceito, sair" não pode deslogar.
   await page.touchscreen.tap(ponto.x, ponto.y) // segundo toque onde estava "Não aceito, sair"
 
   await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 })

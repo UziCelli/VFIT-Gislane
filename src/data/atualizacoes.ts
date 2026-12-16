@@ -18,6 +18,30 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: '2026-12-16-abas-mais-rapidas', // #418 troca de aba sem esperar a saída + rolagem livre no Android; entra no ar com o Publicar desta PR
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Menu e rolagem mais rápidos',
+        texto: 'Ao tocar numa aba do menu, a tela nova aparece logo, sem esperar a anterior sumir. No Android, a rolagem das listas também ficou mais solta.',
+        onde: 'Barra de baixo: toque em Início, Alunos, Alertas e as outras abas.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-16-voltar-ao-app', // #417; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'App volta mais rápido depois de bloquear o celular',
+        texto: 'Ao desbloquear o celular com o app aberto, a tela aparece primeiro e só depois o app confere avisos, data e atualizações. Isso evita a tela preta de alguns segundos na volta.',
+        onde: 'Bloqueie o celular com o app aberto e desbloqueie de novo.',
+      },
+    ],
+  },
+  {
     id: '2026-12-16-setas-carga-correcao', // correção das setinhas (#423) no celular; entra no ar com o Publicar desta PR
     data: '2026-12-16',
     notas: [

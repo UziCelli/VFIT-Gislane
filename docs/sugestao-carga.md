@@ -70,3 +70,20 @@ Código: `src/lib/sugestaoCarga.ts` (`ultimoTreinoDoExercicio`, `sugestaoDoExerc
 - **Série vazia no meio** do último treino (ex.: 100, vazio, 60): sem sugestão, porque a dica trocaria as séries de lugar.
 - **Aluno**: vê "Coach sugeriu X kg" (ou "S1 X · S2 Y kg"; "em cada lado" em 2 lados) acima da linha "Cargas em cinza".
   **O campo de carga continua em branco** e o registro só guarda o que o aluno digitou ou escolheu.
+
+## Calculadora de carga do aluno (#426, Fase 3)
+
+Botão **Calcular carga** no cartão do exercício (treino do aluno e presencial), acima de "Peso do corpo". **Só
+estimativa**: não grava, não preenche o campo de carga nem a dica. Código: `src/lib/calculadoraCarga.ts`,
+`src/engine/anilhas.ts`, `src/data/fatoresImplemento.ts`, tela `src/features/aluno/CalculadoraCarga.tsx`.
+
+- **Referência**: abre com a 1ª série já anotada hoje (reps feitas, ou as prescritas); sem isso, vazio. A carga cinza
+  não entra: `estimada` vale para o exercício inteiro e a S1 pode ter ficado com as reps de outro dia. O aluno muda à vontade (fica só na janela).
+- **Outras reps**: tabela de RM (`cargaEquivalente`): base até 15 reps, alvo até 20; fora disso, "fora da faixa".
+  Resultado no degrau das setas ▲▼ do exercício.
+- **Trocar implemento**: outras variações do mesmo `movimento` do catálogo. Só a tabela validada pelo Celli
+  (16/12/2026: Tríceps Pulley Barra Reta → Barra V = 1,05; o contrário ÷ 1,05). Sem linha: "Sem fator ainda".
+  Linha nova só entra depois da validação dele (a tabela do workflow "Fatores de implemento (leitura)" é só proposta).
+- **Anilhas por lado**: liga sozinha em barra (20 kg), barra W (10 kg) e hexagonal (20 kg); nos outros, "Montar na barra".
+  O peso da barra é editável. O que nenhuma anilha completa aparece como "Faltam X kg por lado".
+- Fora: isometria, peso do corpo (no catálogo ou ligado no treino) e máquina em níveis. 2 lados: kg por lado, sem anilhas.

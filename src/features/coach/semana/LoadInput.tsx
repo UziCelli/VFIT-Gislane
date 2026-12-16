@@ -7,7 +7,7 @@ import { fmt } from './format'
 import { mexe } from '../../../ui'
 import { proximaCarga, rotuloDegrau, type Degrau } from '../../../engine'
 import { useModoCarga } from './modoCarga'
-import { DEGRAU_LB, lbParaKg, paraUnidadeOuNulo, type Unidade } from '../../../lib/unidade'
+import { DEGRAU_LB, kgDoCampo, paraUnidadeOuNulo, type Unidade } from '../../../lib/unidade'
 
 // Próximo campo de série do mesmo exercício (ordem da tela: carga, reps, próxima série). Só campos com `proximo`.
 function campoSeguinte(campo: HTMLInputElement) {
@@ -55,7 +55,8 @@ export default function LoadInput({
   const baseSetas = lb ? paraUnidadeOuNulo(baseSetasKg, 'lb') : baseSetasKg
   const placeholder = lb && typeof placeholderKg === 'number' ? paraUnidadeOuNulo(placeholderKg, 'lb') : placeholderKg
   const passo: Degrau | null | undefined = lb && passoKg ? { tipo: 'fixo', kg: DEGRAU_LB } : passoKg
-  const onSalvar = (v: number | null) => onSalvarKg(v == null || !lb ? v : lbParaKg(v))
+  const onSalvar = (v: number | null) => onSalvarKg(kgDoCampo(v, unidade, valor, valorKg)) // tocar sem mudar não reconverte
+  const rotuloPasso = (d: Degrau) => (lb ? `${fmt(DEGRAU_LB)} lb` : rotuloDegrau(d))
   const [salvo, setSalvo] = useState(false)
   const [modo, setModo] = useModoCarga()
   const setas = !!passo && modo === 'setas'
@@ -255,11 +256,11 @@ export default function LoadInput({
         <div className="flex items-center justify-between gap-2">
           <button type="button" aria-label="Diminuir carga" onPointerDown={segura} onClick={() => andar(-1)} className="flex size-11 items-center justify-center rounded-lg bg-slate-800 text-lg font-bold text-slate-100 hover:bg-slate-700">▼</button>
           <output aria-live="polite" className="min-w-0 flex-1 text-center font-display text-2xl font-bold tabular-nums text-slate-100">
-            {rascunho == null ? '—' : fmt(rascunho)}<span className="ml-1 text-xs font-normal text-slate-400">kg</span>
+            {rascunho == null ? '—' : fmt(rascunho)}<span className="ml-1 text-xs font-normal text-slate-400">{unidade}</span>
           </output>
           <button type="button" aria-label="Aumentar carga" onPointerDown={segura} onClick={() => andar(1)} className="flex size-11 items-center justify-center rounded-lg bg-slate-800 text-lg font-bold text-slate-100 hover:bg-slate-700">▲</button>
         </div>
-        <p className="mt-1 text-center text-xs text-slate-400">de {rotuloDegrau(passo)} em {rotuloDegrau(passo)}</p>
+        <p className="mt-1 text-center text-xs text-slate-400">de {rotuloPasso(passo)} em {rotuloPasso(passo)}</p>
         <div className="mt-2 flex gap-2">
           <button
             type="button"
@@ -313,7 +314,7 @@ export default function LoadInput({
     )}
     {conferir != null && !disabled && (
       <div role="alert" className="absolute left-0 top-full z-20 mt-1 w-44 rounded-lg border border-amber-500/60 bg-slate-900 p-2 text-left text-xs text-slate-200 shadow-lg">
-        <p>Confere? {fmt(conferir)} kg está bem diferente de {referencia != null ? fmt(referencia) : '—'} kg.</p>
+        <p>Confere? {fmt(conferir)} {unidade} está bem diferente de {referencia != null ? fmt(referencia) : '—'} {unidade}.</p>
         <div className="mt-2 flex gap-2">
           <button
             type="button"

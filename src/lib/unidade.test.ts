@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deUnidade, kgParaLb, lbParaKg, paraUnidade, unidadeDoExercicio } from './unidade'
+import { deUnidade, kgDoCampo, kgParaLb, lbParaKg, paraUnidade, unidadeDoExercicio } from './unidade'
 
 describe('kg e lb (#450)', () => {
   it('converte ida e volta sem perder o número digitado', () => {
@@ -7,6 +7,12 @@ describe('kg e lb (#450)', () => {
     expect(kgParaLb(lbParaKg(50))).toBe(50)
     for (const lb of [2.5, 5, 7.5, 12.5, 45, 95, 135, 225, 315]) expect(kgParaLb(lbParaKg(lb))).toBe(lb)
     expect(kgParaLb(100)).toBe(220.5)
+  })
+  it('campo em lb tocado sem mudar devolve o kg original (Codex, #454)', () => {
+    expect(kgDoCampo(220.5, 'lb', kgParaLb(100), 100)).toBe(100) // sem isso viraria 100,017
+    expect(kgDoCampo(225, 'lb', 220.5, 100)).toBe(lbParaKg(225))
+    expect(kgDoCampo(null, 'lb', 220.5, 100)).toBe(null)
+    expect(kgDoCampo(100, 'kg', 100, 100)).toBe(100)
   })
   it('em kg não mexe no número', () => {
     expect(paraUnidade(42.5, 'kg')).toBe(42.5)

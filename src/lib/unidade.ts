@@ -16,6 +16,13 @@ export const paraUnidade = (kg: number, u: Unidade) => (u === 'lb' ? kgParaLb(kg
 export const deUnidade = (v: number, u: Unidade) => (u === 'lb' ? lbParaKg(v) : v)
 export const paraUnidadeOuNulo = (kg: number | null | undefined, u: Unidade) => (kg == null ? null : paraUnidade(kg, u))
 
+// Número lido no campo → kg para gravar. Se é o mesmo número que a tela mostrava (tocou e saiu sem mudar),
+// devolve o kg original: reconverter o lb arredondado mudaria a carga (100 kg → 220,5 lb → 100,017 kg).
+export function kgDoCampo(v: number | null, u: Unidade, mostrado: number | null, kgOriginal: number | null): number | null {
+  if (v == null || u === 'kg') return v
+  return v === mostrado ? kgOriginal : lbParaKg(v)
+}
+
 // Setinhas ▲▼ em lb: 5 lb (pino da máquina em lb, halteres de 5 em 5, 2,5 lb de cada lado da barra).
 export const DEGRAU_LB = 5
 

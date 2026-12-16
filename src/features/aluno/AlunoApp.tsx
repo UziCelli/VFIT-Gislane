@@ -47,7 +47,8 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
   const atraso = emAtraso(perfil, useHoje())
   const [tutorial, setTutorial] = useState(tutorialNaoVisto)
   // Novidades: só para quem já conhece o app. Aluno novo vê o tutorial e as novidades ficam como vistas.
-  const [novidades, setNovidades] = useState(() => !tutorial && novidadesNaoVistas())
+  // 'sozinho' (abriu na entrada): não dá para pular; 'conta' (reaberto em Conta): pode fechar.
+  const [novidades, setNovidades] = useState<false | 'sozinho' | 'conta'>(() => !tutorial && novidadesNaoVistas() && 'sozinho')
   // Beta: mini onboarding do report (1x por aparelho, depois do tutorial/novidades e fora do treino). Reabre em Conta → Sobre.
   const [beta, setBeta] = useState(onboardingBetaNaoVisto)
   useEffect(() => aoPedirOnboardingBeta(() => setBeta(true)), [])
@@ -91,7 +92,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
   else if (rota === '/ranking') tela = <RankingAluno uid={uid} perfil={perfil} />
   else if (rota === '/aulas') tela = <MinhasAulas uid={uid} planoId={perfil.planoId} base={lerPacote(perfil)} />
   else if (rota === '/evolucao') tela = <EvolucaoAluno uid={uid} nome={nome} />
-  else if (rota === '/conta') tela = <ContaAluno uid={uid} perfil={perfil} abrirTutorial={() => setTutorial(true)} abrirNovidades={() => setNovidades(true)} />
+  else if (rota === '/conta') tela = <ContaAluno uid={uid} perfil={perfil} abrirTutorial={() => setTutorial(true)} abrirNovidades={() => setNovidades('conta')} />
 
   // Lead da demo grátis: anamnese (PAR-Q) -> sem "sim" (ou liberado pelo coach) -> monta o treino. Sem leitura confiável, nada de treino.
   if (perfil.status === 'demo' && rota !== '/anamnese' && rota !== '/conta') {
@@ -130,7 +131,8 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
       {atraso != null && <AvisoAtraso uid={uid} perfil={perfil} dias={atraso} />}
       <AnimatePresence>
         {tutorial && <Tutorial nome={nome} fechar={() => { marcarVisto(CHAVE_NOVIDADES); setTutorial(false) }} />}
-        {novidades && !tutorial && <Novidades nome={nome} temPlano={!!perfil.planoId} fechar={() => setNovidades(false)} />}
+        {/* Sem Pular: não abre sozinho no meio de um treino; espera o aluno sair dele. */}
+        {novidades && !tutorial && !(novidades === 'sozinho' && chaveTreino) && <Novidades nome={nome} sozinho={novidades === 'sozinho'} fechar={() => setNovidades(false)} />}
         {beta && !tutorial && !novidades && !chaveTreino && <OnboardingReport papel="aluno" fechar={() => setBeta(false)} />}
       </AnimatePresence>
       <div className="pt-topo">

@@ -77,19 +77,23 @@ test('onboarding do coach', async ({ page }) => {
   await percorrer(page, `Seu painel ${marca.doNome}`, 9, { texto: 'Cadastrar um aluno', url: /#\/alunos\/novo$/ })
 })
 
-test('novidades do aluno: termina pedindo a avaliação do app', async ({ page }) => {
+test('novidades do aluno: reaberto em Conta, pode fechar e termina em Bom treino', async ({ page }) => {
   await entrar(page, ALUNO.email, ALUNO.senha)
   await expect(page.getByText('Olá, Tati')).toBeVisible()
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Conta' }).click()
   const dialogo = page.getByRole('dialog')
   await page.getByRole('button', { name: 'Novidades do app' }).click()
-  await expect(dialogo.getByRole('heading', { name: 'O app ficou maior' })).toBeVisible()
-  // A quantidade de passos muda com a leva (e com o plano do aluno): avança até o fim.
-  const fim = dialogo.getByRole('heading', { name: 'Contamos com a sua ajuda' })
-  for (let n = 0; n < 10 && !(await fim.isVisible()); n++) await dialogo.getByRole('button', { name: 'Próximo' }).click()
-  await expect(dialogo.getByRole('heading', { name: 'Contamos com a sua ajuda' })).toBeVisible()
-  if (marca.avaliarGoogle) await expect(dialogo.getByRole('link', { name: 'Avaliar o atendimento no Google' })).toHaveAttribute('target', '_blank')
-  await dialogo.getByRole('link', { name: /Avaliar o app/ }).click()
+  await expect(dialogo.getByRole('heading', { name: 'Seu app ficou melhor' })).toBeVisible()
+  // Reaberto pelo aluno: pode pular. (Quando abre sozinho, não tem Pular; no e2e o tour não abre sozinho.)
+  await expect(dialogo.getByRole('button', { name: 'Pular' })).toBeVisible()
+  // A quantidade de telas muda com as práticas e com os vídeos ligados: avança até o fim.
+  const fim = dialogo.getByRole('heading', { name: 'Bom treino!' })
+  for (let n = 0; n < 10 && !(await fim.isVisible()); n++) {
+    if (await dialogo.getByRole('heading', { name: 'Outras melhorias' }).isVisible()) await expect(dialogo.getByText('Carga em kg ou lb')).toBeVisible()
+    await dialogo.getByRole('button', { name: 'Próximo' }).click()
+  }
+  await expect(fim).toBeVisible()
+  await dialogo.getByRole('button', { name: 'Começar a treinar' }).click()
   await expect(dialogo).toBeHidden()
-  await expect(page).toHaveURL(/#\/feedback$/)
+  await expect(page).toHaveURL(/#\/treino$/)
 })

@@ -6,7 +6,7 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
-    id: '2026-12-calc-v2-cartao', // #443, #444, #445, #446, #450 (calculadora v2, #447); entra no ar com o próximo Publicar (acertar a data na publicação)
+    id: '2026-12-calc-v2-cartao', // #443, #444, #445, #446, #450 (calculadora v2, #447); #461-#463 (tour das novidades, #460); entra no ar com o próximo Publicar (acertar a data na publicação)
     data: '2026-12-16',
     notas: [
       {
@@ -44,6 +44,12 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
         titulo: 'Ver cargas em lb',
         texto: 'O aluno pode anotar em kg ou lb, conforme a máquina. Você vê tudo na unidade que escolher: ligue Ver cargas em lb para ver a semana dos alunos e o presencial em libras.',
         onde: 'Minha conta → Ver cargas em lb.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Novidades em 1 minuto',
+        texto: 'Ao abrir o app, um tour rápido mostra o que mudou e você testa tocando. Ele aparece uma vez; para rever, abra Novidades do app.',
+        onde: 'Conta → Novidades do app.',
       },
     ],
   },

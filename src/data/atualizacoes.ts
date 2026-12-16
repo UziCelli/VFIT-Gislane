@@ -6,7 +6,7 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
-    id: '2026-12-16-calculadora-alinhada', // #441; entra no ar com a próxima publicação (conferir data na publicação)
+    id: '2026-12-16-calculadora-alinhada', // #441; entra no ar com o Publicar desta PR
     data: '2026-12-16',
     notas: [
       {
@@ -14,6 +14,23 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
         titulo: 'Calcular carga mais visível',
         texto: 'O botão Calcular carga agora tem a mesma cor e o mesmo tamanho do botão de dor, lado a lado no exercício.',
         onde: 'Treino → exercício → Calcular carga, ao lado de Senti dor.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-16-pilulas-exercicio-proprio', // #258 (PR #431); entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Etiquetas dos seus exercícios no treino',
+        texto: 'Os exercícios que você cadastrou mostram equipamento, lado e tipo de execução também na montagem da divisão, na semana do aluno e no treino dele.',
+        onde: 'Ficha do aluno → Divisão: embaixo de cada exercício.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Etiquetas em todos os exercícios',
+        texto: 'Os exercícios criados pelo seu coach agora mostram as etiquetas de equipamento, lado e tipo, como os outros.',
       },
     ],
   },

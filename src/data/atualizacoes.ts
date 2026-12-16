@@ -6,6 +6,17 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-16-setas-carga-correcao', // correção das setinhas (#423) no celular; entra no ar com o Publicar desta PR
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Setinhas da carga consertadas',
+        texto: 'No celular, as setinhas ▲▼ fechavam ao tocar e o Digitar números não abria o teclado. Agora elas ficam abertas até o OK ou um toque fora, e o teclado abre.',
+      },
+    ],
+  },
+  {
     id: '2026-12-16-dica-carga', // #425; entra no ar com o Publicar desta PR (conferir data na publicação)
     data: '2026-12-16',
     notas: [

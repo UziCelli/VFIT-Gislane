@@ -62,7 +62,8 @@ return {
         html
           .replaceAll('%MARCA_TITULO%', marca.titulo)
           .replaceAll('%MARCA_NOME_CURTO%', marca.nomeCurto)
-          .replaceAll('%MARCA_THEME%', marca.themeColor),
+          .replaceAll('%MARCA_THEME%', marca.themeColor)
+          .replaceAll('%MARCA_FUNDO%', marca.backgroundColor),
     },
     // versao.json: a tela de login compara com __VERSAO__ e recarrega abas antigas (src/lib/atualizar.ts).
     {

@@ -18,6 +18,7 @@ Não ler tudo: escolha apenas o assunto da tarefa. Guias ativos são curtos; rel
 | Fórmulas do treino | [logica-planilha.md](logica-planilha.md) |
 | Conector MCP | [conector-revisao-codex.md](conector-revisao-codex.md) |
 | Operação Firebase / APK / push | [firebase-setup.md](firebase-setup.md), [apk.md](apk.md), [push.md](push.md), [vídeos](plano-videos.md) |
+| Testar telas com dados de mentira (emuladores) | [emuladores-demo.md](emuladores-demo.md) |
 | Histórico de entregas | [estado-sessao-historico.md](estado-sessao-historico.md) |
 | Antigo roteiro de segurança | [seguranca-historico.md](seguranca-historico.md), histórico, não checklist atual |
 

@@ -242,12 +242,15 @@ export const Centro = ({ children }: { children: ReactNode }) => (
 // quadro na linha principal, junto com a montagem da tela nova, e engasgava sempre no Android (11/11/2026).
 // Termina em `none`: transform parado vira bloco de contenção e desloca os `fixed` de dentro da tela (folhas, descanso).
 const desloca = (pct: number) => `translateX(${pct}%)`
-const camada: Variants = {
+const SAI_NA_HORA = { opacity: 0, transform: 'none', transition: { duration: 0 } } as const
+export const camada: Variants = {
   entra: (d: number) =>
     Math.abs(d) === 2 ? { transform: desloca(d > 0 ? 30 : -30), opacity: 0 }
     : d ? { transform: desloca(d > 0 ? 100 : -25), opacity: d > 0 ? 1 : 0.5 } : { opacity: 0 },
   fica: (d: number) => ({ transform: desloca(0), opacity: 1, transition: d ? suave : saida, transitionEnd: { transform: 'none' } }),
-  sai: (d: number) => ({ opacity: 0, transform: Math.abs(d) === 2 ? desloca(d > 0 ? -30 : 30) : d ? desloca(d > 0 ? -25 : 25) : 'none', transition: saida }),
+  // Troca de aba (d = 0) sai na hora: no modo "wait" a tela nova só começa depois da saída, e os 0,15 s da mola
+  // somavam ao toque no menu (16/12/2026). Push, pop e abas irmãs (±2) seguem com a saída animada.
+  sai: (d: number) => d ? { opacity: 0, transform: Math.abs(d) === 2 ? desloca(d > 0 ? -30 : 30) : desloca(d > 0 ? -25 : 25), transition: saida } : SAI_NA_HORA,
 }
 const reduzida: Variants = { entra: { opacity: 0 }, fica: { opacity: 1, transition: saida }, sai: { opacity: 0, transition: saida } }
 

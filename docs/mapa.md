@@ -264,10 +264,11 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 - `e2e/seed.ts` — fixture: usuários, mesos
 
 ### `tools/` — Scripts offline
-- **Marca/projeto nos scripts operacionais** (`mfa`, `backup`, `limpeza-lgpd`, `vigia`, `erros`): todos exigem a env `PROJETO` (`forca--app` ou `gislane-personal-trainer`); sem ela saem com erro. Agendados rodam nas 2 marcas (matrix, `fail-fast: false`); manuais têm o input `marca` (padrão vfit). Issues da Gislane levam "(gislane)" no título; backups `backup-gislane-firestore-<data>`. Teste: `tests/projeto-explicito.test.ts`.
+- **Marca/projeto nos scripts operacionais** (`mfa`, `backup`, `limpeza-lgpd`, `vigia`, `erros`, `fatores-implemento`): todos exigem a env `PROJETO` (`forca--app` ou `gislane-personal-trainer`); sem ela saem com erro. Agendados rodam nas 2 marcas (matrix, `fail-fast: false`); manuais têm o input `marca` (padrão vfit). Issues da Gislane levam "(gislane)" no título; backups `backup-gislane-firestore-<data>`. Teste: `tests/projeto-explicito.test.ts`.
 - **Repositório público (22/10/2026):** backup e Limpeza LGPD só sobem `backup.json.enc` (senha em `BACKUP_SENHA`); registros/resumos dos robôs sem nome, e-mail nem uid. Ao criar um workflow ou script, nunca imprimir dado de aluno. Detalhes em `docs/seguranca.md`.
 - `tools/mfa.mjs` + `.github/workflows/mfa.yml`: ativa o TOTP no projeto e, em emergência (celular perdido/roubado), remove o 2º fator do coach e encerra as sessões dele (`revokeRefreshTokens`; o app no aparelho sai em até 1 hora).
 - `tools/erros.mjs` + `.github/workflows/erros.yml` ("Ver erros do app"): lista os 100 logs mais recentes no resumo e apaga os com mais de 30 dias.
+- `tools/fatores-implemento.mjs` + `.github/workflows/fatores-implemento.yml` ("Fatores de implemento (leitura)", #426): SÓ LEITURA de mesos e registros; escreve no resumo a tabela de fatores entre variações do mesmo movimento (campo `movimento` do catálogo), só com agregados. A conta é `src/lib/fatoresImplemento.ts`, carregada pelo Vite (`runnerImport`). A tabela vai para o Celli validar antes da calculadora.
 - `tools/limpeza-lgpd.mjs` + `.github/workflows/limpeza-lgpd.yml` ("Limpeza LGPD", diário): atende `exclusoes/{uid}`, apaga Auth/logs/dados, faz backup novo e apaga os com 30+ dias. Teste em `tests/limpeza-lgpd.test.ts`.
 - `extrair_planilha.py` — lê .xlsx original (conversão manual)
 - `planilha_para_meso.py` — transforma matriz em `Meso` JSON

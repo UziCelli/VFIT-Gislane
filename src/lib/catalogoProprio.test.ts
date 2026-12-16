@@ -135,6 +135,8 @@ describe('isometria pelo atributo (#257)', () => {
     expect(isometrico(ida.exercicios[0])).toBe(true)
     const volta = trocarExercicio(ida, 1, 'Remada Baixa com Triângulo', 'c', atributosDoCadastro('Remada Baixa com Triângulo'))
     expect(volta.exercicios[0]).not.toHaveProperty('resumo')
+    expect(volta.exercicios[0]).not.toHaveProperty('doisLados') // lados do próprio não passam para o base
+    expect(doisLados(trocarExercicio(ida, 1, 'Supino Reto Halteres', 'e').exercicios[0])).toBe(true) // padrão do catálogo: por lado
     expect(isometrico(volta.exercicios[0])).toBe(false)
     expect(adicionarExercicio(s, p.nome, 'd', atributosDoCadastro(p.nome)).exercicios[1]).toMatchObject({ resumo: { modo: ['isometrico'] } })
   })

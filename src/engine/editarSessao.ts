@@ -63,12 +63,13 @@ export function iniciarEdicao(meso: Meso, semana: number, treino: number): Sessa
 export function trocarExercicio(s: SessaoEditada, pos: number, nome: string, slotId: string, atributos: AtributosSlot = {}): SessaoEditada {
   const atual = s.exercicios[pos - 1]
   if (!atual || !nome.trim() || nome.trim() === atual.nome.trim()) return s
-  // A máquina e o resumo são do exercício antigo: não passam para o novo. Os lados só mudam se o novo trouxer os seus.
-  return { ...s, exercicios: s.exercicios.map((e, i) => (i === pos - 1 ? { ...semResumo(semMaquina(e)), slotId, nome: nome.trim(), ...atributos } : e)) }
+  // Máquina, resumo e lados são do exercício antigo: não passam para o novo. Valem os atributos do novo ou o padrão do catálogo.
+  return { ...s, exercicios: s.exercicios.map((e, i) => (i === pos - 1 ? { ...semLados(semResumo(semMaquina(e))), slotId, nome: nome.trim(), ...atributos } : e)) }
 }
 
 const semMaquina = <T extends { maquina?: unknown }>({ maquina: _m, ...resto }: T) => resto
 const semResumo = <T extends { resumo?: unknown }>({ resumo: _r, ...resto }: T) => resto
+const semLados = <T extends { doisLados?: unknown }>({ doisLados: _l, ...resto }: T) => resto
 
 // Máquina do exercício só nesta sessão (#261); null tira.
 export function trocarMaquina(s: SessaoEditada, pos: number, maquina: MaquinaTreino | null): SessaoEditada {

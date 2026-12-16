@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import BotaoCalculadora, { Calculadora } from './CalculadoraCarga'
+import GuiaCalculadora, { CHAVE_GUIA_CALCULADORA, guiaCalculadoraNaoVisto } from './GuiaCalculadora'
 
 const fechar = () => {}
 
@@ -45,8 +46,42 @@ describe('Calculadora de carga (tela)', () => {
     expect(html).not.toContain('role="dialog"')
   })
 
+  it('como funciona (#446): o "?" fica no topo; com guiaInicial abre nas 3 telas no lugar da conta', () => {
+    const conta = renderToStaticMarkup(<Calculadora slot={{ nome: 'Supino Reto Barra' }} doisLados={false} kgInicial={100} repsInicial={8} aoFechar={fechar} />)
+    expect(conta).toContain('aria-label="Como funciona"')
+    const guia = renderToStaticMarkup(<Calculadora slot={{ nome: 'Supino Reto Barra' }} doisLados={false} kgInicial={100} repsInicial={8} guiaInicial aoFechar={fechar} />)
+    expect(guia).toContain('Como funciona a calculadora')
+    expect(guia).toContain('data-guia-calculadora')
+    expect(guia).not.toContain('data-calculadora-carga')
+  })
+
+  it('guia: passo 1 de 3 com Pular, Próximo e "Não mostrar de novo"', () => {
+    const html = renderToStaticMarkup(<GuiaCalculadora aoTerminar={() => {}} />)
+    expect(html).toContain('Passo 1 de 3')
+    expect(html).toContain('Mudou as repetições? A calculadora acha a carga')
+    expect(html).toContain('Ela já abre com o que você fez hoje.')
+    expect(html).toContain('>Pular<')
+    expect(html).toContain('Próximo')
+    expect(html).toContain('Não mostrar de novo')
+  })
+
+  it('guia: abre sozinho só enquanto não foi visto (chave no aparelho)', () => {
+    const g = globalThis as unknown as { localStorage?: Storage }
+    const antes = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+    const mapa = new Map<string, string>()
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => mapa.get(k) ?? null, setItem: (k: string, v: string) => void mapa.set(k, v) } })
+    try {
+      expect(guiaCalculadoraNaoVisto()).toBe(true)
+      g.localStorage!.setItem(CHAVE_GUIA_CALCULADORA, '1')
+      expect(guiaCalculadoraNaoVisto()).toBe(false)
+    } finally {
+      if (antes) Object.defineProperty(globalThis, 'localStorage', antes)
+      else delete g.localStorage
+    }
+  })
+
   it('não grava nada: a tela e as contas não importam o Firestore nem as ações de gravação', () => {
-    for (const arq of ['./CalculadoraCarga.tsx', '../../lib/calculadoraCarga.ts', '../../engine/anilhas.ts', '../../data/fatoresImplemento.ts']) {
+    for (const arq of ['./CalculadoraCarga.tsx', './GuiaCalculadora.tsx', '../../lib/calculadoraCarga.ts', '../../engine/anilhas.ts', '../../data/fatoresImplemento.ts']) {
       const fonte = readFileSync(resolve(__dirname, arq), 'utf8')
       expect(fonte, arq).not.toMatch(/firebase|\/acoes'|registrarCarga|salvarDicaCarga/)
     }

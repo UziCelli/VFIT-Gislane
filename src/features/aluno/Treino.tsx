@@ -807,7 +807,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 else registrarCarga(mesoId, uid, semana, treino, e.slot.slotId, livre, Math.round((kg + corpo) * 100) / 100)
                 vivo.current.aoGravar(e.slot.nome, Math.round(((dois ? 2 * kg : kg) + corpo) * 100) / 100, e.slot.slotId)
               }
-              return <BotaoCalculadora slot={e.slot} doisLados={dois} kgInicial={ref.kg} repsInicial={ref.reps} repsAlvo={e.reps[livre ?? 0] ?? null} aoUsar={aoUsar} />
+              return <BotaoCalculadora slot={e.slot} doisLados={dois} kgInicial={ref.kg} repsInicial={ref.reps} repsAlvo={e.reps[livre ?? 0] ?? null} aoUsar={aoUsar} onboarding={!coach} />
             })()}
             <Botao aria-label="Som do cronômetro" className="min-w-11" onClick={() => descanso().alternarSom()}>
               {som ? <IcSino className="size-5" /> : <IcSinoMudo className="size-5" />}

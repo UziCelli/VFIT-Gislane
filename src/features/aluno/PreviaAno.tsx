@@ -4,6 +4,7 @@ import { m } from 'motion/react'
 import inicio from '@marca/previa-2027/inicio.webp'
 import treino from '@marca/previa-2027/treino.webp'
 import { IcBalao, IcEstrela, IcSeta } from '../../icones'
+import { marcarJanelaNestaAbertura } from '../../lib/aberturaAvisos'
 import { silencioLocal } from '../../lib/feedback'
 import { marcarPreviaVista, mostrarDarFeedback } from '../../lib/previa2027'
 import { pedirConvite } from '../../lib/push'
@@ -62,6 +63,9 @@ export default function PreviaAno({ uid, fechar }: { uid: string; fechar: () => 
   const sairRef = useRef(sair)
   sairRef.current = sair
   useEffect(() => {
+    // Aberta (pelo cartão ou sozinha), ocupa a janela desta abertura: assim a abertura
+    // automática que ainda esteja no temporizador não sobe uma segunda prévia por cima.
+    marcarJanelaNestaAbertura()
     // Mesmo cuidado do onboarding: app atrás inerte, Esc fecha, foco volta a quem abriu.
     const raiz = document.getElementById('root')
     const antes = document.activeElement as HTMLElement | null

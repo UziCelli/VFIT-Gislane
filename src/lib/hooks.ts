@@ -10,6 +10,7 @@ import {
   type Query,
 } from 'firebase/firestore'
 import type { Usuario } from './acesso'
+import { aoVoltar } from './voltar'
 import { auth, db } from './firebase'
 
 interface Estado<T> {
@@ -97,13 +98,10 @@ export function useUsuarioAtual() {
 }
 
 // Data de agora; renderiza de novo quando o app volta a ficar visível (PWA aberto depois da meia-noite).
+// Só depois que a tela voltou a aparecer (aoVoltar): renderizar a tela inteira no primeiro quadro atrasava o desenho.
 export function useHoje(): Date {
   const [, atualizar] = useState(0)
-  useEffect(() => {
-    const f = () => document.visibilityState === 'visible' && atualizar((n) => n + 1)
-    document.addEventListener('visibilitychange', f)
-    return () => document.removeEventListener('visibilitychange', f)
-  }, [])
+  useEffect(() => aoVoltar(() => atualizar((n) => n + 1)), [])
   return new Date()
 }
 

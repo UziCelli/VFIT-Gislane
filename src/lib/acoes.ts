@@ -47,7 +47,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore'
-import { continuarDoPico, type Meso, type SessaoEditada } from '../engine'
+import { continuarDoPico, type DicaCarga, type Meso, type SessaoEditada } from '../engine'
 import { temAulas, type DadosPlano, type TipoPlano } from './planos'
 import { DIAS_COROA, fimDoDiaSaoPaulo, hojeMaisDias, proximoVencimento, type Usuario } from './acesso'
 import { CHAVE_RASCUNHO, parqGrave, VERSAO_ANAMNESE, type Respostas } from './anamnese'
@@ -438,6 +438,16 @@ export const salvarSessaoEditada = (mesoId: string, s: SessaoEditada) =>
   updateDoc(doc(db, 'mesos', mesoId), new FieldPath('sessoes', `${s.semana}-${s.treino}`), s, new FieldPath('prescricoesRegistradas', `${s.semana}-${s.treino}`), null)
 export const voltarAoPlanejado = (mesoId: string, semana: number, treino: number) =>
   updateDoc(doc(db, 'mesos', mesoId), new FieldPath('sessoes', `${semana}-${treino}`), deleteField(), new FieldPath('prescricoesRegistradas', `${semana}-${treino}`), null)
+
+// Dica de carga do coach para o aluno (#425): só o campo dicasCarga.<semana-treino>.<slotId>, nunca o meso inteiro
+// (offline fica na fila; o editor do meso e o conector não o apagam, ver mesoParaDoc). null tira a dica.
+// Nunca grava registro: a carga é do aluno (o campo dele continua em branco).
+export const salvarDicaCarga = (mesoId: string, semana: number, treino: number, slotId: string, dica: DicaCarga | null) =>
+  updateDoc(doc(db, 'mesos', mesoId), new FieldPath('dicasCarga', `${semana}-${treino}`, slotId), dica ? { kg: dica.kg, aceitou: dica.aceitou, exercicio: dica.exercicio, maquina: dica.maquina, doisLados: dica.doisLados } : deleteField())
+    .catch((e) => {
+      registrarErro('gravacao', `dicaCarga: ${e?.code ?? e}`, e)
+      throw e
+    })
 
 // Marca que o coach adaptou o treino (o aluno vê o aviso uma vez).
 export const marcarAdaptado = (mesoId: string) => updateDoc(doc(db, 'mesos', mesoId), { adaptadoEm: serverTimestamp() })

@@ -10,7 +10,7 @@ const AUTH = process.env.FIREBASE_AUTH_EMULATOR_HOST ?? '127.0.0.1:9099'
 process.env.FIRESTORE_EMULATOR_HOST = HOST
 process.env.FIREBASE_AUTH_EMULATOR_HOST = AUTH
 
-const SCRIPTS = ['mfa', 'backup', 'limpeza-lgpd', 'vigia', 'erros']
+const SCRIPTS = ['mfa', 'backup', 'limpeza-lgpd', 'vigia', 'erros', 'fatores-implemento']
 const rodar = (script: string, env: Record<string, string | undefined>) => {
   const e: Record<string, string | undefined> = { ...process.env, GITHUB_STEP_SUMMARY: '', GITHUB_OUTPUT: '', ACAO: 'ativar-totp', ...env }
   for (const k of Object.keys(e)) if (e[k] === undefined) delete e[k]

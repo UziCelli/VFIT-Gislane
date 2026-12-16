@@ -118,6 +118,7 @@ export interface MesoSeed {
   trocas?: Record<string, unknown>
   adicoes?: Record<string, unknown>
   metodos?: unknown[]
+  dicasCarga?: Record<string, unknown> // dicas de carga do coach (#425)
 }
 
 // Cria mesos/{id} direto no formato gravado por salvarMeso (ver src/lib/conversores.ts).
@@ -135,6 +136,7 @@ export async function criarMeso(m: MesoSeed): Promise<string> {
     trocas: m.trocas ?? {},
     ...(m.adicoes && { adicoes: m.adicoes }),
     metodos: m.metodos ?? [],
+    ...(m.dicasCarga && { dicasCarga: m.dicasCarga }),
     criadoEm: new Date(),
     atualizadoEm: new Date(),
   })

@@ -89,9 +89,15 @@ async function pilulaAoRolar(page: Page, coach = false) {
   await page.evaluate(() => { document.body.style.paddingBottom = '3000px'; window.scrollTo(0, 1500) })
   await expect(pilula).toBeVisible()
   await expect(pilula).toHaveText(/\d+:\d{2}/)
+  // Coach: abaixo da barra do presencial. A pílula mede a barra ao rolar e de novo a cada segundo; se o treino ainda
+  // está crescendo (cartões carregando) logo depois da rolagem, a barra sticky pode estar meio empurrada no 1º quadro.
+  // Por isso a posição é conferida com espera curta (até a próxima medida), e não num único instante.
+  await expect.poll(async () => {
+    const caixa = await pilula.boundingBox()
+    const barra = coach ? await page.getByRole('region', { name: 'Presencial' }).boundingBox() : null
+    return caixa!.y - (barra ? barra.y + barra.height : 0)
+  }, { timeout: 3000 }).toBeGreaterThanOrEqual(0)
   const caixa = await pilula.boundingBox()
-  const barra = coach ? await page.getByRole('region', { name: 'Presencial' }).boundingBox() : null
-  expect(caixa!.y).toBeGreaterThanOrEqual(barra ? barra.y + barra.height : 0) // coach: abaixo da barra do presencial
   expect(caixa!.x + caixa!.width).toBeGreaterThan(300) // canto direito
   await pilula.click()
   await expect(page.getByTestId('relogio-treino')).toBeInViewport()

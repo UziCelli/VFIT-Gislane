@@ -899,6 +899,8 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   ed={!!ed}
                   placeholder={placeholderKg}
                   placeholderD={placeholderD}
+                  baseSetas={mini ? celPrincipal?.esq ?? null : null}
+                  baseSetasD={mini ? celPrincipal?.dir ?? null : null}
                   referencia={referenciaE}
                   referenciaD={referenciaD}
                   aoConferir={aoConferir}
@@ -916,6 +918,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   ariaLabel={mini ? `Carga da ${rotuloCol}: ${e.slot.nome}` : undefined}
                   valor={colunasCargas[k] != null ? Math.max(0, Math.round((colunasCargas[k]! - corpo) * 100) / 100) : null}
                   placeholder={placeholderKg}
+                  baseSetas={mini ? cargaPrincipal : null}
                   referencia={referenciaE}
                   aoConferir={aoConferir}
                   onSalvar={(v) => {

@@ -27,6 +27,7 @@ export default function LoadInput({
   disabled = false,
   ariaLabel,
   referencia,
+  baseSetas,
   proximo = false,
   aoConferir,
   passo,
@@ -35,6 +36,7 @@ export default function LoadInput({
   aoConferir?: (pendente: boolean) => void // avisa quando o "Confere?" abre ou fecha (o cartão não recolhe com ele aberto, #370)
   proximo?: boolean
   ariaLabel?: string
+  baseSetas?: number | null // setinhas: de onde o primeiro toque parte quando o número em cinza é só texto (ex.: minissérie)
   referencia?: number | null // "confere?": carga de referência (número cinza). Só pergunta na 1ª digitação da célula (valor vazio)
   disabled?: boolean
   valor: number | null
@@ -109,10 +111,8 @@ export default function LoadInput({
     const t = campoRef.current?.value.trim().replace(',', '.') ?? ''
     return t !== '' && /^(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : null
   }
-  // Base do primeiro toque: a referência ou o número em cinza (nas minisséries vem formatado, ex.: "42,5").
-  const numeroDoPlaceholder = typeof placeholder === 'number' ? placeholder
-    : typeof placeholder === 'string' && /^\d+([.,]\d+)?$/.test(placeholder.trim()) ? Number(placeholder.trim().replace(',', '.')) : null
-  const base = referencia ?? numeroDoPlaceholder
+  // Base do primeiro toque: a referência, a base numérica dada (minisséries: a carga da principal, sem arredondar) ou o número em cinza.
+  const base = referencia ?? baseSetas ?? (typeof placeholder === 'number' ? placeholder : null)
   const andar = (dir: 1 | -1) => {
     const campo = campoRef.current
     if (!campo || !passo) return

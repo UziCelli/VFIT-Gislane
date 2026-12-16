@@ -5,8 +5,11 @@ import { useEffect, useState } from 'react'
 export type ModoCarga = 'setas' | 'teclado'
 const CHAVE = 'forca:modoCarga'
 const EVENTO = 'forca:modoCarga'
+// Escolha desta aba: vale mesmo se o navegador bloquear o localStorage.
+let memoria: ModoCarga | null = null
 
 export function lerModoCarga(): ModoCarga {
+  if (memoria) return memoria
   try {
     return localStorage.getItem(CHAVE) === 'teclado' ? 'teclado' : 'setas'
   } catch {
@@ -22,6 +25,7 @@ export function useModoCarga(): [ModoCarga, (m: ModoCarga) => void] {
     return () => window.removeEventListener(EVENTO, ouvir)
   }, [])
   const mudar = (m: ModoCarga) => {
+    memoria = m
     try {
       localStorage.setItem(CHAVE, m)
     } catch {

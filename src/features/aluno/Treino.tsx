@@ -799,15 +799,18 @@ const CartaoExercicio = memo(function CartaoExercicio({
           {o.sinalRelatado ? t.fisioPausado : `Físio · ${o.metodoId}`}
         </button>
       ))}
-      <RelatarDor uid={uid} exercicio={e.slot.nome.trim()} sessao={{ mesoId, semana, treino }} slots={{ [e.slot.nome.trim()]: e.slot.slotId }} />
+      {/* Linha de ações do exercício (#441): "Sentiu dor" e "Calcular carga" lado a lado, mesmo estilo e área de toque. */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <RelatarDor uid={uid} exercicio={e.slot.nome.trim()} sessao={{ mesoId, semana, treino }} slots={{ [e.slot.nome.trim()]: e.slot.slotId }} />
+        {/* Calculadora de carga (#426): só estimativa, abre com a carga já anotada hoje e nunca grava nem preenche o campo. */}
+        {calculadoraCabe(e.slot, { isometrico: iso, corpo }) && (() => {
+          const ref = referenciaInicial(dois ? colunasCargas.map((_, k) => celula(k).esq ?? null) : colunasCargas, colunasReps, e.reps, e.n)
+          return <BotaoCalculadora slot={e.slot} doisLados={dois} kgInicial={ref.kg} repsInicial={ref.reps} />
+        })()}
+      </div>
       {/* Dica do coach (#425): só texto. A carga é do aluno: nada preenche o campo nem grava por ele. */}
       {dicaCoach && <p data-dica-coach className="mb-2 text-sm font-semibold text-marca-300">{dicaCoach}</p>}
       {anterior && (anterior.estimada || anterior.origem.anterior || anterior.origem.treino !== treino) && <p className="mb-2 text-xs text-slate-400">Cargas em cinza: {anterior.estimada ? 'ajustadas às repetições de hoje, a partir do' : 'última vez no'} Treino {anterior.origem.treino} · {anterior.origem.anterior ? `ciclo anterior (semana ${anterior.origem.semana})` : anterior.origem.semana === semana ? 'esta semana' : `semana ${anterior.origem.semana}`}</p>}
-      {/* Calculadora de carga (#426): só estimativa, abre com a carga já anotada hoje e nunca grava nem preenche o campo. */}
-      {calculadoraCabe(e.slot, { isometrico: iso, corpo }) && (() => {
-        const ref = referenciaInicial(dois ? colunasCargas.map((_, k) => celula(k).esq ?? null) : colunasCargas, colunasReps, e.reps, e.n)
-        return <BotaoCalculadora slot={e.slot} doisLados={dois} kgInicial={ref.kg} repsInicial={ref.reps} />
-      })()}
       <LinhaPesoCorpo ligado={corpo > 0} corpo={corpo} pesoKg={pesoKg} frac={frac} vemLigado={auto || (corpo > 0 && corpoEhCarga(e.slot.nome))} desabilitada={trocandoPc || travado} alternar={alternarPc} />
       {/* data-campos-serie: o "Próximo" do teclado anda só entre os campos deste exercício. */}
       <div className="space-y-2" data-campos-serie>

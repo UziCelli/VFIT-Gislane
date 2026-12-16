@@ -73,7 +73,7 @@ Código: `src/lib/sugestaoCarga.ts` (`ultimoTreinoDoExercicio`, `sugestaoDoExerc
 
 ## Calculadora de carga do aluno (#426, Fase 3)
 
-Botão **Calcular carga** no cartão do exercício (treino do aluno e presencial), acima de "Peso do corpo". **Só
+Botão **Calcular carga** no cartão do exercício (treino do aluno e presencial), na linha do "Senti dor", com o mesmo estilo e área de toque (#441). **Só
 estimativa**: não grava, não preenche o campo de carga nem a dica. Código: `src/lib/calculadoraCarga.ts`,
 `src/engine/anilhas.ts`, `src/data/fatoresImplemento.ts`, tela `src/features/aluno/CalculadoraCarga.tsx`.
 

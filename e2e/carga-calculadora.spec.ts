@@ -36,6 +36,17 @@ test('aluno: calcula reps, implemento e anilhas sem mexer na carga; cabe em 320 
   await campos.first().blur()
   await expect.poll(() => carga('a', 's1'), { timeout: 15_000 }).toBe(40)
 
+  await test.step('Calcular carga ao lado do Senti dor: mesma linha, altura e cor (#441)', async () => {
+    const dor = triceps.getByRole('button', { name: 'Senti dor' })
+    const botao = triceps.getByRole('button', { name: 'Calcular carga: Tríceps Pulley Barra Reta' })
+    const [a, b] = [(await dor.boundingBox())!, (await botao.boundingBox())!]
+    expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1)
+    expect(Math.abs(a.height - b.height)).toBeLessThanOrEqual(1)
+    expect(b.height).toBeGreaterThanOrEqual(44)
+    const cor = (l: typeof dor) => l.evaluate((el) => { const c = getComputedStyle(el); return [c.color, c.borderColor, c.opacity].join('|') })
+    expect(await cor(botao)).toBe(await cor(dor))
+  })
+
   const calc = page.locator('[data-calculadora-carga]')
   await test.step('outras reps: abre com a carga anotada hoje e estima', async () => {
     await triceps.getByRole('button', { name: 'Calcular carga: Tríceps Pulley Barra Reta' }).click()

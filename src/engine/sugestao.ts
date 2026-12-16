@@ -7,7 +7,7 @@ export type Equipamento = 'duasPolias' | 'polia' | 'halter' | 'barra' | 'maquina
 export interface PropostaMetodo {
   treino: number
   semana: number
-  posicoes: number[] // posições 1–10 do plano (as de `meso.metodos`), em ordem
+  posicoes: number[] // posições 1–MAX_EXERCICIOS_TREINO do plano (as de `meso.metodos`), em ordem
   metodo: 'Biset' | 'Triset'
   tempoAntes: number // min, com as propostas anteriores da lista já aplicadas
   tempoDepois: number

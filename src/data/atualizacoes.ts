@@ -18,6 +18,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: '2026-12-15-sem-limite-10-exercicios', // PR sem limite de 10 exercícios; entra no ar com o Publicar desta PR
+    data: '2026-12-15',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Treino com mais de 10 exercícios',
+        texto: 'O treino não para mais em 10 exercícios: dá para montar até 30 em cada treino, no editor, no presencial e pelo Claude.',
+        onde: 'Ficha do aluno → Editar treino → Divisão: a linha "Adicionar…" continua aparecendo depois do 10º.',
+      },
+    ],
+  },
+  {
     id: '2026-12-15-selo-beta-treino', // selo Beta também no treino; conferir data na publicação
     data: '2026-12-15',
     notas: [

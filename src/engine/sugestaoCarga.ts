@@ -106,9 +106,10 @@ export function sugerirCarga(e: EntradaSugestaoCarga): SugestaoCarga {
     }
     porSerie.push({ base, de: degraus[0], ate: degraus[degraus.length - 1] })
   }
-  const { de, ate } = porSerie[0]
-  const dePct = arred(Math.max(...porSerie.map((c) => c.de / c.base - 1)))
-  const atePct = arred(Math.min(...porSerie.map((c) => c.ate / c.base - 1)))
+  // de/ate e os % são da S1; com cargas diferentes, a faixa de cada série está em `series`.
+  const { de, ate, base: b1 } = porSerie[0]
+  const dePct = arred(de / b1 - 1)
+  const atePct = arred(ate / b1 - 1)
   const unica = new Set(porSerie.map((c) => c.base)).size === 1
   const kgs = de === ate ? kg(de) : `${kg(de)} a ${kg(ate)}`
   const quanto = dePct >= atePct ? pct(dePct) : `${pct(dePct)} a ${pct(atePct)}`

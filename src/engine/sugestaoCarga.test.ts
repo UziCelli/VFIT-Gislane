@@ -97,7 +97,7 @@ describe('sugerirCarga', () => {
   })
   it('pirâmide: só a série de degrau grande pula para o próximo peso', () => {
     const s = sugerirCarga(base({ series: [{ kg: 100, reps: 13, alvo: 10 }, { kg: 40, reps: 13, alvo: 10 }] }))
-    expect(s).toMatchObject({ tipo: 'subir', degrauGrande: true, series: [{ base: 100, de: 102.5, ate: 105 }, { base: 40, de: 42.5, ate: 42.5 }] })
+    expect(s).toMatchObject({ tipo: 'subir', degrauGrande: true, dePct: 0.025, atePct: 0.05, series: [{ base: 100, de: 102.5, ate: 105 }, { base: 40, de: 42.5, ate: 42.5 }] })
   })
   it('pilha de 5 kg em 60 kg: degrau de 8,3% não cabe', () => {
     expect(sugerirCarga(base({ series: series(60, [12, 12, 12], 10), subir: passo(5) }))).toMatchObject({ motivo: 'passoGrande' })

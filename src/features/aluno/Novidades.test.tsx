@@ -53,4 +53,9 @@ describe('tour das novidades (aluno)', () => {
     const i = titulos.indexOf('Vídeos de execução')
     if (i >= 0) expect(i).toBe(titulos.indexOf('Calcular carga') + 1)
   })
+
+  it('a lista das outras melhorias fica para o leitor de tela (Codex, #465)', () => {
+    expect(passos.at(-1)!.informativo).toBe(true)
+    expect(passos[0].informativo).toBeUndefined()
+  })
 })

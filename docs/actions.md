@@ -9,11 +9,15 @@ workflow podem continuar em paralelo.
 A fila aceita até 100 execuções pendentes; acima disso, o GitHub cancela as
 novas entradas. Execuções criadas com YAML antigo e workflows gerados pelo
 GitHub (por exemplo, Dependabot) não recebem essa configuração automaticamente.
-Novos arquivos de workflow precisam declarar o mesmo grupo. Em `ci.yml` e
-`secret-scanning.yml` o grupo fica no job e o workflow tem um grupo por PR com
+Novos arquivos de workflow precisam declarar o mesmo grupo. Em `ci.yml` o
+grupo fica no job e o workflow tem um grupo por PR com
 `cancel-in-progress: true`: envio novo no mesmo PR cancela a rodada antiga.
-As 4 partes do e2e (`ci.yml`) ficam fora da fila de propósito: só usam
+As 2 partes do e2e (`ci.yml`) ficam fora da fila de propósito: só usam
 emuladores locais e começam depois que o job `verificar` passou pela fila.
+Num envio novo de um PR, o passo "e2e de novo?" compara com o último envio que
+passou no e2e inteiro e só repete o que pode ter mudado (16/12/2026, economia
+de minutos). A busca de segredos (gitleaks) do PR é um passo do `verificar`;
+`secret-scanning.yml` roda só na main e à mão.
 Regras para agentes: [.github/AI_WORKFLOW_RULES.md](../.github/AI_WORKFLOW_RULES.md). A fila não elimina
 execuções de CI de commits diferentes, não evita conflitos entre agentes e não
 substitui revisão de YAML antes do envio.

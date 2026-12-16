@@ -3,7 +3,12 @@ name: CI
 # Só em PR: a main já chega testada (o PR junta a main antes do CI) e "Publicar" ainda roda testes e build antes de ir ao ar.
 # Rascunho não roda (Victor, 13/11/2026): roda ao marcar como pronto e a cada envio depois disso.
 # Victor, 09/12/2026: 1) "verificar" (um job, ~5 min): typecheck, unidade, build, regras e MCP, do mais rápido ao mais
-# lento; 2) só se passar, o e2e em 4 partes paralelas (~7 min cada). ~11 min no total em vez de ~24.
+# lento; 2) só se passar, o e2e em partes paralelas.
+# Victor, 16/12/2026 (economia de minutos do Actions):
+# - a busca de segredos (gitleaks) do PR virou um passo do "verificar" (antes era um workflow à parte em todo envio);
+# - o e2e é dividido em 2 partes (~11 min cada) em vez de 4 (menos instalação repetida);
+# - o e2e completo roda ao sair do rascunho; num envio novo depois disso, só roda de novo o que o envio pode ter
+#   mudado (passo "e2e de novo?"). Nenhum teste foi removido.
 # Envio novo no mesmo PR cancela a rodada anterior. Regras em .github/AI_WORKFLOW_RULES.md.
 on:
   pull_request:
@@ -17,6 +22,7 @@ concurrency:
 permissions:
   contents: read
   pull-requests: read
+  checks: read # o passo "e2e de novo?" lê o resultado do e2e dos envios anteriores
 
 jobs:
   verificar:
@@ -29,7 +35,24 @@ jobs:
     timeout-minutes: 20
     outputs:
       codigo: ${{ steps.mudou.outputs.codigo }}
+      e2e: ${{ steps.e2e.outputs.e2e }}
+      partes: ${{ steps.e2e.outputs.partes }}
+      arquivos: ${{ steps.e2e.outputs.arquivos }}
     steps:
+      # Histórico inteiro: o gitleaks confere todos os commits do PR. Roda também em PR só de documentação.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Na main, o workflow "Segredos no código" continua conferindo cada envio.
+      - name: Segredos no código (gitleaks)
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITLEAKS_VERSION: '8.28.0'
+          GITHUB_TOKEN: ${{ github.token }}
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+          GITLEAKS_ENABLE_SUMMARY: 'false'
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'false'
       # Mudança só de documentação (*.md, graphify-out/) não pede teste (AGENTS.md): passa sem instalar nada.
       # Exceção: docs/fisio-pesquisa.md é lido por src/data/fisio.test.ts.
       - name: Só documentação?
@@ -48,10 +71,89 @@ jobs:
           else
             echo "codigo=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v7
+      # O e2e completo roda ao sair do rascunho (ou ao abrir/reabrir já pronto). Num envio novo depois disso, compara
+      # com o último envio do PR que passou no e2e inteiro:
+      # - só documentação ou o texto das novidades mudou: não roda de novo;
+      # - do código do PR, só arquivos e2e/*.spec.ts mudaram: roda só esses arquivos;
+      # - só chegou código da main (junção): não roda de novo (esse código já passou no e2e do PR dele, e o
+      #   "verificar" desta rodada confere tipos, unidade, build, regras e MCP com tudo junto);
+      # - qualquer outro caso, ou na dúvida (inclusive erro ao consultar o GitHub): roda tudo.
+      - name: e2e de novo?
+        id: e2e
         if: steps.mudou.outputs.codigo == 'true'
-        with:
-          persist-credentials: false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          ACAO: ${{ github.event.action }}
+          DEPOIS: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          saida() {
+            echo "e2e=$1" >> "$GITHUB_OUTPUT"
+            echo "partes=$2" >> "$GITHUB_OUTPUT"
+            echo "### e2e: $3" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          tudo() { saida todos '[1,2]' "completo ($1)"; }
+          # Qualquer falha ao consultar o GitHub: roda tudo (na dúvida, testa).
+          trap 'tudo "não deu para comparar com o último e2e que passou"' ERR
+          ignora_docs() { grep -v -E '\.md$|^graphify-out/' || true; }
+
+          [ "$ACAO" = synchronize ] || tudo "PR aberto, reaberto ou marcado como pronto"
+
+          # Último envio do PR em que o e2e rodou inteiro e passou: "verificar" com sucesso, todas as partes do e2e com
+          # sucesso (e2e (1/2) e (2/2); antes de 16/12/2026, (1/4) a (4/4)) e nenhuma falha. Olha os 20 commits mais
+          # recentes do PR até este envio.
+          base=""
+          for sha in $(gh api "repos/$REPO/pulls/$PR/commits?per_page=100" --jq '.[].sha' | sed "/^$DEPOIS\$/q" | tac | grep -v -x "$DEPOIS" | head -20); do
+            checks=$(gh api "repos/$REPO/commits/$sha/check-runs?per_page=100" \
+              --jq '[.check_runs[] | select(.app.slug == "github-actions") | {name, conclusion}]')
+            inteiro=$(jq '
+              ([.[] | select(.name == "verificar" and .conclusion == "success")] | length > 0) as $verif
+              | [.[] | select(.conclusion == "success") | .name | capture("^e2e \\((?<n>[0-9]+)/(?<m>[0-9]+)\\)$")] as $ok
+              | ($ok | map(.m) | unique) as $ms
+              | ([.[] | select((.name | startswith("e2e (")) and .conclusion == "failure")] | length == 0) as $sem_falha
+              | $verif and $sem_falha and ($ms | length == 1) and (($ok | map(.n) | unique | length) == ($ms[0] | tonumber))' <<<"$checks")
+            if [ "$inteiro" = true ]; then base=$sha; break; fi
+          done
+          [ -n "$base" ] || tudo "nenhum envio recente do PR passou no e2e inteiro"
+
+          # Só compara quando o envio novo vem depois desse (sem reescrita de histórico).
+          comparacao=$(gh api "repos/$REPO/compare/$base...$DEPOIS")
+          [ "$(jq -r '.status' <<<"$comparacao")" = ahead ] || tudo "o histórico do PR foi reescrito"
+          novos=$(jq -r '.files[] | .filename, (.previous_filename // empty)' <<<"$comparacao" | sort -u)
+          [ "$(wc -l <<<"$novos")" -lt 290 ] || tudo "mudança grande demais para comparar"
+          if grep -qx 'docs/fisio-pesquisa.md' <<<"$novos"; then tudo "docs/fisio-pesquisa.md é lido por teste"; fi
+          desde="desde ${base:0:7}, o último envio que passou no e2e inteiro"
+
+          # src/data/atualizacoes.ts é só o texto das novidades (Conta → Sobre o app): quase todo PR e a main mexem nele, os
+          # testes de unidade do "verificar" conferem, e nenhum e2e depende do texto.
+          codigo=$(ignora_docs <<<"$novos" | grep -v -x 'src/data/atualizacoes.ts' || true)
+          [ -n "$codigo" ] || saida nao '[1]' "não rodou de novo (só documentação ou novidades mudaram $desde)"
+
+          # Do que mudou, o que é do PR: arquivos do PR agora ou no envio de referência (um arquivo que o PR mudou e
+          # depois voltou ao conteúdo da main some da lista atual, mas ainda é mudança do PR). O resto só pode ter vindo
+          # da main (junção), onde já passou no e2e do PR de origem.
+          do_pr_agora=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          do_pr_antes=$(gh api "repos/$REPO/compare/$BASE_REF...$base" --jq '.files[] | .filename, (.previous_filename // empty)')
+          [ "$(wc -l <<<"$do_pr_antes")" -lt 290 ] || tudo "PR grande demais para comparar"
+          do_pr=$(printf '%s\n%s\n' "$do_pr_agora" "$do_pr_antes" | ignora_docs | sed '/^$/d' | sort -u)
+          do_pr_mudou=$(comm -12 <(echo "$do_pr") <(echo "$codigo"))
+          [ -n "$do_pr_mudou" ] || saida nao '[1]' "não rodou de novo (só chegou código da main $desde)"
+
+          # Do PR, só arquivos e2e/*.spec.ts: roda só esses arquivos.
+          specs=$(grep -E '^e2e/[A-Za-z0-9._-]+\.spec\.ts$' <<<"$do_pr_mudou" || true)
+          if [ "$do_pr_mudou" = "$specs" ]; then
+            existem=$(while read -r f; do if [ -f "$f" ]; then echo "$f"; fi; done <<<"$specs")
+            [ -n "$existem" ] || saida nao '[1]' "não rodou de novo (só arquivos de teste apagados $desde)"
+            lista=$(tr '\n' ' ' <<<"$existem")
+            echo "arquivos=$lista" >> "$GITHUB_OUTPUT"
+            saida arquivos '[1]' "só os testes alterados $desde: $lista"
+          fi
+          tudo "o código do PR mudou $desde"
       - uses: actions/setup-java@v4
         if: steps.mudou.outputs.codigo == 'true'
         with:
@@ -87,19 +189,19 @@ jobs:
         if: steps.mudou.outputs.codigo == 'true'
         run: npx firebase emulators:exec --only auth,firestore --project demo-forca 'npm --prefix conector run test:runtime'
 
-  # e2e em 4 partes paralelas, só depois de "verificar" passar (código quebrado não ocupa 4 runners).
-  # Fora da fila única de propósito: na fila, as 4 partes rodariam uma de cada vez. Elas só usam emuladores
+  # e2e em 2 partes paralelas, só depois de "verificar" passar (código quebrado não ocupa runner).
+  # Fora da fila única de propósito: na fila, as partes rodariam uma de cada vez. Elas só usam emuladores
   # locais (nada de produção), e o "verificar" desta rodada já passou pela fila.
   e2e:
     needs: verificar
-    if: needs.verificar.outputs.codigo == 'true'
-    name: e2e (${{ matrix.parte }}/4)
+    if: needs.verificar.outputs.codigo == 'true' && needs.verificar.outputs.e2e != 'nao'
+    name: e2e (${{ matrix.parte }}/2)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2, 3, 4]
+        parte: ${{ fromJSON(needs.verificar.outputs.partes || '[1,2]') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -118,8 +220,14 @@ jobs:
       - name: Instalar dependências
         run: npm ci && npm ci --prefix conector # o vite.config importa do conector
       - uses: ./.github/actions/navegador-e-emuladores
-      - name: E2E (parte ${{ matrix.parte }} de 4)
-        run: npx firebase emulators:exec --only auth,firestore --project demo-forca 'npx playwright test --shard=${{ matrix.parte }}/4'
+      # Envio que só mudou arquivos e2e/*.spec.ts roda só esses arquivos (nomes já filtrados no "verificar").
+      - name: E2E (parte ${{ matrix.parte }} de 2)
+        env:
+          ARQUIVOS: ${{ needs.verificar.outputs.arquivos }}
+          PARTE: ${{ matrix.parte }}
+        run: |
+          if [ -n "$ARQUIVOS" ]; then alvo="$ARQUIVOS"; else alvo="--shard=$PARTE/2"; fi
+          npx firebase emulators:exec --only auth,firestore --project demo-forca "npx playwright test $alvo"
       # Só em falha e por 3 dias (antes ficava 90 dias: 3,1 GB em 07/12/2026).
       - uses: actions/upload-artifact@v7
         if: failure()

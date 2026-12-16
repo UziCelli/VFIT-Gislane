@@ -24,6 +24,7 @@ npm test             # motor de cálculo
 npm run test:rules   # regras do Firestore (precisa de Java; usa o emulador)
 npm run test:e2e     # fluxo completo no navegador (emuladores)
 npm run emuladores   # banco de teste local; rode o app com VITE_USE_EMULATOR=1
+npm run dev:emuladores  # app em modo de teste com dados de mentira (docs/emuladores-demo.md)
 npm run build
 ```
 - Especificação das fórmulas: [`docs/logica-planilha.md`](docs/logica-planilha.md)

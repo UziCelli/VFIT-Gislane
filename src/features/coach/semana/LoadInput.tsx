@@ -126,7 +126,34 @@ export default function LoadInput({
   // Painel centrado no campo, mas preso às bordas da tela (campo da 1ª ou da última coluna numa tela estreita).
   const painelRef = useRef<HTMLDivElement>(null)
   const [desloc, setDesloc] = useState(0)
-  const painelAberto = setas && aberto && focado && !!passo && !disabled && conferir == null
+  // Não depende do foco: no celular (iPhone/Safari sobretudo) o toque nas setas tira o foco do campo mesmo com
+  // preventDefault, e o painel sumia antes do toque chegar ao botão. Fecha no OK, num toque fora ou no foco em outro campo.
+  const painelAberto = setas && aberto && !!passo && !disabled && conferir == null
+  const caixaRef = useRef<HTMLDivElement>(null)
+  const abertoRef = useRef(false)
+  abertoRef.current = painelAberto
+  // Fecha as setas e grava o número mostrado, como sair do campo depois de digitar.
+  const fecharSetas = () => {
+    const campo = campoRef.current
+    setAberto(false)
+    setFocado(false)
+    if (!campo) return
+    campo.readOnly = false
+    pularBlur.current = true
+    if (document.activeElement === campo) campo.blur()
+    pularBlur.current = false
+    commit(campo)
+  }
+  const fecharRef = useRef(fecharSetas)
+  fecharRef.current = fecharSetas
+  useEffect(() => {
+    if (!painelAberto) return
+    const fora = (e: PointerEvent) => {
+      if (!caixaRef.current?.contains(e.target as Node)) fecharRef.current()
+    }
+    document.addEventListener('pointerdown', fora, true)
+    return () => document.removeEventListener('pointerdown', fora, true)
+  }, [painelAberto])
   useLayoutEffect(() => {
     const el = painelRef.current
     if (!painelAberto || !el) return setDesloc(0)
@@ -139,7 +166,7 @@ export default function LoadInput({
     setDesloc(esquerda < margem ? margem - esquerda : esquerda + largura > max ? max - (esquerda + largura) : 0)
   }, [painelAberto])
   return (
-    <div className={`relative ${className}`}>
+    <div ref={caixaRef} className={`relative ${className}`}>
     <input
       ref={campoRef}
       aria-label={ariaLabel}
@@ -177,6 +204,17 @@ export default function LoadInput({
       }}
       onChange={() => setConferir(null)}
       onBlur={(e) => {
+        // Setas abertas e o foco não foi para outro campo (toque nas setas, no OK ou fora): quem fecha e grava é o
+        // OK ou o toque fora (fecharSetas). Foco em outro campo (Tab, "Próximo") fecha e grava aqui.
+        if (abertoRef.current && !pularBlur.current) {
+          const destino = e.relatedTarget as Node | null
+          if (!destino || caixaRef.current?.contains(destino)) return
+          setFocado(false)
+          setAberto(false)
+          e.target.readOnly = false
+          commit(e.target)
+          return
+        }
         setFocado(false)
         setAberto(false)
         e.target.readOnly = false
@@ -209,15 +247,20 @@ export default function LoadInput({
               const campo = campoRef.current
               setModo('teclado')
               setAberto(false)
-              // Reabre o foco sem o "só leitura": o celular mostra o teclado de números.
-              if (campo) campo.readOnly = false
-              requestAnimationFrame(() => { campo?.blur(); campo?.focus() })
+              if (!campo) return
+              // Reabre o foco sem o "só leitura", AINDA dentro do toque: o iPhone só mostra o teclado com focus() no
+              // próprio toque (num requestAnimationFrame ele ignora), e só num campo que estava sem foco.
+              campo.readOnly = false
+              pularBlur.current = true
+              campo.blur()
+              pularBlur.current = false
+              campo.focus()
             }}
             className="min-h-11 flex-1 rounded-lg border border-slate-600 px-2 text-xs font-semibold text-slate-200"
           >
             Digitar números
           </button>
-          <button type="button" onPointerDown={segura} onClick={() => campoRef.current?.blur()} className="min-h-11 flex-1 rounded-lg bg-marca-500 px-2 text-sm font-semibold text-white">
+          <button type="button" onPointerDown={segura} onClick={() => fecharSetas()} className="min-h-11 flex-1 rounded-lg bg-marca-500 px-2 text-sm font-semibold text-white">
             OK
           </button>
         </div>

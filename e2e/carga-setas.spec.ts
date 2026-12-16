@@ -52,6 +52,28 @@ test('setinhas: barra anda de 2,5 em 2,5, grava só ao confirmar e troca para di
     await expect.poll(() => carga('s1'), { timeout: 15_000 }).toBe(5)
   })
 
+  await test.step('o celular tira o foco do campo ao tocar nas setas (iPhone): o painel fica e o OK grava', async () => {
+    await campos.first().tap()
+    const setas = page.getByRole('group', { name: 'Ajustar carga com setas' })
+    await expect(setas).toBeVisible()
+    await campos.first().evaluate((el) => (el as HTMLInputElement).blur()) // o que o Safari do iPhone faz no toque do botão
+    await expect(setas).toBeVisible()
+    await setas.getByRole('button', { name: 'Aumentar carga' }).tap()
+    await expect(campos.first()).toHaveValue('7.5')
+    await setas.getByRole('button', { name: 'OK' }).tap()
+    await expect(setas).toHaveCount(0)
+    await expect.poll(() => carga('s1'), { timeout: 15_000 }).toBe(7.5)
+  })
+
+  await test.step('toque fora fecha as setas e grava', async () => {
+    await campos.first().tap()
+    const setas = page.getByRole('group', { name: 'Ajustar carga com setas' })
+    await setas.getByRole('button', { name: 'Aumentar carga' }).tap()
+    await page.getByText('Supino Reto Barra').first().tap()
+    await expect(setas).toHaveCount(0)
+    await expect.poll(() => carga('s1'), { timeout: 15_000 }).toBe(10)
+  })
+
   await test.step('campo que já estava em foco (Tab, "Próximo") abre as setas no toque', async () => {
     await campos.nth(2).focus() // S2: carga
     await expect(page.getByRole('group', { name: 'Ajustar carga com setas' })).toHaveCount(0)

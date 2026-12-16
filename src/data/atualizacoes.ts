@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-16-calculadora-carga', // #426; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Calculadora de carga',
+        texto: 'No treino, Calcular carga estima o peso para outras reps, na troca de implemento (quando há fator) e as anilhas por lado. É só estimativa: o campo de carga não muda.',
+        onde: 'Treino → exercício → Calcular carga, acima de Peso do corpo.',
+      },
+    ],
+  },
+  {
     id: '2026-12-16-abas-mais-rapidas', // #418 troca de aba sem esperar a saída + rolagem livre no Android; entra no ar com o Publicar desta PR
     data: '2026-12-16',
     notas: [

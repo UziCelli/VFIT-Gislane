@@ -311,24 +311,27 @@ export default function TabDivisao({
                 )}
                 {slot && <SeletorMaquina nome={slot.nome} atual={slot.maquina} maquinas={maquinas} academiaId={academiaId} mudar={(m) => mudarMaquina(t, p, m)} className="basis-full pl-[3.5rem]" />}
                 {slot && (
-                  <div className="flex basis-full flex-wrap items-center justify-between gap-x-2 pl-[3.5rem]">
+                  // Linha própria: o select ocupa o que sobra e corta o texto longo, sem empurrar nada para fora da tela.
+                  <label className="flex min-h-11 min-w-0 basis-full items-center gap-2 pl-[3.5rem] text-xs text-slate-400">
+                    <span className="shrink-0">Setas ▲▼</span>
+                    <select
+                      aria-label={`Passo das setas da carga, posição ${p}`}
+                      value={slot.passoKg ?? ''}
+                      onChange={(e) => mudarPasso(t, p, e.target.value)}
+                      className={`${campoBase} min-h-11 w-0 min-w-0 flex-1 px-1 text-base`}
+                    >
+                      <option value="">Padrão ({rotuloDegrau(degrauDasSetas({ nome: slot.nome, maquina: slot.maquina }, doisLados(slot)))})</option>
+                      {OPCOES_PASSO_KG.map((kg) => (
+                        <option key={kg} value={kg}>{kg.toLocaleString('pt-BR')} kg</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {slot && (
+                  <div className="flex basis-full items-center justify-between gap-2 pl-[3.5rem]">
                     <label className="flex min-h-11 items-center gap-2 text-xs text-slate-400">
                       <input type="checkbox" checked={doisLados(slot)} onChange={(e) => mudarLados(t, p, e.target.checked)} className="size-5" />
                       2 lados (2 halteres / articulado)
-                    </label>
-                    <label className="flex min-h-11 min-w-0 max-w-full items-center gap-1 text-xs text-slate-400">
-                      Setas ▲▼
-                      <select
-                        aria-label={`Passo das setas da carga, posição ${p}`}
-                        value={slot.passoKg ?? ''}
-                        onChange={(e) => mudarPasso(t, p, e.target.value)}
-                        className={`${campoBase} min-h-11 min-w-0 max-w-[11rem] px-1 text-xs`}
-                      >
-                        <option value="">Padrão ({rotuloDegrau(degrauDasSetas({ nome: slot.nome, maquina: slot.maquina }, doisLados(slot)))})</option>
-                        {OPCOES_PASSO_KG.map((kg) => (
-                          <option key={kg} value={kg}>{kg.toLocaleString('pt-BR')} kg</option>
-                        ))}
-                      </select>
                     </label>
                     <button type="button" aria-label={`Excluir exercício, posição ${p}`} onClick={() => commit(t, p, '')} className="min-h-11 shrink-0 px-2 text-xs text-slate-500 hover:text-red-400">
                       Excluir

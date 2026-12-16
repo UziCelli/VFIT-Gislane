@@ -79,20 +79,17 @@ export function calculadoraCabe(slot: SlotCalculadora, opcoes: { isometrico: boo
 }
 
 // Referência que abre na calculadora: a 1ª série que o aluno JÁ anotou hoje (carga sem o corpo e reps feitas, ou as
-// prescritas); senão, a carga cinza da S1 só quando ela já vem ajustada às reps de hoje (`estimada`), com as reps da S1.
-// Sem nada disso, vazio para o aluno digitar. Só abre a conta: o campo de carga do treino não muda.
+// prescritas). Sem isso, vazio para o aluno digitar: a carga cinza não entra, porque `estimada` vale para o exercício
+// inteiro e a S1 pode ter ficado com as reps de outro dia (revisão da #439). Só abre a conta: o campo do treino não muda.
 export function referenciaInicial(
   cargas: readonly (number | null)[],
   reps: readonly (number | null)[],
   repsPrescritas: readonly number[],
   n: number,
-  anterior: { series: (number | null | undefined)[]; estimada?: boolean } | null | undefined,
 ): { kg: number | null; reps: number | null } {
   for (let k = 0; k < n; k++) {
     const kg = cargas[k]
     if (positivo(kg)) return { kg, reps: positivo(reps[k]) ? reps[k] : positivo(repsPrescritas[k]) ? repsPrescritas[k] : null }
   }
-  const cinza = anterior?.estimada ? anterior.series[0] : null
-  if (positivo(cinza)) return { kg: cinza, reps: positivo(repsPrescritas[0]) ? repsPrescritas[0] : null }
   return { kg: null, reps: positivo(repsPrescritas[0]) ? repsPrescritas[0] : null }
 }

@@ -77,8 +77,8 @@ Botão **Calcular carga** no cartão do exercício (treino do aluno e presencial
 estimativa**: não grava, não preenche o campo de carga nem a dica. Código: `src/lib/calculadoraCarga.ts`,
 `src/engine/anilhas.ts`, `src/data/fatoresImplemento.ts`, tela `src/features/aluno/CalculadoraCarga.tsx`.
 
-- **Referência**: abre com a 1ª série já anotada hoje (reps feitas, ou as prescritas); sem isso, a carga cinza da S1 só
-  quando ela já vem ajustada às reps de hoje; senão, vazio. O aluno muda à vontade (fica só na janela).
+- **Referência**: abre com a 1ª série já anotada hoje (reps feitas, ou as prescritas); sem isso, vazio. A carga cinza
+  não entra: `estimada` vale para o exercício inteiro e a S1 pode ter ficado com as reps de outro dia. O aluno muda à vontade (fica só na janela).
 - **Outras reps**: tabela de RM (`cargaEquivalente`): base até 15 reps, alvo até 20; fora disso, "fora da faixa".
   Resultado no degrau das setas ▲▼ do exercício.
 - **Trocar implemento**: outras variações do mesmo `movimento` do catálogo. Só a tabela validada pelo Celli

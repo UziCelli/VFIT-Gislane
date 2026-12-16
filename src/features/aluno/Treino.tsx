@@ -805,7 +805,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
       {anterior && (anterior.estimada || anterior.origem.anterior || anterior.origem.treino !== treino) && <p className="mb-2 text-xs text-slate-400">Cargas em cinza: {anterior.estimada ? 'ajustadas às repetições de hoje, a partir do' : 'última vez no'} Treino {anterior.origem.treino} · {anterior.origem.anterior ? `ciclo anterior (semana ${anterior.origem.semana})` : anterior.origem.semana === semana ? 'esta semana' : `semana ${anterior.origem.semana}`}</p>}
       {/* Calculadora de carga (#426): só estimativa, abre com a carga já anotada hoje e nunca grava nem preenche o campo. */}
       {calculadoraCabe(e.slot, { isometrico: iso, corpo }) && (() => {
-        const ref = referenciaInicial(dois ? colunasCargas.map((_, k) => celula(k).esq ?? null) : colunasCargas, colunasReps, e.reps, e.n, anterior)
+        const ref = referenciaInicial(dois ? colunasCargas.map((_, k) => celula(k).esq ?? null) : colunasCargas, colunasReps, e.reps, e.n)
         return <BotaoCalculadora slot={e.slot} doisLados={dois} kgInicial={ref.kg} repsInicial={ref.reps} />
       })()}
       <LinhaPesoCorpo ligado={corpo > 0} corpo={corpo} pesoKg={pesoKg} frac={frac} vemLigado={auto || (corpo > 0 && corpoEhCarga(e.slot.nome))} desabilitada={trocandoPc || travado} alternar={alternarPc} />

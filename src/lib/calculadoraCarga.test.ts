@@ -81,17 +81,16 @@ describe('onde a calculadora aparece', () => {
 describe('referência que abre na calculadora', () => {
   const prescritas = [10, 10, 8]
   it('a 1ª série já anotada hoje, com as reps feitas (ou as prescritas)', () => {
-    expect(referenciaInicial([null, 50, 52.5], [null, 9, null], prescritas, 3, null)).toEqual({ kg: 50, reps: 9 })
-    expect(referenciaInicial([null, null, 52.5], [null, null, null], prescritas, 3, null)).toEqual({ kg: 52.5, reps: 8 })
+    expect(referenciaInicial([null, 50, 52.5], [null, 9, null], prescritas, 3)).toEqual({ kg: 50, reps: 9 })
+    expect(referenciaInicial([null, null, 52.5], [null, null, null], prescritas, 3)).toEqual({ kg: 52.5, reps: 8 })
   })
 
-  it('nada hoje: a carga cinza só quando já vem ajustada às reps de hoje', () => {
-    expect(referenciaInicial([null, null, null], [], prescritas, 3, { series: [47.5, 47.5], estimada: true })).toEqual({ kg: 47.5, reps: 10 })
-    expect(referenciaInicial([null, null, null], [], prescritas, 3, { series: [47.5, 47.5], estimada: false })).toEqual({ kg: null, reps: 10 })
-    expect(referenciaInicial([], [], [], 0, null)).toEqual({ kg: null, reps: null })
+  it('nada anotado hoje: abre vazia, a carga cinza não entra', () => {
+    expect(referenciaInicial([null, null, null], [], prescritas, 3)).toEqual({ kg: null, reps: 10 })
+    expect(referenciaInicial([], [], [], 0)).toEqual({ kg: null, reps: null })
   })
 
   it('colunas de drop (depois das n séries) não contam', () => {
-    expect(referenciaInicial([null, null, 30], [null, null, 12], [10, 10, 12], 2, null)).toEqual({ kg: null, reps: 10 })
+    expect(referenciaInicial([null, null, 30], [null, null, 12], [10, 10, 12], 2)).toEqual({ kg: null, reps: 10 })
   })
 })

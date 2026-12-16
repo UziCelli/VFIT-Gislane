@@ -22,7 +22,8 @@ const ANILHA = ['barra', 'barra_w', 'barra_hexagonal', 'smith', 'smith_dual', 'm
 export function degrauDasSetas(slot: Pick<Slot, 'nome' | 'maquina' | 'passoKg'>, porLado = false): Degrau {
   if (slot.passoKg != null && slot.passoKg > 0) return { tipo: 'fixo', kg: slot.passoKg }
   // Máquina do slot: a escala dela manda. Em 2 lados, só se ela anota por lado (senão o incremento é do total).
-  if (slot.maquina && (!porLado || slot.maquina.porLado)) return { tipo: 'maquina', maquina: slot.maquina }
+  // Máquina por níveis fica de fora: o campo grava kg, e as setas não podem gravar o número do nível como kg.
+  if (slot.maquina && slot.maquina.unidade === 'kg' && (!porLado || slot.maquina.porLado)) return { tipo: 'maquina', maquina: slot.maquina }
   const cat = equipamentoDoCatalogo(slot.nome)
   if (cat) {
     if (ANILHA.includes(cat)) return { tipo: 'fixo', kg: porLado ? 1.25 : 2.5 }

@@ -43,6 +43,15 @@ npm run demo:abas
 
 Abre o app no tamanho de celular, passa por Início, Alunos, Alertas, Opiniões, Guias e Conta, troca rápido entre abas, recarrega e simula o celular bloquear e voltar. Prints e tempos em `test-results/demo/`. Precisa do navegador do Playwright (`npx playwright install chromium`).
 
+### Pelo GitHub, sem instalar nada (botão)
+
+O workflow **Testar telas** (`.github/workflows/testar-telas.yml`) faz o mesmo passeio no GitHub, com o build de produção apontado para os emuladores, e devolve uma tabela de tempos no resumo da rodada e os prints no artifact `telas` (3 dias). Leva ~5 a 8 min por versão e só roda quando alguém pede:
+
+- **Num PR:** pôr a etiqueta `testar-telas`. Funciona mesmo em rascunho, e a etiqueta sai sozinha no fim. Para comparar com outros PRs, uma linha no texto do PR: `Comparar telas com: #417 #418` (até 4).
+- **Depois de juntar na main:** Actions → Testar telas → Run workflow, com o campo `prs` opcional.
+
+De cada PR comparado só sai o app; os testes e os dados de mentira saem sempre da versão que roda o workflow.
+
 ## Por que é seguro
 
 - O app só usa os emuladores com `VITE_USE_EMULATOR=1` ou sem chave do Firebase (`src/lib/firebase.ts`). Nesse modo o App Check fica desligado e a conta de coach de mentira tem o claim `mfaDispensado`, que só existe no emulador.

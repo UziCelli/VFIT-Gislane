@@ -1,0 +1,108 @@
+name: Testar telas
+
+# Botão manual (Victor, 16/12/2026): passeio pelas abas do coach no tamanho de celular, nos emuladores, com dados
+# de mentira (docs/emuladores-demo.md). Devolve prints e tempos de cada tela. ~5 a 8 min por versão.
+# Só roda quando alguém pede:
+#   - num PR: pôr a etiqueta "testar-telas" (vale mesmo em rascunho; a etiqueta sai sozinha no fim, para poder
+#     apertar de novo). Para comparar com outros PRs, uma linha no texto do PR: "Comparar telas com: #417 #418"
+#   - depois de juntar na main: Actions → Testar telas → Run workflow (campo "prs" opcional, ex.: 417 418)
+# Nada de produção: emuladores locais, sem segredos. Regras em .github/AI_WORKFLOW_RULES.md.
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      prs:
+        description: 'PRs para comparar com a main (números separados por espaço, até 4)'
+        required: false
+        default: ''
+
+# Por PR: um passeio novo substitui o anterior. A etiqueta entra no grupo para que pôr outra etiqueta não cancele.
+concurrency:
+  group: telas-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name || 'manual' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  passeio:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'testar-telas'
+    concurrency:
+      group: repository-workflows
+      cancel-in-progress: false
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write # só para tirar a etiqueta no fim
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            conector/package-lock.json
+      - name: Instalar dependências
+        run: npm ci && npm ci --prefix conector # o vite.config importa do conector
+      - uses: ./.github/actions/navegador-e-emuladores
+      # Outras versões do app (PRs) ao lado, em alvos/prN. Só o app sai delas; testes e dados saem deste checkout.
+      - name: Versões para comparar
+        id: alvos
+        env:
+          TOKEN: ${{ github.token }}
+          TEXTO_PR: ${{ github.event.pull_request.body }}
+          PRS_MANUAL: ${{ inputs.prs }}
+          ESTA: ${{ github.event.pull_request.number && format('pr{0}', github.event.pull_request.number) || 'main' }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then lista=$PRS_MANUAL
+          else lista=$(grep -i -m1 '^Comparar telas com:' <<<"$TEXTO_PR" || true); fi
+          numeros=$(grep -oE '[0-9]+' <<<"$lista" | head -4 | tr '\n' ' ' || true)
+          alvos="$ESTA:."
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          for n in $numeros; do
+            git -c http.extraheader="$auth" fetch --no-tags --depth=1 origin "refs/pull/$n/head" || { echo "PR $n não encontrado"; continue; }
+            git worktree add --detach "alvos/pr$n" FETCH_HEAD
+            if cmp -s package-lock.json "alvos/pr$n/package-lock.json" && cmp -s conector/package-lock.json "alvos/pr$n/conector/package-lock.json"; then
+              ln -s "$PWD/node_modules" "alvos/pr$n/node_modules"
+              ln -s "$PWD/conector/node_modules" "alvos/pr$n/conector/node_modules"
+            else
+              (cd "alvos/pr$n" && npm ci && npm ci --prefix conector)
+            fi
+            alvos="$alvos pr$n:alvos/pr$n"
+          done
+          echo "alvos=$alvos" >> "$GITHUB_OUTPUT"
+          echo "nomes=$(tr ' ' '\n' <<<"$alvos" | cut -d: -f1 | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+      - name: Passeio pelas telas
+        env:
+          ALVOS: ${{ steps.alvos.outputs.alvos }}
+        run: npx firebase emulators:exec --only auth,firestore --project demo-forca "bash tools/passeio-telas.sh $ALVOS"
+      - name: Resumo
+        if: always() && steps.alvos.outcome == 'success'
+        env:
+          NOMES: ${{ steps.alvos.outputs.nomes }}
+        run: node tools/resumo-passeio.mjs $NOMES >> "$GITHUB_STEP_SUMMARY"
+      # Prints das telas com dados de mentira (nenhum dado de aluno), por 3 dias.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: telas
+          path: test-results/demo/
+          retention-days: 3
+          if-no-files-found: ignore
+      - name: Tirar a etiqueta (para poder apertar de novo)
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/testar-telas" || true

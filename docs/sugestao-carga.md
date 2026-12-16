@@ -50,3 +50,19 @@ Todos: frequência 3 (precisa de 6 check-ins), alvo 10 reps, barra de 2,5 kg, sa
 - **C. 1 rep a mais** não basta (exemplo 3). Precisa de 2.
 - **D. Recuperação média** limita a 2,5% (exemplo 5).
 - **E. Degrau menor que 2,5%** deixa a faixa começar abaixo de 2,5% (exemplo 9).
+
+## Dica do coach para o aluno (#425)
+
+Código: `src/lib/sugestaoCarga.ts` (`ultimoTreinoDoExercicio`, `sugestaoDoExercicio`), `src/lib/dicaCarga.ts`,
+`src/features/coach/semana/SugestaoCarga.tsx` e a linha no `src/features/aluno/Treino.tsx`.
+
+- **Onde o coach vê**: Ficha do aluno → Ver e editar a semana, na semana em curso e nas futuras, embaixo de cada exercício.
+  Semana passada (só leitura, #422) e treino já feito não mostram. Isometria, peso do corpo, drops e polimento: sem sugestão.
+- **Último treino**: mesma ordem e mesmo critério de "mesmo exercício" da carga em cinza do aluno (mesmo treino nas semanas
+  anteriores, depois outro treino, depois o meso anterior). Reps não anotadas valem as prescritas. 2 lados: kg de cada lado.
+- **Usar**: grava a dica com um número por série (o primeiro degrau da faixa ao subir; a carga do último treino ao manter).
+  **Ajustar/Mudar**: campos com as setas ▲▼ (#423), um por série. **Tirar**: apaga a dica.
+- **Gravação**: `mesos/{id}.dicasCarga["semana-treino"][slotId] = { kg: [...], aceitou }` (`aceitou` = usou a sugestão sem
+  mudar). Fica fora do `Meso`: editor, próximo ciclo, cópia e conector não a leem nem a apagam.
+- **Aluno**: vê "Coach sugeriu X kg" (ou "S1 X · S2 Y kg"; "em cada lado" em 2 lados) acima da linha "Cargas em cinza".
+  **O campo de carga continua em branco** e o registro só guarda o que o aluno digitou ou escolheu.

@@ -156,3 +156,13 @@ export interface Sessao {
   exercicios: ExercicioPrescrito[]
   tempoMin: number
 }
+
+// Dica de carga do coach para o aluno (#425). Fica em mesos/{id}.dicasCarga, FORA do tipo Meso (não é prescrição: o
+// editor do meso e o conector nunca a leem, gravam ou copiam; só salvarDicaCarga mexe). Chave `${semana}-${treino}` ->
+// slotId -> dica. `kg`: um número por série; em 2 lados, o kg de CADA lado (mesmo número nos dois). `aceitou`: o coach
+// usou a sugestão sem mudar. É só texto para o aluno: nunca preenche o campo de carga nem vira registro.
+export interface DicaCarga {
+  kg: number[]
+  aceitou: boolean
+}
+export type DicasCarga = Record<string /* `${semana}-${treino}` */, Record<string /* slotId */, DicaCarga>>

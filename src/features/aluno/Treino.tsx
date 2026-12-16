@@ -37,6 +37,8 @@ import { maquinaDesconhecida } from '../../lib/maquinas'
 import { historicoExercicios, recordeAnterior, resumoTreino, type RegistroEvolucao } from '../../lib/evolucao'
 import { ehRecorde } from '../../lib/recorde'
 import { cargaAnterior, semanaAtual, type Fonte } from '../../lib/treino'
+import { fonteDe, mesoAnterior } from '../../lib/fonteAnterior'
+import { dicaDe, lerDicasCarga, textoDica } from '../../lib/dicaCarga'
 import { modelosPorExercicio } from '../../lib/rmPessoal'
 import { cargaVolta, comVolta, semanaAbreEm, semanaDeVolta, travado as travadoAgenda } from '../../lib/agenda'
 import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../lib/notas'
@@ -549,6 +551,7 @@ type PropsCartao = {
   ok: boolean[] // séries confirmadas (#370), por coluna
   reaberto: boolean // exercício concluído que a pessoa reabriu
   anterior: ReturnType<typeof cargaAnterior>
+  dicaCoach: string // "Coach sugeriu X kg" (#425); '' = sem dica. Só texto: o campo de carga continua em branco
   corpo: number
   auto: boolean
   pol: string[] | null
@@ -648,7 +651,7 @@ function PartesDaSerie({ partes: p, aberto, alternar, linha }: { partes: PartesS
 // Cartão de um exercício. Só redesenha quando os dados DELE mudam (#237): anotar a carga de um exercício não refaz os
 // outros nove. Tudo que aparece na tela vem por prop (comparada por valor); o que só vale no toque vem de `vivo`.
 const CartaoExercicio = memo(function CartaoExercicio({
-  e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, partesMetodo, colunasCargas, colunasReps, colunasLados, ok, reaberto, anterior, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
+  e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, partesMetodo, colunasCargas, colunasReps, colunasLados, ok, reaberto, anterior, dicaCoach, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
   meso, mesoId, uid, semana, treino, som, contagem, rodando, isoAtivo, isoRodando, notaTexto, notaEm, notaOutras, fisio, rir, dropsAbertos, pesoKg, demo, videos, vivo,
 }: PropsCartao) {
   const t = useTextosVoz()
@@ -795,6 +798,8 @@ const CartaoExercicio = memo(function CartaoExercicio({
         </button>
       ))}
       <RelatarDor uid={uid} exercicio={e.slot.nome.trim()} sessao={{ mesoId, semana, treino }} slots={{ [e.slot.nome.trim()]: e.slot.slotId }} />
+      {/* Dica do coach (#425): só texto. A carga é do aluno: nada preenche o campo nem grava por ele. */}
+      {dicaCoach && <p data-dica-coach className="mb-2 text-sm font-semibold text-marca-300">{dicaCoach}</p>}
       {anterior && (anterior.estimada || anterior.origem.anterior || anterior.origem.treino !== treino) && <p className="mb-2 text-xs text-slate-400">Cargas em cinza: {anterior.estimada ? 'ajustadas às repetições de hoje, a partir do' : 'última vez no'} Treino {anterior.origem.treino} · {anterior.origem.anterior ? `ciclo anterior (semana ${anterior.origem.semana})` : anterior.origem.semana === semana ? 'esta semana' : `semana ${anterior.origem.semana}`}</p>}
       <LinhaPesoCorpo ligado={corpo > 0} corpo={corpo} pesoKg={pesoKg} frac={frac} vemLigado={auto || (corpo > 0 && corpoEhCarga(e.slot.nome))} desabilitada={trocandoPc || travado} alternar={alternarPc} />
       {/* data-campos-serie: o "Próximo" do teclado anda só entre os campos deste exercício. */}
@@ -1084,37 +1089,11 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     [todosMesos, outrosRegistros],
   )
   // Meso anterior do aluno (maior início antes do atual), já convertido, para a sugestão da 1ª semana de um ciclo novo.
-  const fonteAnterior = useMemo((): Fonte | null => {
-    if (!dados) return null
-    const inicio = docParaMeso(dados).inicio.slice(0, 10)
-    const ant = todosMesos
-      .filter((x) => x.id !== mesoId)
-      .flatMap((x) => { const m = docParaMesoSeguro(x); return m ? [{ x, m }] : [] })
-      .filter(({ m }) => m.inicio.slice(0, 10) < inicio)
-      .sort((a, b) => b.m.inicio.localeCompare(a.m.inicio))[0]
-    const docs = ant ? outrosRegistros.filter((r) => r.mesoId === ant.x.id) : []
-    if (!ant || !docs.length) return null
-    const meso = comPrescricoesRegistradas(ant.m, docs)
-    return {
-      meso,
-      registros: docsParaRegistros(docs, meso),
-      reps: docsParaRegistrosReps(docs),
-      lados: docsParaLados(docs),
-      pcs: Object.fromEntries(docs.map((r) => [`${r.semana}-${r.treino}`, lerPc(r.pc)])),
-    }
-  }, [dados, todosMesos, outrosRegistros, mesoId])
+  const fonteAnterior = useMemo((): Fonte | null => (dados ? mesoAnterior(mesoId, dados.inicio, todosMesos, outrosRegistros)?.fonte ?? null : null), [dados, todosMesos, outrosRegistros, mesoId])
   // Modelo pessoal de RM por exercício (curva do próprio aluno; só com a chave ligada). Fica em memória: roda por mudança de dados, não por toque.
   const modelosRm = useMemo(() => {
     if (!dados || !estimarRm) return null
-    const meso = comPrescricoesRegistradas(docParaMeso(dados), docsRegistros)
-    const atual: Fonte = {
-      meso,
-      registros: docsParaRegistros(docsRegistros, meso),
-      reps: docsParaRegistrosReps(docsRegistros),
-      lados: docsParaLados(docsRegistros),
-      pcs: Object.fromEntries(docsRegistros.map((r) => [`${r.semana}-${r.treino}`, lerPc(r.pc)])),
-    }
-    return modelosPorExercicio(atual, { semana, treino }, fonteAnterior)
+    return modelosPorExercicio(fonteDe(docParaMeso(dados), docsRegistros), { semana, treino }, fonteAnterior)
   }, [dados, docsRegistros, estimarRm, fonteAnterior, semana, treino])
   const festejados = useRef(new Set<string>())
   const [festa, setFesta] = useState<Festa | null>(null)
@@ -1189,6 +1168,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const resumoPol = escopoPol === 'dia' ? resumoPolimento(sessao, normal) : ''
 
   const cargas = docsParaRegistros(docsRegistros, meso) // totais normalizados (ver normalizarCargas)
+  const dicas = lerDicasCarga(dados.dicasCarga) // dicas de carga do coach (#425), só texto
   const repsFeitas = docsParaRegistrosReps(docsRegistros)
   const rirFeito = docsParaRegistrosRir(docsRegistros) // repetições que sobraram (0..3) por série
   const ladosFeitos = docsParaLados(docsRegistros) // lado esquerdo (formato novo de 2 lados)
@@ -1440,6 +1420,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               colunasLados={ladosFeitos[chave]?.[slot] ?? SEM}
               ok={okDia[slot] ?? SEM_OK}
               reaberto={!!reabertos[chaveReaberto(slot)]}
+              dicaCoach={((d) => (d ? textoDica(d, doisLados(e.slot)) : ''))(dicaDe(dicas, semana, treino, slot))}
               anterior={cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, estimarRm ? repsFeitas : undefined, { anterior: estimarRm ? fonteAnterior : null, modelos: estimarRm ? modelosRm : null })} // só o extra, com o corpo do registro de origem
               corpo={corpo}
               auto={auto}

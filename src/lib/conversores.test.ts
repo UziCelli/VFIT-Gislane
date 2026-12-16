@@ -123,6 +123,14 @@ describe('meso <-> documento', () => {
     expect(docParaMeso({ ...mesoParaDoc(meso), sessoes: {} })).not.toHaveProperty('sessoes')
   })
 
+  it('dicas de carga do coach (#425): fora do Meso; o editor e o próximo ciclo nunca as gravam nem copiam', () => {
+    const dicasCarga = { '2-1': { x: { kg: [102.5, 102.5], aceitou: true } } }
+    expect(temArrayDeArray({ dicasCarga })).toBe(false)
+    expect(docParaMeso({ ...mesoParaDoc(meso), dicasCarga })).not.toHaveProperty('dicasCarga')
+    expect(mesoParaDoc({ ...meso, dicasCarga } as Meso)).not.toHaveProperty('dicasCarga')
+    expect(docParaMesoSeguro({ ...mesoParaDoc(meso), dicasCarga: 'torto' })).toEqual(meso)
+  })
+
   it('ignora campos do documento que não são do motor', () => {
     const doc = { ...mesoParaDoc(meso), alunoId: 'ana', nome: 'Meso 1', criadoEm: 1, atualizadoEm: 2 }
     expect(docParaMeso(doc)).toEqual(meso)

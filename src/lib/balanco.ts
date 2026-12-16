@@ -1,3 +1,5 @@
+import { aoVoltar } from './voltar'
+
 // Balançar o celular para reportar um problema (selo Beta). Sensor: `devicemotion` do navegador.
 // iPhone (iOS 13+) só libera o sensor depois de um toque que chame `DeviceMotionEvent.requestPermission()`;
 // Android e computador não pedem nada. Sem sensor ou sem permissão, o selo Beta no canto faz o mesmo.
@@ -118,14 +120,23 @@ export function ouvirBalanco(aoBalancar: () => void): () => void {
           })()
     if (l && detectar(l)) aoBalancar()
   }
+  // App escondido (tela bloqueada, outro app): sensor desligado. Na volta ele religa só depois que a tela
+  // aparecer (aoVoltar): religar o sensor junto com o primeiro quadro deixava a tela preta por alguns segundos.
+  const escondido = () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
+  const desligar = () => window.removeEventListener('devicemotion', ouvir)
   const ligar = () => {
-    window.removeEventListener('devicemotion', ouvir)
-    window.addEventListener('devicemotion', ouvir)
+    desligar()
+    if (!escondido()) window.addEventListener('devicemotion', ouvir)
   }
+  const aoEsconder = () => { if (escondido()) desligar() }
   ligar()
   aoLiberar.add(ligar)
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', aoEsconder)
+  const pararVolta = aoVoltar(ligar)
   return () => {
     aoLiberar.delete(ligar)
-    window.removeEventListener('devicemotion', ouvir)
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', aoEsconder)
+    pararVolta()
+    desligar()
   }
 }

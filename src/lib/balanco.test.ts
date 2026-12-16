@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { criarDetector, semGravidade, type Leitura } from './balanco'
 
 // Leituras como o celular manda: umas 60 por segundo (a cada 16 ms).
@@ -104,6 +104,39 @@ describe('permissão do iPhone', () => {
     } finally {
       w.window = antes.window
       w.DeviceMotionEvent = antes.dme
+    }
+  })
+
+  it('app escondido desliga o sensor; na volta ele religa só depois que a tela aparece', async () => {
+    const { ouvirBalanco } = await import('./balanco')
+    vi.useFakeTimers()
+    const w = globalThis as unknown as { window?: unknown; document?: unknown }
+    const antes = { window: w.window, document: w.document }
+    const ouvintes = new Set<unknown>()
+    w.window = {
+      DeviceMotionEvent: {},
+      addEventListener: (_: string, f: unknown) => ouvintes.add(f),
+      removeEventListener: (_: string, f: unknown) => ouvintes.delete(f),
+    }
+    const alvo = new EventTarget()
+    const doc = { visibilityState: 'visible', addEventListener: alvo.addEventListener.bind(alvo), removeEventListener: alvo.removeEventListener.bind(alvo) }
+    w.document = doc
+    const mudar = (v: string) => { doc.visibilityState = v; alvo.dispatchEvent(new Event('visibilitychange')) }
+    try {
+      const parar = ouvirBalanco(() => {})
+      expect(ouvintes.size).toBe(1)
+      mudar('hidden')
+      expect(ouvintes.size).toBe(0)
+      mudar('visible')
+      expect(ouvintes.size).toBe(0) // não religa junto com o primeiro quadro
+      vi.advanceTimersByTime(2000)
+      expect(ouvintes.size).toBe(1)
+      parar()
+      expect(ouvintes.size).toBe(0)
+    } finally {
+      w.window = antes.window
+      w.document = antes.document
+      vi.useRealTimers()
     }
   })
 })

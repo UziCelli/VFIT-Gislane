@@ -23,6 +23,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: '2026-12-16-semana-passada-leitura', // #422; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Semana passada só para ler',
+        texto: 'Nas semanas que já passaram, a semana do aluno mostra as cargas que ele registrou, sem campos para editar. A semana em curso e as próximas continuam editáveis.',
+        onde: 'Ficha do aluno → Ver e editar a semana → setas para uma semana anterior.',
+      },
+    ],
+  },
+  {
     id: '2026-12-15-presencial-encerrar', // presencial em dupla: Encerrar e Minimizar sem loop; data conferir na publicação
     data: '2026-12-15',
     notas: [

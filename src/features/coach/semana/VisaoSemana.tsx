@@ -16,7 +16,7 @@ import { IcGrafico, IcSeta, IcVoltar } from '../../../icones'
 import { fmtData } from './format'
 import SessaoCard from './SessaoCard'
 import SeloEstado from './EstadoTreino'
-import { estadoTreino, resumoSemana } from './resumoSemana'
+import { estadoTreino, resumoSemana, semanaPassada } from './resumoSemana'
 import { maquinaDesconhecida } from '../../../lib/maquinas'
 
 // Semana do aluno, visão do coach (redesenho de 14/12/2026, regras de hierarquia visual do CODE_STYLE).
@@ -76,7 +76,8 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
     historicoConfirmado: !carregandoRegistros && !erroRegistros && !registrosEmCache
       && !meso.historicoIncerto?.some((chave) => chave.startsWith(`${semanaAtual}-`)),
   })
-  const estado = (treino: number) => estadoTreino(!!realizados[`${semanaAtual}-${treino}`], deHoje[treino])
+  const soLeitura = semanaPassada(meso, agora, semanaAtual) // #422: semana passada mostra o que o aluno registrou, sem edição
+  const estado = (treino: number) => estadoTreino(!!realizados[`${semanaAtual}-${treino}`], deHoje[treino], soLeitura)
 
   return (
     <Pagina
@@ -110,6 +111,9 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
               </li>
             ))}
           </ul>
+        )}
+        {soLeitura && (
+          <p data-so-leitura className="mt-2 text-xs text-slate-400">Semana passada: só leitura. As cargas são as que o aluno registrou.</p>
         )}
         {pendente && <p role="status" className="mt-2 text-xs text-amber-300">Sincronizando…</p>}
         {!!meso.historicoIncerto?.length && (
@@ -146,6 +150,7 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
                   realizadoEm={tempos[chave]?.realizadoEm}
                   limite={meso.tempoLimiteMin}
                   estado={estado(treino)}
+                  soLeitura={soLeitura}
                   maquinaOculta={maquinaDesconhecida(meso, semanaAtual, treino, tempos[chave])}
                   onRealizado={(v) => marcarRealizado(id, dados.alunoId, semanaAtual, treino, v, !!tempos[chave]?.realizadoEm)}
                 />

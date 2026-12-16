@@ -12,7 +12,7 @@ import LoadInput from './LoadInput'
 import CampoLados, { BotaoLadosDiferentes } from './CampoLados'
 import SeloEstado from './EstadoTreino'
 import type { EstadoTreino } from './resumoSemana'
-import { doisLados, ladosDiferentes, lerCelula } from '../../../lib/lados'
+import { doisLados, ladosDiferentes, lerCelula, type CelulaLados } from '../../../lib/lados'
 import { IcLixeira, IcRelogio } from '../../../icones'
 
 // Cartão de um treino na semana do coach (redesenho de 14/12/2026). Uma coisa por cartão: as séries de cada exercício,
@@ -59,6 +59,25 @@ function Metrica({ rotulo, nome, children }: { rotulo: string; nome: string; chi
 
 const Separador = () => <span aria-hidden> · </span>
 
+// Carga registrada pelo aluno, só para ler (semana passada, #422). Mesmo tamanho de toque do campo, sem ser campo.
+function CargaLida({ valor, rotulo }: { valor: string; rotulo: string }) {
+  return (
+    <output data-carga aria-label={`${rotulo}: ${valor === '—' ? 'sem registro' : `${valor} kg`}`} className="flex min-h-11 items-center justify-center rounded-lg text-sm font-semibold tabular-nums text-slate-100">
+      {valor}
+    </output>
+  )
+}
+
+// Carga lida com a precisão anotada (1,25 por lado, plaquinha 0,625): sem o arredondamento de 1 casa do `fmt`.
+const kgLido = (v: number | null) => (v == null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: 3 }))
+
+// Dois lados em leitura: um número se iguais; "E x · D y" se diferentes. Célula antiga (sem lados) é o TOTAL anotado,
+// não um lado: aparece como "total x", para não parecer x em cada lado.
+function textoLados(c: CelulaLados): string {
+  if (c.esq == null) return c.antigo == null ? '—' : `total ${kgLido(c.antigo)}`
+  return c.esq === c.dir ? kgLido(c.esq) : `E ${kgLido(c.esq)} · D ${kgLido(c.dir)}`
+}
+
 export default function SessaoCard({
   mesoId,
   alunoId,
@@ -75,6 +94,7 @@ export default function SessaoCard({
   limite,
   estado,
   maquinaOculta = false,
+  soLeitura = false,
 }: {
   mesoId: string
   alunoId: string
@@ -91,6 +111,7 @@ export default function SessaoCard({
   limite?: number
   estado: EstadoTreino
   maquinaOculta?: boolean // treino registrado sem cópia: a máquina daquele dia é desconhecida (#261)
+  soLeitura?: boolean // semana passada (#422): carga do aluno só para ler, sem campos nem "Feito"
 }) {
   const [edAberto, setEdAberto] = useState<Record<string, boolean>>({}) // "lados diferentes" aberto, por exercício
   const m = metricasSessao(sessao, cargas, reps)
@@ -121,10 +142,14 @@ export default function SessaoCard({
             )}
           </p>
         </div>
-        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-slate-200">
-          <input type="checkbox" checked={realizado} onChange={(e) => onRealizado(e.target.checked)} className="size-5 accent-marca-500" />
-          Feito
-        </label>
+        {soLeitura ? (
+          !hoje && <SeloEstado estado={estado} />
+        ) : (
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-slate-200">
+            <input type="checkbox" checked={realizado} onChange={(e) => onRealizado(e.target.checked)} className="size-5 accent-marca-500" />
+            Feito
+          </label>
+        )}
       </div>
 
       <ol className="mt-3 divide-y divide-slate-800">
@@ -155,7 +180,9 @@ export default function SessaoCard({
               <div className="text-xs font-semibold text-slate-400">{rotulo}</div>
               <RepsFeitas iso={iso} alvo={e.reps[coluna]} feita={rs[coluna]} />
               <div className="mt-1">
-                {dois ? (
+                {soLeitura ? (
+                  <CargaLida valor={dois ? textoLados(cel(coluna)) : kgLido(extra(cs[coluna]))} rotulo={`${nome}, ${rotulo}, carga registrada`} />
+                ) : dois ? (
                   <CampoLados className="w-full" passo={passo} cel={cel(coluna)} ed={!!ed} placeholder={placeholder} onGravar={gravarLados(coluna)} />
                 ) : (
                   <LoadInput className="w-full" passo={passo} ariaLabel={`${nome}, ${rotulo}, carga em kg`} valor={extra(cs[coluna])} placeholder={placeholder} onSalvar={gravar(coluna)} />
@@ -178,7 +205,7 @@ export default function SessaoCard({
                   {dois && (
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
                       kg em cada lado
-                      {!diferentes && <BotaoLadosDiferentes aberto={!!edAberto[id]} onAlternar={() => setEdAberto((p) => ({ ...p, [id]: !p[id] }))} />}
+                      {!diferentes && !soLeitura && <BotaoLadosDiferentes aberto={!!edAberto[id]} onAlternar={() => setEdAberto((p) => ({ ...p, [id]: !p[id] }))} />}
                     </div>
                   )}
                   {nota.texto && (

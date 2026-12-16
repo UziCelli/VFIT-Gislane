@@ -166,7 +166,16 @@ export default function LoadInput({
     setDesloc(esquerda < margem ? margem - esquerda : esquerda + largura > max ? max - (esquerda + largura) : 0)
   }, [painelAberto])
   return (
-    <div ref={caixaRef} className={`relative ${className}`}>
+    <div
+      ref={caixaRef}
+      className={`relative ${className}`}
+      onBlur={(e) => {
+        // Foco saiu de um botão das setas (Tab) para fora da caixa: fecha e grava. O campo trata a própria saída.
+        if (!abertoRef.current || e.target === campoRef.current) return
+        const destino = e.relatedTarget as Node | null
+        if (destino && !caixaRef.current?.contains(destino)) fecharSetas()
+      }}
+    >
     <input
       ref={campoRef}
       aria-label={ariaLabel}

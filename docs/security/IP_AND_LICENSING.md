@@ -25,7 +25,7 @@ Inventário extraído do package-lock.json em 14/11/2026; metadados não equival
 | Python-2.0 | 1 |
 | public domain | 1 |
 
-Revisar especialmente LGPL, MPL, CC-BY, combinações e entradas sem licença; verificar se ficam apenas nas ferramentas ou são distribuídas no app e cumprir avisos/código correspondente quando aplicável. Não concluir incompatibilidade apenas pelo identificador do lockfile. Manter avisos existentes; não foi aplicada licença proprietária nem removido aviso de terceiro.
+Revisar especialmente LGPL, MPL, CC-BY, combinações e entradas sem licença; verificar se ficam apenas nas ferramentas ou são distribuídas no app e cumprir avisos/código correspondente quando aplicável. Não concluir incompatibilidade apenas pelo identificador do lockfile. Manter avisos existentes; nenhum aviso de terceiro foi removido. Desde 16/12/2026 o código próprio tem aviso de todos os direitos reservados em `LICENSE.md` (não altera as licenças de terceiros).
 
 ## Cadeia de direitos — PENDENTE DE CONFIRMAÇÃO
 

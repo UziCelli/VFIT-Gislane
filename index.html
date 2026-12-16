@@ -11,6 +11,9 @@
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
     <title>%MARCA_TITULO%</title>
+    <!-- Fundo escuro antes do CSS do app: num recarregamento (puxar, atualização, Android que fechou o app em segundo plano)
+         a página não pisca branca até o CSS chegar (16/12/2026). O CSS do app (html bg-slate-950) assume logo depois. -->
+    <style>html{background:%MARCA_FUNDO%}</style>
     <script src="/ios-viewport.js"></script>
   </head>
   <body>

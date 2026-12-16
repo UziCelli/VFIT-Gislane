@@ -92,6 +92,7 @@ export const IcArticulada = svg(<><circle cx="6" cy="18" r="2" /><path d="M7.5 1
 export const IcSmith = svg(<path d="M5 3v18M19 3v18M3 21h4M17 21h4M3 10h18M8 8v4M16 8v4" />)
 export const IcElastico = svg(<path d="M3 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0" />)
 export const IcKettlebell = svg(<><path d="M9 8V6.5a3 3 0 0 1 6 0V8" /><path d="M7.5 8h9a2.5 2.5 0 0 1 2.4 3.2l-1.6 6.3A3.3 3.3 0 0 1 14.1 20H9.9a3.3 3.3 0 0 1-3.2-2.5l-1.6-6.3A2.5 2.5 0 0 1 7.5 8z" /></>)
+export const IcCalculadora = svg(<><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8.5 7h7M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5V18M8.5 18h.01M12 18h.01" /></>)
 export const IcAnilha = svg(<><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2" /></>)
 export const IcBola = svg(<><circle cx="12" cy="12" r="8.5" /><path d="M4 10c5 2 11 2 16 0M5 16c4-2 10-2 14 0" /></>)
 export const IcUnilateral = svg(<><path d="M12 3v18" /><path d="M16 8h4v8h-4" /></>)

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { IcReiniciar } from './icones'
 import { protegerSaida, saidaProtegida } from './rota'
 import { buscarAtualizacao } from './lib/atualizar'
+import { precisaSegurar } from './lib/toque'
 
 // Puxar para recarregar (09/12/2026): no topo da página, arrastar o dedo para baixo e soltar recarrega o app.
 // O PWA instalado no iPhone não tem o gesto nativo; no Chrome do Android o nativo é desligado no index.css
@@ -37,6 +38,7 @@ export function PuxarRecarregar() {
     let puxando = false
     let puxada = 0
     let recarregando = false
+    const segurar = precisaSegurar(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)
 
     const desenhar = (px: number, solto = false) => {
       const b = bolha.current
@@ -98,7 +100,7 @@ export function PuxarRecarregar() {
       }
       // Amortece: o indicador anda metade do dedo e freia perto do máximo.
       puxada = Math.max(0, Math.min(MAX, (dy - FOLGA) * 0.5))
-      if (e.cancelable) e.preventDefault() // sem o elástico do iOS brigando com o indicador
+      if (segurar && e.cancelable) e.preventDefault() // sem o elástico do iOS brigando com o indicador
       desenhar(puxada)
     }
 
@@ -122,7 +124,7 @@ export function PuxarRecarregar() {
       desenhar(0, true)
     }
 
-    const op: AddEventListenerOptions = { passive: false }
+    const op: AddEventListenerOptions = { passive: !segurar }
     document.addEventListener('touchstart', comecar, { passive: true })
     document.addEventListener('touchmove', mover, op)
     document.addEventListener('touchend', soltar)

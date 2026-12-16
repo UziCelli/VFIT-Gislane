@@ -132,7 +132,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
       <AnimatePresence>
         {tutorial && <Tutorial nome={nome} fechar={() => { marcarVisto(CHAVE_NOVIDADES); setTutorial(false) }} />}
         {/* Sem Pular: não abre sozinho no meio de um treino; espera o aluno sair dele. */}
-        {novidades && !tutorial && !(novidades === 'sozinho' && chaveTreino) && <Novidades nome={nome} sozinho={novidades === 'sozinho'} fechar={() => setNovidades(false)} />}
+        {novidades && !tutorial && !(novidades === 'sozinho' && chaveTreino) && <Novidades nome={nome} sozinho={novidades === 'sozinho'} fechar={() => { setNovidades(false); setBeta(false) }} />}
         {beta && !tutorial && !novidades && !chaveTreino && <OnboardingReport papel="aluno" fechar={() => setBeta(false)} />}
       </AnimatePresence>
       <div className="pt-topo">

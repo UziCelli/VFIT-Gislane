@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { m } from 'motion/react'
 import { IcBalao, IcCalculadora, IcCamera, IcCheck, IcRaio, IcRelogio, IcTrofeu, IcEstrela, IcNuvem, IcHaltere, type Icone } from '../../icones'
-import Onboarding, { naoVisto, Palco, type Passo } from '../onboarding/Onboarding'
+import Onboarding, { marcarVisto, naoVisto, Palco, type Passo, type Pratica } from '../onboarding/Onboarding'
+import { CHAVE_ONBOARDING_BETA } from '../report/OnboardingReport'
 import { VIDEOS_PRIVADOS } from '../../lib/midias'
 import { mexe, sobe } from '../../ui'
 
@@ -49,6 +51,92 @@ const abertura = (nome: string): Passo => ({
     </Palco>
   ),
 })
+
+const AVISO = 'Faça o teste acima para seguir'
+
+// Prática 1: o selo Beta na borda direita de um celular de mentira. Tocar mostra o que acontece no app de verdade.
+function TesteBeta({ feito, pronto }: Pratica) {
+  const [tocou, setTocou] = useState(pronto)
+  return (
+    <Palco>
+      <div className="relative mx-auto h-56 w-40 overflow-hidden rounded-[1.6rem] bg-slate-950 p-3 ring-2 ring-white/15">
+        <div aria-hidden className="space-y-2">
+          <span className="block h-3 w-16 rounded bg-slate-700" />
+          <span className="block h-14 rounded-xl bg-slate-800" />
+          <span className="block h-10 rounded-xl bg-slate-800" />
+          <span className="block h-10 rounded-xl bg-slate-800" />
+        </div>
+        <m.button
+          type="button"
+          onClick={() => { setTocou(true); feito() }}
+          animate={tocou ? { x: 0 } : { x: [0, -4, 0] }}
+          transition={tocou ? undefined : { duration: 1.2, repeat: Infinity }}
+          className="absolute right-0 top-1/2 -translate-y-1/2 rounded-l-lg bg-amber-500 px-1.5 py-3 text-[11px] font-extrabold tracking-widest text-slate-950 [writing-mode:vertical-rl]"
+        >
+          BETA
+        </m.button>
+        {tocou && (
+          <m.p
+            role="status"
+            initial={{ opacity: 0, ...mexe('translateY(8px)') }}
+            animate={sobe}
+            className="absolute inset-x-2 bottom-2 rounded-xl bg-emerald-500/20 p-2 text-center text-xs font-semibold text-emerald-200 ring-1 ring-emerald-400/40"
+          >
+            Funcionou! No app, abre o report com print.
+          </m.p>
+        )}
+      </div>
+    </Palco>
+  )
+}
+
+const beta: Passo = {
+  rotulo: 'Viu algo estranho?',
+  titulo: 'Toque no selo Beta',
+  texto: 'Ele fica na borda direita de todas as telas, até no treino. Serve para mandar um problema ou uma ideia, já com print.',
+  ilustracao: (p) => <TesteBeta {...p} />,
+  pratica: AVISO,
+}
+
+// Prática 2: as setinhas da carga. Começa em 20 kg (a última vez) e o coach sugeriu 22 kg; cada toque é um passo de 2 kg.
+export const ALVO_SETINHAS = 22
+function TesteSetinhas({ feito, pronto }: Pratica) {
+  const [kg, setKg] = useState(pronto ? ALVO_SETINHAS : 20)
+  const mudar = (d: number) => {
+    const n = Math.min(40, Math.max(0, kg + d))
+    setKg(n)
+    if (n === ALVO_SETINHAS) feito()
+  }
+  const msg = kg === ALVO_SETINHAS ? 'Isso! 22 kg, como o coach sugeriu.' : kg > ALVO_SETINHAS ? 'Passou: toque ▼ para voltar a 22 kg' : 'Toque ▲ até 22 kg'
+  return (
+    <Palco>
+      <div className="space-y-2.5 text-left">
+        <div>
+          <p className="text-sm font-bold text-white">Rosca Direta</p>
+          <p className="text-xs text-slate-400">Halter · Bilateral</p>
+        </div>
+        <p className="rounded-lg bg-marca-500/15 px-2.5 py-1.5 text-xs font-semibold text-marca-200">Coach sugeriu 22 kg</p>
+        <div className="flex items-center justify-center gap-3">
+          <button type="button" aria-label="Diminuir 2 kg" onClick={() => mudar(-2)} className="grid size-11 place-items-center rounded-xl bg-slate-800 text-lg text-white">▼</button>
+          <output aria-live="polite" className={`min-w-24 rounded-xl px-3 py-2 text-center font-display text-2xl font-bold ${kg === ALVO_SETINHAS ? 'bg-emerald-500/20 text-emerald-200' : 'bg-slate-800 text-white'}`}>
+            {kg} kg
+          </output>
+          <button type="button" aria-label="Aumentar 2 kg" onClick={() => mudar(2)} className="grid size-11 place-items-center rounded-xl bg-slate-800 text-lg text-white">▲</button>
+        </div>
+        <p className="text-center text-xs text-slate-400">Última vez nesta máquina: 20 kg</p>
+        <p className={`text-center text-sm font-semibold ${kg === ALVO_SETINHAS ? 'text-emerald-300' : 'text-amber-300'}`}>{msg}</p>
+      </div>
+    </Palco>
+  )
+}
+
+const setinhas: Passo = {
+  rotulo: 'Anotar a carga',
+  titulo: 'Use as setinhas ▲▼',
+  texto: 'Cada toque muda um passo do equipamento. A dica do coach é só sugestão: você anota o que fez. Chegue em 22 kg para testar.',
+  ilustracao: (p) => <TesteSetinhas {...p} />,
+  pratica: AVISO,
+}
 
 // Não é prática: gravar de verdade abriria a câmera e o aceite no meio do tour. Só mostra onde fica e quem vê.
 const videos: Passo = {
@@ -107,7 +195,7 @@ const outras: Passo = {
   ),
 }
 
-export const passosNovidades = (nome: string): Passo[] => [abertura(nome), ...(VIDEOS_PRIVADOS ? [videos] : []), outras]
+export const passosNovidades = (nome: string): Passo[] => [abertura(nome), beta, setinhas, ...(VIDEOS_PRIVADOS ? [videos] : []), outras]
 
 export default function Novidades({ nome, sozinho, fechar }: { nome: string; sozinho: boolean; fechar: () => void }) {
   const primeiro = nome.trim().split(' ')[0]
@@ -116,7 +204,8 @@ export default function Novidades({ nome, sozinho, fechar }: { nome: string; soz
       chave={CHAVE_NOVIDADES}
       passos={passosNovidades(primeiro)}
       atalhos={[]}
-      fechar={fechar}
+      // Quem testou o selo Beta aqui não precisa do mini tutorial dele depois.
+      fechar={() => { marcarVisto(CHAVE_ONBOARDING_BETA); fechar() }}
       pulavel={!sozinho}
       fim={{
         rotulo: 'Tudo pronto',

@@ -75,7 +75,8 @@ export default function LoadInput({
   useEffect(() => () => clearTimeout(timer.current), [])
   // A pergunta não sobrevive a campo desabilitado (treino cancelado ou travado) nem a outro valor chegando na célula
   // (o coach no presencial, outro aparelho): "Está certo" nunca grava por cima.
-  useEffect(() => setConferir(null), [disabled, valor])
+  // Trocar kg | lb também: o número pendente foi digitado na unidade antiga (#454).
+  useEffect(() => setConferir(null), [disabled, valor, unidade])
   // Só avisa nas trocas (de aberto para fechado e vice-versa) e ao desmontar com a pergunta aberta, para a contagem do cartão não sair do zero.
   const avisar = useRef(aoConferir)
   avisar.current = aoConferir
@@ -119,7 +120,7 @@ export default function LoadInput({
     if (document.activeElement === campo) campo.blur() // último campo ou "Confere?": fecha o teclado
     pularBlur.current = false
   }
-  const chave = String(valor ?? 'vazio')
+  const chave = `${unidade}:${valor ?? 'vazio'}` // trocar a unidade recria o campo: texto digitado e não gravado some
   const lerCampo = (): number | null => {
     const t = campoRef.current?.value.trim().replace(',', '.') ?? ''
     return t !== '' && /^(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : null

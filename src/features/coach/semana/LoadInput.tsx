@@ -137,8 +137,14 @@ export default function LoadInput({
       onPointerDown={(e) => {
         // Toque com setas: o campo fica só leitura antes do foco, e o celular não abre o teclado (as setas abrem no lugar).
         if (!setas || disabled) return
-        tocou.current = true
         e.currentTarget.readOnly = true
+        // Já em foco (veio pelo Tab ou pelo "Próximo"): o toque não dispara outro foco, então as setas abrem aqui.
+        if (document.activeElement === e.currentTarget) {
+          setRascunho(lerCampo())
+          setAberto(true)
+          return
+        }
+        tocou.current = true
       }}
       onFocus={(e) => {
         chaveFoco.current = chave

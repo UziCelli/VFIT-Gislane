@@ -49,6 +49,14 @@ test('setinhas: barra anda de 2,5 em 2,5, grava só ao confirmar e troca para di
     await expect.poll(() => carga('s1'), { timeout: 15_000 }).toBe(5)
   })
 
+  await test.step('campo que já estava em foco (Tab, "Próximo") abre as setas no toque', async () => {
+    await campos.nth(2).focus() // S2: carga
+    await expect(page.getByRole('group', { name: 'Ajustar carga com setas' })).toHaveCount(0)
+    await campos.nth(2).tap()
+    await expect(page.getByRole('group', { name: 'Ajustar carga com setas' })).toBeVisible()
+    await campos.nth(2).blur()
+  })
+
   await test.step('"Digitar números" troca para o teclado e vale para os outros campos', async () => {
     await campos.nth(2).tap() // S2: carga (os campos alternam carga e reps)
     await page.getByRole('group', { name: 'Ajustar carga com setas' }).getByRole('button', { name: 'Digitar números' }).tap()

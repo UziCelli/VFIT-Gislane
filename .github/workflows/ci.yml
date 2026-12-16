@@ -87,6 +87,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           ACAO: ${{ github.event.action }}
           DEPOIS: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
           saida() {
@@ -132,9 +133,14 @@ jobs:
           codigo=$(ignora_docs <<<"$novos" | grep -v -x 'src/data/atualizacoes.ts' || true)
           [ -n "$codigo" ] || saida nao '[1]' "não rodou de novo (só documentação ou novidades mudaram $desde)"
 
-          # Do que mudou, o que é do PR. O resto só pode ter vindo da main (junção), onde já passou no e2e do PR de origem.
-          do_pr=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" \
-            --jq '.[] | .filename, (.previous_filename // empty)' | ignora_docs | sort -u)
+          # Do que mudou, o que é do PR: arquivos do PR agora ou no envio de referência (um arquivo que o PR mudou e
+          # depois voltou ao conteúdo da main some da lista atual, mas ainda é mudança do PR). O resto só pode ter vindo
+          # da main (junção), onde já passou no e2e do PR de origem.
+          do_pr_agora=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          do_pr_antes=$(gh api "repos/$REPO/compare/$BASE_REF...$base" --jq '.files[] | .filename, (.previous_filename // empty)')
+          [ "$(wc -l <<<"$do_pr_antes")" -lt 290 ] || tudo "PR grande demais para comparar"
+          do_pr=$(printf '%s\n%s\n' "$do_pr_agora" "$do_pr_antes" | ignora_docs | sed '/^$/d' | sort -u)
           do_pr_mudou=$(comm -12 <(echo "$do_pr") <(echo "$codigo"))
           [ -n "$do_pr_mudou" ] || saida nao '[1]' "não rodou de novo (só chegou código da main $desde)"
 

@@ -6,6 +6,23 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-16-videos-execucao', // #275; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Vídeos de execução dos alunos',
+        texto: 'Os alunos já podem enviar o vídeo da execução de um exercício. Você assiste, marca no vídeo e grava uma orientação com a sua voz. Cada vídeo fica guardado por 60 dias.',
+        onde: 'Início → Execuções para analisar.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Envie o vídeo da sua execução',
+        texto: 'No exercício, toque em Enviar minha execução (até 60 segundos, sem som). Só você e o seu coach assistem, e a orientação dele aparece no mesmo exercício.',
+      },
+    ],
+  },
+  {
     id: '2026-12-16-calculadora-alinhada', // #441; entra no ar com o Publicar desta PR
     data: '2026-12-16',
     notas: [

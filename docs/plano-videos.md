@@ -40,6 +40,9 @@ Cancelar x concluir: a instância `Midia` decide. Depois de `completo`, o cancel
 - **Para não passar do grátis:** o Worker fica no plano Free (sem cartão, não há como cobrar). Se a conta Cloudflare um dia virar paga, revisar antes `TETO_TOTAL` e `RETENCAO_DIAS`.
 
 ## Ligar (só com autorização do Victor)
+
+**Ligado em 16/12/2026** com a autorização do Victor (#275): passos 0 a 2 feitos (Política 2026-12-16, novo aceite). A guarda de 7 dias da #275 vem depois.
+
 0. Atualizar a Política de Privacidade (vídeo do aluno guardado na Cloudflare por 60 dias) e decidir se pede novo aceite (`VERSAO_PRIVACIDADE`).
 1. `push/wrangler.toml`: `VIDEOS = "1"` (publica pelo `push.yml`).
 2. `.env.production` das marcas: `VITE_VIDEOS_PRIVADOS=1`.

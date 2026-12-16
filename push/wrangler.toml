@@ -12,9 +12,9 @@ class_name = "Descanso"
 name = "MIDIA"
 class_name = "Midia"
 
-# "1" liga as rotas /midia/*. Fica "0" até o Victor autorizar (custo e privacidade revisados).
+# "1" liga as rotas /midia/*. Ligado em 16/12/2026 com a autorização do Victor (#275; Política de Privacidade 2026-12-16).
 [vars]
-VIDEOS = "0"
+VIDEOS = "1"
 
 # Plano grátis só aceita Durable Objects com SQLite.
 [[migrations]]

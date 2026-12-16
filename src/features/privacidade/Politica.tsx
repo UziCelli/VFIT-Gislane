@@ -34,7 +34,7 @@ export default function Politica() {
         <Logo className="h-10 text-white" />
         Política de Privacidade
       </h1>
-      <p className="text-center text-xs text-slate-500">Versão vigente: 15/11/2026b (assistentes externos do coach)</p>
+      <p className="text-center text-xs text-slate-500">Versão vigente: 16/12/2026 (vídeos de execução)</p>
       <Secao n={1} titulo="Quem cuida dos seus dados">
         <p>
           {marca.responsavel.nome}, personal trainer (CREF {marca.responsavel.cref}), é {marca.responsavel.papel} pelos dados do app {marca.nome}. Contato:{' '}
@@ -58,6 +58,7 @@ export default function Politica() {
           <li>Sua opinião e depoimentos (nota, assunto e texto).</li>
           <li>Registros técnicos de erro (aparelho/navegador, tela, horário).</li>
           <li>Reports do beta que você enviar: tipo, texto, print da tela, a tela aberta, a versão do app e o aparelho/navegador.</li>
+          <li>Vídeos da sua execução que você enviar (até 60 segundos, sem som), as marcações do coach nesses vídeos e as orientações que ele gravar (com a voz dele).</li>
         </Lista>
         <p>
           A foto de perfil é opcional: só você e o seu coach a veem, e ela fica guardada em tamanho pequeno no banco de dados do app.
@@ -70,6 +71,10 @@ export default function Politica() {
         <p>
           Reports do beta: só são enviados quando você balança o celular ou toca no selo Beta e confirma. O print mostra a sua tela naquele momento, e você pode tirá-lo antes de enviar.
           Só {marca.responsavel.nome} vê, e apaga depois de resolver.
+        </p>
+        <p>
+          Vídeos: você só envia se quiser, pelo botão "Enviar minha execução". Só você e o seu coach assistem, dentro do app, por um link que vale 10 minutos.
+          Nada vai para o YouTube nem fica público.
         </p>
         <p>
           Avaliação física: quem mede e registra é {marca.responsavel.nome}. Só você e o seu coach veem, e você só vê depois que ele libera.
@@ -110,7 +115,7 @@ export default function Politica() {
           <li>
             Usamos serviços que guardam ou processam os dados por nós: Google Firebase (login, banco de dados e site), Cloudflare (envio das
             notificações; guarda só o endereço de notificação do aparelho, quais avisos estão ligados e, nos convites para dar opinião, as datas dos
-            convites e se você pediu para não ser convidado, nunca a sua opinião) e GitHub (cópias de segurança e manutenção).
+            convites e se você pediu para não ser convidado, nunca a sua opinião. Guarda também os vídeos de execução e as orientações do coach) e GitHub (cópias de segurança e manutenção).
           </li>
           <li>Alguns ficam fora do Brasil, com proteções de segurança.</li>
         </Lista>
@@ -119,10 +124,12 @@ export default function Politica() {
         <Lista>
           <li>Enquanto você for aluno.</li>
           <li>
-            Se você pedir a exclusão, apagamos tudo (perfil, login, treinos, cargas, anotações, cardio, avaliações físicas, anamneses, orientações Físio e seus relatos/liberações, opiniões enviadas com nome, reports do beta e registros de erro) em até 24 horas,
+            Se você pedir a exclusão, apagamos tudo (perfil, login, treinos, cargas, anotações, cardio, avaliações físicas, anamneses, orientações Físio e seus relatos/liberações, opiniões enviadas com nome, reports do beta, vídeos de execução e orientações do coach e registros de erro) em até 24 horas,
             inclusive das cópias de segurança.
           </li>
           <li>Registros de erro e cópias de segurança são apagados sozinhos após 30 dias.</li>
+          <li>Vídeos de execução e orientações: apagados sozinhos 60 dias depois do envio. As marcações e o histórico continuam no app.</li>
+          <li>Um envio de vídeo interrompido é apagado em 24 horas.</li>
           <li>Os provedores podem levar um tempo extra para limpar as cópias internas deles.</li>
         </Lista>
       </Secao>

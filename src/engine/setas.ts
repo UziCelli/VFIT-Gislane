@@ -6,7 +6,7 @@
 // - polia: 2,5 kg · máquina de placas (seletora): 5 kg · caneleira: 1 kg;
 // - resto (elástico, medicine ball, anilha, peso do corpo, fora do catálogo): 1 kg (SUPOSIÇÃO, a confirmar).
 // Só calcula o próximo número: nada aqui grava carga (a carga é do aluno).
-import { proximoValor, type Aparelho } from './aparelho'
+import { arredondarNoAparelho, proximoValor, type Aparelho } from './aparelho'
 import { equipamentoDoCatalogo, equipamentoDoMotor } from './sugestao'
 import type { Slot } from './tipos'
 
@@ -56,7 +56,7 @@ export function proximaCarga(degrau: Degrau, valor: number | null, dir: 1 | -1, 
     if (base != null && base > 0) return base
     if (dir < 0) return null
     if (degrau.tipo === 'halter') return 1
-    if (degrau.tipo === 'maquina') return proximoValor(degrau.maquina as unknown as Aparelho, 0, 1)
+    if (degrau.tipo === 'maquina') return arredondarNoAparelho(degrau.maquina as unknown as Aparelho, 0)
     return degrau.kg
   }
   if (degrau.tipo === 'halter') return halter(valor, dir)

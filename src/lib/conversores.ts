@@ -106,7 +106,7 @@ const ehSlot = (x: unknown) => ehObj(x) && typeof x.slotId === 'string' && typeo
 // Slot do meso demo: o lead grava só { slotId, nome } (a regra confere o tamanho, não o conteúdo). Depois o coach pode
 // editar e acrescentar pausaS, doisLados e maquina: esses valem se tiverem a forma que as telas usam. Outra chave, ou
 // valor torto (ex.: máquina de tipo desconhecido, que derruba o ícone), invalida o doc.
-const CHAVES_SLOT_DEMO = new Set(['slotId', 'nome', 'pausaS', 'doisLados', 'maquina'])
+const CHAVES_SLOT_DEMO = new Set(['slotId', 'nome', 'pausaS', 'doisLados', 'maquina', 'passoKg'])
 const ehMaquinaTreino = (m: unknown) =>
   ehObj(m) && typeof m.ref === 'string' && problemasAparelho({ ...m, id: 'x', local: 'x' }).length === 0
 const ehSlotDemo = (x: unknown) => {
@@ -117,6 +117,7 @@ const ehSlotDemo = (x: unknown) => {
     && (s.pausaS == null || (typeof s.pausaS === 'number' && Number.isFinite(s.pausaS) && s.pausaS >= 0))
     && (s.doisLados == null || typeof s.doisLados === 'boolean')
     && (s.maquina == null || ehMaquinaTreino(s.maquina))
+    && (s.passoKg == null || (typeof s.passoKg === 'number' && Number.isFinite(s.passoKg) && s.passoKg > 0 && s.passoKg <= 50))
 }
 const ehNumOuNulo = (x: unknown) => x === null || (typeof x === 'number' && Number.isFinite(x))
 const ehProgressao = (m: unknown) => mapaSeq(m, 'w', ehNumOuNulo)

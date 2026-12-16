@@ -48,4 +48,10 @@ describe('setinhas da carga: passo por equipamento (#423)', () => {
     const nivel = { ref: 'r2', nome: 'Remada', tipo: 'maquina' as const, unidade: 'nivel' as const, niveis: 10 }
     expect(proximaCarga(degrauDasSetas({ nome: 'Remada', maquina: nivel }), 3, 1)).toBe(4)
   })
+  it('campo vazio numa máquina começa na menor carga dela', () => {
+    const maquina = { ref: 'r1', nome: 'Extensora', tipo: 'maquina' as const, unidade: 'kg' as const, incremento: 5, minimo: 5 }
+    expect(proximaCarga(degrauDasSetas({ nome: 'Cadeira Extensora', maquina }), null, 1)).toBe(5)
+    const nivel = { ref: 'r2', nome: 'Remada', tipo: 'maquina' as const, unidade: 'nivel' as const, niveis: 1 }
+    expect(proximaCarga(degrauDasSetas({ nome: 'Remada', maquina: nivel }), null, 1)).toBe(1)
+  })
 })

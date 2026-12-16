@@ -49,7 +49,7 @@ test('aluno: calcula reps, implemento e anilhas; Usar essa carga preenche a sér
     await expect(dor).toHaveText('')
     await expect(botao).toHaveText('')
     // Títulos das colunas uma vez só; sem "kg"/"feitas" ao lado de cada campo.
-    await expect(triceps.locator('[data-titulos-series]')).toHaveText(/Série\s*Carga \(kg\)\s*Reps/)
+    await expect(triceps.locator('[data-titulos-series]')).toHaveText(/Série\s*Carga\s*kg\s*lb\s*Reps/)
     await expect(triceps.getByText('feitas', { exact: true })).toHaveCount(0)
   })
 
@@ -139,5 +139,29 @@ test('aluno: calcula reps, implemento e anilhas; Usar essa carga preenche a sér
     await expect(supino.locator('input[inputmode="decimal"]').first()).toHaveValue('')
     await page.waitForTimeout(1500)
     expect(await cargas()).not.toHaveProperty('b')
+  })
+
+  await test.step('kg | lb (#450): o aluno troca a unidade do exercício; a carga continua gravada em kg', async () => {
+    const supino = page.locator('[data-treino-cartao]').filter({ hasText: 'Supino Reto Barra' })
+    const unidade = async () => (((await lerDoc(`registros/${mesoId}_s01_t1`))?.fields ?? {}) as any).unidades?.mapValue?.fields?.b?.stringValue ?? null
+    await supino.getByRole('button', { name: 'Carga em kg. Trocar para lb: Supino Reto Barra' }).click()
+    await expect.poll(unidade, { timeout: 15_000 }).toBe('lb')
+    await expect(supino.locator('[data-unidade-carga]')).toHaveAttribute('data-unidade-carga', 'lb')
+    const campo = supino.locator('input[inputmode="decimal"]').first()
+    await campo.fill('135')
+    await campo.blur()
+    await expect.poll(() => carga('b', 's1'), { timeout: 15_000 }).toBe(61.24) // 135 lb em kg
+    await expect(campo).toHaveValue('135')
+    // A calculadora segue a unidade: conta em lb e sem a aba Anilhas (anilhas em kg).
+    await supino.getByRole('button', { name: 'Calcular carga: Supino Reto Barra' }).click()
+    await expect(calc).toContainText('hoje 135 lb')
+    await expect(calc.getByRole('tab', { name: 'Anilhas' })).toHaveCount(0)
+    await calc.getByRole('button', { name: 'Fechar' }).click()
+    // De volta para kg: o mesmo número, em kg; nada regravado.
+    await supino.getByRole('button', { name: 'Carga em lb. Trocar para kg: Supino Reto Barra' }).click()
+    await expect.poll(unidade, { timeout: 15_000 }).toBe('kg')
+    await expect(campo).toHaveValue('61.24')
+    expect(await carga('b', 's1')).toBe(61.24)
+    expect(await carga('a', 's1')).toBe(40) // outro exercício não muda
   })
 })

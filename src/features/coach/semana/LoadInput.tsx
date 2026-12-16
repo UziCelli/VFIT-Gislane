@@ -7,6 +7,7 @@ import { fmt } from './format'
 import { mexe } from '../../../ui'
 import { proximaCarga, rotuloDegrau, type Degrau } from '../../../engine'
 import { useModoCarga } from './modoCarga'
+import { DEGRAU_LB, lbParaKg, paraUnidadeOuNulo, type Unidade } from '../../../lib/unidade'
 
 // Próximo campo de série do mesmo exercício (ordem da tela: carga, reps, próxima série). Só campos com `proximo`.
 function campoSeguinte(campo: HTMLInputElement) {
@@ -20,18 +21,22 @@ function campoSeguinte(campo: HTMLInputElement) {
 // para o teclado (escolha do aparelho, ver modoCarga.ts). As setas só mudam o campo: grava ao sair, como digitar.
 // Foco sem toque (Tab, Enter "Próximo", teste automático) não abre as setas: digitar continua valendo.
 export default function LoadInput({
-  valor,
-  placeholder,
-  onSalvar,
+  valor: valorKg,
+  placeholder: placeholderKg,
+  onSalvar: onSalvarKg,
   className = 'w-16',
   disabled = false,
   ariaLabel,
-  referencia,
-  baseSetas,
+  referencia: referenciaKg,
+  baseSetas: baseSetasKg,
   proximo = false,
   aoConferir,
-  passo,
+  passo: passoKg,
+  unidade = 'kg',
 }: {
+  // Carga em lb (#450): os números entram em kg e saem em kg; o campo mostra e lê lb, com setas de 5 em 5 lb.
+  // O placeholder em texto já vem formatado pelo chamador (na unidade da tela); o numérico é convertido aqui.
+  unidade?: Unidade
   passo?: Degrau | null
   aoConferir?: (pendente: boolean) => void // avisa quando o "Confere?" abre ou fecha (o cartão não recolhe com ele aberto, #370)
   proximo?: boolean
@@ -44,6 +49,13 @@ export default function LoadInput({
   onSalvar: (v: number | null) => void
   className?: string
 }) {
+  const lb = unidade === 'lb'
+  const valor = lb ? paraUnidadeOuNulo(valorKg, 'lb') : valorKg
+  const referencia = lb ? paraUnidadeOuNulo(referenciaKg, 'lb') : referenciaKg
+  const baseSetas = lb ? paraUnidadeOuNulo(baseSetasKg, 'lb') : baseSetasKg
+  const placeholder = lb && typeof placeholderKg === 'number' ? paraUnidadeOuNulo(placeholderKg, 'lb') : placeholderKg
+  const passo: Degrau | null | undefined = lb && passoKg ? { tipo: 'fixo', kg: DEGRAU_LB } : passoKg
+  const onSalvar = (v: number | null) => onSalvarKg(v == null || !lb ? v : lbParaKg(v))
   const [salvo, setSalvo] = useState(false)
   const [modo, setModo] = useModoCarga()
   const setas = !!passo && modo === 'setas'

@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+import { deUnidade, kgParaLb, lbParaKg, paraUnidade, unidadeDoExercicio } from './unidade'
+
+describe('kg e lb (#450)', () => {
+  it('converte ida e volta sem perder o número digitado', () => {
+    expect(lbParaKg(50)).toBe(22.68)
+    expect(kgParaLb(lbParaKg(50))).toBe(50)
+    for (const lb of [2.5, 5, 7.5, 12.5, 45, 95, 135, 225, 315]) expect(kgParaLb(lbParaKg(lb))).toBe(lb)
+    expect(kgParaLb(100)).toBe(220.5)
+  })
+  it('em kg não mexe no número', () => {
+    expect(paraUnidade(42.5, 'kg')).toBe(42.5)
+    expect(deUnidade(42.5, 'kg')).toBe(42.5)
+    expect(paraUnidade(22.68, 'lb')).toBe(50)
+  })
+  it('unidade do exercício: a de hoje; senão a última escolhida antes; senão kg', () => {
+    const regs = [
+      { semana: 1, treino: 1, unidades: { a: 'lb' } },
+      { semana: 1, treino: 2, unidades: { b: 'lb' } },
+      { semana: 2, treino: 1, unidades: { a: 'kg' } },
+      { semana: 3, treino: 1, unidades: null },
+    ]
+    expect(unidadeDoExercicio(regs, 'a', 1, 2)).toBe('lb') // repete a última
+    expect(unidadeDoExercicio(regs, 'a', 3, 1)).toBe('kg') // voltou para kg na semana 2
+    expect(unidadeDoExercicio(regs, 'b', 3, 1)).toBe('lb')
+    expect(unidadeDoExercicio(regs, 'b', 1, 1)).toBe('kg') // escolha de depois não vale para trás
+    expect(unidadeDoExercicio(regs, 'c', 3, 1)).toBe('kg')
+    expect(unidadeDoExercicio([{ semana: 1, treino: 1, unidades: { a: 'libras' } }], 'a', 1, 1)).toBe('kg')
+  })
+})

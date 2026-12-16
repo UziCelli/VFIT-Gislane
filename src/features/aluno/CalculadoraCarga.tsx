@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ANILHAS_PADRAO, anilhasPorLado, barraPadrao, CARGA_MAX_BARRA, degrauDasSetas } from '../../engine'
 import { IcCalculadora } from '../../icones'
+import { DEGRAU_LB, type Unidade } from '../../lib/unidade'
 import GuiaCalculadora, { guiaCalculadoraNaoVisto } from './GuiaCalculadora'
 import { baseDaTroca, estimarNaVariacao, estimarParaReps, fatorDaTroca, variacoesDoMovimento, type SlotCalculadora } from '../../lib/calculadoraCarga'
 import { Botao, campoBase, Modal } from '../../ui'
@@ -78,13 +79,15 @@ export interface PropsCalculadora {
   repsInicial: number | null
   repsAlvo?: number | null // reps prescritas: onde o ▼▲ começa
   aoUsar?: (kg: number) => void // "Usar essa carga"; sem isso (ex.: série travada), o botão não aparece
+  unidade?: Unidade // #450: em lb, tudo entra e sai em lb (as contas não têm unidade) e a aba Anilhas some (anilhas em kg)
   onboarding?: boolean // aluno (#446): na 1ª vez abre com as 3 telas de "Como funciona". O coach não vê sozinho.
 }
 
-export function Calculadora({ slot, doisLados, kgInicial, repsInicial, repsAlvo, aoUsar, aoFechar, guiaInicial = false }: Omit<PropsCalculadora, 'onboarding'> & { aoFechar: () => void; guiaInicial?: boolean }) {
+export function Calculadora({ slot, doisLados, kgInicial, repsInicial, repsAlvo, aoUsar, aoFechar, guiaInicial = false, unidade: u = 'kg' }: Omit<PropsCalculadora, 'onboarding'> & { aoFechar: () => void; guiaInicial?: boolean }) {
   const id = useId()
   const [guia, setGuia] = useState(guiaInicial)
-  const unidade = doisLados ? 'kg por lado' : 'kg'
+  const lb = u === 'lb'
+  const unidade = doisLados ? `${u} por lado` : u
   const [kgT, setKgT] = useState(textoDe(kgInicial))
   const [repsT, setRepsT] = useState(textoDe(repsInicial))
   // Abre com a série de hoje (só o resumo); sem carga anotada, os campos já abertos para digitar.
@@ -92,10 +95,10 @@ export function Calculadora({ slot, doisLados, kgInicial, repsInicial, repsAlvo,
   const kg = lerNum(kgT)
   const reps = lerNum(repsT)
   const [alvo, setAlvo] = useState(() => Math.min(REPS_MAX, Math.max(REPS_MIN, Math.round(repsAlvo ?? repsInicial ?? 10))))
-  const degrau = useMemo(() => degrauDasSetas(slot, doisLados), [slot, doisLados])
+  const degrau = useMemo((): ReturnType<typeof degrauDasSetas> => (lb ? { tipo: 'fixo', kg: DEGRAU_LB } : degrauDasSetas(slot, doisLados)), [slot, doisLados, lb])
   const variacoes = useMemo(() => variacoesDoMovimento(slot.nome, doisLados), [slot.nome, doisLados])
   const fatores = useMemo(() => new Map(variacoes.map((v) => [v.id, fatorDaTroca(slot.nome, doisLados, v.id)])), [variacoes, slot.nome, doisLados])
-  const padraoBarra = doisLados ? null : barraPadrao(slot.nome)
+  const padraoBarra = doisLados || lb ? null : barraPadrao(slot.nome)
   // Aba que não faz sentido some: Implemento só com algum fator validado; Anilhas só em barra.
   const abas: Aba[] = ['reps', ...([...fatores.values()].some((f) => f != null) ? ['implemento' as const] : []), ...(padraoBarra != null ? ['anilhas' as const] : [])]
   const [aba, setAba] = useState<Aba>('reps')
@@ -103,7 +106,7 @@ export function Calculadora({ slot, doisLados, kgInicial, repsInicial, repsAlvo,
 
   const paraReps = estimarParaReps(kg, reps, alvo, degrau)
   const [paraId, setParaId] = useState(() => variacoes.find((v) => fatores.get(v.id) != null)?.id ?? '')
-  const troca = paraId ? estimarNaVariacao(baseDaTroca(kg, reps, paraReps.tipo === 'ok' ? alvo : null), slot.nome, doisLados, paraId) : null
+  const troca = paraId ? estimarNaVariacao(baseDaTroca(kg, reps, paraReps.tipo === 'ok' ? alvo : null), slot.nome, doisLados, paraId, lb ? DEGRAU_LB : undefined) : null
   const nomePara = variacoes.find((v) => v.id === paraId)?.nome ?? ''
 
   const [barra, setBarra] = useState(padraoBarra ?? 20)
@@ -148,7 +151,7 @@ export function Calculadora({ slot, doisLados, kgInicial, repsInicial, repsAlvo,
           </p>
           {editandoRef ? (
             <div className="mt-2 grid grid-cols-2 gap-2">
-              <CampoCalc rotulo={doisLados ? 'Carga (kg por lado)' : 'Carga (kg)'} valor={kgT} aoMudar={setKgT} />
+              <CampoCalc rotulo={`Carga (${unidade})`} valor={kgT} aoMudar={setKgT} />
               <CampoCalc rotulo="Reps feitas" valor={repsT} aoMudar={setRepsT} inteiro />
             </div>
           ) : (
@@ -194,7 +197,7 @@ export function Calculadora({ slot, doisLados, kgInicial, repsInicial, repsAlvo,
             <Destaque>
               {troca?.tipo === 'ok' ? <>
                 <span className="text-sm text-slate-400">Na {nomePara}{paraReps.tipo === 'ok' ? `, para ${alvo} reps` : ''}</span>
-                <strong className="text-3xl font-extrabold leading-tight text-slate-100" data-estimativa-implemento>{fmt(troca.kg)} {troca.porLado ? 'kg por lado' : 'kg'}</strong>
+                <strong className="text-3xl font-extrabold leading-tight text-slate-100" data-estimativa-implemento>{fmt(troca.kg)} {troca.porLado ? `${u} por lado` : u}</strong>
                 <span className="text-sm text-marca-300">carga {troca.divide ? '÷' : '×'} {fmt(troca.fator)}</span>
               </> : troca?.tipo === 'semFator' ? <span data-sem-fator>
                 <strong className="block text-2xl font-extrabold text-slate-100">Sem fator ainda</strong>

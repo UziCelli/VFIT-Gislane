@@ -1,6 +1,6 @@
 import { m } from 'motion/react'
 import { agil } from '../../../movimento'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { IcCheck } from '../../../icones'
 import { cargaSuspeita } from '../../../lib/conferirCarga'
 import { fmt } from './format'
@@ -123,6 +123,21 @@ export default function LoadInput({
     setConferir(null)
   }
   const segura = (e: { preventDefault(): void }) => e.preventDefault() // botão das setas não tira o foco do campo
+  // Painel centrado no campo, mas preso às bordas da tela (campo da 1ª ou da última coluna numa tela estreita).
+  const painelRef = useRef<HTMLDivElement>(null)
+  const [desloc, setDesloc] = useState(0)
+  const painelAberto = setas && aberto && focado && !!passo && !disabled && conferir == null
+  useLayoutEffect(() => {
+    const el = painelRef.current
+    if (!painelAberto || !el) return setDesloc(0)
+    const campo = el.parentElement!.getBoundingClientRect()
+    const meio = campo.left + campo.width / 2
+    const largura = el.offsetWidth
+    const margem = 8
+    const esquerda = meio - largura / 2
+    const max = document.documentElement.clientWidth - margem
+    setDesloc(esquerda < margem ? margem - esquerda : esquerda + largura > max ? max - (esquerda + largura) : 0)
+  }, [painelAberto])
   return (
     <div className={`relative ${className}`}>
     <input
@@ -175,9 +190,9 @@ export default function LoadInput({
       }}
       className={`min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-1 py-1 text-center font-display text-base font-bold text-slate-100 outline-none focus:border-marca-500 disabled:opacity-50`}
     />
-    {setas && aberto && focado && passo && !disabled && conferir == null && (
+    {painelAberto && passo && (
       // Acima do campo: não cobre a série de baixo, que é o próximo toque.
-      <div role="group" aria-label="Ajustar carga com setas" className="absolute bottom-full left-1/2 z-30 mb-1 w-56 -translate-x-1/2 rounded-xl border border-slate-600 bg-slate-900 p-2 shadow-lg">
+      <div ref={painelRef} role="group" aria-label="Ajustar carga com setas" style={{ transform: `translateX(calc(-50% + ${desloc}px))` }} className="absolute bottom-full left-1/2 z-30 mb-1 w-56 rounded-xl border border-slate-600 bg-slate-900 p-2 shadow-lg">
         <div className="flex items-center justify-between gap-2">
           <button type="button" aria-label="Diminuir carga" onPointerDown={segura} onClick={() => andar(-1)} className="flex size-11 items-center justify-center rounded-lg bg-slate-800 text-lg font-bold text-slate-100 hover:bg-slate-700">▼</button>
           <output aria-live="polite" className="min-w-0 flex-1 text-center font-display text-2xl font-bold tabular-nums text-slate-100">

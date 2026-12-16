@@ -39,6 +39,9 @@ test('setinhas: barra anda de 2,5 em 2,5, grava só ao confirmar e troca para di
     const setas = page.getByRole('group', { name: 'Ajustar carga com setas' })
     await expect(setas).toBeVisible()
     await expect(setas.getByText('de 2,5 kg em 2,5 kg')).toBeVisible()
+    const caixa = (await setas.boundingBox())!
+    expect(caixa.x).toBeGreaterThanOrEqual(0)
+    expect(caixa.x + caixa.width).toBeLessThanOrEqual(page.viewportSize()!.width)
     await expect(campos.first()).toHaveJSProperty('readOnly', true)
     await setas.getByRole('button', { name: 'Aumentar carga' }).tap()
     await setas.getByRole('button', { name: 'Aumentar carga' }).tap()

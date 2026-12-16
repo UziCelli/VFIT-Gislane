@@ -42,7 +42,8 @@ export default function TabDivisao({
       return setFoco({ t: t + 1, p: Math.min((meso.divisao[t]?.length ?? 0) + 1, MAX_EXERCICIOS_TREINO), para: 'ir' })
     }
     document
-      .querySelectorAll(`[data-testid="treino-${t}"] li`)
+      // Só as linhas da divisão: as pílulas do exercício também são <li> (#258).
+      .querySelectorAll(`[data-testid="treino-${t}"] li[data-linha]`)
       [p - 1]?.querySelector<HTMLElement>('[role="combobox"]')
       ?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -265,6 +266,7 @@ export default function TabDivisao({
             return (
               <li
                 key={slot?.slotId ?? `novo-${p}`}
+                data-linha=""
                 data-slot={slot ? '' : undefined}
                 style={slot && arrasto?.t === t ? { transform: 'translateY(0px)' } : undefined}
                 className={`flex flex-wrap items-center gap-2 px-3 py-2 ${esteArrastado ? 'relative z-10 rounded-lg bg-slate-800 shadow-lg ring-1 ring-marca-500' : arrasto?.t === t ? 'transition-transform' : ''}`}

@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-voltar-ao-app', // PR "Volta ao app sem tela preta"; acertar a data na publicação
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'App volta mais rápido depois de bloquear o celular',
+        texto: 'Ao desbloquear o celular com o app aberto, a tela aparece primeiro e só depois o app confere avisos, data e atualizações. Isso evita a tela preta de alguns segundos na volta.',
+        onde: 'Bloqueie o celular com o app aberto e desbloqueie de novo.',
+      },
+    ],
+  },
+  {
     id: '2026-12-15-presencial-encerrar', // presencial em dupla: Encerrar e Minimizar sem loop; data conferir na publicação
     data: '2026-12-15',
     notas: [

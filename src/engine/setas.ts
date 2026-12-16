@@ -61,7 +61,13 @@ export function proximaCarga(degrau: Degrau, valor: number | null, dir: 1 | -1, 
     return degrau.kg
   }
   if (degrau.tipo === 'halter') return halter(valor, dir)
-  if (degrau.tipo === 'maquina') return proximoValor(degrau.maquina as unknown as Aparelho, valor, dir)
+  if (degrau.tipo === 'maquina') {
+    // Fora da escala (digitado ou do histórico): o primeiro valor válido na direção, sem avançar de novo depois de arredondar.
+    const ap = degrau.maquina as unknown as Aparelho
+    const r = arredondarNoAparelho(ap, valor)
+    if (dir > 0 ? r > valor + 1e-9 : r < valor - 1e-9) return r
+    return proximoValor(ap, r, dir)
+  }
   const p = degrau.kg
   const novo = dir > 0 ? (Math.floor(valor / p + 1e-9) + 1) * p : (Math.ceil(valor / p - 1e-9) - 1) * p
   return novo <= 0 ? null : arred(novo)

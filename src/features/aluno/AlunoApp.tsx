@@ -146,8 +146,8 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
       </div>
       {comBarra && <BarraAbas abas={abas} />}
       <BolhaTreino esconder={!!chaveTreino} />
-      {/* Report do beta: selo na borda direita fora do treino; no treino, balançar só mostra um aviso pequeno. */}
-      <ReportBeta uid={uid} papel="aluno" emTreino={!!chaveTreino} selo={!chaveTreino} />
+      {/* Report do beta: selo na borda direita em toda tela (mais fino no treino); no treino, balançar só mostra um aviso pequeno. */}
+      <ReportBeta uid={uid} papel="aluno" emTreino={!!chaveTreino} />
     </div>
   )
 }

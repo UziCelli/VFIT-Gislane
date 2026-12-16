@@ -105,7 +105,7 @@ export default function OnboardingReport({ papel, fechar }: { papel: 'aluno' | '
       passos={passos(papel)}
       atalhos={[]}
       fechar={fechar}
-      fim={{ rotulo: 'Tudo pronto', titulo: 'Obrigado por ajudar!', texto: 'Sempre que precisar, toque no selo Beta, na borda direita de toda tela. Fora do treino ele fica sempre lá.', botao: 'Começar' }}
+      fim={{ rotulo: 'Tudo pronto', titulo: 'Obrigado por ajudar!', texto: 'Sempre que precisar, toque no selo Beta, na borda direita de toda tela, inclusive no treino.', botao: 'Começar' }}
     />
   )
 }

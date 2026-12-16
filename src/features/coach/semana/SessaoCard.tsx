@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { isometrico, metricasSessao, type Cargas, type Sessao } from '../../../engine'
+import { degrauDasSetas, isometrico, metricasSessao, type Cargas, type Sessao } from '../../../engine'
 import { registrarCarga, registrarCargaLados, salvarNota } from '../../../lib/acoes'
 import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../../lib/notas'
 import PilulasExercicio, { LinhaMaquina } from '../../catalogo/PilulasExercicio'
@@ -163,6 +163,7 @@ export default function SessaoCard({
           const corpo = pc[id] > 0 ? pc[id] : 0
           const extra = (c: number | null | undefined) => (c != null ? Math.max(0, Math.round((c - corpo) * 100) / 100) : null)
           const dois = doisLados(e.slot)
+          const passo = degrauDasSetas(e.slot, dois) // setinhas ▲▼ (#423)
           const cel = (k: number) => lerCelula(cs[k], lados[id]?.[k], corpo)
           const diferentes = ladosDiferentes(cs.map((_, k) => cel(k)))
           const ed = dois && (edAberto[id] || diferentes)
@@ -182,9 +183,9 @@ export default function SessaoCard({
                 {soLeitura ? (
                   <CargaLida valor={dois ? textoLados(cel(coluna)) : kgLido(extra(cs[coluna]))} rotulo={`${nome}, ${rotulo}, carga registrada`} />
                 ) : dois ? (
-                  <CampoLados className="w-full" cel={cel(coluna)} ed={!!ed} placeholder={placeholder} onGravar={gravarLados(coluna)} />
+                  <CampoLados className="w-full" passo={passo} cel={cel(coluna)} ed={!!ed} placeholder={placeholder} onGravar={gravarLados(coluna)} />
                 ) : (
-                  <LoadInput className="w-full" ariaLabel={`${nome}, ${rotulo}, carga em kg`} valor={extra(cs[coluna])} placeholder={placeholder} onSalvar={gravar(coluna)} />
+                  <LoadInput className="w-full" passo={passo} ariaLabel={`${nome}, ${rotulo}, carga em kg`} valor={extra(cs[coluna])} placeholder={placeholder} onSalvar={gravar(coluna)} />
                 )}
               </div>
             </div>

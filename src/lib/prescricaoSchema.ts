@@ -16,7 +16,7 @@ export const maquinaSlotSchema = z.object({
   complementos: z.array(kg).max(4).optional(), niveis: z.number().int().min(1).max(40).optional(), kgNivel: z.array(kg.nullable()).max(40).optional(),
   polia: z.enum(['1:1', '2:1']).optional(), porLado: z.boolean().optional(),
 }).strict().refine((m) => problemasAparelho({ ...m, id: m.ref, local: '-' }).length === 0, 'Máquina inválida.').transform((m) => m as MaquinaTreino)
-const slot = z.object({ slotId: idSchema, nome: nomeSchema, pausaS: z.number().min(0).max(3600).optional(), doisLados: z.boolean().optional(), maquina: maquinaSlotSchema.optional() }).strict()
+const slot = z.object({ slotId: idSchema, nome: nomeSchema, pausaS: z.number().min(0).max(3600).optional(), doisLados: z.boolean().optional(), maquina: maquinaSlotSchema.optional(), passoKg: z.number().positive().max(50).optional() }).strict()
 export const repsSchema = z.array(inteiro(1, 600).nullable()).max(6).superRefine((l, c) => { const vazio = l.indexOf(null); if (vazio >= 0 && l.slice(vazio).some((v) => v !== null)) c.addIssue({ code: 'custom', message: 'Séries vazias devem ficar no fim da linha.' }) })
 const linha = z.array(repsSchema).min(1).max(12)
 const alvoReceita = z.union([

@@ -48,6 +48,8 @@ export interface Slot {
   // `maquinas`; local e observação ficam só no catálogo). Vai junto na cópia do treino gravada no registro ao iniciar:
   // trocar depois não muda o treino já feito.
   maquina?: MaquinaTreino
+  // Passo das setinhas ▲▼ da carga (kg) escolhido pelo coach (#423); sem valor = padrão do equipamento (engine/setas.ts).
+  passoKg?: number
 }
 
 // Exercício de uma sessão editada na hora. `de` = posição do treino planejado cuja progressão (séries/reps)

@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-sem-tela-branca', // fundo escuro no index.html antes do CSS; entra no ar com o Publicar desta PR
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Sem piscar branco ao recarregar',
+        texto: 'Quando o app recarrega (puxando a tela para baixo, numa atualização ou ao reabrir depois de um tempo), o fundo já aparece escuro, sem a tela branca no meio.',
+        onde: 'Puxe a tela para baixo no topo de qualquer tela para recarregar.',
+      },
+    ],
+  },
+  {
     id: '2026-12-15-presencial-encerrar', // presencial em dupla: Encerrar e Minimizar sem loop; data conferir na publicação
     data: '2026-12-15',
     notas: [

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { EXERCICIOS, nomesConhecidos } from '../../src/data/catalogo'
-import { METODOS, emGrupo, isometrico, limparMetodo, linhaIsometrica, linhaPrescrita, migrarProgressao, padraoMetodo, progressaoIsometrica, salvarLinha, totalCerto, type Meso } from '../../src/engine'
+import { MAX_EXERCICIOS_TREINO, METODOS, emGrupo, isometrico, limparMetodo, linhaIsometrica, linhaPrescrita, migrarProgressao, padraoMetodo, progressaoIsometrica, salvarLinha, totalCerto, type Meso } from '../../src/engine'
 import { moverExercicio, removerExercicio, redimensionar } from '../../src/features/coach/meso/util'
 import { idSchema as id, nomeSchema as nome, metodoCamposSchema, repsSchema } from '../../src/lib/prescricaoSchema'
 import { ErroConector } from './firestore'
@@ -15,7 +15,7 @@ export const alteracaoSchema = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('remover'), slotId: id, motivo }).strict(),
   z.object({ tipo: z.literal('mover'), slotId: id, antesDeSlotId: id.optional(), motivo }).strict(),
   z.object({ tipo: z.literal('prescricao'), slotId: id, semanas, reps: repsSchema.min(1), pausaS: z.number().min(0).max(3600).optional(), doisLados: z.boolean().optional(), motivo }).strict(),
-  z.object({ tipo: z.literal('metodo'), slotIds: z.array(id).min(1).max(10), semanas, metodo: z.enum(METODOS), remover: z.boolean().optional(), escopo: metodoCamposSchema.shape.escopo.optional(), ajustes: dadosMetodo.optional(), motivo }).strict(),
+  z.object({ tipo: z.literal('metodo'), slotIds: z.array(id).min(1).max(MAX_EXERCICIOS_TREINO), semanas, metodo: z.enum(METODOS), remover: z.boolean().optional(), escopo: metodoCamposSchema.shape.escopo.optional(), ajustes: dadosMetodo.optional(), motivo }).strict(),
   z.object({ tipo: z.literal('configurar'), inicio: z.iso.date().optional(), semanas: z.number().int().min(1).max(12).optional(), frequencia: treino.optional(), dias: z.array(z.number().int().min(0).max(6)).max(7).optional(), pausaS: z.number().min(0).max(3600).optional(), pausaPrincipaisS: z.number().min(0).max(3600).optional(), tempoLimiteMin: z.number().int().min(1).max(600).optional(), progressaoPct: z.number().min(0).max(100).optional(), motivo }).strict(),
 ])
 export type Alteracao = z.infer<typeof alteracaoSchema>
@@ -45,7 +45,7 @@ export function aplicarAlteracoes(base: Meso, alteracoes: Alteracao[]): Meso {
     }
     if (a.tipo === 'adicionar') {
       if (!nomes.has(a.nome)) erro('Use um exercício do catálogo.')
-      if (a.treino > m.frequencia || m.divisao[a.treino - 1].length >= 10) erro('Treino inválido ou com dez exercícios.')
+      if (a.treino > m.frequencia || m.divisao[a.treino - 1].length >= MAX_EXERCICIOS_TREINO) erro(`Treino inválido ou com ${MAX_EXERCICIOS_TREINO} exercícios.`)
       if (a.referencia && (referencias.has(a.referencia) || m.divisao.flat().some((s) => s.slotId === a.referencia))) erro('Referência local repetida.')
       const slotId = crypto.randomUUID()
       const posicaoNova = m.divisao[a.treino - 1].length + 1

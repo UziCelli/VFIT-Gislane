@@ -1,5 +1,9 @@
 import type { MaquinaTreino } from './aparelho'
 
+// Teto de exercícios por treino (sessão: divisão + adições). Era 10 até 15/12/2026; virou 30 para não limitar o
+// coach na prática. Teto alto só de sanidade (tamanho do documento e tempo das simulações do polimento).
+export const MAX_EXERCICIOS_TREINO = 30
+
 export type Metodo = 'Dropset' | 'Biset' | 'Triset' | 'Superset' | 'Circuito' | 'Rest-pause' | 'Clusterset'
 
 export type Escopo =
@@ -17,7 +21,7 @@ export interface AplicacaoMetodo {
   ativo: boolean
   semana: number
   treino: number
-  exercicio: number // posição 1–10
+  exercicio: number // posição 1–MAX_EXERCICIOS_TREINO
   metodo: Metodo
   escopo: Escopo
   serie?: number

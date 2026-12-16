@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import type { Meso, Registros, Slot } from '../../../engine'
+import { MAX_EXERCICIOS_TREINO, type Meso, type Registros, type Slot } from '../../../engine'
 import { Aviso, Botao, campoBase, Cartao, Msg } from '../../../ui'
 import CampoExercicio from './CampoExercicio'
 import { maquinaUnica } from '../../../lib/academias'
@@ -35,10 +35,10 @@ export default function TabDivisao({
     const { t, p, para } = foco
     if (para !== 'ir') {
       const tam = meso.divisao[t - 1]?.length ?? 0
-      if (para === 'exercicio' && p + 1 <= 10 && p + 1 <= tam + 1) return setFoco({ t, p: p + 1, para: 'ir' })
+      if (para === 'exercicio' && p + 1 <= MAX_EXERCICIOS_TREINO && p + 1 <= tam + 1) return setFoco({ t, p: p + 1, para: 'ir' })
       if (t >= meso.frequencia) return
       setTreinoSel(t + 1) // mostra o cartão no celular antes de focar
-      return setFoco({ t: t + 1, p: Math.min((meso.divisao[t]?.length ?? 0) + 1, 10), para: 'ir' })
+      return setFoco({ t: t + 1, p: Math.min((meso.divisao[t]?.length ?? 0) + 1, MAX_EXERCICIOS_TREINO), para: 'ir' })
     }
     document
       .querySelectorAll(`[data-testid="treino-${t}"] li`)
@@ -222,7 +222,7 @@ export default function TabDivisao({
   }
 
   const treinos = Array.from({ length: meso.frequencia }, (_, i) => i + 1)
-  const posicoes = Array.from({ length: 10 }, (_, i) => i + 1)
+  const posicoes = Array.from({ length: MAX_EXERCICIOS_TREINO }, (_, i) => i + 1)
 
   function copiar(de: number, t: number) {
     const dest = meso.divisao[t - 1] ?? []

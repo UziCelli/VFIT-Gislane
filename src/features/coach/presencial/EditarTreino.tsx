@@ -1,6 +1,6 @@
 // Edição do treino do dia no presencial (só o coach). Cada toque grava na hora; o motor é `engine/editarSessao`.
 import { useState } from 'react'
-import { adicionarExercicio, adicionarMetodo, alternarSerieDropset, alternarUltimaSerieDropset, iniciarEdicao, removerExercicio, escoposPara, mudarSeries, removerMetodo, serieDoDrop, totalCerto, trocarExercicio, trocarMaquina } from '../../../engine'
+import { adicionarExercicio, adicionarMetodo, alternarSerieDropset, alternarUltimaSerieDropset, iniciarEdicao, MAX_EXERCICIOS_TREINO, removerExercicio, escoposPara, mudarSeries, removerMetodo, serieDoDrop, totalCerto, trocarExercicio, trocarMaquina } from '../../../engine'
 import type { MaquinaTreino, Escopo, Meso, Metodo, SessaoEditada } from '../../../engine'
 import { COR_METODO } from '../../../data/metodos'
 import { salvarSessaoEditada, voltarAoPlanejado } from '../../../lib/acoes'
@@ -12,7 +12,6 @@ import FormAjusteExercicio from '../../catalogo/FormAjusteExercicio'
 import SeletorMaquina from '../../catalogo/SeletorMaquina'
 import { useMaquinas } from '../../catalogo/useMaquinas'
 
-export const MAX_EXERCICIOS = 10
 export const DIRETOS: Metodo[] = ['Dropset', 'Rest-pause', 'Clusterset']
 export const SEQUENCIA: Metodo[] = ['Biset', 'Triset', 'Superset', 'Circuito']
 
@@ -141,7 +140,7 @@ function MaquinaDeHoje({ nome, atual, mudar }: { nome: string; atual?: MaquinaTr
 export function AdicionarExercicio({ meso, mesoId, semana, treino }: Base) {
   const [aberto, setAberto] = useState(false)
   const s = iniciarEdicao(meso, semana, treino) // a folha fecha a cada inclusão: sempre parte do snapshot
-  if (s.exercicios.length >= MAX_EXERCICIOS) return null
+  if (s.exercicios.length >= MAX_EXERCICIOS_TREINO) return null
   return (
     <>
       <Botao className="w-full" onClick={() => setAberto(true)}>+ Adicionar exercício</Botao>

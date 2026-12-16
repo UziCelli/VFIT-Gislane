@@ -2,11 +2,11 @@
 // "deload na semana 4", "dropset na última série do supino") em ações sobre o meso: divisão, progressão e métodos.
 // Parte pura (sem rede, sem Firebase): o pedido ao Haiku e a leitura/limpeza da resposta. A chamada fica em ia.ts.
 import { EXERCICIOS, EXERCICIOS_ATIVOS, nomesConhecidos } from '../data/catalogo'
-import { isometrico, LIMITE_ISOMETRIA_S, METODOS, semanasTexto, type Metodo } from '../engine'
+import { isometrico, LIMITE_ISOMETRIA_S, MAX_EXERCICIOS_TREINO, METODOS, semanasTexto, type Metodo } from '../engine'
 
 export const MODELO_IA = 'claude-haiku-5-5'
 export const MAX_TEXTO = 2000
-export const MAX_POR_TREINO = 10 // mesmo teto das posições do editor
+export const MAX_POR_TREINO = MAX_EXERCICIOS_TREINO // mesmo teto das posições do editor
 
 export const normalizar = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
 // A IA recebe os nomes novos; nome antigo ou apelido que ela devolver vira o nome novo do mesmo exercício.
@@ -153,7 +153,7 @@ function proposto(bruto: unknown): ExercicioProposto | null {
 }
 
 // Lê a resposta da API com desconfiança: a IA pode errar o formato. Treino fora de 1..divisao.length, exercício vazio ou
-// repetido, mais de 10 por treino, reps/semanas/% fora da faixa e substituição de exercício que não existe são
+// repetido, mais de MAX_POR_TREINO por treino, reps/semanas/% fora da faixa e substituição de exercício que não existe são
 // descartados (os que o coach precisa saber viram aviso).
 const inteiros = (v: unknown, min: number, max: number): number[] =>
   Array.isArray(v) ? v.filter((x): x is number => Number.isInteger(x) && x >= min && x <= max) : []

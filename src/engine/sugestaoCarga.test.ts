@@ -71,7 +71,7 @@ describe('sugerirCarga', () => {
   it('pirâmide com degrau que não cabe numa série: manter e dizer qual', () => {
     const s = sugerirCarga(base({ series: [{ kg: 100, reps: 12, alvo: 10 }, { kg: 40, reps: 12, alvo: 10 }] }))
     expect(s).toMatchObject({ tipo: 'manter', motivo: 'passoGrande' })
-    expect(s.texto).toBe('O menor degrau da S2 (42,5 kg, +6,3%) passa do limite de 5%.')
+    expect(s.texto).toBe('O menor degrau da S2 (42,5 kg, +6,3%) passa do limite de 5%; sobe quando fizer 3 reps ou mais acima do alvo.')
   })
   it('sem séries válidas: manter', () => {
     expect(sugerirCarga(base({ series: [] }))).toMatchObject({ motivo: 'semSeries' })
@@ -80,11 +80,24 @@ describe('sugerirCarga', () => {
   it('degrau maior que o limite: manter e dizer por quê', () => {
     const s = sugerirCarga(base({ series: series(12, [12, 12, 12], 10), subir: halter }))
     expect(s).toMatchObject({ tipo: 'manter', motivo: 'passoGrande' })
-    expect(s.texto).toBe('O menor degrau (14 kg, +16,7%) passa do limite de 5%.')
+    expect(s.texto).toBe('O menor degrau (14 kg, +16,7%) passa do limite de 5%; sobe quando fizer 3 reps ou mais acima do alvo.')
   })
   it('degrau pequeno cabe várias vezes: faixa do primeiro ao último dentro do limite', () => {
     const s = sugerirCarga(base({ series: series(100, [12, 12, 12], 10), subir: passo(1) }))
     expect(s).toMatchObject({ tipo: 'subir', de: 101, ate: 105 })
+  })
+  it('degrau grande com 3 reps ou mais acima do alvo em todas as séries: sugere o próximo peso', () => {
+    const s = sugerirCarga(base({ series: series(12, [13, 14, 13], 10), subir: halter }))
+    expect(s).toMatchObject({ tipo: 'subir', de: 14, ate: 14, degrauGrande: true })
+    expect(s.texto).toBe('Subir 16,7% (14 kg): fez 3 reps ou mais acima do alvo, então vale o próximo peso mesmo passando de 5%; recuperação 12/15.')
+    // Uma série com só 2 a mais: manter.
+    expect(sugerirCarga(base({ series: series(12, [13, 12, 13], 10), subir: halter }))).toMatchObject({ tipo: 'manter', motivo: 'passoGrande' })
+    // Recuperação baixa continua mandando manter.
+    expect(sugerirCarga(base({ series: series(12, [13, 13, 13], 10), subir: halter, recuperacoes: [6, 6, 6, 6, 6, 6] }))).toMatchObject({ motivo: 'recuperacaoBaixa' })
+  })
+  it('pirâmide: só a série de degrau grande pula para o próximo peso', () => {
+    const s = sugerirCarga(base({ series: [{ kg: 100, reps: 13, alvo: 10 }, { kg: 40, reps: 13, alvo: 10 }] }))
+    expect(s).toMatchObject({ tipo: 'subir', degrauGrande: true, series: [{ base: 100, de: 102.5, ate: 105 }, { base: 40, de: 42.5, ate: 42.5 }] })
   })
   it('pilha de 5 kg em 60 kg: degrau de 8,3% não cabe', () => {
     expect(sugerirCarga(base({ series: series(60, [12, 12, 12], 10), subir: passo(5) }))).toMatchObject({ motivo: 'passoGrande' })

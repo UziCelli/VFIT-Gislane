@@ -13,10 +13,14 @@
 // 5) Folga = menor folga entre as séries (a série mais justa manda). Sem folga de 2,5%: manter.
 // 6) A faixa usa os degraus do equipamento (setas da Fase 1): de = primeiro degrau acima da carga, até = último degrau
 //    dentro do limite. Se nem o primeiro degrau cabe no limite (ex.: halter de 12 para 14 kg = 16,7%): manter, com o motivo.
+// 7) Degrau grande (decisão do Celli, 16/12): se todas as séries tiveram 3 reps ou mais acima do alvo, sugere o próximo
+//    peso mesmo passando do limite (DEGRAU_GRANDE_REPS).
 import { fracaoDoRM, REPS_MAX_ORIGEM } from './rm'
 
 export const SUBIR_MIN = 0.025
 export const SUBIR_MAX = 0.05
+// Reps acima do alvo (em todas as séries) que liberam o próximo peso quando o degrau passa do limite.
+export const DEGRAU_GRANDE_REPS = 3
 
 export interface SerieUltima {
   kg: number // carga feita (total, como o aluno anotou)
@@ -41,7 +45,7 @@ export interface CargaDaSerie { base: number; de: number; ate: number }
 // de/ate = faixa da S1; series = faixa de cada série (cargas diferentes, como numa pirâmide, sobem cada uma da sua).
 export type SugestaoCarga =
   | { tipo: 'manter'; motivo: MotivoManter; texto: string }
-  | { tipo: 'subir'; de: number; ate: number; dePct: number; atePct: number; series: CargaDaSerie[]; texto: string }
+  | { tipo: 'subir'; de: number; ate: number; dePct: number; atePct: number; series: CargaDaSerie[]; texto: string; degrauGrande?: boolean }
 
 const pct = (x: number) => `${(Math.round(x * 1000) / 10).toLocaleString('pt-BR')}%`
 const kg = (x: number) => `${x.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} kg`
@@ -77,6 +81,8 @@ export function sugerirCarga(e: EntradaSugestaoCarga): SugestaoCarga {
   const limite = Math.min(teto, folga)
   // Cada série sobe a partir da própria carga (pirâmide: 100 e 80 kg não viram a mesma faixa).
   const porSerie: CargaDaSerie[] = []
+  const sobra = Math.min(...series.map((s) => s.reps - s.alvo))
+  let degrauGrande = false
   for (const [i, s] of series.entries()) {
     const base = s.kg
     const degraus: number[] = []
@@ -88,9 +94,14 @@ export function sugerirCarga(e: EntradaSugestaoCarga): SugestaoCarga {
     }
     if (!degraus.length) {
       const prox = e.subir(base)
+      if (prox != null && prox > base && sobra >= DEGRAU_GRANDE_REPS) {
+        degrauGrande = true
+        porSerie.push({ base, de: arred(prox), ate: arred(prox) })
+        continue
+      }
       const qual = series.length > 1 && new Set(series.map((x) => x.kg)).size > 1 ? ` da S${i + 1}` : ''
       return manter('passoGrande', prox != null && prox > base
-        ? `O menor degrau${qual} (${kg(prox)}, +${pct(prox / base - 1)}) passa do limite de ${pct(limite)}.`
+        ? `O menor degrau${qual} (${kg(prox)}, +${pct(prox / base - 1)}) passa do limite de ${pct(limite)}; sobe quando fizer ${DEGRAU_GRANDE_REPS} reps ou mais acima do alvo.`
         : `Não há degrau acima desta carga${qual}.`)
     }
     porSerie.push({ base, de: degraus[0], ate: degraus[degraus.length - 1] })
@@ -102,6 +113,10 @@ export function sugerirCarga(e: EntradaSugestaoCarga): SugestaoCarga {
   const kgs = de === ate ? kg(de) : `${kg(de)} a ${kg(ate)}`
   const quanto = dePct >= atePct ? pct(dePct) : `${pct(dePct)} a ${pct(atePct)}`
   const faixa = unica ? `subir ${quanto} (${kgs})` : `subir cada série a partir da própria carga (S1: ${kgs})`
+  if (degrauGrande) {
+    const porque = `fez ${DEGRAU_GRANDE_REPS} reps ou mais acima do alvo, então vale o próximo peso mesmo passando de ${pct(limite)}; ${rec}`
+    return { tipo: 'subir', de, ate, dePct, atePct, series: porSerie, degrauGrande, texto: `${faixa[0].toUpperCase()}${faixa.slice(1)}: ${porque}.` }
+  }
   const quem = teto === SUBIR_MIN ? `; ${rec}, então no máximo ${pct(SUBIR_MIN)}` : `; ${rec}`
   return { tipo: 'subir', de, ate, dePct, atePct, series: porSerie, texto: `${faixa[0].toUpperCase()}${faixa.slice(1)}: fez as reps com folga${quem}.` }
 }

@@ -1,3 +1,5 @@
+import { aoVoltar } from './voltar'
+
 // Aba aberta há muito tempo continua rodando o código antigo mesmo depois de publicar: o service
 // worker novo assume, mas a página não recarrega sozinha. Na tela de login é seguro recarregar
 // (não há carga nem edição para perder). versao.json vem do mesmo cache do service worker que
@@ -149,8 +151,9 @@ export function vigiarAtualizacoes() {
   const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined
   if (!sw) return
   let ultima = 0
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || Date.now() - ultima < 600_000) return
+  // Depois que a tela voltou a aparecer (aoVoltar), para não disputar o primeiro quadro.
+  aoVoltar(() => {
+    if (Date.now() - ultima < 600_000) return
     ultima = Date.now()
     sw.getRegistration().then((r) => r?.update()).catch(() => {})
   })

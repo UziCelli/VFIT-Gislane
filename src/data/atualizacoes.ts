@@ -18,6 +18,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: '2026-12-16-voltar-ao-app', // #417; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'App volta mais rápido depois de bloquear o celular',
+        texto: 'Ao desbloquear o celular com o app aberto, a tela aparece primeiro e só depois o app confere avisos, data e atualizações. Isso evita a tela preta de alguns segundos na volta.',
+        onde: 'Bloqueie o celular com o app aberto e desbloqueie de novo.',
+      },
+    ],
+  },
+  {
     id: '2026-12-16-setas-carga-correcao', // correção das setinhas (#423) no celular; entra no ar com o Publicar desta PR
     data: '2026-12-16',
     notas: [

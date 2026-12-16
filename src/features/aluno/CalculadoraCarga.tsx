@@ -138,7 +138,7 @@ export function Calculadora({ slot, doisLados, kgInicial, repsInicial, repsAlvo,
           <div className="flex items-start justify-between gap-2">
             <h2 className="text-lg font-bold">Calcular carga</h2>
             <button type="button" aria-label="Como funciona" title="Como funciona" onClick={() => setGuia(true)}
-              className="-mr-1 -mt-1.5 grid size-11 shrink-0 place-items-center rounded-full text-base font-extrabold text-marca-300">
+              className="-mt-1.5 grid size-11 shrink-0 place-items-center rounded-full text-base font-extrabold text-marca-300">
               <span aria-hidden className="grid size-7 place-items-center rounded-full border-2 border-current">?</span>
             </button>
           </div>

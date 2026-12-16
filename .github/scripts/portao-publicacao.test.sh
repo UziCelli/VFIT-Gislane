@@ -64,6 +64,8 @@ ci() { # verificar e2e1 e2e2 (status/conclusão; "rodando" = em andamento)
   # Sempre junto: o "verificar" pulado de quando a PR abriu em rascunho (mais antigo) e um de outro app.
   rascunho="{\"name\":\"verificar\",\"status\":\"completed\",\"conclusion\":\"skipped\",\"started_at\":\"2026-12-16T23:00:00Z\",$gha}"
   outro='{"name":"verificar","status":"completed","conclusion":"success","app":{"slug":"outro-app"}}'
+  # E2E_ANTIGO=<conclusão>: uma rodada mais antiga da parte 1 do e2e no mesmo commit (PR reaberta).
+  [ -n "${E2E_ANTIGO:-}" ] && rascunho+=",{\"name\":\"e2e (1/2)\",\"status\":\"completed\",\"conclusion\":\"$E2E_ANTIGO\",\"started_at\":\"2026-12-16T23:10:00Z\",$gha}"
   if [ "${ORDEM:-}" = rascunho-primeiro ]; then echo "{\"check_runs\":[$rascunho,$itens,$outro]}"
   else echo "{\"check_runs\":[$itens,$rascunho,$outro]}"; fi
 }
@@ -75,6 +77,8 @@ caso manual-segredos-api    publica ""      "$main_ok"   "$seg_ok"    "$pr"     
 caso sha-antigo             ignora  success "$main_nova" "$seg_ok"    "$pr"     "$(ci success success success)"
 caso segredos-falhou        para    failure "$main_ok"   "$seg_ok"    "$pr"     "$(ci success success success)"
 caso manual-sem-segredos    para    ""      "$main_ok"   "$seg_vazio" "$pr"     "$(ci success success success)"
+caso e2e-antigo-vermelho    publica success "$main_ok"   "$seg_ok"    "$pr"     "$(E2E_ANTIGO=failure ci success success success)"
+caso e2e-novo-vermelho      para    success "$main_ok"   "$seg_ok"    "$pr"     "$(E2E_ANTIGO=success ci success failure success)"
 caso e2e-pendente           para    success "$main_ok"   "$seg_ok"    "$pr"     "$(ci success rodando success)"
 caso e2e-falhou             para    success "$main_ok"   "$seg_ok"    "$pr"     "$(ci success failure success)"
 caso e2e-cancelado          para    success "$main_ok"   "$seg_ok"    "$pr"     "$(ci success cancelled success)"

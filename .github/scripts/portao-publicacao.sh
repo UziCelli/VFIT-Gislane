@@ -57,8 +57,9 @@ checks=$(gh api "repos/$GH_REPO/commits/$cabeca/check-runs?per_page=100&filter=l
 verificar=$(jq -r '[.[] | select(.name == "verificar")] | sort_by(.started_at // "") | last | if . == null then "não rodou" elif .status != "completed" then "ainda rodando" else .conclusion end' <<<"$checks")
 [ "$verificar" = success ] || nao_publica "o CI (verificar) da PR #$numero não está verde: $verificar. Quando terminar verde, rode Publicar à mão."
 
-e2e_ruim=$(jq -r '[.[] | select(.name | startswith("e2e ("))
-  | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped"))
+# Cada parte do e2e também pode ter rodadas antigas no mesmo commit: vale a mais recente de cada parte.
+e2e_ruim=$(jq -r '[.[] | select(.name | startswith("e2e ("))] | group_by(.name) | map(sort_by(.started_at // "") | last)
+  | [.[] | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped"))
   | "\(.name): \(if .status != "completed" then "ainda rodando" else .conclusion end)"] | join("; ")' <<<"$checks")
 [ -z "$e2e_ruim" ] || nao_publica "o e2e da PR #$numero não está verde ($e2e_ruim). Quando terminar verde, rode Publicar à mão."
 

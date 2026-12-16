@@ -214,15 +214,18 @@ export default function LoadInput({
         onPointerDown={segura}
         onClick={() => {
           setModo('setas')
-          // Fecha o teclado: sai do campo sem gravar e volta a ele só leitura; o foco de volta abre as setas.
+          // Fecha o teclado: sai do campo sem gravar e volta a ele só leitura.
           const campo = campoRef.current
           if (!campo) return
           pularBlur.current = true
           campo.blur()
           pularBlur.current = false
           campo.readOnly = true
-          tocou.current = true
           campo.focus()
+          // O onFocus ainda vê o modo antigo (setModo não aplicou): abre as setas aqui.
+          tocou.current = false
+          setRascunho(lerCampo())
+          setAberto(true)
         }}
         className="absolute bottom-full left-1/2 z-20 mb-1 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-lg border border-slate-600 bg-slate-900 px-3 text-xs font-semibold text-slate-200 shadow-lg"
       >

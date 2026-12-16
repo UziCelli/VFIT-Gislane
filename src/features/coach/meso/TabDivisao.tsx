@@ -2,11 +2,12 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import { degrauDasSetas, MAX_EXERCICIOS_TREINO, OPCOES_PASSO_KG, rotuloDegrau, type Meso, type Registros, type Slot } from '../../../engine'
 import { Aviso, Botao, campoBase, Cartao, Msg } from '../../../ui'
 import CampoExercicio from './CampoExercicio'
+import PilulasExercicio from '../../catalogo/PilulasExercicio'
 import { maquinaUnica } from '../../../lib/academias'
 import SeletorMaquina from '../../catalogo/SeletorMaquina'
 import { useMaquinas } from '../../catalogo/useMaquinas'
 import type { MaquinaTreino } from '../../../engine/aparelho'
-import { ladosDoCadastro } from '../../../lib/catalogoProprio'
+import { atributosDoCadastro } from '../../../lib/catalogoProprio'
 import { doisLados, doisLadosPadrao } from '../../../lib/lados'
 import { comProgressaoIsometrica, agruparTrocas, aplicarAdicao, aplicarTroca, copiarTreino, grupoTemCarga, moverEditado, moverExercicio, posicoesDoGrupo, removerExercicio, removerGrupo, semanasComHistorico, trocarExercicio, type GrupoTroca } from './util'
 import { IcSubir } from '../../../icones'
@@ -41,7 +42,8 @@ export default function TabDivisao({
       return setFoco({ t: t + 1, p: Math.min((meso.divisao[t]?.length ?? 0) + 1, MAX_EXERCICIOS_TREINO), para: 'ir' })
     }
     document
-      .querySelectorAll(`[data-testid="treino-${t}"] li`)
+      // Só as linhas da divisão: as pílulas do exercício também são <li> (#258).
+      .querySelectorAll(`[data-testid="treino-${t}"] li[data-linha]`)
       [p - 1]?.querySelector<HTMLElement>('[role="combobox"]')
       ?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -62,7 +64,7 @@ export default function TabDivisao({
     if (p === arr.length + 1) {
       if (!nome) return
       const divisao = [...meso.divisao]
-      divisao[t - 1] = [...arr, comMaquinaUnica({ slotId: crypto.randomUUID(), nome, ...ladosDoCadastro(nome) })]
+      divisao[t - 1] = [...arr, comMaquinaUnica({ slotId: crypto.randomUUID(), nome, ...atributosDoCadastro(nome) })]
       onAtualizar({ divisao, progressaoExercicio: comProgressaoIsometrica(meso, divisao) })
       return
     }
@@ -264,6 +266,7 @@ export default function TabDivisao({
             return (
               <li
                 key={slot?.slotId ?? `novo-${p}`}
+                data-linha=""
                 data-slot={slot ? '' : undefined}
                 style={slot && arrasto?.t === t ? { transform: 'translateY(0px)' } : undefined}
                 className={`flex flex-wrap items-center gap-2 px-3 py-2 ${esteArrastado ? 'relative z-10 rounded-lg bg-slate-800 shadow-lg ring-1 ring-marca-500' : arrasto?.t === t ? 'transition-transform' : ''}`}
@@ -309,6 +312,7 @@ export default function TabDivisao({
                     className={`${campoBase} w-[clamp(3.5rem,18%,5rem)] shrink-0 px-2 py-2 text-center outline-none focus:border-marca-500`}
                   />
                 )}
+                {slot && <PilulasExercicio nome={slot.nome} resumo={slot.resumo} className="basis-full pl-[3.5rem]" />}
                 {slot && <SeletorMaquina nome={slot.nome} atual={slot.maquina} maquinas={maquinas} academiaId={academiaId} mudar={(m) => mudarMaquina(t, p, m)} className="basis-full pl-[3.5rem]" />}
                 {slot && (
                   // Linha própria: o select ocupa o que sobra e corta o texto longo, sem empurrar nada para fora da tela.
@@ -411,7 +415,7 @@ function TrocasEAdicoes({ meso, registros, onAtualizar }: { meso: Meso; registro
     const t = Math.min(treino, meso.frequencia)
     const a = Math.min(ate, meso.semanas)
     const d = Math.min(de, a)
-    const slot = { slotId: crypto.randomUUID(), nome: nome.trim(), ...ladosDoCadastro(nome) }
+    const slot = { slotId: crypto.randomUUID(), nome: nome.trim(), ...atributosDoCadastro(nome) }
     if (tipo === 'troca') {
       const escondeCarga = Array.from({ length: a - d + 1 }, (_, i) => d + i).some((w) => {
         const antiga = meso.trocas?.[`${w}-${t}-${pos}`]

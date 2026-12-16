@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { classesBotao, classesOpcao, confirmarNumero } from './ui'
+import type { Variant } from 'motion/react'
+import { camada, classesBotao, classesOpcao, confirmarNumero } from './ui'
+import { saida } from './movimento'
 
 describe('classesBotao', () => {
   it('md tem alvo de toque de 44px', () => expect(classesBotao('primario', 'md')).toContain('min-h-11'))
@@ -29,4 +31,12 @@ describe('classesOpcao', () => {
     expect(classesOpcao(false)).toContain('vidro-tenue')
   })
   it('forma e tamanho de fora entram por último', () => expect(classesOpcao(false, 'min-h-11').endsWith('min-h-11')).toBe(true))
+})
+
+describe('camada (troca de tela)', () => {
+  const sai = (d: number) => (camada.sai as (d: number) => Variant & { transition?: unknown })(d)
+  it('troca de aba sai na hora, sem esperar a mola', () => expect(sai(0).transition).toEqual({ duration: 0 }))
+  it('abrir, voltar e abas irmãs continuam com a saída animada', () => {
+    for (const d of [1, -1, 2, -2]) expect(sai(d).transition).toBe(saida)
+  })
 })

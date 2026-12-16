@@ -205,7 +205,7 @@ export default function SessaoCard({
                 <span className="mt-0.5 w-4 shrink-0 text-xs font-semibold tabular-nums text-slate-500">{e.pos}</span>
                 <div className="min-w-0 flex-1">
                   <p className="wrap-anywhere text-sm font-semibold text-slate-100">{e.slot.nome}</p>
-                  <PilulasExercicio nome={e.slot.nome} className="mt-1" />
+                  <PilulasExercicio nome={e.slot.nome} resumo={e.slot.resumo} className="mt-1" />
                   {!maquinaOculta && <LinhaMaquina maquina={e.slot.maquina} className="mt-1" />}
                   <Metodos rotulo={e.rotulo} />
                   {iso && <p className="mt-1 text-xs text-marca-300">Isometria · segundos</p>}

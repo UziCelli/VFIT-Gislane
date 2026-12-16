@@ -75,7 +75,7 @@ export default function FormAjusteExercicio({ nome, titulo, aoFechar }: { nome: 
         ))}
       </div>
       <p className="text-xs text-slate-400">
-        {/* O aluno não lê exerciciosProprios: a carga do próprio só entra no slot ao montar (ladosDoCadastro). */}
+        {/* O aluno não lê exerciciosProprios: a carga do próprio só entra no slot ao montar (atributosDoCadastro). */}
         {proprio ? 'Equipamento e lados valem já. Carga por lado: vale para treinos montados daqui pra frente; nos já montados, ajuste no meso.' : 'Vale para todos os alunos.'}
       </p>
       {erro && <p role="alert" className="text-sm text-red-300">{erro}</p>}

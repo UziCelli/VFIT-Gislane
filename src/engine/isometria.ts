@@ -1,6 +1,7 @@
+import { resolverExercicio } from '../data/catalogo'
 import type { Slot } from './tipos'
 
-// Nomes canônicos: domínio puro, sem dependência de React, Firebase ou JSON do aplicativo.
+// Nomes canônicos (lista legada, último recurso): domínio puro, sem React nem Firebase.
 // O teste de catálogo garante correspondência exata com data/isometricos.json e exercicios.json.
 export const NOMES_ISOMETRICOS: readonly string[] = [
   'Agachamento Isométrico na Parede (cadeirinha)',
@@ -40,7 +41,15 @@ export const APELIDOS_ISOMETRICOS: readonly string[] = [
 ]
 const normalizar = (n: string) => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
 const nomes = new Set([...NOMES_ISOMETRICOS, ...APELIDOS_ISOMETRICOS].map(normalizar))
-export const isometrico = (slot: Pick<Slot, 'nome'>): boolean => nomes.has(normalizar(slot.nome))
+// Isometria = exercício medido em segundos. Ordem (#257): catálogo base pelo nome/apelido (src/data/atributos.json) >
+// resumo gravado no slot pelo cadastro do coach (só vale fora do catálogo base) > lista legada de nomes. Nunca pelo
+// texto do nome livre ("isométrico" no nome de um exercício próprio não muda nada sem o atributo).
+export const isometrico = (slot: Pick<Slot, 'nome' | 'resumo'>): boolean => {
+  const base = resolverExercicio(slot.nome)
+  if (base) return base.unidade === 'tempo'
+  if (slot.resumo) return slot.resumo.unidade === 'tempo'
+  return nomes.has(normalizar(slot.nome))
+}
 // Teto técnico por série de isometria: só sanidade (o mesmo 1..600 do esquema da prescrição). Até 13/12/2026 era
 // 60 s e cortava a prescrição; agora o coach prescreve tempos longos (75, 90, 120, 180 s…) sem arredondar (#362).
 export const LIMITE_ISOMETRIA_S = 600

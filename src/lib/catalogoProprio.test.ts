@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { EQUIPAMENTOS } from '../data/catalogo'
 import { buscarExercicios } from './busca'
 import { doisLados } from './lados'
-import { cargaPadrao, deDoc, definirProprios, idDoProprio, ladosDoCadastro, proprioPorNome, validarProprio, type DadosProprio } from './catalogoProprio'
+import { atributosDoCadastro, cargaPadrao, deDoc, definirProprios, idDoProprio, proprioPorNome, resumoDoProprio, validarProprio, type DadosProprio } from './catalogoProprio'
+import { isometrico, prescreverSessao, trocarExercicio, adicionarExercicio, type Meso } from '../engine'
+import { resumoSlotSchema } from './prescricaoSchema'
 import { pilulasDo } from './pilulas'
 
 const d = (extra: Partial<DadosProprio> = {}): DadosProprio => ({
@@ -43,12 +45,19 @@ describe('validarProprio', () => {
     const ja = salvar(d({ base: 'Remada (Hammer)', lateralidade: 'bilateral' }))
     expect(validarProprio(d({ base: 'Remada Hammer', lateralidade: 'bilateral' }), [ja], 'x')).toMatchObject({ erro: expect.stringContaining('já cadastrou') })
   })
-  it('recusa movimento curto/longo, grupo e equipamento fora da lista; tira isométrico', () => {
+  it('recusa movimento curto/longo, grupo e equipamento fora da lista; modo fora da lista sai', () => {
     expect(validarProprio(d({ base: 'ab' }), [], 'x')).toHaveProperty('erro')
     expect(validarProprio(d({ base: 'x'.repeat(61) }), [], 'x')).toHaveProperty('erro')
     expect(validarProprio(d({ grupo: 'Pernas' }), [], 'x')).toHaveProperty('erro')
     expect(validarProprio(d({ equipamento: 'maquina' as never }), [], 'x')).toHaveProperty('erro')
-    expect(validarProprio(d({ modo: ['isometrico' as never, 'excentrico'] }), [], 'x')).toMatchObject({ dados: { modo: ['excentrico'] } })
+    expect(validarProprio(d({ modo: ['concentrico' as never, 'excentrico'] }), [], 'x')).toMatchObject({ dados: { modo: ['excentrico'] } })
+  })
+  it('isométrico ou excêntrico, um só; repetido conta uma vez (#257)', () => {
+    expect(validarProprio(d({ modo: ['isometrico'] }), [], 'x')).toMatchObject({ dados: { modo: ['isometrico'] } })
+    expect(validarProprio(d({ modo: ['excentrico', 'excentrico'] }), [], 'x')).toMatchObject({ dados: { modo: ['excentrico'] } })
+    expect(validarProprio(d({ modo: ['isometrico', 'excentrico'] }), [], 'x')).toMatchObject({ erro: expect.stringContaining('não os dois') })
+    // Doc antigo ou torto: lê no máximo um modo válido.
+    expect(deDoc({ ...d({ modo: ['excentrico', 'isometrico', 'x' as never] }), id: 'p-x' }).modo).toEqual(['excentrico'])
   })
   it('carga padrão: halteres por lado, peso do corpo corporal, o resto total', () => {
     expect([cargaPadrao('halteres'), cargaPadrao('peso_do_corpo'), cargaPadrao('halter'), cargaPadrao('maquina_articulada')]).toEqual(['por_lado', 'corporal', 'total', 'total'])
@@ -77,16 +86,59 @@ describe('lista carregada: busca e pílulas', () => {
   })
 })
 
-describe('ladosDoCadastro', () => {
-  it('cadastrado "Por lado" entra no slot com 2 lados (o aluno não lê o cadastro); o resto não muda', () => {
+describe('atributosDoCadastro', () => {
+  it('cadastrado entra no slot com lados explícitos e resumo (o aluno não lê o cadastro); o resto não muda', () => {
     const p = salvar(d({ base: 'Supino Inclinado Pegada Neutra', grupo: 'Peitorais', equipamento: 'halteres', lateralidade: 'bilateral', carga: 'por_lado' }))
-    expect(ladosDoCadastro(p.nome)).toEqual({}) // lista ainda não carregada
+    expect(atributosDoCadastro(p.nome)).toEqual({}) // lista ainda não carregada
     definirProprios([p, salvar(d())])
-    expect(ladosDoCadastro(p.nome)).toEqual({ doisLados: true })
-    expect(doisLados({ nome: p.nome, ...ladosDoCadastro(p.nome) })).toBe(true)
-    expect(ladosDoCadastro('Remada Pronada Unilateral Articulada')).toEqual({}) // cadastrado com carga total
-    expect(ladosDoCadastro('Supino Reto Halteres')).toEqual({}) // catálogo base: padrão do catálogo, como antes
-    expect(ladosDoCadastro('Texto livre')).toEqual({})
+    expect(atributosDoCadastro(p.nome)).toEqual({ doisLados: true, resumo: { equipamento: 'halteres', lateralidade: 'bilateral', modo: [], unidade: 'reps' } })
+    expect(doisLados({ nome: p.nome, ...atributosDoCadastro(p.nome) })).toBe(true)
+    // Cadastrado com carga total: lados explícitos em false.
+    expect(atributosDoCadastro('Remada Pronada Unilateral Articulada')).toMatchObject({ doisLados: false, resumo: { lateralidade: 'unilateral' } })
+    expect(atributosDoCadastro('Supino Reto Halteres')).toEqual({}) // catálogo base: padrão do catálogo, como antes
+    expect(atributosDoCadastro('Texto livre')).toEqual({})
+  })
+  it('resumo só com atributos públicos e válido no contrato do slot', () => {
+    const r = resumoDoProprio(salvar(d({ modo: ['isometrico'] })))
+    expect(Object.keys(r).sort()).toEqual(['equipamento', 'lateralidade', 'modo', 'unidade'])
+    expect(r.unidade).toBe('tempo')
+    expect(resumoSlotSchema.safeParse(r).success).toBe(true)
+    expect(resumoSlotSchema.safeParse({ ...r, unidade: 'reps' }).success).toBe(false)
+    expect(resumoSlotSchema.safeParse({ ...r, grupo: 'Dorsais' }).success).toBe(false)
+  })
+})
+
+describe('isometria pelo atributo (#257)', () => {
+  const prancha = () => salvar(d({ base: 'Prancha Alta com Toque', grupo: 'Abdome e Lombar', equipamento: 'peso_do_corpo', lateralidade: 'bilateral', modo: ['isometrico'], carga: 'corporal' }))
+  it('isométrico cadastrado vira segundos sem depender do nome; o nome sozinho não muda nada', () => {
+    const p = prancha()
+    definirProprios([p])
+    const slot = { slotId: 'x', nome: p.nome, ...atributosDoCadastro(p.nome) }
+    expect(isometrico(slot)).toBe(true)
+    expect(isometrico({ nome: p.nome })).toBe(false) // ficha sem resumo: não infere pelo texto
+    expect(isometrico({ nome: 'Remada Isométrica Inventada', resumo: { equipamento: 'polia', lateralidade: 'bilateral', modo: [], unidade: 'reps' } })).toBe(false)
+    const m: Meso = { frequencia: 1, semanas: 1, inicio: '2026-11-13', pausaS: 60, divisao: [[slot]], progressao: { principais: [[8, 8, 8]], auxiliares: [[8, 8, 8]] }, metodos: [] }
+    expect(prescreverSessao(m, 1, 1)!.exercicios[0].reps).toEqual([30, 30, 30])
+  })
+  it('catálogo base vence o resumo; dinâmicos seguem em reps', () => {
+    const resumo = { equipamento: 'barra', lateralidade: 'bilateral', modo: ['isometrico'], unidade: 'tempo' } as const
+    expect(isometrico({ nome: 'Supino Reto Barra', resumo: { ...resumo, modo: [...resumo.modo] } })).toBe(false)
+    expect(isometrico({ nome: 'Prancha Frontal Isométrica (cotovelos)' })).toBe(true)
+  })
+  it('presencial: troca nos dois sentidos leva o resumo novo e solta o antigo', () => {
+    const p = prancha()
+    definirProprios([p])
+    const s = { semana: 1, treino: 1, metodos: [], exercicios: [{ slotId: 'a', nome: 'Supino Reto Barra', maquina: { ref: 'mq-aaaaaaaaaaaaaaaaaaaa', nome: 'A', tipo: 'maquina', unidade: 'kg' } as never }] }
+    const ida = trocarExercicio(s, 1, p.nome, 'b', atributosDoCadastro(p.nome))
+    expect(ida.exercicios[0]).toMatchObject({ slotId: 'b', nome: p.nome, doisLados: false, resumo: { unidade: 'tempo' } })
+    expect(ida.exercicios[0]).not.toHaveProperty('maquina')
+    expect(isometrico(ida.exercicios[0])).toBe(true)
+    const volta = trocarExercicio(ida, 1, 'Remada Baixa com Triângulo', 'c', atributosDoCadastro('Remada Baixa com Triângulo'))
+    expect(volta.exercicios[0]).not.toHaveProperty('resumo')
+    expect(volta.exercicios[0]).not.toHaveProperty('doisLados') // lados do próprio não passam para o base
+    expect(doisLados(trocarExercicio(ida, 1, 'Supino Reto Halteres', 'e').exercicios[0])).toBe(true) // padrão do catálogo: por lado
+    expect(isometrico(volta.exercicios[0])).toBe(false)
+    expect(adicionarExercicio(s, p.nome, 'd', atributosDoCadastro(p.nome)).exercicios[1]).toMatchObject({ resumo: { modo: ['isometrico'] } })
   })
 })
 

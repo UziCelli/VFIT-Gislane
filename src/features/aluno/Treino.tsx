@@ -39,6 +39,7 @@ import { ehRecorde } from '../../lib/recorde'
 import { cargaAnterior, semanaAtual, type Fonte } from '../../lib/treino'
 import { fonteDe, mesoAnterior } from '../../lib/fonteAnterior'
 import { dicaDe, lerDicasCarga, textoDica } from '../../lib/dicaCarga'
+import { calculadoraCabe, referenciaInicial } from '../../lib/calculadoraCarga'
 import { modelosPorExercicio } from '../../lib/rmPessoal'
 import { cargaVolta, comVolta, semanaAbreEm, semanaDeVolta, travado as travadoAgenda } from '../../lib/agenda'
 import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../lib/notas'
@@ -61,6 +62,7 @@ import AvisoEstimativaRm from './AvisoEstimativaRm'
 import { textosVoz, useTextosVoz, VozTreino, type Voz } from './voz'
 import PerguntaRir from './PerguntaRir'
 import { Demonstracao, useDemos } from '../videos/Demonstracao'
+import BotaoCalculadora from './CalculadoraCarga'
 import { idDoVideo, type FonteDemo } from '../../lib/videos'
 import { chaveExercicio, resumoPorExercicio, VIDEOS_PRIVADOS, type DocMidia, type Resumo } from '../../lib/midias'
 import VideosDoCartao from '../videos/VideosDoCartao'
@@ -745,7 +747,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
       <div className="mb-3 space-y-2.5">
         <div>
           <div className="break-words text-base font-semibold leading-snug tracking-tight" data-treino-nome>{e.slot.nome}</div>
-          <PilulasExercicio nome={e.slot.nome} className="mt-1.5" />
+          <PilulasExercicio nome={e.slot.nome} resumo={e.slot.resumo} className="mt-1.5" />
           {!maquinaOculta && <LinhaMaquina maquina={e.slot.maquina} className="mt-1.5" />}
           {demo && <Demonstracao nome={e.slot.nome.trim()} fonte={demo} />}
           {prog.concluido ? (
@@ -803,6 +805,11 @@ const CartaoExercicio = memo(function CartaoExercicio({
       {dicaCoach && <p data-dica-coach className="mb-2 text-sm font-semibold text-marca-300">{dicaCoach}</p>}
       {semReferenciaMaquina && <p data-sem-referencia className="mb-2 text-xs text-slate-400">Sem referência nesta máquina</p>}
       {anterior && (anterior.estimada || anterior.origem.anterior || anterior.origem.treino !== treino) && <p className="mb-2 text-xs text-slate-400">Cargas em cinza: {anterior.estimada ? 'ajustadas às repetições de hoje, a partir do' : 'última vez no'} Treino {anterior.origem.treino} · {anterior.origem.anterior ? `ciclo anterior (semana ${anterior.origem.semana})` : anterior.origem.semana === semana ? 'esta semana' : `semana ${anterior.origem.semana}`}</p>}
+      {/* Calculadora de carga (#426): só estimativa, abre com a carga já anotada hoje e nunca grava nem preenche o campo. */}
+      {calculadoraCabe(e.slot, { isometrico: iso, corpo }) && (() => {
+        const ref = referenciaInicial(dois ? colunasCargas.map((_, k) => celula(k).esq ?? null) : colunasCargas, colunasReps, e.reps, e.n)
+        return <BotaoCalculadora slot={e.slot} doisLados={dois} kgInicial={ref.kg} repsInicial={ref.reps} />
+      })()}
       <LinhaPesoCorpo ligado={corpo > 0} corpo={corpo} pesoKg={pesoKg} frac={frac} vemLigado={auto || (corpo > 0 && corpoEhCarga(e.slot.nome))} desabilitada={trocandoPc || travado} alternar={alternarPc} />
       {/* data-campos-serie: o "Próximo" do teclado anda só entre os campos deste exercício. */}
       <div className="space-y-2" data-campos-serie>

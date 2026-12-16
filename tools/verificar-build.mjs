@@ -23,6 +23,22 @@ async function conferir(dir) {
   }
 }
 await conferir(raiz)
+
+// Modo de teste (emuladores, docs/emuladores-demo.md) nunca vai para produção: sem App Check e sem 2º fator real.
+// O Vite grava as variáveis VITE_* num objeto do bundle; confere esse objeto, não o código (que tem os dois caminhos).
+const js = []
+async function juntarJs(dir) {
+  for (const item of await readdir(dir, { withFileTypes: true })) {
+    const path = join(dir, item.name)
+    if (item.isDirectory() && !item.isSymbolicLink()) await juntarJs(path)
+    else if (item.isFile() && item.name.endsWith('.js')) js.push(await readFile(path, 'utf8'))
+  }
+}
+await juntarJs(raiz)
+const tudo = js.join('\n')
+if (process.env.VITE_USE_EMULATOR === '1' || /VITE_USE_EMULATOR:\s*[`'"]1[`'"]/.test(tudo)) falhas.push('modo emulador ligado (VITE_USE_EMULATOR=1)')
+if (!/VITE_FIREBASE_API_KEY:\s*[`'"][^`'"]/.test(tudo)) falhas.push('sem VITE_FIREBASE_API_KEY (o app cairia nos emuladores)')
+if (!/VITE_RECAPTCHA_KEY:\s*[`'"][^`'"]/.test(tudo)) falhas.push('sem VITE_RECAPTCHA_KEY (App Check desligado)')
 if (falhas.length) {
   // Só caminhos; nunca imprimir o conteúdo potencialmente sensível.
   console.error('Build bloqueado: revisar arquivos internos/credenciais:', [...new Set(falhas)].join(', '))

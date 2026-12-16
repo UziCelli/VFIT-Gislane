@@ -1,6 +1,7 @@
 // Conversão entre os tipos do motor (src/engine) e os documentos do Firestore. Funções puras.
 import { MAX_COLUNAS_REGISTRO, prescreverSessao, type Cargas, type Meso, type Registros, type Slot } from '../engine'
 import { problemasAparelho } from '../engine/aparelho'
+import { resumoSlotSchema } from './prescricaoSchema'
 
 // O Firestore proíbe array dentro de array. Por isso, no documento:
 //   divisao:    Slot[][]            -> { t1: Slot[], t2: Slot[], … }       (t = treino, 1-based)
@@ -110,7 +111,7 @@ const ehSlot = (x: unknown) => ehObj(x) && typeof x.slotId === 'string' && typeo
 // Slot do meso demo: o lead grava só { slotId, nome } (a regra confere o tamanho, não o conteúdo). Depois o coach pode
 // editar e acrescentar pausaS, doisLados e maquina: esses valem se tiverem a forma que as telas usam. Outra chave, ou
 // valor torto (ex.: máquina de tipo desconhecido, que derruba o ícone), invalida o doc.
-const CHAVES_SLOT_DEMO = new Set(['slotId', 'nome', 'pausaS', 'doisLados', 'maquina', 'passoKg'])
+const CHAVES_SLOT_DEMO = new Set(['slotId', 'nome', 'pausaS', 'doisLados', 'maquina', 'passoKg', 'resumo'])
 const ehMaquinaTreino = (m: unknown) =>
   ehObj(m) && typeof m.ref === 'string' && problemasAparelho({ ...m, id: 'x', local: 'x' }).length === 0
 const ehSlotDemo = (x: unknown) => {
@@ -122,6 +123,7 @@ const ehSlotDemo = (x: unknown) => {
     && (s.doisLados == null || typeof s.doisLados === 'boolean')
     && (s.maquina == null || ehMaquinaTreino(s.maquina))
     && (s.passoKg == null || (typeof s.passoKg === 'number' && Number.isFinite(s.passoKg) && s.passoKg > 0 && s.passoKg <= 50))
+    && (s.resumo == null || resumoSlotSchema.safeParse(s.resumo).success)
 }
 const ehNumOuNulo = (x: unknown) => x === null || (typeof x === 'number' && Number.isFinite(x))
 const ehProgressao = (m: unknown) => mapaSeq(m, 'w', ehNumOuNulo)

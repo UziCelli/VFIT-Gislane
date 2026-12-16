@@ -123,3 +123,13 @@ it('lê a cópia de um treino com mais de 10 exercícios e Dropset em todas as s
   expect(metodos).toHaveLength(126)
   expect(lerPrescricaoRegistrada(JSON.stringify({ versao: 1, sessao: { ...sessao, exercicios }, metodos }))).not.toBeNull()
 })
+
+it('cópia do registro guarda o resumo do exercício cadastrado e reabre em segundos (#257)', () => {
+  const resumo = { equipamento: 'peso_do_corpo', lateralidade: 'bilateral', modo: ['isometrico'], unidade: 'tempo' } as const
+  const m = { ...mesoPadrao(), divisao: [[{ slotId: 'pr', nome: 'Prancha Alta com Toque', resumo: { ...resumo, modo: [...resumo.modo] } }], [], []] }
+  const sessao = prescreverSessao(m, 1, 1)!
+  expect(sessao.exercicios[0].reps.slice(0, 3)).toEqual([30, 30, 30])
+  const lida = lerPrescricaoRegistrada(JSON.stringify({ versao: 1, sessao, metodos: [] }))
+  expect(lida?.sessao.exercicios[0].slot.resumo).toEqual(resumo)
+  expect(lerPrescricaoRegistrada(JSON.stringify({ versao: 1, sessao: { ...sessao, exercicios: [{ ...sessao.exercicios[0], slot: { ...sessao.exercicios[0].slot, resumo: { ...resumo, grupo: 'x' } } }] }, metodos: [] }))).toBeNull()
+})

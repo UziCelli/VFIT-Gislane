@@ -18,7 +18,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       {
         publico: ['aluno'],
         titulo: 'Envie o vídeo da sua execução',
-        texto: 'No exercício, toque em Enviar minha execução (até 60 segundos, sem som). Só você e o seu coach assistem, e a orientação dele aparece no mesmo exercício.',
+        texto: 'No exercício, toque em Enviar minha execução (até 60 segundos; gravado aqui vai sem som, da galeria vai com o som do vídeo). Só você e o seu coach assistem, e a orientação dele aparece no mesmo exercício.',
       },
     ],
   },

@@ -58,7 +58,7 @@ export default function Politica() {
           <li>Sua opinião e depoimentos (nota, assunto e texto).</li>
           <li>Registros técnicos de erro (aparelho/navegador, tela, horário).</li>
           <li>Reports do beta que você enviar: tipo, texto, print da tela, a tela aberta, a versão do app e o aparelho/navegador.</li>
-          <li>Vídeos da sua execução que você enviar (até 60 segundos, sem som), as marcações do coach nesses vídeos e as orientações que ele gravar (com a voz dele).</li>
+          <li>Vídeos da sua execução que você enviar (até 60 segundos; gravado pelo app vai sem som, escolhido da galeria vai com o som que tiver), as marcações do coach nesses vídeos e as orientações que ele gravar (com a voz dele).</li>
         </Lista>
         <p>
           A foto de perfil é opcional: só você e o seu coach a veem, e ela fica guardada em tamanho pequeno no banco de dados do app.

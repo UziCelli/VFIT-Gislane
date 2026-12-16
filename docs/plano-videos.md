@@ -3,7 +3,7 @@
 Demonstração geral no cartão, envio da execução pelo aluno, orientação falada do coach e marcações no vídeo.
 
 ## O que cada um vê
-- **Aluno (cartão do exercício):** "Ver demonstração" abaixo do nome (só se houver vídeo **No ar** na aba Vídeos). "Enviar minha execução" (grava pelo app ou galeria, até 60 s, sem som) com progresso, Cancelar e Retomar; depois "Vídeo enviado · Aguardando análise". "Orientação do coach" (selo "nova") com "Ligue o som" e, se o coach marcou, o vídeo do aluno com as marcações e os momentos marcados. A orientação mais recente do exercício aparece em todo treino que tiver o mesmo exercício.
+- **Aluno (cartão do exercício):** "Ver demonstração" abaixo do nome (só se houver vídeo **No ar** na aba Vídeos). "Enviar minha execução" (grava pelo app ou galeria, até 60 s; gravado pelo app sem som, da galeria com o som do arquivo) com progresso, Cancelar e Retomar; depois "Vídeo enviado · Aguardando análise". "Orientação do coach" (selo "nova") com "Ligue o som" e, se o coach marcou, o vídeo do aluno com as marcações e os momentos marcados. A orientação mais recente do exercício aparece em todo treino que tiver o mesmo exercício.
 - **Coach:** cartão "Execuções para analisar" no Início → `#/execucoes` (fila, mais antigas primeiro) → `#/execucao/:id`: assistir, pausar, caneta, ponto, borracha, desfazer, "Salvar marcações", "Gravar orientação" (até 90 s, com microfone). No presencial, "Enviar orientação" em qualquer cartão, mesmo sem envio do aluno.
 
 ## Onde fica cada coisa

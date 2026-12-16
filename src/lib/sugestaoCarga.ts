@@ -56,7 +56,8 @@ export function ultimoTreinoDoExercicio(atual: Fonte, semana: number, treino: nu
   if (!hoje || !alvo || isometrico(alvo) || hoje.polimento != null || hoje.drops.length > 0 || corpoEhCarga(alvo.nome)) return null
   const dois = doisLados(alvo)
   // 'corpo': o último treino teve peso do corpo somado; não serve de base (para a busca, sem sugestão).
-  const tentar = (f: Fonte, w: number, t: number, doAnterior: boolean): UltimoTreino | 'corpo' | null => {
+  // 'lacuna': série vazia entre séries anotadas (ex.: 100, vazio, 60); a dica trocaria as séries de lugar (sem sugestão).
+  const tentar = (f: Fonte, w: number, t: number, doAnterior: boolean): UltimoTreino | 'corpo' | 'lacuna' | null => {
     const chave = `${w}-${t}`
     const reg = f.registros[chave]
     if (!reg) return null
@@ -71,6 +72,7 @@ export function ultimoTreinoDoExercicio(atual: Fonte, semana: number, treino: nu
     if ((f.pcs?.[chave]?.[id] ?? 0) > 0) return 'corpo'
     const feitas = repsEfetivas(e.reps, f.reps?.[chave]?.[id])
     const series: SerieUltima[] = []
+    let lacuna = false // série sem carga antes de uma anotada: a posição das séries se perderia na dica
     for (let k = 0; k < e.n; k++) {
       const c = reg[id]?.[k]
       let kg: number | null = c ?? null
@@ -78,7 +80,10 @@ export function ultimoTreinoDoExercicio(atual: Fonte, semana: number, treino: nu
         const cel = lerCelula(c, lados(id)?.[k], 0)
         kg = cel.esq == null || cel.dir == null ? null : Math.min(cel.esq, cel.dir) // célula antiga: não se sabe o lado
       }
-      if (kg != null && kg > 0) series.push({ kg, reps: feitas[k], alvo: e.reps[k] })
+      if (kg != null && kg > 0) {
+        if (lacuna) return 'lacuna'
+        series.push({ kg, reps: feitas[k], alvo: e.reps[k] })
+      } else lacuna = true
     }
     if (!series.length) return null
     const u = maquinaUsada(f.meso, w, t, id)
@@ -92,12 +97,12 @@ export function ultimoTreinoDoExercicio(atual: Fonte, semana: number, treino: nu
     const ultima = doAnterior ? f.meso.semanas : semana
     for (let w = doAnterior ? ultima : semana - 1; treino <= f.meso.frequencia && w >= 1; w--) {
       const r = tentar(f, w, treino, doAnterior)
-      if (r) return r === 'corpo' ? null : r
+      if (r) return r === 'corpo' || r === 'lacuna' ? null : r
     }
     for (let w = ultima; w >= 1; w--)
       for (let t = !doAnterior && w === semana ? treino - 1 : f.meso.frequencia; t >= 1; t--) {
         const r = t === treino ? null : tentar(f, w, t, doAnterior)
-        if (r) return r === 'corpo' ? null : r
+        if (r) return r === 'corpo' || r === 'lacuna' ? null : r
       }
   }
   return null

@@ -30,7 +30,7 @@ export default function SugestaoCarga({
   onSalvar: (dica: DicaCarga | null) => void
 }) {
   const [ajustando, setAjustando] = useState(false)
-  const sugerida = resultado ? dicaDaSugestao(resultado.sugestao, resultado.base, n) : null
+  const sugerida = resultado ? dicaDaSugestao(resultado.sugestao, resultado.base, n, dois) : null
   if (!sugerida && !dica) return null
   const s = resultado?.sugestao
   const texto = s ? (s.tipo === 'subir' ? s.texto : `Manter · ${s.texto}`) : null
@@ -39,7 +39,7 @@ export default function SugestaoCarga({
   const gravarSerie = (k: number) => (v: number | null) => {
     if (v == null || !(v > 0)) return // vazio não apaga: para tirar a dica, "Tirar"
     const kg = atual.map((x, i) => (i === k ? v : x))
-    onSalvar({ kg, aceitou: !!sugerida && mesmaDica(kg, sugerida.kg) })
+    onSalvar({ kg, aceitou: !!sugerida && mesmaDica(kg, sugerida.kg), doisLados: dois })
   }
   const usar = sugerida && (new Set(sugerida.kg).size === 1 ? `Usar ${kgDaDica(sugerida.kg.slice(0, 1), false)}` : 'Usar a sugestão')
 

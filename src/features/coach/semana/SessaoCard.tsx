@@ -238,7 +238,7 @@ export default function SessaoCard({
                 <SugestaoCarga
                   nome={nome}
                   resultado={sugestoes[e.pos] ?? null}
-                  dica={dicas[id] ?? null}
+                  dica={dicas[id]?.doisLados === dois ? dicas[id] : null}
                   n={e.n}
                   dois={dois}
                   passo={passo}

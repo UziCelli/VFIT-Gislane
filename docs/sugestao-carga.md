@@ -62,7 +62,10 @@ Código: `src/lib/sugestaoCarga.ts` (`ultimoTreinoDoExercicio`, `sugestaoDoExerc
   anteriores, depois outro treino, depois o meso anterior). Reps não anotadas valem as prescritas. 2 lados: kg de cada lado.
 - **Usar**: grava a dica com um número por série (o primeiro degrau da faixa ao subir; a carga do último treino ao manter).
   **Ajustar/Mudar**: campos com as setas ▲▼ (#423), um por série. **Tirar**: apaga a dica.
-- **Gravação**: `mesos/{id}.dicasCarga["semana-treino"][slotId] = { kg: [...], aceitou }` (`aceitou` = usou a sugestão sem
-  mudar). Fica fora do `Meso`: editor, próximo ciclo, cópia e conector não a leem nem a apagam.
+- **Gravação**: `mesos/{id}.dicasCarga["semana-treino"][slotId] = { kg: [...], aceitou, doisLados }` (`aceitou` = usou a
+  sugestão sem mudar; `doisLados` = a modalidade quando o coach gravou). Fica fora do `Meso`: editor, próximo ciclo, cópia
+  e conector não a leem nem a apagam. Se o exercício mudar entre 1 e 2 lados depois, a dica deixa de aparecer (100 kg no
+  total não vira 100 kg em cada lado) até o coach gravar de novo.
+- **Série vazia no meio** do último treino (ex.: 100, vazio, 60): sem sugestão, porque a dica trocaria as séries de lugar.
 - **Aluno**: vê "Coach sugeriu X kg" (ou "S1 X · S2 Y kg"; "em cada lado" em 2 lados) acima da linha "Cargas em cinza".
   **O campo de carga continua em branco** e o registro só guarda o que o aluno digitou ou escolheu.

@@ -20,26 +20,29 @@ export function lerDicasCarga(v: unknown): DicasCarga {
     for (const [slotId, d] of Object.entries(porSlot)) {
       if (!slotId || slotId.length > 128 || !ehObj(d) || !Array.isArray(d.kg)) continue
       if (d.kg.length < 1 || d.kg.length > MAX_SERIES_DICA || !d.kg.every(kgOk)) continue
-      ;(r[chave] ??= {})[slotId] = { kg: [...d.kg], aceitou: d.aceitou === true }
+      ;(r[chave] ??= {})[slotId] = { kg: [...d.kg], aceitou: d.aceitou === true, doisLados: d.doisLados === true }
     }
   }
   return r
 }
 
-export const dicaDe = (dicas: DicasCarga, semana: number, treino: number, slotId: string): DicaCarga | null =>
-  dicas[`${semana}-${treino}`]?.[slotId] ?? null
+// Dica do exercício, só se foi gravada na mesma modalidade (1 ou 2 lados) que o exercício tem agora.
+export function dicaDe(dicas: DicasCarga, semana: number, treino: number, slotId: string, doisLados: boolean): DicaCarga | null {
+  const d = dicas[`${semana}-${treino}`]?.[slotId]
+  return d && d.doisLados === doisLados ? d : null
+}
 
 const arred = (x: number) => Math.round(x * 1000) / 1000
 
 // Dica a partir da sugestão: UM número por série (nunca a faixa). Subir: o `de` (primeiro degrau) de cada série. Manter:
 // a carga de cada série do último treino (`base`). `n` = séries da semana sugerida (até 6); série a mais que a base
 // repete a última. Sem número válido: null.
-export function dicaDaSugestao(s: SugestaoCarga, base: readonly number[], n: number): DicaCarga | null {
+export function dicaDaSugestao(s: SugestaoCarga, base: readonly number[], n: number, doisLados: boolean): DicaCarga | null {
   const fonte = s.tipo === 'subir' ? s.series.map((x) => x.de) : [...base]
   const validos = fonte.filter(kgOk)
   if (!validos.length || validos.length !== fonte.length) return null
   const total = Math.min(MAX_SERIES_DICA, Math.max(1, n))
-  return { kg: Array.from({ length: total }, (_, k) => arred(fonte[Math.min(k, fonte.length - 1)])), aceitou: true }
+  return { kg: Array.from({ length: total }, (_, k) => arred(fonte[Math.min(k, fonte.length - 1)])), aceitou: true, doisLados }
 }
 
 const kgTexto = (x: number) => x.toLocaleString('pt-BR', { maximumFractionDigits: 3 })

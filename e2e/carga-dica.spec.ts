@@ -23,7 +23,7 @@ async function entrar(page: Page, email: string, senha: string) {
 const dicaGravada = async (mesoId: string, chave: string, slot: string) => {
   const d = ((await lerDoc(`mesos/${mesoId}`))?.fields ?? {}) as any
   const x = d.dicasCarga?.mapValue?.fields?.[chave]?.mapValue?.fields?.[slot]?.mapValue?.fields
-  return x ? { kg: (x.kg?.arrayValue?.values ?? []).map(num), aceitou: x.aceitou?.booleanValue ?? null } : null
+  return x ? { kg: (x.kg?.arrayValue?.values ?? []).map(num), aceitou: x.aceitou?.booleanValue ?? null, doisLados: x.doisLados?.booleanValue ?? null } : null
 }
 
 test('coach: sugestão na semana futura vira dica; semana passada sem sugestão; cabe em 320 px', async ({ page }) => {
@@ -60,7 +60,7 @@ test('coach: sugestão na semana futura vira dica; semana passada sem sugestão;
     await expect(caixa).toContainText('Subir 2,5% a 5%')
     await expect(caixa).toContainText('recuperação 12/15')
     await caixa.getByRole('button', { name: 'Usar 102,5 kg' }).click()
-    await expect.poll(() => dicaGravada(mesoId, '3-1', 'a'), { timeout: 15_000 }).toEqual({ kg: [102.5, 102.5, 102.5], aceitou: true })
+    await expect.poll(() => dicaGravada(mesoId, '3-1', 'a'), { timeout: 15_000 }).toEqual({ kg: [102.5, 102.5, 102.5], aceitou: true, doisLados: false })
     await expect(caixa.getByText('Dica para o aluno: 102,5 kg')).toBeVisible()
     // A dica nunca vira carga: nada no registro da semana 3.
     expect(await lerDoc(`registros/${mesoId}_s03_t1`)).toBeNull()
@@ -81,7 +81,7 @@ test('coach: sugestão na semana futura vira dica; semana passada sem sugestão;
     const setas = page.getByRole('group', { name: 'Ajustar carga com setas' })
     await setas.getByRole('button', { name: 'Aumentar carga' }).tap()
     await setas.getByRole('button', { name: 'OK' }).tap()
-    await expect.poll(() => dicaGravada(mesoId, '3-1', 'a'), { timeout: 15_000 }).toEqual({ kg: [105, 102.5, 102.5], aceitou: false })
+    await expect.poll(() => dicaGravada(mesoId, '3-1', 'a'), { timeout: 15_000 }).toEqual({ kg: [105, 102.5, 102.5], aceitou: false, doisLados: false })
     await caixa.getByRole('button', { name: 'Pronto' }).click()
     await expect(caixa.getByText('Dica para o aluno: S1 105 · S2 102,5 · S3 102,5 kg')).toBeVisible()
     expect(await caixa.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
@@ -104,7 +104,7 @@ test('aluno: vê "Coach sugeriu", o campo abre vazio e o registro guarda só o q
     alunoId, nome: 'Meso dica aluno', frequencia: 1, semanas: 2, inicio: hojeSaoPaulo(), pausaS: 60,
     divisao: { t1: [{ slotId: 'a', nome: 'Supino Reto Barra' }] },
     progressao: { principais: p, auxiliares: p },
-    dicasCarga: { '1-1': { a: { kg: [100, 100], aceitou: true } } },
+    dicasCarga: { '1-1': { a: { kg: [100, 100], aceitou: true, doisLados: false } } },
   })
   const carga = async (s: string) =>
     num((((await lerDoc(`registros/${mesoId}_s01_t1`))?.fields ?? {}) as any).cargas?.mapValue?.fields?.a?.mapValue?.fields?.[s])

@@ -65,6 +65,10 @@ describe('ultimoTreinoDoExercicio', () => {
     expect(ultimoTreinoDoExercicio(iso, 2, 1, 1)).toBeNull()
     expect(ultimoTreinoDoExercicio(fonte(mesoBase([supino]), {}), 2, 1, 1)).toBeNull()
   })
+  it('série vazia entre séries anotadas: sem sugestão (a dica trocaria as séries de lugar)', () => {
+    const f = fonte(mesoBase([supino]), { '1-1': { a: [100, null, 60] } })
+    expect(ultimoTreinoDoExercicio(f, 2, 1, 1)).toBeNull()
+  })
   it('2 lados: kg de cada lado; célula antiga (sem lados) não serve', () => {
     const f = fonte(mesoBase([rosca]), { '1-1': { b: [24, 26, 30] } }, {}, { lados: { '1-1': { b: [12, 12, null] } } })
     expect(ultimoTreinoDoExercicio(f, 2, 1, 1)?.series.map((s) => s.kg)).toEqual([12, 12]) // 12 | 14: o lado mais leve

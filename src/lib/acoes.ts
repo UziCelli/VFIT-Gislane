@@ -443,7 +443,7 @@ export const voltarAoPlanejado = (mesoId: string, semana: number, treino: number
 // (offline fica na fila; o editor do meso e o conector não o apagam, ver mesoParaDoc). null tira a dica.
 // Nunca grava registro: a carga é do aluno (o campo dele continua em branco).
 export const salvarDicaCarga = (mesoId: string, semana: number, treino: number, slotId: string, dica: DicaCarga | null) =>
-  updateDoc(doc(db, 'mesos', mesoId), new FieldPath('dicasCarga', `${semana}-${treino}`, slotId), dica ? { kg: dica.kg, aceitou: dica.aceitou } : deleteField())
+  updateDoc(doc(db, 'mesos', mesoId), new FieldPath('dicasCarga', `${semana}-${treino}`, slotId), dica ? { kg: dica.kg, aceitou: dica.aceitou, doisLados: dica.doisLados } : deleteField())
     .catch((e) => {
       registrarErro('gravacao', `dicaCarga: ${e?.code ?? e}`, e)
       throw e

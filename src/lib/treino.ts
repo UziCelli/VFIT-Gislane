@@ -6,6 +6,7 @@ import { diaSP } from './acesso'
 import { chaveExercicio } from '../data/catalogo'
 import { doisLados, lerCelula } from './lados'
 import { chaveModelo } from './rmPessoal'
+import { aparelhoDeHoje, aparelhoDoTreino } from './maquinas'
 
 // Semana w cobre os dias [inicio + 7(w−1), inicio + 7w), contados no calendário de São Paulo.
 export function semanaAtual(meso: Meso, hoje: Date) {
@@ -53,7 +54,8 @@ export function cargaAnterior(
   repsFeitas?: Registros, // reps anotadas (docsParaRegistrosReps). Dado, liga a correção e o ajuste às reps de hoje
   // modelos: modeloPorExercicio (lib/rmPessoal.ts). aparelho: o do catálogo (engine/aparelho.ts) em que o aluno treina hoje;
   // passa por cima do degrau padrão do tipo. Aparelho em nível: o anotado é nível, então não há ajuste por reps.
-  opcoes?: { anterior?: Fonte | null; modelos?: Map<string, ModeloRm> | null; aparelho?: Aparelho | null },
+  // qualquerMaquina: ignora a máquina (só para a tela saber se há histórico em OUTRA máquina e dizer "Sem referência nesta máquina").
+  opcoes?: { anterior?: Fonte | null; modelos?: Map<string, ModeloRm> | null; aparelho?: Aparelho | null; qualquerMaquina?: boolean },
 ) {
   const hoje = prescreverSessao(meso, semana, treino)?.exercicios[pos - 1]
   const alvo = hoje?.slot
@@ -61,7 +63,10 @@ export function cargaAnterior(
   const dois = doisLados(alvo)
   const iso = isometrico(alvo)
   const ajusta = !!repsFeitas
-  const modelo = ajusta ? opcoes?.modelos?.get(chaveModelo(alvo.nome, dois, iso)) : undefined
+  // Máquina (#262): com máquina hoje, só vale registro comprovado na MESMA máquina e escala (cópia daquele treino, nunca o
+  // plano atual); legado sem cópia não ganha máquina por inferência. Sem máquina hoje, o fluxo de antes (qualquer registro).
+  const hojeAp = opcoes?.qualquerMaquina ? '' : aparelhoDeHoje(meso, semana, treino, alvo)
+  const modelo = ajusta ? opcoes?.modelos?.get(chaveModelo(alvo.nome, dois, iso, hojeAp)) : undefined
   const emNivel = opcoes?.aparelho?.unidade === 'nivel'
   // 2 lados: o aparelho do catálogo só vale se for por lado (`porLado`); senão, o degrau por lado do tipo (passoPorLado).
   // SUPOSIÇÃO: aparelho de 2 lados cadastrado sem `porLado` tem incremento do total, que não serve para um lado só.
@@ -76,7 +81,7 @@ export function cargaAnterior(
     const reg = f.registros[chave]
     if (!reg) return null // sem registro: nem monta a sessão daquele dia
     const exs = prescreverSessao(f.meso, w, t)?.exercicios ?? []
-    const mesmo = (e: (typeof exs)[number]) => mesmoExercicio(e.slot, alvo, doAnterior)
+    const mesmo = (e: (typeof exs)[number]) => mesmoExercicio(e.slot, alvo, doAnterior) && (!hojeAp || aparelhoDoTreino(f.meso, w, t, e.slot).aparelho === hojeAp)
     // 2 lados: só vale célula no formato novo (a antiga não diz se o número era por lado ou total).
     const comCarga = (e: (typeof exs)[number]) => {
       const cs = reg[e.slot.slotId]

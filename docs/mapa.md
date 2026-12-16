@@ -384,7 +384,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 - `reps`: idem (reps feitas, opcional)
 - `ok`: `{ slotId: { s1: true, … } }` séries confirmadas (#370; opcional, só S1..Sn; desfazer apaga o campo; leitura em `docParaOk`)
 - `realizado`: bool, `realizadoEm`, `atualizadoEm`
-- `prescricaoRegistrada`: cópia do treino gravada ao iniciar; inclui `slot.maquina` = a máquina usada naquele dia (#261). `maquinaUsada()` (`src/lib/maquinas.ts`): sem cópia = "legado" (nunca se infere a máquina pelo plano atual).
+- `prescricaoRegistrada`: cópia do treino gravada ao iniciar; inclui `slot.maquina` = a máquina usada naquele dia (#261). `maquinaUsada()` (`src/lib/maquinas.ts`): sem cópia = "legado" (nunca se infere a máquina pelo plano atual). Carga por máquina (#262): `chaveMaquina` = `ref` + assinatura da escala (sem rótulo); `aparelhoDoTreino` usa essa chave, e `cargaAnterior`, `recordeAnterior`/`recordesDe`/`resumoTreino` e o modelo de RM (`chaveModelo`) só comparam a mesma chave. Com máquina hoje (`aparelhoDeHoje`), legado não serve de referência e a tela diz "Sem referência nesta máquina"; sem máquina, o fluxo de antes. Nível não vira kg (fora do RM e da tonelagem). Testes em `src/lib/cargaPorMaquina.test.ts`.
 
 ### `notas/{alunoId}`
 - `alunoId`, `exercicios`: `{ [nome do exercício]: texto (até 300) }`, `datas`: `{ [nome]: Timestamp }` (opcional; nota antiga = "sem data"), `atualizadoEm`

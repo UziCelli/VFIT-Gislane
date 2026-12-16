@@ -744,7 +744,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
       <div className="mb-3 space-y-2.5">
         <div>
           <div className="break-words text-base font-semibold leading-snug tracking-tight" data-treino-nome>{e.slot.nome}</div>
-          <PilulasExercicio nome={e.slot.nome} className="mt-1.5" />
+          <PilulasExercicio nome={e.slot.nome} resumo={e.slot.resumo} className="mt-1.5" />
           {!maquinaOculta && <LinhaMaquina maquina={e.slot.maquina} className="mt-1.5" />}
           {demo && <Demonstracao nome={e.slot.nome.trim()} fonte={demo} />}
           {prog.concluido ? (

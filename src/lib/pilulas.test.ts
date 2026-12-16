@@ -26,4 +26,12 @@ describe('pilulasDo', () => {
     expect(ids('Remada Cavalinho')).toEqual(['barra'])
     expect(ids('Remada Isométrica')).toEqual(['isometrico']) // excluído, sem equipamento: não inventa
   })
+  it('resumo do slot (#258): vale para exercício do coach no aluno; catálogo base vence; sem resumo não inventa', () => {
+    const resumo = { equipamento: 'maquina_articulada' as const, lateralidade: 'unilateral' as const, modo: ['isometrico' as const], unidade: 'tempo' as const }
+    expect(pilulasDo('Remada Própria Teste', resumo).map((p) => p.id)).toEqual(['maquina_articulada', 'unilateral', 'isometrico'])
+    expect(pilulasDo('Supino Reto Halteres', resumo).map((p) => p.id)).toEqual(['halteres'])
+    expect(pilulasDo('Remada Própria Teste')).toEqual([])
+    // Trocar de exercício não carrega as pílulas do anterior: o resumo vem do slot novo.
+    expect(pilulasDo('Remada Própria Teste', { ...resumo, lateralidade: 'bilateral', modo: [] }).map((p) => p.id)).toEqual(['maquina_articulada'])
+  })
 })

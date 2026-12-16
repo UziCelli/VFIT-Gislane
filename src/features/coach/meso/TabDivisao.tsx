@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import { degrauDasSetas, MAX_EXERCICIOS_TREINO, OPCOES_PASSO_KG, rotuloDegrau, type Meso, type Registros, type Slot } from '../../../engine'
 import { Aviso, Botao, campoBase, Cartao, Msg } from '../../../ui'
 import CampoExercicio from './CampoExercicio'
+import PilulasExercicio from '../../catalogo/PilulasExercicio'
 import { maquinaUnica } from '../../../lib/academias'
 import SeletorMaquina from '../../catalogo/SeletorMaquina'
 import { useMaquinas } from '../../catalogo/useMaquinas'
@@ -309,6 +310,7 @@ export default function TabDivisao({
                     className={`${campoBase} w-[clamp(3.5rem,18%,5rem)] shrink-0 px-2 py-2 text-center outline-none focus:border-marca-500`}
                   />
                 )}
+                {slot && <PilulasExercicio nome={slot.nome} resumo={slot.resumo} className="basis-full pl-[3.5rem]" />}
                 {slot && <SeletorMaquina nome={slot.nome} atual={slot.maquina} maquinas={maquinas} academiaId={academiaId} mudar={(m) => mudarMaquina(t, p, m)} className="basis-full pl-[3.5rem]" />}
                 {slot && (
                   // Linha própria: o select ocupa o que sobra e corta o texto longo, sem empurrar nada para fora da tela.

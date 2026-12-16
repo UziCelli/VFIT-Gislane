@@ -6,6 +6,23 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-16-pilulas-exercicio-proprio', // #258 (PR #431); entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Etiquetas dos seus exercícios no treino',
+        texto: 'Os exercícios que você cadastrou mostram equipamento, lado e tipo de execução também na montagem da divisão, na semana do aluno e no treino dele.',
+        onde: 'Ficha do aluno → Divisão: embaixo de cada exercício.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Etiquetas em todos os exercícios',
+        texto: 'Os exercícios criados pelo seu coach agora mostram as etiquetas de equipamento, lado e tipo, como os outros.',
+      },
+    ],
+  },
+  {
     id: '2026-12-16-isometrico-proprio', // #257 (PR #432); entra no ar com o Publicar desta PR (conferir data na publicação)
     data: '2026-12-16',
     notas: [

@@ -55,6 +55,24 @@ describe('sugerirCarga', () => {
     expect(sugerirCarga(base({ outraMaquina: true }))).toMatchObject({ motivo: 'outraMaquina' })
     expect(sugerirCarga(base({ emNiveis: true }))).toMatchObject({ motivo: 'niveis' })
   })
+  it('série abaixo do alvo conta mesmo acima de 15 reps', () => {
+    const s = sugerirCarga(base({ series: [{ kg: 100, reps: 12, alvo: 10 }, { kg: 100, reps: 16, alvo: 20 }] }))
+    expect(s).toMatchObject({ tipo: 'manter', motivo: 'repsAbaixo' })
+  })
+  it('série com mais de 15 reps e alvo cumprido: manter (tabela de RM sem base)', () => {
+    const s = sugerirCarga(base({ series: [{ kg: 100, reps: 12, alvo: 10 }, { kg: 100, reps: 20, alvo: 20 }] }))
+    expect(s).toMatchObject({ tipo: 'manter', motivo: 'foraDaTabela' })
+  })
+  it('pirâmide: cada série sobe a partir da própria carga', () => {
+    const s = sugerirCarga(base({ series: [{ kg: 100, reps: 12, alvo: 10 }, { kg: 80, reps: 12, alvo: 10 }] }))
+    expect(s).toMatchObject({ tipo: 'subir', de: 102.5, ate: 105, series: [{ base: 100, de: 102.5, ate: 105 }, { base: 80, de: 82.5, ate: 82.5 }] })
+    expect(s.texto).toBe('Subir cada série a partir da própria carga (S1: 102,5 kg a 105 kg): fez as reps com folga; recuperação 12/15.')
+  })
+  it('pirâmide com degrau que não cabe numa série: manter e dizer qual', () => {
+    const s = sugerirCarga(base({ series: [{ kg: 100, reps: 12, alvo: 10 }, { kg: 40, reps: 12, alvo: 10 }] }))
+    expect(s).toMatchObject({ tipo: 'manter', motivo: 'passoGrande' })
+    expect(s.texto).toBe('O menor degrau da S2 (42,5 kg, +6,3%) passa do limite de 5%.')
+  })
   it('sem séries válidas: manter', () => {
     expect(sugerirCarga(base({ series: [] }))).toMatchObject({ motivo: 'semSeries' })
     expect(sugerirCarga(base({ series: series(0, [12], 10) }))).toMatchObject({ motivo: 'semSeries' })

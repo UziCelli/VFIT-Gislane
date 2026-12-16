@@ -7,13 +7,14 @@ Parte do mecanismo de carga (#421), Fase 2. Código: `src/engine/sugestaoCarga.t
 
 1. **Check-ins**: das 2 semanas do meso logo antes da semana sugerida. Precisa de frequência × 2, nunca menos de 3. Abaixo: **manter**.
 2. **Outra máquina** no último treino (#262): **manter**.
-3. **Alguma série abaixo das reps do alvo**: **manter**.
+3. **Alguma série abaixo das reps do alvo**: **manter**. Série com mais de 15 reps (feitas ou no alvo): **manter**, a tabela de RM não serve de base.
 4. **Recuperação** (sono + estresse + cansaço, média dos check-ins): baixa = **manter**; média = sobe no máximo 2,5%; boa = no máximo 5%.
    Faixas iguais às do resto do app (média/3 abaixo de 2,5 baixa, abaixo de 3,5 média).
 5. **Folga de reps** (tabela de Nuzzo 2023, a mesma do RM do app): perto de 10 reps, 1 rep a mais ≈ 2,4% e 2 reps a mais ≈ 5%.
    A série mais justa manda. Folga abaixo de 2,5%: **manter**.
 6. **Degraus do equipamento** (setas da Fase 1): a faixa vai do primeiro degrau acima da carga até o último dentro do limite.
-   Se nem o primeiro degrau cabe: **manter**, dizendo o degrau.
+   Se nem o primeiro degrau cabe: **manter**, dizendo o degrau. Séries com cargas diferentes (pirâmide) sobem cada uma
+   a partir da própria carga.
 
 ## Exemplos (entrada → saída → motivo)
 
@@ -32,6 +33,8 @@ Todos: frequência 3 (precisa de 6 check-ins), alvo 10 reps, barra de 2,5 kg, sa
 | 9 | Passo de 1 kg, 100 kg, fez 12/12/12 | **Subir 1% a 5% (101 a 105 kg)** | Degrau pequeno cabe várias vezes |
 | 10 | Último treino em outra máquina | **Manter** | Não mistura máquinas (#262) |
 | 11 | Frequência 1, 3 check-ins | Segue a regra (precisa de 3) | Mínimo de 3 |
+| 12 | Pirâmide 100 kg × 12 e 80 kg × 12 | **Subir cada série da própria carga** (S1 102,5 a 105; S2 82,5) | Folga nas duas |
+| 13 | 100 kg × 12 (alvo 10) e 100 kg × 20 (alvo 20) | **Manter** | Mais de 15 reps: sem base de RM |
 
 ## Pontos para o Celli decidir
 

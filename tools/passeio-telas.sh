@@ -16,7 +16,8 @@ for alvo in "$@"; do
   if ! (cd "$app" && VITE_USE_EMULATOR=1 npx vite build --logLevel warn); then
     echo "build" >"$saida/falhou"; falhou=1; echo '::endgroup::'; continue
   fi
-  setsid bash -c "cd '$app' && exec npx vite preview --host 127.0.0.1 --port 5173 --strictPort" >/dev/null 2>&1 &
+  # VITE_USE_EMULATOR também no preview: o vite.config libera os emuladores no Content-Security-Policy.
+  VITE_USE_EMULATOR=1 setsid bash -c "cd '$app' && exec npx vite preview --host 127.0.0.1 --port 5173 --strictPort" >/dev/null 2>&1 &
   servidor=$!
   for _ in $(seq 60); do curl -sf http://127.0.0.1:5173 >/dev/null && break; sleep 1; done
   DEMO_SAIDA="$saida" npx playwright test -c playwright.demo.config.ts abas --reporter=line || { echo "passeio" >"$saida/falhou"; falhou=1; }

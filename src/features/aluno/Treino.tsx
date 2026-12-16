@@ -801,7 +801,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
             {calculadoraCabe(e.slot, { isometrico: iso, corpo }) && (() => {
               const cargasEsq = dois ? colunasCargas.map((_, k) => celula(k).esq ?? null) : colunasCargas
               const ref = referenciaInicial(cargasEsq, colunasReps, e.reps, e.n)
-              const livre = travado ? undefined : Array.from({ length: e.n }, (_, k) => k).find((k) => cargasEsq[k] == null && ok[k] !== true)
+              const livre = travado ? undefined : Array.from({ length: e.n }, (_, k) => k).find((k) => colunasCargas[k] == null && ok[k] !== true) // pelo total: série antiga sem divisão de lados já tem carga
               const aoUsar = livre == null ? undefined : (kg: number) => {
                 if (dois) registrarCargaLados(mesoId, uid, semana, treino, e.slot.slotId, livre, kg, kg, corpo)
                 else registrarCarga(mesoId, uid, semana, treino, e.slot.slotId, livre, Math.round((kg + corpo) * 100) / 100)

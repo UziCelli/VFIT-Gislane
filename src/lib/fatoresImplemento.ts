@@ -216,14 +216,14 @@ export function tabelaMarkdown(linhas: readonly LinhaFator[], marca: string, pes
     `## Fatores entre variações do mesmo movimento (${marca})`,
     '',
     `Carga na variação "para" ≈ fator × carga na variação "de" (o contrário: carga ÷ fator). Pessoas com dados lidas: ${pessoasLidas}.`,
-    `Confiável: ${MIN_PESSOAS}+ pessoas com ${MIN_PARES_PESSOA}+ pares cada (treinos das duas variações a até ${JANELA_DIAS} dias) e dispersão (IQR/mediana) até ${num(MAX_DISPERSAO)}. Senão, fator 1 ("pouco dado"); o bruto fica só para conferência.`,
+    `Confiável: ${MIN_PESSOAS}+ pessoas com ${MIN_PARES_PESSOA}+ pares cada (treinos das duas variações a até ${JANELA_DIAS} dias) e dispersão (IQR/mediana) até ${num(MAX_DISPERSAO)}. Senão, fator 1 ("pouco dado"); o bruto fica só para conferência, e só aparece com ${MIN_PESSOAS}+ pessoas (o resumo é público: com menos, seria a razão de uma pessoa).`,
     '',
   ]
   if (!linhas.length) return [...cab, 'Nenhum par de variações com dados suficientes.', ''].join('\n')
   const tabela = [
     '| Movimento | De | Para | Fator | Bruto | Pessoas | Pares | Dispersão | Confiável |',
     '|---|---|---|---:|---:|---:|---:|---:|---|',
-    ...linhas.map((l) => `| ${l.movimento} | ${l.de} | ${l.para} | ${num(l.fator)} | ${num(l.bruto)} | ${l.pessoas} | ${l.pares} | ${l.dispersao == null ? '-' : num(l.dispersao)} | ${l.confiavel ? 'sim' : 'pouco dado'} |`),
+    ...linhas.map((l) => `| ${l.movimento} | ${l.de} | ${l.para} | ${num(l.fator)} | ${l.pessoas >= MIN_PESSOAS ? num(l.bruto) : '-'} | ${l.pessoas} | ${l.pares} | ${l.dispersao == null ? '-' : num(l.dispersao)} | ${l.confiavel ? 'sim' : 'pouco dado'} |`),
   ]
   return [...cab, ...tabela, ''].join('\n')
 }

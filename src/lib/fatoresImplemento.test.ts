@@ -124,7 +124,10 @@ describe('pessoasDosDocs', () => {
 describe('tabelaMarkdown', () => {
   it('só agregados: movimento, variações, fator, bruto e contagens', () => {
     const md = tabelaMarkdown(fatoresImplemento([tricepsPessoa(40, 0.8), tricepsPessoa(50, 0.8)]), 'vfit', 2)
-    expect(md).toContain(`| triceps | ${RETA} | ${CORDA} | 1,00 | 0,80 | 2 | 6 | 0,00 | pouco dado |`)
+    // Com menos de 3 pessoas o bruto não aparece: seria a razão de uma pessoa num resumo público.
+    expect(md).toContain(`| triceps | ${RETA} | ${CORDA} | 1,00 | - | 2 | 6 | 0,00 | pouco dado |`)
+    const tres = tabelaMarkdown(fatoresImplemento([tricepsPessoa(40, 0.8), tricepsPessoa(50, 0.8), tricepsPessoa(60, 0.8)]), 'vfit', 3)
+    expect(tres).toMatch(new RegExp(`\\| triceps \\| ${RETA} \\| ${CORDA} \\| 0,80 \\| 0,80 \\| 3 \\|`))
     expect(md).not.toMatch(/\b40\b|\b32\b|2026/) // nada de carga ou data individual
     expect(tabelaMarkdown([], 'gislane', 0)).toContain('Nenhum par')
   })

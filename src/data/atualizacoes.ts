@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-calc-v2-cartao', // #443 (calculadora v2, #447); entra no ar com o próximo Publicar (acertar a data na publicação)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Cartão do exercício mais limpo',
+        texto: 'O descanso fica à esquerda. Dor, calculadora e som viram ícones numa linha só. As séries têm os títulos Série, Carga e Reps uma vez só, e a anotação fica no fim do cartão.',
+        onde: 'Presencial → treino do aluno → qualquer exercício. O lápis de editar fica na mesma linha dos ícones.',
+      },
+    ],
+  },
+  {
     id: '2026-12-16-calculadora-alinhada', // #441; entra no ar com o Publicar desta PR
     data: '2026-12-16',
     notas: [

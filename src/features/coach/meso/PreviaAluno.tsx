@@ -2,12 +2,13 @@ import '../../aluno/treino.css'
 import { Fragment } from 'react'
 import { isometrico, mecanicasDoExercicio, metodosDaSessao, prescreverSessao, type Meso, type Metodo } from '../../../engine'
 import { COR_METODO, metodoDoRotulo } from '../../../data/metodos'
-import { IcCheck, IcInfo, IcPlay, IcSino, IcVoltar } from '../../../icones'
+import { IcCalculadora, IcCheck, IcFisio, IcInfo, IcPlay, IcSino, IcVoltar } from '../../../icones'
 import { acimaDoLimite, fmtMin } from '../../../lib/tempo'
 import { ordemExibicao } from '../../../lib/exibicaoTreino'
 import { seriesDoRotulo } from '../../../lib/metodoSeries'
 import { doisLados } from '../../../lib/lados'
 import { corpoEhCarga } from '../../../lib/pesoCorporal'
+import { calculadoraCabe } from '../../../lib/calculadoraCarga'
 import { Chave } from '../../conta/ChavesAvisos'
 import { classesBotao } from '../../../ui'
 import { fmtData } from '../semana/format'
@@ -77,12 +78,14 @@ export default function PreviaAluno({ meso, semana, treino }: { meso: Meso; sema
             const partes = e.rotulo ? e.rotulo.split('; ').map((p) => ({ p, mt: metodoDoRotulo(p) })) : []
             const dropsDa = (s: number) => e.drops.flatMap((d, j) => (d.serie === s ? [e.n + j] : []))
             const soltos = e.drops.flatMap((d, j) => (d.serie >= 1 && d.serie <= e.n ? [] : [e.n + j]))
+            // Como em aluno/Treino.tsx (#443): Série | Carga | Reps, títulos uma vez só.
+            const colunasSerie = iso ? 'grid-cols-[2.75rem_4.5rem_minmax(0,1fr)_4.5rem]' : 'grid-cols-[2.75rem_minmax(0,1fr)_4.5rem]'
             const linha = (k: number) => {
               const dropStage = k >= e.n
               const rotuloCol = dropStage ? `D${e.drops[k - e.n]?.etapa ?? k - e.n + 1}` : `S${k + 1}`
               const cores = [...new Set(partes.filter(({ p, mt }) => mt && (dropStage ? mt === 'Dropset' : seriesDoRotulo(p, e.n).includes(k + 1))).map(({ mt }) => mt!))]
               return (
-                <div key={k} className={`relative grid grid-cols-[2.75rem_3.5rem_minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-1.5 ${dropStage ? 'pl-6' : e.rotulo ? 'pl-3' : ''}`}>
+                <div key={k} className={`relative grid ${colunasSerie} items-center gap-1.5 ${dropStage ? 'pl-6' : e.rotulo ? 'pl-3' : ''}`}>
                   {cores.length > 0 && (
                     <span aria-hidden className="absolute inset-y-0 left-0 flex gap-0.5">
                       {cores.map((c) => <span key={c} className={`w-1 rounded-full ${COR_METODO[c].faixa}`} />)}
@@ -92,11 +95,9 @@ export default function PreviaAluno({ meso, semana, treino }: { meso: Meso; sema
                   {dropStage
                     ? <span className="text-xs font-semibold text-slate-400">{rotuloCol}</span>
                     : <span className="flex min-h-11 items-center justify-center gap-0.5 rounded-lg text-xs font-bold text-slate-300 ring-1 ring-slate-600"><IcCheck className="size-3.5 shrink-0 opacity-40" />{rotuloCol}</span>}
-                  <span className="truncate text-xs text-slate-400">{e.reps[k]} {iso ? 's' : 'reps'}</span>
-                  {campo(dropStage ? e.cargaSugerida[k] : null, `${e.slot.nome}, ${rotuloCol}, carga`)}
-                  <span className="text-xs text-slate-600">{corpoEhCarga(e.slot.nome) ? '+' : ''}{dois ? 'kg/lado' : 'kg'}</span>
+                  {iso && <span className="truncate text-center text-xs text-slate-400">{e.reps[k]} s</span>}
+                  <span className="max-w-28">{campo(dropStage ? e.cargaSugerida[k] : null, `${e.slot.nome}, ${rotuloCol}, carga`)}</span>
                   {campo(e.reps[k], `${e.slot.nome}, ${rotuloCol}, ${iso ? 'segundos feitos' : 'repetições feitas'}`)}
-                  <span className="text-xs text-slate-600">{iso ? 's feitos' : 'feitas'}</span>
                 </div>
               )
             }
@@ -122,23 +123,34 @@ export default function PreviaAluno({ meso, semana, treino }: { meso: Meso; sema
                         ))}
                       </div>
                     )}
-                    <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-1.5">
-                      <button type="button" tabIndex={-1} aria-label="Som do cronômetro" className={classesBotao('secundario', 'md', 'inline-flex min-w-11 items-center justify-center')}><IcSino className="size-5" /></button>
-                      {(!grupo || ordem === tamanho - 1) && (
-                        <button type="button" tabIndex={-1} className={classesBotao('secundario', 'md', 'inline-flex items-center gap-1')}><IcPlay className="size-4" /> {e.pausaS} s</button>
-                      )}
-                    </div>
+
                   </div>
                   <MecanicaMetodos itens={mecanicasDoExercicio(metodosDia, e.pos, iso)} />
+                  {/* Linha de ações como no treino (#443): descanso à esquerda; dor, calcular e som em ícones à direita. */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(!grupo || ordem === tamanho - 1) && (
+                      <button type="button" tabIndex={-1} className={classesBotao('secundario', 'md', 'inline-flex items-center gap-1')}><IcPlay className="size-4" /> {e.pausaS} s</button>
+                    )}
+                    <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                      <button type="button" tabIndex={-1} aria-label="Senti dor" className={classesBotao('fantasma', 'md', 'inline-flex min-w-11 items-center justify-center !border !border-amber-400 !px-0 !text-amber-300')}><IcFisio className="size-5" /></button>
+                      {calculadoraCabe(e.slot, { isometrico: iso, corpo: corpoEhCarga(e.slot.nome) ? 1 : 0 }) && <button type="button" tabIndex={-1} aria-label="Calcular carga" className={classesBotao('primario', 'md', 'inline-flex min-w-11 items-center justify-center !px-0')}><IcCalculadora className="size-5" /></button>}
+                      <button type="button" tabIndex={-1} aria-label="Som do cronômetro" className={classesBotao('secundario', 'md', 'inline-flex min-w-11 items-center justify-center')}><IcSino className="size-5" /></button>
+                    </div>
+                  </div>
                 </div>
                 {e.folgaPolimento != null && <p className="text-sm text-marca-300">Polimento: encerre a série quando sentir que ainda faria cerca de {e.folgaPolimento} {e.folgaPolimento === 1 ? 'repetição boa' : 'repetições boas'}.</p>}
-                <div className="mb-3 inline-flex items-center gap-1.5 px-2 text-sm text-slate-400">+ Anotação</div>
                 {iso && <p className="mb-2 text-xs text-slate-400">Tempo em segundos. Cronometre cada série e anote os segundos feitos. Carga opcional.</p>}
                 {dois && <p className="mb-2 text-xs text-slate-400">Anote os kg de cada lado (o app soma os dois).</p>}
                 <div className="mb-2 flex min-h-11 items-center gap-1 text-sm text-slate-300">
                   <span>Peso do corpo</span>
                   <span className="grid min-h-11 min-w-11 place-items-center text-slate-400"><IcInfo className="size-4" /></span>
                   <span className="ml-auto"><Chave ligada={corpoEhCarga(e.slot.nome)} rotulo="Peso do corpo" semFoco onChange={() => {}} /></span>
+                </div>
+                <div aria-hidden className={`mb-1 grid ${colunasSerie} items-end gap-1.5 text-xs font-semibold text-slate-400 ${e.rotulo ? 'pl-3' : ''}`}>
+                  <span className="text-center">Série</span>
+                  {iso && <span className="text-center">Tempo</span>}
+                  <span className="truncate">{corpoEhCarga(e.slot.nome) ? 'Extra' : 'Carga'} ({dois ? 'kg/lado' : 'kg'})</span>
+                  <span className="text-center">{iso ? 'Seg.' : 'Reps'}</span>
                 </div>
                 <div className="space-y-2">
                   {Array.from({ length: e.n }, (_, k) => {
@@ -159,6 +171,7 @@ export default function PreviaAluno({ meso, semana, treino }: { meso: Meso; sema
                   })}
                   {soltos.map(linha)}
                 </div>
+                <div className="mt-2 inline-flex min-h-11 items-center gap-1.5 px-2 text-sm text-slate-400">+ Anotação</div>
               </div>
             )
           })}

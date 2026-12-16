@@ -9,6 +9,7 @@
 // Saída só agregada: nada de id, nome de aluno, data ou carga individual (o resumo do workflow é público).
 import { isometrico, prescreverSessao, repsEfetivas, rmEstimado } from '../engine'
 import { exercicioPorId, resolverExercicio } from '../data/catalogo'
+import { variacao } from '../data/fatoresImplemento'
 import type { MesoDoc, RegistroDoc } from './conversores'
 import { docParaMesoSeguro } from './conversores'
 import { fonteDe } from './fonteAnterior'
@@ -80,7 +81,7 @@ export function sessoesDoMeso({ fonte: f, quando }: MesoDaPessoa): SessaoVariaca
       if (!cargas) continue
       const dois = doisLados(e.slot)
       const feitas = repsEfetivas(e.reps, f.reps?.[chave]?.[id])
-      const k = `${ex.id}|${dois ? 2 : 1}`
+      const k = variacao(ex.id, dois)
       for (let s = 0; s < e.n; s++) {
         const cel = dois ? lerCelula(cargas[s], f.lados?.[chave]?.[id]?.[s]) : null
         const kg = cel ? (cel.esq != null && cel.dir != null ? (cel.esq + cel.dir) / 2 : null) : cargas[s]

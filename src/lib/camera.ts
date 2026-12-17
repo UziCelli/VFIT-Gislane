@@ -29,3 +29,13 @@ export function zoomUm(capacidades: { zoom?: { min?: number; max?: number } } | 
   if (!z || typeof z.min !== 'number' || typeof z.max !== 'number') return undefined
   return z.min <= 1 && z.max >= 1 ? 1 : undefined
 }
+
+// iPhone/iPad (lá todo navegador usa o WebKit): a prévia ao vivo da câmera frontal vem espelhada pelo sistema, mesmo
+// com "Espelhar Câmera Frontal" desligado nos Ajustes. Nesse caso a prévia precisa de scaleX(-1) para mostrar a imagem
+// como ela é. iPad novo se apresenta como Mac, mas tem toque.
+export function sistemaEspelhaFrontal(ua: string, toques: number): boolean {
+  return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && toques > 1)
+}
+
+// Transformação da prévia ao vivo: sempre a imagem como ela é (sem espelho), igual ao vídeo gravado.
+export const transformPrevia = (deFrente: boolean, sistemaEspelha: boolean) => (deFrente && sistemaEspelha ? 'scaleX(-1)' : 'none')

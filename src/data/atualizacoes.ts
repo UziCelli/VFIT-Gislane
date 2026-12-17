@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-17-camera-frontal', // #479; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-17',
+    notas: [
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Câmera da frente sem espelho',
+        texto: 'No iPhone, a câmera da frente agora mostra a imagem como ela é, sem espelho, na tela e no vídeo gravado.',
+        onde: 'Início → Execuções para analisar → abra um vídeo → Gravar orientação → Gravar agora → Trocar câmera.',
+      },
+    ],
+  },
+  {
     id: '2026-12-17-lb-nivel-recorde', // #473; entra no ar com o Publicar desta PR (conferir data na publicação)
     data: '2026-12-17',
     notas: [

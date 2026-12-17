@@ -112,6 +112,10 @@ test('aluno grava, a conexão cai, retoma e vê "Aguardando análise"', async ({
   const modal = page.getByRole('dialog', { name: 'Enviar minha execução' })
   await modal.getByRole('button', { name: 'Gravar agora' }).click()
   await expect(modal.getByRole('timer')).toContainText('Gravando')
+  // A câmera aparece já na 1ª gravação, sem tocar em Trocar câmera, e sem espelho.
+  const aoVivo = modal.locator('video:not([controls])')
+  await expect.poll(() => aoVivo.evaluate((v: HTMLVideoElement) => !!v.srcObject && v.videoWidth > 0)).toBe(true)
+  expect(await aoVivo.evaluate((v) => getComputedStyle(v).transform)).toBe('none')
   await page.waitForTimeout(2500)
   await modal.getByRole('button', { name: 'Parar' }).click()
   await expect(modal.locator('video[controls]')).toBeVisible()

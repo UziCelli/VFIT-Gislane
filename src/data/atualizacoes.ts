@@ -23,6 +23,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: '2026-12-17-camera-gravacao', // #471; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-17',
+    notas: [
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Câmera da gravação arrumada',
+        texto: 'Ao gravar um vídeo, a câmera já aparece na hora (antes ficava preta até tocar em Trocar câmera). Ela abre sempre na câmera de trás, no 1x, e mostra a imagem como ela é, sem espelho. Trocar câmera continua funcionando.',
+        onde: 'Início → Execuções para analisar → abra um vídeo → Gravar orientação → Gravar agora.',
+      },
+    ],
+  },
+  {
     id: '2026-12-17-setas-voltar', // #469; entra no ar com o Publicar desta PR (conferir data na publicação)
     data: '2026-12-17',
     notas: [
@@ -58,7 +70,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
-    id: '2026-12-16-videos-execucao', // #275
+    id: '2026-12-16-videos-execucao', // #275 (PR #455); Publicar dccd31d nas duas marcas (17/12)
     data: '2026-12-17',
     notas: [
       {
@@ -75,21 +87,9 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
-    id: '2026-12-calc-v2-cartao', // #443, #444, #445, #446, #450 (calculadora v2, #447); entra no ar com o próximo Publicar (acertar a data na publicação)
-    data: '2026-12-16',
+    id: '2026-12-17-calc-v2-calculadora', // #445, #446, #450 (calculadora v2, #447); #445 no Publicar 13907c4 e #446/#450 no Publicar dccd31d, nas duas marcas
+    data: '2026-12-17',
     notas: [
-      {
-        publico: ['aluno', 'coach'],
-        titulo: 'Cartão do exercício mais limpo',
-        texto: 'O descanso fica à esquerda. Dor, calculadora e som viram ícones numa linha só. As séries têm os títulos Série, Carga e Reps uma vez só, e a anotação fica no fim do cartão.',
-        onde: 'Presencial → treino do aluno → qualquer exercício. O lápis de editar fica na mesma linha dos ícones.',
-      },
-      {
-        publico: ['aluno', 'coach'],
-        titulo: 'Músculo do exercício em destaque',
-        texto: 'Antes do nome do exercício aparece um desenho do corpo com o músculo principal em laranja. Toque nele para ver o nome do músculo e os outros que também trabalham.',
-        onde: 'Treino → qualquer exercício → desenho redondo antes do nome.',
-      },
       {
         publico: ['aluno', 'coach'],
         titulo: 'Calculadora de carga nova',
@@ -97,9 +97,14 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
         onde: 'Treino → exercício → ícone azul da calculadora.',
       },
       {
-        publico: ['aluno', 'coach'],
+        publico: ['aluno'],
         titulo: 'Calculadora explica como funciona',
         texto: 'Na primeira vez que você abre a calculadora, 3 telas rápidas mostram o que ela faz: outras reps, trocar o implemento e as anilhas. Depois, o ? no topo da calculadora mostra de novo.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Calculadora explica como funciona',
+        texto: 'O ? no topo da calculadora mostra 3 telas rápidas sobre o que ela faz: outras reps, trocar o implemento e as anilhas. O aluno vê essas telas sozinho na primeira vez que abre a calculadora.',
         onde: 'Treino → exercício → ícone azul da calculadora → ?.',
       },
       {
@@ -113,6 +118,24 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
         titulo: 'Ver cargas em lb',
         texto: 'O aluno pode anotar em kg ou lb, conforme a máquina. Você vê tudo na unidade que escolher: ligue Ver cargas em lb para ver a semana dos alunos e o presencial em libras.',
         onde: 'Minha conta → Ver cargas em lb.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-calc-v2-cartao', // #443, #444 (calculadora v2, #447); Publicar 35ada46 nas duas marcas (16/12, 21:43 em São Paulo)
+    data: '2026-12-16',
+    notas: [
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Cartão do exercício mais limpo',
+        texto: 'O descanso fica à esquerda. Dor, calculadora e som viram ícones numa linha só. As séries têm os títulos Série, Carga e Reps uma vez só, e a anotação fica no fim do cartão.',
+        onde: 'Presencial → treino do aluno → qualquer exercício. O lápis de editar fica na mesma linha dos ícones.',
+      },
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Músculo do exercício em destaque',
+        texto: 'Antes do nome do exercício aparece um desenho do corpo com o músculo principal em laranja. Toque nele para ver o nome do músculo e os outros que também trabalham.',
+        onde: 'Treino → qualquer exercício → desenho redondo antes do nome.',
       },
     ],
   },
@@ -488,6 +511,59 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: '2026-12-13-evolucao-e-checkin', // #396/#397 (Publicar 1d25e70/27ef98c, 21:55 e 22:21 em São Paulo) e #393/#394 (Publicar b05825f/578a97d), nas duas marcas
+    data: '2026-12-13',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Evolução mostra o que decide o próximo treino',
+        texto: 'No topo da Evolução, Para o próximo treino mostra a adesão das últimas 4 semanas, o desempenho comparável na mesma máquina e o último check-in. O botão Editar treino abre o meso atual do aluno.',
+        onde: 'Alunos → aluno → Evolução. No editor: Ficha do aluno → aba Evolução.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Check-in do aluno com cores e ícones',
+        texto: 'As médias do check-in aparecem com ícone, cor (verde bom, amarelo atenção, vermelho ruim) e uma palavra. No presencial, as respostas que você marca pelo aluno também ficam coloridas.',
+        onde: 'Alunos → aluno → Check-in e cardio. Presencial → treino → Como você está?',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Este meso sem treinos e Voltar na semana certa',
+        texto: 'Em Este meso, um meso novo mostra um aviso e o botão Ver tudo. Ao voltar de um treino, a lista abre na semana que você estava olhando.',
+        onde: 'Alunos → aluno → Evolução → Este meso. Presencial ou ficha do aluno → treino → Voltar.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Check-in com cores',
+        texto: 'No check-in Como você está?, cada resposta mostra na hora se é boa (verde) ou ruim (vermelho), com ícone e uma palavra. Ao voltar de um treino, a lista abre na semana que você estava vendo.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-13-tempo-e-metodos', // #390/#391/#392; Publicar e11766d/6fef6ec/8e014a3 nas duas marcas
+    data: '2026-12-13',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Tempo do treino mais preciso',
+        texto: 'O tempo estimado conta o descanso de cada exercício e não soma descanso depois da última série. Exercícios em Biset, Triset, Superset ou Circuito dividem o descanso.',
+        onde: 'Editor do mesociclo → barra de tempo no topo e Prévia do aluno.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Limite de tempo pode travar a progressão',
+        texto: 'Ligue a trava e a progressão deixa de fora o avanço que faria o treino passar do limite. Nada que já existe é cortado; a prévia mostra o que ficou de fora e os treinos que já passam do limite.',
+        onde: 'Editor do mesociclo → Progressão → Ajustar volume, com limite de tempo definido → Limite de tempo trava a progressão.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Métodos na última série de cada semana',
+        texto: 'O método acompanha a última série de cada semana, e no Dropset você ajusta as etapas semana a semana. Nas semanas de polimento, o app só mantém os métodos que economizam tempo quando precisa caber no limite.',
+        onde: 'Editor do mesociclo → Métodos → Última série.',
+      },
+    ],
+  },
+  {
     id: '2026-12-13-teto-de-series', // #384, Publicar c8481df nas duas marcas (run 49131519406)
     data: '2026-12-13',
     notas: [
@@ -496,6 +572,24 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
         titulo: 'Teto de séries na progressão',
         texto: 'Defina até quantas séries cada exercício pode chegar. Fichas novas começam com 4 e usam séries com reps iguais ou pares (ex.: 13–13–12–12). O próximo mesociclo segue o teto do anterior; campo vazio = sem teto.',
         onde: 'Editor do mesociclo → Progressão → Ajustar volume → Teto de séries por exercício.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-13-ficha-e-rest-pause', // #380/#382; Publicar d121914/1ca7f38 nas duas marcas
+    data: '2026-12-13',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Carga e reps de cada mini-série no Rest-pause',
+        texto: 'No Rest-pause, agora você anota a carga e as repetições de cada mini-série, e elas entram no volume do treino.',
+        onde: 'Treino → exercício com Rest-pause → abra as mini-séries da série.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Ficha do aluno com atalhos à vista',
+        texto: 'Histórico e Evolução ficam no topo da ficha. O cartão do meso atual destaca Treino presencial ou Editar treino, conforme a modalidade do aluno, e Ver o que ele fez passou a se chamar Ver e editar a semana.',
+        onde: 'Alunos → aluno.',
       },
     ],
   },
@@ -512,7 +606,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
-    id: '2026-12-13-melhorias-editor-e-treino', // #371/#372/#365/#364/#375/#363; Publicar 49058845526/49059112889/49059453161/49060781508/49061423114/49062022227
+    id: '2026-12-13-melhorias-editor-e-treino', // #365/#364/#375/#363; Publicar 49059453161/49060781508/49061423114/49062022227
     data: '2026-12-13',
     notas: [
       {
@@ -520,18 +614,6 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
         titulo: 'Ajuste o volume de vários treinos de uma vez',
         texto: 'Escolha só os treinos que quer alterar, mesmo que não sejam consecutivos. A prévia mostra o que vai mudar antes de aplicar.',
         onde: 'Editor do mesociclo → Progressão → Ajustar volume → Onde → Escolher treinos.',
-      },
-      {
-        publico: ['coach'],
-        titulo: 'Reordene trocas e adições',
-        texto: 'Mova um exercício adicionado ou substituído para cima ou para baixo sem alterar as semanas fora da edição.',
-        onde: 'Editor do mesociclo → Divisão → Trocas e adições → Subir ou Descer.',
-      },
-      {
-        publico: ['coach'],
-        titulo: 'Volte ao padrão sem abrir exercício por exercício',
-        texto: 'Restaure a progressão de um exercício, de um treino inteiro ou de todos os treinos da ficha, com uma confirmação por ação.',
-        onde: 'Editor do mesociclo → Progressão → Voltar ao padrão no exercício, no treino ou em todos.',
       },
       {
         publico: ['coach'],
@@ -560,9 +642,21 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
-    id: '2026-12-12-personalizacao-e-blocos', // #373/#374; Publicar 49056993455/49056985049
+    id: '2026-12-12-personalizacao-e-blocos', // #373/#374/#371/#372; Publicar 49056993455/49056985049/49058845526/49059112889 (12/12, 23:33 a 23:58 em São Paulo)
     data: '2026-12-12',
     notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Reordene trocas e adições',
+        texto: 'Mova um exercício adicionado ou substituído para cima ou para baixo sem alterar as semanas fora da edição.',
+        onde: 'Editor do mesociclo → Divisão → Trocas e adições → Subir ou Descer.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Volte ao padrão sem abrir exercício por exercício',
+        texto: 'Restaure a progressão de um exercício, de um treino inteiro ou de todos os treinos da ficha, com uma confirmação por ação.',
+        onde: 'Editor do mesociclo → Progressão → Voltar ao padrão no exercício, no treino ou em todos.',
+      },
       {
         publico: ['coach'],
         titulo: 'Abrir exercício não personaliza a progressão',

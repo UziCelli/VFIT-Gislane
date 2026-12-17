@@ -6,18 +6,6 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
-    id: '2026-12-17-camera-bloqueada', // entra no ar com o Publicar desta PR (conferir data na publicação)
-    data: '2026-12-17',
-    notas: [
-      {
-        publico: ['aluno', 'coach'],
-        titulo: 'Câmera bloqueada: o app mostra como liberar',
-        texto: 'Se a câmera ou o microfone estiverem bloqueados, o app agora mostra o passo a passo para liberar no seu aparelho, com o botão Tentar de novo. Antes o botão não fazia nada.',
-        onde: 'Na gravação de vídeo, ao tocar em Gravar agora.',
-      },
-    ],
-  },
-  {
     id: '2026-12-17-camera-frontal', // #479; entra no ar com o Publicar desta PR (conferir data na publicação)
     data: '2026-12-17',
     notas: [

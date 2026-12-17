@@ -6,6 +6,7 @@ import { Brilho, IconeQuadrado } from '../../vidro'
 import { IcSeta } from '../../icones'
 import { Botao } from '../../ui'
 import type { Icone } from '../../icones'
+import { marcarJanelaNestaAbertura } from '../../lib/aberturaAvisos'
 
 // Passo do tour: entra do lado da troca e sai pelo outro (d = 1 avançando, -1 voltando).
 const passoAnima = (desloca: number) => ({
@@ -112,6 +113,7 @@ export default function Onboarding({
     // Fica fora do #root (portal) e deixa o app atrás inerte: o Tab não escapa. Ao fechar, o foco volta a quem abriu.
     const raiz = document.getElementById('root')
     const antes = document.activeElement as HTMLElement | null
+    marcarJanelaNestaAbertura() // a prévia de 2027 espera a próxima abertura
     if (raiz) raiz.inert = true
     ref.current?.focus()
     const tecla = (e: KeyboardEvent) => {

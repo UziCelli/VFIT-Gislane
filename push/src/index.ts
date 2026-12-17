@@ -172,7 +172,7 @@ export class Descanso extends DurableObject<Env> {
 
   // Pedido do app do aluno. 'abordar' = o app quer mostrar um convite agora: só com a campanha ligada e o aluno no público.
   // Erro ao ler a campanha = não convida. A decisão e o registro acontecem juntos aqui (o mesmo convite não conta duas vezes).
-  async convite(acao: AcaoConvite, projeto: Projeto, uid: string): Promise<{ pode: boolean; nova: boolean; recusou: boolean; pausado: boolean }> {
+  async convite(acao: AcaoConvite, projeto: Projeto, uid: string): Promise<{ pode: boolean; nova: boolean; recusou: boolean; pausado: boolean; campanha?: boolean }> {
     const agora = Date.now()
     if (acao === 'abordar') {
       const camp = await this.campanhaDo(projeto).campanha().catch(() => null)
@@ -193,6 +193,11 @@ export class Descanso extends DurableObject<Env> {
       if (ev) await this.contarNaCampanha(projeto, ev)
     }
     const pausado = (e.pausaAte ?? 0) > agora || (e.adiadoAte ?? 0) > agora
+    if (acao === 'ver') {
+      // Prévia de 2027 (#457): o atalho "Dar feedback" só aparece com a campanha ligada para este aluno. Erro = desligada.
+      const camp = await this.campanhaDo(projeto).campanha().catch(() => null)
+      return { pode: false, nova: false, recusou: !!e.recusou, pausado, campanha: campanhaLigada(camp) && noPublico(camp, uid) }
+    }
     return { pode: false, nova: false, recusou: !!e.recusou, pausado }
   }
 

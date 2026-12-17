@@ -54,6 +54,26 @@ test('aluno: calcula reps, implemento e anilhas; Usar essa carga preenche a sér
   })
 
   const calc = page.locator('[data-calculadora-carga]')
+  await test.step('como funciona (#446): o "?" abre as 3 telas; Entendi volta para a conta', async () => {
+    // Sozinho o guia não abre no e2e (navigator.webdriver, como os outros tours): aqui abre pelo "?".
+    await triceps.getByRole('button', { name: 'Calcular carga: Tríceps Pulley Barra Reta' }).click()
+    await expect(calc).toBeVisible()
+    await calc.getByRole('button', { name: 'Como funciona' }).click()
+    const guia = page.locator('[data-guia-calculadora]')
+    await expect(guia).toContainText('Passo 1 de 3')
+    await expect(guia.getByLabel('Não mostrar de novo')).toBeVisible()
+    await guia.getByRole('button', { name: 'Próximo' }).click()
+    await expect(guia).toContainText('Passo 2 de 3')
+    await guia.getByRole('button', { name: 'Próximo' }).click()
+    await expect(guia).toContainText('Passo 3 de 3')
+    await expect(guia.getByRole('button', { name: 'Pular' })).toHaveCount(0)
+    await guia.getByRole('button', { name: 'Entendi' }).click()
+    await expect(guia).toHaveCount(0)
+    await expect(calc).toContainText('hoje 40 kg × 12')
+    await calc.getByRole('button', { name: 'Fechar' }).click()
+    await expect(calc).toHaveCount(0)
+  })
+
   const menosReps = calc.getByRole('button', { name: 'Menos: Reps que quero fazer' })
   await test.step('outras reps (#445): abre com a série de hoje e as reps da próxima série; ▼▲ mudam a conta', async () => {
     await triceps.getByRole('button', { name: 'Calcular carga: Tríceps Pulley Barra Reta' }).click()

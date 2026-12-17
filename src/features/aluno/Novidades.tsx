@@ -68,15 +68,24 @@ function TesteBeta({ feito, pronto }: Pratica) {
           <span className="block h-10 rounded-xl bg-slate-800" />
           <span className="block h-10 rounded-xl bg-slate-800" />
         </div>
-        <m.button
-          type="button"
-          onClick={() => { setTocou(true); feito() }}
-          animate={tocou ? { x: 0 } : { x: [0, -4, 0] }}
-          transition={tocou ? undefined : { duration: 1.2, repeat: Infinity }}
-          className="absolute right-0 top-1/2 -translate-y-1/2 rounded-l-lg bg-amber-500 px-1.5 py-3 text-[11px] font-extrabold tracking-widest text-slate-950 [writing-mode:vertical-rl]"
-        >
-          BETA
-        </m.button>
+        {/* O selo fica parado (alvo firme para o dedo); quem pisca é o anel em volta, até o primeiro toque. */}
+        <div className="absolute right-0 top-1/2 -translate-y-1/2">
+          {!tocou && (
+            <m.span
+              aria-hidden
+              animate={{ opacity: [0.9, 0.2, 0.9], scale: [1, 1.12, 1] }}
+              transition={{ duration: 1.2, repeat: Infinity }}
+              className="pointer-events-none absolute -inset-1 rounded-l-xl ring-2 ring-amber-300"
+            />
+          )}
+          <button
+            type="button"
+            onClick={() => { setTocou(true); feito() }}
+            className="relative rounded-l-lg bg-amber-500 px-1.5 py-3 text-[11px] font-extrabold tracking-widest text-slate-950 [writing-mode:vertical-rl]"
+          >
+            BETA
+          </button>
+        </div>
         {tocou && (
           <m.p
             role="status"

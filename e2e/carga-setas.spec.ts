@@ -124,6 +124,9 @@ test('setinhas: barra anda de 2,5 em 2,5, grava só ao confirmar e troca para di
     await usar.dispatchEvent('pointerdown')
     await campos.first().evaluate((el) => (el as HTMLInputElement).blur())
     await expect(usar).toBeVisible()
+    // Com o dedo no botão, o blur não grava (gravar podia abrir o "Confere?" e esconder o botão): quem grava é o OK.
+    await page.waitForTimeout(1500)
+    expect(await carga('s1')).toBe(27.5)
     await usar.tap()
     await expect(setas).toBeVisible()
     await expect(setas.locator('output')).toContainText('30')

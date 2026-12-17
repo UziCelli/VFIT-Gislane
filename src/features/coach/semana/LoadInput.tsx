@@ -194,15 +194,24 @@ export default function LoadInput({
   // Botões que não devem tirar o foco do campo (computador e iPhone): o foco muda no mousedown, não no pointerdown.
   // Não use preventDefault no pointerdown: ele cancela o mousedown e o campo perde o foco do mesmo jeito.
   const segura = (e: { preventDefault(): void }) => e.preventDefault()
-  // Dedo no "Usar setas": o blur do campo não esconde o botão. Se o toque não virar clique, ele some logo depois.
+  // Dedo no "Usar setas": o blur do campo (iPhone) não esconde o botão nem grava; o digitado fica `adiado` para o
+  // clique levar às setas. Gravar ali podia abrir o "Confere?", que esconde o botão e perdia o clique.
+  // Se o toque não virar clique, o botão some logo depois e o digitado grava, como numa saída normal.
   const naBarra = useRef(false)
+  const adiado = useRef(false)
   const timerBarra = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timerBarra.current), [])
   const soltarBarra = () => {
     clearTimeout(timerBarra.current)
     timerBarra.current = setTimeout(() => {
       naBarra.current = false
-      if (document.activeElement !== campoRef.current) setBarra(false)
+      const campo = campoRef.current
+      if (campo && document.activeElement === campo) return void (adiado.current = false) // voltou ao campo: o próximo blur grava
+      setBarra(false)
+      if (adiado.current && campo) {
+        adiado.current = false
+        commit(campo)
+      }
     }, 400)
   }
   return (
@@ -235,15 +244,18 @@ export default function LoadInput({
         }
         setFocado(true)
         setConferir(null)
+        adiado.current = false
         if (passo) setBarra(true) // só aparece no modo teclado (ver render)
       }}
       onChange={() => setConferir(null)}
       onBlur={(e) => {
         setFocado(false)
-        // Esconde o "Usar setas" ao sair do campo, menos quando o dedo está nele (o iPhone tira o foco no toque de
-        // qualquer botão): aí ele fica para o clique chegar. O digitado grava agora, como em qualquer saída.
-        if (!naBarra.current) setBarra(false)
-        if (!pularBlur.current) commit(e.target)
+        if (pularBlur.current) return
+        // Dedo no "Usar setas" (o iPhone tira o foco no toque de qualquer botão): o botão fica e quem grava é o clique
+        // (pelas setas) ou o fim do toque sem clique (soltarBarra).
+        if (naBarra.current) return void (adiado.current = true)
+        setBarra(false)
+        commit(e.target)
       }}
       onKeyDown={(e) => {
         if (e.key !== 'Enter') return
@@ -312,19 +324,21 @@ export default function LoadInput({
         onMouseDown={segura}
         onClick={() => {
           naBarra.current = false
+          const eraAdiado = adiado.current
+          adiado.current = false
           setModo('setas')
           setBarra(false)
           const campo = campoRef.current
           if (!campo) return
-          // Fecha o teclado sem gravar: o número digitado vai para as setas e grava no OK ou num toque fora.
-          // Se o celular já tirou o foco no toque, o campo já gravou e as setas abrem com o número gravado.
+          // Fecha o teclado sem gravar: o número digitado vai para as setas e grava no OK ou num toque fora
+          // (com o "Confere?", se for o caso). Vale também quando o iPhone já tirou o foco no toque (adiado).
           const tinhaFoco = document.activeElement === campo
           if (tinhaFoco) {
             pularBlur.current = true
             campo.blur()
             pularBlur.current = false
           }
-          abrirSetas(!tinhaFoco)
+          abrirSetas(!tinhaFoco && !eraAdiado)
         }}
         className="absolute bottom-full left-1/2 z-20 mb-1 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-lg border border-slate-600 bg-slate-900 px-3 text-xs font-semibold text-slate-200 shadow-lg"
       >

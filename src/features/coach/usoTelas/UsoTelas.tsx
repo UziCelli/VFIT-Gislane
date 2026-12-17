@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { enviarUso, inicioPeriodo, lerUso, montarRanking, textoParaAgentes, type DiaUso, type LinhaUso } from '../../../lib/usoTelas'
-import { Aviso, Barra, Botao, Cartao, Pagina, classesOpcao } from '../../../ui'
+import { Aviso, Barra, BotaoCopiar, Cartao, Pagina, grupoSeletor, PilulaSeletora, segmento } from '../../../ui'
 import { BotaoVoltar } from '../../../voltar'
 
 // Uso das telas (só coach): mais e menos abertas no período, e a lista inteira pronta para colar num pedido aos agentes.
@@ -60,19 +60,14 @@ export default function UsoTelas() {
   // Menos usadas: as do fim da lista (as nunca abertas primeiro).
   const menos = [...ranking].reverse().slice(0, TOP)
 
-  function copiar() {
-    navigator.clipboard
-      ?.writeText(textoParaAgentes(ranking, periodo, contaDesde))
-      .then(() => setCopiou('ok'), () => setCopiou('falhou'))
-  }
-
   return (
     <Pagina titulo="Uso das telas" voltar={<BotaoVoltar para="/conta" />}>
       <div className="mx-auto max-w-md space-y-4">
         <p className="text-sm text-slate-400">Quantas vezes você abriu cada tela. Ajuda a escolher o que melhorar.</p>
-        <div className="flex gap-2" role="group" aria-label="Período">
+        <div className={`${grupoSeletor} grid-cols-3`} role="group" aria-label="Período">
+          <PilulaSeletora indice={PERIODOS.indexOf(periodo)} />
           {PERIODOS.map((p) => (
-            <button key={p} type="button" aria-pressed={periodo === p} onClick={() => setPeriodo(p)} className={classesOpcao(periodo === p, 'min-h-11 rounded-full px-4 text-sm')}>
+            <button key={p} type="button" aria-pressed={periodo === p} onClick={() => { setCopiou(null); setPeriodo(p) }} className={segmento}>
               {p} dias
             </button>
           ))}
@@ -97,7 +92,7 @@ export default function UsoTelas() {
               <h2 className="mb-3 text-base font-bold">Menos usadas</h2>
               <Lista linhas={menos} max={max} />
             </Cartao>
-            <Botao tipo="primario" className="w-full" onClick={copiar}>Copiar lista para os agentes</Botao>
+            <BotaoCopiar tipo="primario" className="w-full" texto={textoParaAgentes(ranking, periodo, contaDesde)} aoCopiar={(ok) => setCopiou(ok ? 'ok' : 'falhou')}>Copiar lista para os agentes</BotaoCopiar>
             {copiou === 'ok' && <p className="text-center text-xs text-slate-400">Lista copiada. Cole no pedido ao Claude ou ao Codex.</p>}
             {copiou === 'falhou' && <Aviso>Não deu para copiar neste aparelho.</Aviso>}
             <details className="rounded-xl border border-slate-800 bg-slate-900 p-4">

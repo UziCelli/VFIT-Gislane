@@ -60,7 +60,7 @@ export default function TabMetodos({ meso, registros = [], onAtualizar }: { meso
         ))}
       </div>
       {exercicios.length === 0 && maxPos === 0 && <p className="text-slate-500">Este treino ainda não tem exercícios. Monte na aba Divisão.</p>}
-      <ul className="space-y-4">
+      <ul key={sel} className="entra-conteudo space-y-4">
         {Array.from({ length: maxPos }, (_, i) => i + 1).map((pos) => (
           <li key={pos} className="space-y-2">
             <div className="flex items-center justify-between gap-2">

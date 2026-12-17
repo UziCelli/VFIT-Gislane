@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { AnimatePresence, m, useIsPresent } from 'motion/react'
+import { agil, saida } from '../../../movimento'
+import { type ReactNode, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { degrauDasSetas, MAX_EXERCICIOS_TREINO, OPCOES_PASSO_KG, rotuloDegrau, type Meso, type Registros, type Slot } from '../../../engine'
-import { Aviso, Botao, campoBase, Cartao, Msg } from '../../../ui'
+import { Aviso, Botao, campoBase, Cartao, Msg, grupoSeletor, PilulaSeletora, segmento, mexe, sobe } from '../../../ui'
 import CampoExercicio from './CampoExercicio'
 import PilulasExercicio from '../../catalogo/PilulasExercicio'
 import { maquinaUnica } from '../../../lib/academias'
@@ -376,6 +378,7 @@ export default function TabDivisao({
             <button
               key={t}
               type="button"
+              aria-pressed={sel === t}
               onClick={() => setTreinoSel(t)}
               className={`min-h-11 shrink-0 rounded-lg border border-slate-600 px-3 text-sm font-semibold ${sel === t ? 'bg-marca-500 text-white' : 'text-slate-300 hover:bg-slate-800'}`}
             >
@@ -390,6 +393,18 @@ export default function TabDivisao({
       <Msg>{hint && <Aviso>{hint}</Aviso>}</Msg>
       <TrocasEAdicoes meso={meso} registros={registros} onAtualizar={onAtualizar} />
     </div>
+  )
+}
+
+// A linha que sai libera o espaço na hora e deixa de aceitar foco e toques.
+function LinhaTroca({ children }: { children: ReactNode }) {
+  const presente = useIsPresent()
+  return (
+    <m.div inert={!presente} initial={{ opacity: 0, ...mexe('translateY(10px)') }} animate={sobe}
+      exit={{ opacity: 0, ...mexe('translateX(-24px)'), transition: saida }} transition={agil}
+      className={`flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-950 px-3 py-2 ${presente ? 'pointer-events-auto' : ''}`}>
+      {children}
+    </m.div>
   )
 }
 
@@ -435,49 +450,54 @@ function TrocasEAdicoes({ meso, registros, onAtualizar }: { meso: Meso; registro
 
   const grupos = agruparTrocas(meso)
   const botaoTipo = (v: 'troca' | 'adicao', texto: string) => (
-    <Botao tipo={tipo === v ? 'primario' : 'secundario'} className="flex-1" aria-pressed={tipo === v} onClick={() => setTipo(v)}>
+    <button type="button" className={segmento} aria-pressed={tipo === v} onClick={() => setTipo(v)}>
       {texto}
-    </Botao>
+    </button>
   )
 
   return (
     <Cartao className="space-y-3">
       <h3 className="font-semibold">Trocas e adições</h3>
       <p className="text-sm text-slate-400">Troque ou acrescente um exercício só em algumas semanas. Os acrescentados entram no fim; as setas mudam a ordem.</p>
-      <ul className="space-y-1 text-sm">
-        {grupos.map((g) => {
-          const semanas = g.de === g.ate ? `Semana ${g.de}` : `Semanas ${g.de}–${g.ate}`
-          const antes = meso.divisao[g.t - 1]?.[g.p - 1]?.nome ?? '?'
-          // Ordem efetiva nas semanas do grupo (#366): "4º no treino" se igual em todas; senão, a faixa.
-          const lugares = posicoesDoGrupo(meso, g).filter((x) => x.pos > 0)
-          const nums = [...new Set(lugares.map((x) => x.pos))]
-          const ordem = nums.length === 1 ? `${nums[0]}º no treino` : `${Math.min(...nums)}º–${Math.max(...nums)}º no treino`
-          const sobe = lugares.some((x) => x.pos > 1)
-          const desce = lugares.some((x) => x.pos < x.total)
-          return (
-            <li key={`${g.tipo}-${g.t}-${g.p}-${g.slot.slotId}-${g.de}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-950 px-3 py-2">
-              <span className="min-w-0">
-                {g.tipo === 'troca' ? `Treino ${g.t} · Pos. ${g.p}: ${antes} → ` : `Treino ${g.t} · + `}
-                <b className="text-base">{g.slot.nome}</b>
-                <span className="block text-slate-400">{semanas}{nums.length > 0 && ` · ${ordem}`}</span>
-              </span>
-              <span className="flex gap-2">
-                <Botao className="min-w-11 px-0" aria-label={`Subir ${g.slot.nome}`} title="Subir" disabled={!sobe} onClick={() => onAtualizar(moverEditado(meso, g, -1))}>
-                  <IcSubir className="mx-auto size-5" />
-                </Botao>
-                <Botao className="min-w-11 px-0" aria-label={`Descer ${g.slot.nome}`} title="Descer" disabled={!desce} onClick={() => onAtualizar(moverEditado(meso, g, 1))}>
-                  <IcSubir className="mx-auto size-5 rotate-180" />
-                </Botao>
-                <Botao tipo="perigo" onClick={() => remover(g)}>
-                  Remover
-                </Botao>
-              </span>
-            </li>
-          )
-        })}
+      <ul className="relative space-y-1 text-sm">
+        <AnimatePresence initial={false} mode="popLayout">
+          {grupos.map((g) => {
+            const semanas = g.de === g.ate ? `Semana ${g.de}` : `Semanas ${g.de}–${g.ate}`
+            const antes = meso.divisao[g.t - 1]?.[g.p - 1]?.nome ?? '?'
+            // Ordem efetiva nas semanas do grupo (#366): "4º no treino" se igual em todas; senão, a faixa.
+            const lugares = posicoesDoGrupo(meso, g).filter((x) => x.pos > 0)
+            const nums = [...new Set(lugares.map((x) => x.pos))]
+            const ordem = nums.length === 1 ? `${nums[0]}º no treino` : `${Math.min(...nums)}º–${Math.max(...nums)}º no treino`
+            const podeSubir = lugares.some((x) => x.pos > 1)
+            const desce = lugares.some((x) => x.pos < x.total)
+            return (
+              <m.li key={`${g.tipo}-${g.t}-${g.p}-${g.slot.slotId}-${g.de}`} className="pointer-events-none" layout="position" transition={agil}>
+                <LinhaTroca>
+                  <span className="min-w-0">
+                    {g.tipo === 'troca' ? `Treino ${g.t} · Pos. ${g.p}: ${antes} → ` : `Treino ${g.t} · + `}
+                    <b className="text-base">{g.slot.nome}</b>
+                    <span className="block text-slate-400">{semanas}{nums.length > 0 && ` · ${ordem}`}</span>
+                  </span>
+                  <span className="flex gap-2">
+                    <Botao className="min-w-11 px-0" aria-label={`Subir ${g.slot.nome}`} title="Subir" disabled={!podeSubir} onClick={() => onAtualizar(moverEditado(meso, g, -1))}>
+                      <IcSubir className="mx-auto size-5" />
+                    </Botao>
+                    <Botao className="min-w-11 px-0" aria-label={`Descer ${g.slot.nome}`} title="Descer" disabled={!desce} onClick={() => onAtualizar(moverEditado(meso, g, 1))}>
+                      <IcSubir className="mx-auto size-5 rotate-180" />
+                    </Botao>
+                    <Botao tipo="perigo" onClick={() => remover(g)}>
+                      Remover
+                    </Botao>
+                  </span>
+                </LinhaTroca>
+              </m.li>
+            )
+          })}
+        </AnimatePresence>
         {grupos.length === 0 && <li className="text-slate-500">Nenhuma troca ou adição.</li>}
       </ul>
-      <div className="flex gap-2">
+      <div className={`${grupoSeletor} grid-cols-2`}>
+        <PilulaSeletora indice={tipo === 'troca' ? 0 : 1} />
         {botaoTipo('troca', 'Trocar exercício')}
         {botaoTipo('adicao', 'Adicionar exercício')}
       </div>

@@ -8,7 +8,7 @@ import { TEXTO_SEM_INTERNET, useLista, useSemInternet } from '../../lib/hooks'
 import { primeiroNome, valorAba, type AbaPublica, type LinhaPublica } from '../../lib/rankingPublico'
 import { IcMedalha } from '../../icones'
 import { Quadro } from '../../vidro'
-import { Aviso, Msg } from '../../ui'
+import { Aviso, Msg, grupoSeletor, PilulaSeletora, segmento } from '../../ui'
 import { BotaoVoltar } from '../../voltar'
 
 const ABAS: [AbaPublica, string][] = [
@@ -62,14 +62,15 @@ export default function RankingAluno({ uid, perfil }: { uid: string; perfil: Usu
         </Quadro>
       ) : (
         <>
-          <div role="tablist" aria-label="Quadro do ranking" className="flex gap-2 overflow-x-auto">
+          <div role="tablist" aria-label="Quadro do ranking" className={`${grupoSeletor} grid-cols-3`}>
+            <PilulaSeletora indice={ABAS.findIndex(([k]) => aba === k)} />
             {ABAS.map(([k, t]) => (
               <button
                 key={k}
                 role="tab"
                 aria-selected={aba === k}
                 onClick={() => setAba(k)}
-                className={`min-h-11 shrink-0 rounded-lg border border-slate-600 px-3 text-sm ${aba === k ? 'bg-marca-600 font-semibold text-white' : 'bg-slate-800 text-slate-300'}`}
+                className={segmento}
               >
                 {t}
               </button>
@@ -83,7 +84,7 @@ export default function RankingAluno({ uid, perfil }: { uid: string; perfil: Usu
             ) : linhas.length === 0 ? (
               <p className="text-sm text-slate-400">Ninguém no ranking ainda. Assim que o seu coach atualizar os números, você aparece aqui.</p>
             ) : (
-              <ol className="divide-y divide-white/10">
+              <ol key={aba} className="entra-conteudo divide-y divide-white/10">
                 {linhas.map((l, i) => (
                   <li key={l.id} aria-current={l.id === uid ? 'true' : undefined} className={`flex min-w-0 items-center gap-3 py-3 ${l.id === uid ? 'rounded-lg bg-marca-500/15 px-2 ring-1 ring-marca-400/40' : ''}`}>
                     <span className="w-8 shrink-0 text-center text-lg">

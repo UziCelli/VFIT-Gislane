@@ -16,6 +16,7 @@ import { DIAS_AUTO } from '../../../lib/agenda'
 import { fimISO } from '../../../lib/relatorio'
 import { dataSP, diaCurto } from '../../aluno/mesoAtual'
 import { fmtData } from '../semana/format'
+import { IcCheck } from '../../../icones'
 import { Aviso, Botao, Campo, CampoNumero, mexe, Msg, Pagina } from '../../../ui'
 import { BotaoVoltar } from '../../../voltar'
 import FichaRapida from './FichaRapida'
@@ -214,12 +215,17 @@ export default function EditorMeso({ id }: { id: string }) {
       }
       acoes={
         <>
-          <span className="self-center text-sm text-slate-400">{status}</span>
-          <Botao tipo="primario" disabled={salvando || !dirty || !nome.trim() || !meso.inicio} onClick={() => salvar()}>
+          <span role="status" className="self-center text-sm text-slate-400">
+            <span key={status} className="entra-conteudo inline-flex items-center gap-1">
+              {status === 'Salvo' && <IcCheck className="entra-icone size-4 text-emerald-300" />}{status}
+            </span>
+          </span>
+          <Botao tipo="primario" carregando={salvando && !semInternet} disabled={salvando || !dirty || !nome.trim() || !meso.inicio} onClick={() => salvar()}>
             Salvar
           </Botao>
           {alunoId && <FichaRapida uid={alunoId} nome={nomeAluno} aberta={fichaAberta} aoMudar={setFichaAberta} />}
           <Botao
+            carregando={aviso === 'Enviando…'}
             disabled={dirty || salvando || mesoDoc.pendente || !alunoId || aviso === 'Enviando…'}
             onClick={async () => {
               setAviso('Enviando…')
@@ -232,7 +238,7 @@ export default function EditorMeso({ id }: { id: string }) {
         </>
       }
     >
-      <Msg>{erro && <p className="mb-3 text-sm text-red-400">{erro}</p>}</Msg>
+      <Msg>{erro && <p role="alert" className="mb-3 text-sm text-red-400">{erro}</p>}</Msg>
       <Msg>{aviso && <p className="mb-3 text-sm text-slate-300" role="status">{aviso}</p>}</Msg>
       {meso.inicio.slice(0, 10) > dataSP(new Date()) && (
         <div className="mb-3"><Aviso>Próximo meso: o aluno ainda não vê. Começa em {fmtData(meso.inicio)}.</Aviso></div>

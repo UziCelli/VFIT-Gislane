@@ -9,6 +9,6 @@ import { voltar } from './rota'
 // Fora de ui.tsx porque importa o roteador (ui.tsx é usado em testes sem navegador).
 export const BotaoVoltar = ({ para = '/', aoVoltar, soCelular }: { para?: string; aoVoltar?: () => void; soCelular?: boolean }) => (
   <button type="button" onClick={() => (aoVoltar ? aoVoltar() : voltar(para))} className={`mb-2 -ml-1 inline-flex min-h-11 items-center gap-1 pr-4 text-[15px] text-slate-300 hover:text-white${soCelular ? ' lg:hidden' : ''}`}>
-    <IcVoltar className="size-5" /> Voltar
+    <IcVoltar className="icone-voltar size-5" /> Voltar
   </button>
 )

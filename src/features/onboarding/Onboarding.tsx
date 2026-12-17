@@ -205,7 +205,7 @@ export default function Onboarding({
             <Botao type="button" tipo="vidro" tamanho="lg" onClick={() => ir(i - 1)} className="text-[15px]!">Voltar</Botao>
           )}
           <Botao type="button" tipo="primario" tamanho="lg" disabled={bloqueado} onClick={ultimo ? terminar : avancar} className="flex flex-1 items-center justify-center gap-2">
-            {ultimo ? fim.botao : 'Próximo'} {!ultimo && <IcSeta className="size-5" />}
+            {ultimo ? fim.botao : 'Próximo'} {!ultimo && <IcSeta className="icone-avancar size-5" />}
           </Botao>
         </div>
         {/* Sempre o mesmo lugar (o botão principal não pula de posição); no último passo fica só o espaço. */}

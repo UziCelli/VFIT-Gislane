@@ -59,15 +59,53 @@ body {
   }
 }
 
+@keyframes confirmar-icone {
+  from { transform: scale(0.5) rotate(-24deg); opacity: 0; }
+}
+@keyframes revelar {
+  from { transform: translateY(8px); opacity: 0; }
+}
+@keyframes corrigir {
+  25% { transform: translateX(4px); }
+  55% { transform: translateX(-3px); }
+  80% { transform: translateX(1px); }
+}
+
 /* Feedback de toque e de mouse em tudo que é clicável (botões, links, selects, abas, checkboxes). */
 @media (prefers-reduced-motion: no-preference) {
   button, a, select, summary, input[type='checkbox'] {
-    transition: scale 0.55s var(--mola-agil), opacity 0.55s var(--mola-agil), background-color 0.55s var(--mola-suave), color 0.55s var(--mola-suave), filter 0.55s var(--mola-suave);
+    transition: scale var(--tempo-toque, 0.55s) var(--mola-agil), translate 0.45s var(--mola-agil), opacity 0.55s var(--mola-agil), background-color 0.35s var(--mola-agil), border-color 0.35s var(--mola-agil), color 0.55s var(--mola-suave), filter 0.55s var(--mola-suave);
   }
-  button:not(:disabled):active, select:active, summary:active, input[type='checkbox']:active { scale: 0.95; }
+  /* Afunda rápido até no toque curto. Ao soltar, volta com a mola completa. */
+  button:enabled:active, select:enabled:active, summary:active, input[type='checkbox']:enabled:active {
+    scale: 0.95;
+    --tempo-toque: 0.12s;
+  }
+  button.acao-principal:enabled:active { scale: 0.94; }
+  button > svg:only-child, .acao-principal > svg, .icone-voltar, .icone-avancar {
+    transition: scale 0.45s var(--mola-agil), translate 0.45s var(--mola-agil), rotate 0.45s var(--mola-agil);
+  }
+  button:enabled:active > svg:only-child, button.acao-principal:enabled:active > svg {
+    scale: 0.82;
+    transition-duration: 0.12s;
+  }
+  button:enabled:active > .icone-voltar { translate: -4px 0; }
+  button:enabled:active > .icone-avancar { translate: 4px 0; }
+  button[aria-expanded] > svg.transition-transform { transition: rotate 0.45s var(--mola-agil); }
+  input[type='checkbox']:enabled:checked:not(:active) { scale: 1.08; }
+  .pilula-seletora, .chave-bolinha, .marca-serie {
+    transition: transform 0.45s var(--mola-agil), opacity 0.35s var(--mola-agil);
+  }
+  button:enabled:active > .chave-bolinha { scale: 1.16 0.92; }
+  .chave-bolinha { transition-property: transform, opacity, scale; }
+  .marca-serie { transform: scale(0.8); }
+  [aria-pressed='true'] > .marca-serie { transform: scale(1.16); }
+  .entra-icone { animation: confirmar-icone 0.45s var(--mola-agil); }
+  .entra-conteudo, details[open] > :not(summary) { animation: revelar 0.45s var(--mola-suave); }
+  p[role='alert'] { animation: corrigir 0.32s ease-out; }
   a:active { opacity: 0.6; }
   .toque { transition: scale 0.55s var(--mola-agil); }
-  .toque:active { scale: 0.97; }
+  .toque:active { scale: 0.97; transition-duration: 0.12s; }
   @media (hover: hover) {
     button:not(:disabled):hover, select:hover, input[type='checkbox']:hover { filter: brightness(1.12); }
   }
@@ -128,7 +166,8 @@ button:not(:disabled), select, summary, input[type='checkbox'] { cursor: pointer
 }
 .pulo { animation: pulo 1.1s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .pulo { animation: none; }
+  .pulo, button .animate-spin { animation: none; }
+  button[aria-expanded] > svg.transition-transform { transition: none; }
 }
 
 /* Brilho que corre pela borda do cartão (treino de hoje, Iniciar treino). Fica dentro do cartão: a lista que desliza

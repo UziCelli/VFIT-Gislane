@@ -5,7 +5,7 @@ import { informarPagamento } from '../../lib/acoes'
 import { avisarCoach } from '../../lib/push'
 import { codigoPix, valorComAtraso } from '../../lib/pix'
 import { qrDataUrl } from '../../lib/qr'
-import { Aviso, Botao, Msg } from '../../ui'
+import { Aviso, Botao, BotaoCopiar, Msg } from '../../ui'
 
 // Pix da marca (marca.json). Marca sem `pix`: a interface do Pix não aparece.
 // `atraso` (em %): multa + juros ao mês por dia de atraso; sem ele, nunca cobra a mais.
@@ -59,16 +59,10 @@ export default function PagarPix({ uid, perfil, copiarAoAbrir = false }: { uid: 
   // A hora do servidor chega nula enquanto a gravação está pendente (offline): mostra a hora do toque.
   const aviso = perfil.pagamentoInformadoEm?.toDate() ?? enviado
 
-  async function copiar() {
-    try {
-      await navigator.clipboard.writeText(codigo)
-      setMsg('Código copiado')
-      setMostrar(false)
-      setDestacar(false)
-    } catch {
-      setMsg('')
-      setMostrar(true)
-    }
+  function aoCopiar(ok: boolean) {
+    setMsg(ok ? 'Código copiado' : '')
+    setMostrar(!ok)
+    if (ok) setDestacar(false)
   }
 
   return (
@@ -86,11 +80,11 @@ export default function PagarPix({ uid, perfil, copiarAoAbrir = false }: { uid: 
       )}
       <img src={qrDataUrl(codigo)} alt="QR Code Pix" width={200} height={200} className="mx-auto size-[200px] rounded-xl bg-white p-3" />
       {destacar && !msg && <p className="text-sm text-slate-300">Toque abaixo para copiar o código e colar no app do banco.</p>}
-      <Botao type="button" tipo={destacar ? 'primario' : 'vidro'} className="w-full" onClick={copiar}>Copiar código Pix</Botao>
+      <BotaoCopiar tipo={destacar ? 'primario' : 'vidro'} className="w-full" texto={codigo} aoCopiar={aoCopiar}>Copiar código Pix</BotaoCopiar>
       {mostrar && (
         <textarea readOnly rows={4} value={codigo} aria-label="Código Pix" onFocus={(e) => e.currentTarget.select()} className="w-full break-all rounded-lg bg-white/10 p-2 text-xs" />
       )}
-      <Msg>{msg && <p className="text-sm text-emerald-400">{msg}</p>}</Msg>
+      <Msg>{msg && <p role="status" className="text-sm text-emerald-400">{msg}</p>}</Msg>
       {aviso ? (
         <p className="text-sm text-slate-300">
           Aviso enviado em {dataCurta(aviso)}. Seu acesso é renovado quando {marca.responsavel.nome} confirmar.

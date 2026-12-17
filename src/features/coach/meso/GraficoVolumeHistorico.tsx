@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Botao } from '../../../ui'
+import { grupoSeletor, PilulaSeletora, segmento } from '../../../ui'
 import type { BlocoHistorico } from './resumoVolume'
 
 // Histórico por semana de todos os mesos do aluno. Uma unidade por aba: reps (prescrito x feito) ou kg × reps feitos.
@@ -66,12 +66,13 @@ export default function GraficoVolumeHistorico({ blocos }: { blocos: BlocoHistor
     <div className="mt-3 space-y-2" data-testid="grafico-historico">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm font-semibold">Histórico por semana</span>
-        <div className="flex gap-1.5">
-          <Botao aria-pressed={aba === 'reps'} tipo={aba === 'reps' ? 'primario' : undefined} onClick={() => setAba('reps')}>Reps</Botao>
-          <Botao aria-pressed={aba === 'kg'} tipo={aba === 'kg' ? 'primario' : undefined} onClick={() => setAba('kg')}>Vol. (kg)</Botao>
+        <div className={`${grupoSeletor} grid-cols-2`}>
+          <PilulaSeletora indice={aba === 'reps' ? 0 : 1} />
+          <button type="button" className={segmento} aria-pressed={aba === 'reps'} onClick={() => setAba('reps')}>Reps</button>
+          <button type="button" className={segmento} aria-pressed={aba === 'kg'} onClick={() => setAba('kg')}>Vol. (kg)</button>
         </div>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="mx-auto w-full max-w-lg select-none" role="img" aria-label={aba === 'reps' ? 'Reps prescritas e feitas por semana' : 'Volume em kg feito por semana'}>
+      <svg key={aba} viewBox={`0 0 ${W} ${H}`} className="entra-conteudo mx-auto w-full max-w-lg select-none" role="img" aria-label={aba === 'reps' ? 'Reps prescritas e feitas por semana' : 'Volume em kg feito por semana'}>
         {ticks.map((t) => (
           <g key={t}>
             <line x1={M.e} x2={W - M.d} y1={y(t)} y2={y(t)} className="stroke-slate-800" strokeWidth={1} />

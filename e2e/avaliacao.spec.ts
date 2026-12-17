@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
-import { criarAluno, criarCoach, criarMeso, criarRegistro, gravarDoc, hojeSaoPaulo, limparEmuladores } from './seed'
+import { atualizarCampos, criarAluno, criarCoach, criarMeso, criarRegistro, gravarDoc, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
 
 const COACH = { nome: 'Victor', email: 'victor.av-e2e@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Carla Aluna', email: 'carla.av-e2e@teste.com', senha: 'senha123' }
@@ -160,6 +160,16 @@ test('coach lança, libera e recolhe; o aluno vê a evolução', async ({ browse
   await cartao.click()
   await expect(aluno.getByRole('heading', { name: `Avaliação de ${dataBR(hojeSaoPaulo())}` })).toBeVisible()
   await expect(aluno.getByText(/78 kg/)).toHaveCount(0)
+
+  // Reabrir a 1ª (altura 180) e só atualizar não troca a altura atual do perfil pela histórica.
+  await atualizarCampos(`usuarios/${alunoId}`, { alturaCm: 182 })
+  await coach.goto(`/#/aluno/${alunoId}/avaliacoes`)
+  await coach.getByRole('link', { name: new RegExp(dataBR(hojeSaoPaulo())) }).click()
+  await expect(campo(coach, 'Altura (cm)')).toHaveValue('180')
+  await coach.getByRole('button', { name: 'Atualizar' }).click()
+  await expect(coach.getByRole('status')).toHaveText('Avaliação atualizada.')
+  const perfilDepois = ((await lerDoc(`usuarios/${alunoId}`))!.fields ?? {}) as Record<string, any>
+  expect(Number(perfilDepois.alturaCm?.integerValue ?? perfilDepois.alturaCm?.doubleValue)).toBe(182)
 })
 
 test('treinos entre duas avaliações viram um cartão do segmento com a carga', async ({ page }) => {

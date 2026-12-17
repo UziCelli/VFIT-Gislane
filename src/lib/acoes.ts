@@ -335,7 +335,13 @@ export async function darAcessoAoApp(idPresencial: string, a: { email: string; p
     uid = await criarConta(a.email)
     await updateDoc(antigo, { migradoPara: uid })
   }
-  await setDoc(doc(db, 'usuarios', uid), { ...perfilApp(p.nome, a.email, a.pagoAte), criadoEm: p.criadoEm ?? serverTimestamp() })
+  // Nascimento e altura vão junto: as avaliações só guardam a idade, então perder o nascimento seria definitivo.
+  await setDoc(doc(db, 'usuarios', uid), {
+    ...perfilApp(p.nome, a.email, a.pagoAte),
+    ...(p.nascimento ? { nascimento: p.nascimento } : {}),
+    ...(p.alturaCm != null ? { alturaCm: p.alturaCm } : {}),
+    criadoEm: p.criadoEm ?? serverTimestamp(),
+  })
   for (const col of ['mesos', 'registros', 'relatorios', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'midias']) {
     // Do servidor (nunca do cache): offline dá erro antes de apagar o perfil antigo.
     const docs = (await getDocsFromServer(query(collection(db, col), where('alunoId', '==', idPresencial)))).docs

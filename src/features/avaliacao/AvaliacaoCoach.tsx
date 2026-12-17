@@ -79,7 +79,7 @@ function Editor({ uid, id, aluno, ficha, outras, dados }: { uid: string; id: str
   const cargas = useMemo(() => historicoExercicios(dados.mesos, dados.registros), [dados.mesos, dados.registros])
   const dores = useDores(uid)
   const base = ficha ?? outras[0] // nova: sexo vem da avaliação mais recente; nascimento e altura, do perfil do aluno
-  const [v, setV] = useState<Textos>(() => ({
+  const [inicial] = useState<Textos>(() => ({
     data: ficha?.data ?? hoje(),
     sexo: base?.sexo ?? '',
     nascimento: aluno.nascimento ?? '',
@@ -94,6 +94,7 @@ function Editor({ uid, id, aluno, ficha, outras, dados }: { uid: string; id: str
       ...BIO.map((b) => ['b_' + b.id, txt(ficha?.bio[b.id])]),
     ]),
   }))
+  const [v, setV] = useState<Textos>(inicial)
   const [lipedema, setLipedema] = useState<Lipedema[]>(base?.lipedema ?? [])
   // 2ª medida de cada ponto (ETM): ligada se a avaliação já tem alguma, ou se a anterior usou.
   const [duplo, setDuplo] = useState(() => !!(base?.dobras2 || base?.perimetros2))
@@ -161,7 +162,9 @@ function Editor({ uid, id, aluno, ficha, outras, dados }: { uid: string; id: str
     // Nascimento e altura novos ou corrigidos viram o padrão do aluno nas próximas avaliações.
     const perfil = {
       ...(v.nascimento && v.nascimento !== aluno.nascimento ? { nascimento: v.nascimento } : {}),
-      ...(form.alturaCm != null && form.alturaCm !== aluno.alturaCm ? { alturaCm: form.alturaCm } : {}),
+      // Altura: só se o coach mudou o campo (ou o perfil ainda não tem). Reabrir uma avaliação antiga traz a altura daquela
+      // data; salvar só o comentário não pode trocar o padrão do aluno pela altura histórica.
+      ...(form.alturaCm != null && form.alturaCm !== aluno.alturaCm && (aluno.alturaCm == null || v.altura !== inicial.altura) ? { alturaCm: form.alturaCm } : {}),
     }
     rodar(Promise.all([salvarAvaliacao(id, form, lib), ...(Object.keys(perfil).length ? [salvarPerfilFisico(uid, perfil)] : [])]).then(() => undefined), ok)
     setLiberado(lib)

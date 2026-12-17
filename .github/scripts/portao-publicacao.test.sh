@@ -66,6 +66,10 @@ ci() { # verificar e2e1 e2e2 (status/conclusão; "rodando" = em andamento)
   outro='{"name":"verificar","status":"completed","conclusion":"success","app":{"slug":"outro-app"}}'
   # E2E_ANTIGO=<conclusão>: uma rodada mais antiga da parte 1 do e2e no mesmo commit (PR reaberta).
   [ -n "${E2E_ANTIGO:-}" ] && rascunho+=",{\"name\":\"e2e (1/2)\",\"status\":\"completed\",\"conclusion\":\"$E2E_ANTIGO\",\"started_at\":\"2026-12-16T23:10:00Z\",$gha}"
+  # E2E_CRU=<conclusão>@<hora>: um e2e com o nome cru da matriz (rodada parada antes de abrir a matriz).
+  if [ -n "${E2E_CRU:-}" ]; then
+    rascunho+=",{\"name\":\"e2e (\${{ matrix.parte }}/2)\",\"status\":\"completed\",\"conclusion\":\"${E2E_CRU%@*}\",\"started_at\":\"2026-12-16T${E2E_CRU#*@}:00Z\",$gha}"
+  fi
   if [ "${ORDEM:-}" = rascunho-primeiro ]; then echo "{\"check_runs\":[$rascunho,$itens,$outro]}"
   else echo "{\"check_runs\":[$itens,$rascunho,$outro]}"; fi
 }
@@ -79,6 +83,10 @@ caso segredos-falhou        para    failure "$main_ok"   "$seg_ok"    "$pr"     
 caso manual-sem-segredos    para    ""      "$main_ok"   "$seg_vazio" "$pr"     "$(ci success success success)"
 caso e2e-antigo-vermelho    publica success "$main_ok"   "$seg_ok"    "$pr"     "$(E2E_ANTIGO=failure ci success success success)"
 caso e2e-novo-vermelho      para    success "$main_ok"   "$seg_ok"    "$pr"     "$(E2E_ANTIGO=success ci success failure success)"
+caso e2e-cru-antigo-cancelado publica success "$main_ok" "$seg_ok" "$pr"  "$(E2E_CRU=cancelled@23:10 ci success success success)"
+caso e2e-cru-novo-cancelado  para    success "$main_ok"   "$seg_ok"    "$pr"     "$(E2E_CRU=cancelled@23:50 ci success success success)"
+caso e2e-cru-sozinho-pulado  publica success "$main_ok"   "$seg_ok"    "$pr"     "$(E2E_CRU=skipped@23:10 ci success - -)"
+caso e2e-cru-sozinho-cancelado para  success "$main_ok"   "$seg_ok"    "$pr"     "$(E2E_CRU=cancelled@23:10 ci success - -)"
 caso e2e-pendente           para    success "$main_ok"   "$seg_ok"    "$pr"     "$(ci success rodando success)"
 caso e2e-falhou             para    success "$main_ok"   "$seg_ok"    "$pr"     "$(ci success failure success)"
 caso e2e-cancelado          para    success "$main_ok"   "$seg_ok"    "$pr"     "$(ci success cancelled success)"

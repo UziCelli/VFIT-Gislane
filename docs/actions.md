@@ -29,7 +29,9 @@ conector. O passo "Portão" de cada job de `Publicar`
 teste de novo, que o commit ainda é a main, que a busca de segredos dele passou e
 que o CI da PR que o gerou terminou verde. Commit ultrapassado sai sem publicar e
 sem erro (a main mais nova publica). Teste pendente ou vermelho, ou commit sem PR,
-para com erro: com o CI verde, rode `Publicar` à mão. Teste do portão, à mão:
+para com erro: com o CI verde, rode `Publicar` à mão. Um e2e com o nome cru da matriz
+(rodada cancelada antes de abrir as partes) não conta quando uma rodada mais nova
+abriu as partes (17/12/2026, PR #475). Teste do portão, à mão:
 `bash .github/scripts/portao-publicacao.test.sh`. Como o job de `Publicar` pode
 terminar verde sem publicar (commit ultrapassado), o conector confere o passo que
 publica ("Publicar no Firebase"), não só o job.

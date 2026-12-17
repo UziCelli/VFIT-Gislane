@@ -3,7 +3,7 @@
 Demonstração geral no cartão, envio da execução pelo aluno, orientação falada do coach e marcações no vídeo.
 
 ## O que cada um vê
-- **Aluno (cartão do exercício):** "Ver demonstração" abaixo do nome (só se houver vídeo **No ar** na aba Vídeos). "Enviar minha execução" (grava pelo app ou galeria, até 60 s, sem som) com progresso, Cancelar e Retomar; depois "Vídeo enviado · Aguardando análise". "Orientação do coach" (selo "nova") com "Ligue o som" e, se o coach marcou, o vídeo do aluno com as marcações e os momentos marcados. A orientação mais recente do exercício aparece em todo treino que tiver o mesmo exercício.
+- **Aluno (cartão do exercício):** "Ver demonstração" abaixo do nome (só se houver vídeo **No ar** na aba Vídeos). "Enviar minha execução" (grava pelo app ou galeria, até 60 s; gravado pelo app sem som, da galeria com o som do arquivo) com progresso, Cancelar e Retomar; depois "Vídeo enviado · Aguardando análise". "Orientação do coach" (selo "nova") com "Ligue o som" e, se o coach marcou, o vídeo do aluno com as marcações e os momentos marcados. A orientação mais recente do exercício aparece em todo treino que tiver o mesmo exercício.
 - **Coach:** cartão "Execuções para analisar" no Início → `#/execucoes` (fila, mais antigas primeiro) → `#/execucao/:id`: assistir, pausar, caneta, ponto, borracha, desfazer, "Salvar marcações", "Gravar orientação" (até 90 s, com microfone). No presencial, "Enviar orientação" em qualquer cartão, mesmo sem envio do aluno.
 
 ## Onde fica cada coisa
@@ -40,6 +40,9 @@ Cancelar x concluir: a instância `Midia` decide. Depois de `completo`, o cancel
 - **Para não passar do grátis:** o Worker fica no plano Free (sem cartão, não há como cobrar). Se a conta Cloudflare um dia virar paga, revisar antes `TETO_TOTAL` e `RETENCAO_DIAS`.
 
 ## Ligar (só com autorização do Victor)
+
+**Ligado em 16/12/2026** com a autorização do Victor (#275): passos 0 a 2 feitos (Política 2026-12-16, novo aceite). A guarda de 7 dias da #275 vem depois.
+
 0. Atualizar a Política de Privacidade (vídeo do aluno guardado na Cloudflare por 60 dias) e decidir se pede novo aceite (`VERSAO_PRIVACIDADE`).
 1. `push/wrangler.toml`: `VIDEOS = "1"` (publica pelo `push.yml`).
 2. `.env.production` das marcas: `VITE_VIDEOS_PRIVADOS=1`.

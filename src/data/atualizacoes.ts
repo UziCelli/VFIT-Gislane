@@ -6,8 +6,8 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
-    id: '2026-12-16-videos-execucao', // #275; entra no ar com o Publicar desta PR (conferir data na publicação)
-    data: '2026-12-16',
+    id: '2026-12-16-videos-execucao', // #275
+    data: '2026-12-17',
     notas: [
       {
         publico: ['coach'],
@@ -23,7 +23,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
-    id: '2026-12-calc-v2-cartao', // #443, #444 (calculadora v2, #447); entra no ar com o próximo Publicar (acertar a data na publicação)
+    id: '2026-12-calc-v2-cartao', // #443, #444, #445 (calculadora v2, #447); entra no ar com o próximo Publicar (acertar a data na publicação)
     data: '2026-12-16',
     notas: [
       {
@@ -37,6 +37,12 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
         titulo: 'Músculo do exercício em destaque',
         texto: 'Antes do nome do exercício aparece um desenho do corpo com o músculo principal em laranja. Toque nele para ver o nome do músculo e os outros que também trabalham.',
         onde: 'Treino → qualquer exercício → desenho redondo antes do nome.',
+      },
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Calculadora de carga nova',
+        texto: 'A calculadora já abre com a série que você fez hoje. Escolha as reps nas setinhas e veja a carga, troque o implemento quando há dados ou veja as anilhas desenhadas na barra. O botão Usar essa carga preenche a próxima série para você conferir.',
+        onde: 'Treino → exercício → ícone azul da calculadora.',
       },
     ],
   },

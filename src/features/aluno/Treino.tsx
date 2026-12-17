@@ -796,10 +796,18 @@ const CartaoExercicio = memo(function CartaoExercicio({
           {botoesDescanso}
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
             <RelatarDor icone uid={uid} exercicio={e.slot.nome.trim()} sessao={{ mesoId, semana, treino }} slots={{ [e.slot.nome.trim()]: e.slot.slotId }} />
-            {/* Calculadora de carga (#426): abre com a carga já anotada hoje. */}
+            {/* Calculadora de carga (#426, v2 #445): abre com a carga já anotada hoje. "Usar essa carga" preenche a
+                próxima série sem carga e sem OK, pelo mesmo caminho do campo; sem série livre (ou travado), não aparece. */}
             {calculadoraCabe(e.slot, { isometrico: iso, corpo }) && (() => {
-              const ref = referenciaInicial(dois ? colunasCargas.map((_, k) => celula(k).esq ?? null) : colunasCargas, colunasReps, e.reps, e.n)
-              return <BotaoCalculadora slot={e.slot} doisLados={dois} kgInicial={ref.kg} repsInicial={ref.reps} />
+              const cargasEsq = dois ? colunasCargas.map((_, k) => celula(k).esq ?? null) : colunasCargas
+              const ref = referenciaInicial(cargasEsq, colunasReps, e.reps, e.n)
+              const livre = travado ? undefined : Array.from({ length: e.n }, (_, k) => k).find((k) => colunasCargas[k] == null && ok[k] !== true) // pelo total: série antiga sem divisão de lados já tem carga
+              const aoUsar = livre == null ? undefined : (kg: number) => {
+                if (dois) registrarCargaLados(mesoId, uid, semana, treino, e.slot.slotId, livre, kg, kg, corpo)
+                else registrarCarga(mesoId, uid, semana, treino, e.slot.slotId, livre, Math.round((kg + corpo) * 100) / 100)
+                vivo.current.aoGravar(e.slot.nome, Math.round(((dois ? 2 * kg : kg) + corpo) * 100) / 100, e.slot.slotId)
+              }
+              return <BotaoCalculadora slot={e.slot} doisLados={dois} kgInicial={ref.kg} repsInicial={ref.reps} repsAlvo={e.reps[livre ?? 0] ?? null} aoUsar={aoUsar} />
             })()}
             <Botao aria-label="Som do cronômetro" className="min-w-11" onClick={() => descanso().alternarSom()}>
               {som ? <IcSino className="size-5" /> : <IcSinoMudo className="size-5" />}

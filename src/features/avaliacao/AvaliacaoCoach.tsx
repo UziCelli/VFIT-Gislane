@@ -129,8 +129,8 @@ function Editor({ uid, id, aluno, ficha, outras, dados }: { uid: string; id: str
     ]),
   }))
   const [lipedema, setLipedema] = useState<Lipedema[]>(base?.lipedema ?? [])
-  // 2ª medida de cada ponto (ETM): ligada se a avaliação já tem alguma, ou se a anterior usou.
-  const [duplo, setDuplo] = useState(() => !!(base?.dobras2 || base?.perimetros2))
+  // Medidas repetidas (2ª a 4ª): ligada se a avaliação já tem alguma, ou se a anterior usou (sem isso, salvar apagaria a 3ª/4ª).
+  const [duplo, setDuplo] = useState(() => !!(base?.dobras2 || base?.perimetros2 || base?.dobras3 || base?.perimetros3 || base?.dobras4 || base?.perimetros4))
   const [equacao, setEquacao] = useState<EquacaoId | ''>(ficha?.equacao ?? base?.equacao ?? '')
   const [existe, setExiste] = useState(!!ficha)
   const [liberado, setLiberado] = useState(!!ficha?.liberado)

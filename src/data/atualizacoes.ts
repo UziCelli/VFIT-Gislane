@@ -23,7 +23,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
-    id: '2026-12-calc-v2-cartao', // #443, #444, #445 (calculadora v2, #447); entra no ar com o próximo Publicar (acertar a data na publicação)
+    id: '2026-12-calc-v2-cartao', // #443, #444, #445, #446 (calculadora v2, #447); entra no ar com o próximo Publicar (acertar a data na publicação)
     data: '2026-12-16',
     notas: [
       {
@@ -43,6 +43,12 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
         titulo: 'Calculadora de carga nova',
         texto: 'A calculadora já abre com a série que você fez hoje. Escolha as reps nas setinhas e veja a carga, troque o implemento quando há dados ou veja as anilhas desenhadas na barra. O botão Usar essa carga preenche a próxima série para você conferir.',
         onde: 'Treino → exercício → ícone azul da calculadora.',
+      },
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Calculadora explica como funciona',
+        texto: 'Na primeira vez que você abre a calculadora, 3 telas rápidas mostram o que ela faz: outras reps, trocar o implemento e as anilhas. Depois, o ? no topo da calculadora mostra de novo.',
+        onde: 'Treino → exercício → ícone azul da calculadora → ?.',
       },
     ],
   },

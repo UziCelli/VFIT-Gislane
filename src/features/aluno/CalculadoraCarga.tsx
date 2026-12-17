@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ANILHAS_PADRAO, anilhasPorLado, barraPadrao, CARGA_MAX_BARRA, degrauDasSetas } from '../../engine'
 import { IcCalculadora } from '../../icones'
+import GuiaCalculadora, { guiaCalculadoraNaoVisto } from './GuiaCalculadora'
 import { baseDaTroca, estimarNaVariacao, estimarParaReps, fatorDaTroca, variacoesDoMovimento, type SlotCalculadora } from '../../lib/calculadoraCarga'
 import { Botao, campoBase, Modal } from '../../ui'
 
@@ -77,10 +78,12 @@ export interface PropsCalculadora {
   repsInicial: number | null
   repsAlvo?: number | null // reps prescritas: onde o ▼▲ começa
   aoUsar?: (kg: number) => void // "Usar essa carga"; sem isso (ex.: série travada), o botão não aparece
+  onboarding?: boolean // aluno (#446): na 1ª vez abre com as 3 telas de "Como funciona". O coach não vê sozinho.
 }
 
-export function Calculadora({ slot, doisLados, kgInicial, repsInicial, repsAlvo, aoUsar, aoFechar }: PropsCalculadora & { aoFechar: () => void }) {
+export function Calculadora({ slot, doisLados, kgInicial, repsInicial, repsAlvo, aoUsar, aoFechar, guiaInicial = false }: Omit<PropsCalculadora, 'onboarding'> & { aoFechar: () => void; guiaInicial?: boolean }) {
   const id = useId()
+  const [guia, setGuia] = useState(guiaInicial)
   const unidade = doisLados ? 'kg por lado' : 'kg'
   const [kgT, setKgT] = useState(textoDe(kgInicial))
   const [repsT, setRepsT] = useState(textoDe(repsInicial))
@@ -124,9 +127,21 @@ export function Calculadora({ slot, doisLados, kgInicial, repsInicial, repsAlvo,
 
   return (
     <Modal rotulo="Calcular carga" aoFechar={aoFechar}>
+      {guia ? (
+        <div className="flex flex-col gap-3">
+          <h2 className="text-lg font-bold">Como funciona a calculadora</h2>
+          <GuiaCalculadora aoTerminar={() => setGuia(false)} />
+        </div>
+      ) : (
       <div data-calculadora-carga className="flex flex-col gap-3.5">
         <div>
-          <h2 className="text-lg font-bold">Calcular carga</h2>
+          <div className="flex items-start justify-between gap-2">
+            <h2 className="text-lg font-bold">Calcular carga</h2>
+            <button type="button" aria-label="Como funciona" title="Como funciona" onClick={() => setGuia(true)}
+              className="-mt-1.5 grid size-11 shrink-0 place-items-center rounded-full text-base font-extrabold text-marca-300">
+              <span aria-hidden className="grid size-7 place-items-center rounded-full border-2 border-current">?</span>
+            </button>
+          </div>
           <p className="mt-0.5 break-words text-sm text-slate-400">
             {slot.nome}
             {!editandoRef && positivo(kg) && <> · hoje {fmt(kg)} {unidade}{positivo(reps) ? ` × ${fmt(reps)}` : ''}</>}
@@ -232,20 +247,22 @@ export function Calculadora({ slot, doisLados, kgInicial, repsInicial, repsAlvo,
         <p className="text-center text-xs text-slate-400">Estimativa. Você confirma a carga na série.</p>
         <Botao tipo="fantasma" className="w-full" onClick={aoFechar}>Fechar</Botao>
       </div>
+      )}
     </Modal>
   )
 }
 
 // Botão do cartão do exercício que abre a calculadora. Estado só deste cartão (#237: abrir não redesenha os outros).
 // Só o ícone, na cor da marca (#443): é a ação de destaque da linha de ícones; o nome acessível diz o exercício.
-export default function BotaoCalculadora(props: PropsCalculadora) {
+export default function BotaoCalculadora({ onboarding = false, ...props }: PropsCalculadora) {
   const [aberta, setAberta] = useState(false)
+  const [guia, setGuia] = useState(false)
   return (
     <>
-      <Botao tipo="primario" className="inline-flex min-h-11 min-w-11 items-center justify-center !px-0" aria-haspopup="dialog" aria-label={`Calcular carga: ${props.slot.nome}`} title="Calcular carga" onClick={() => setAberta(true)}>
+      <Botao tipo="primario" className="inline-flex min-h-11 min-w-11 items-center justify-center !px-0" aria-haspopup="dialog" aria-label={`Calcular carga: ${props.slot.nome}`} title="Calcular carga" onClick={() => { setGuia(onboarding && guiaCalculadoraNaoVisto()); setAberta(true) }}>
         <IcCalculadora className="size-5" />
       </Botao>
-      {aberta && <Calculadora {...props} aoFechar={() => setAberta(false)} />}
+      {aberta && <Calculadora {...props} guiaInicial={guia} aoFechar={() => setAberta(false)} />}
     </>
   )
 }

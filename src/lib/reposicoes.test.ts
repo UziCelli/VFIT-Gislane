@@ -248,7 +248,7 @@ describe('aulasDoAluno com desmarcações e reposições', () => {
       const desde = t(0, 0)
       expect(reposicoesPorVir([d(t(1, 18))], [r(ID1, t(17, 18))], desde, agora)).toEqual([t(17, 18)]) // reposição marcada para depois
       expect(reposicoesPorVir([d(t(12, 18))], [], desde, agora)).toEqual([t(12, 18)]) // desmarcada futura, ainda sem reposição
-      expect(reposicoesPorVir([d(t(1, 18))], [], desde, agora)).toEqual([]) // perdida no passado: a vaga já foi contada como feita
+      expect(reposicoesPorVir([d(t(1, 18))], [], desde, agora)).toEqual([t(1, 18)]) // perdida no passado, crédito ainda por marcar: bloqueia (marcar depois da troca duplicaria a vaga)
       expect(reposicoesPorVir([d(t(1, 18))], [r(ID1, t(2, 18))], desde, agora)).toEqual([]) // reposição já aconteceu
       expect(reposicoesPorVir([dLeg(t(1, 18))], [r(ID1, t(17, 18))], desde, agora)).toEqual([]) // legada
       expect(reposicoesPorVir([d(t(1, 18))], [r(ID1, t(17, 18))], t(5, 0), agora)).toEqual([]) // origem antes do pacote

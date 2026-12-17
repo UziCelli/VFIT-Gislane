@@ -117,7 +117,7 @@ const legada = (d: Desmarcacao) => d.criadaEm !== undefined && d.criadaEm < POLI
 // Instantes das aulas que não contam no pacote: só as desmarcadas `repoe` anteriores à política nova (o pacote delas se estende uma aula).
 export const instantesQueNaoContam = (desm: Desmarcacao[]) => desm.filter((d) => d.tipo === 'repoe' && legada(d)).map((d) => d.em)
 // Reposição por vir de um pacote em andamento (política nova): desmarcação `repoe` de dentro do pacote (origem >= `pacoteDesde`) cuja reposição está
-// marcada para depois de `agora`, ou que ainda espera reposição com a aula original no futuro. Devolve o instante de cada uma (a reposição, ou a aula
+// marcada para depois de `agora`, ou que ainda espera reposição com a aula original no futuro. Devolve o instante de cada uma (a reposição, ou a aula Inclui crédito de aula já passada ainda sem reposição.
 // original se ainda não foi reposta), em ordem. Trocar os horários fixos recomeça a contagem do pacote em `agora` e não tem como guardar essas vagas
 // sem contar duas vezes (a contagem `feitas` não diz de onde veio cada unidade): o app pede para esperar a reposição ou cancelá-la antes.
 export function reposicoesPorVir(desm: Desmarcacao[], repos: Reposicao[], pacoteDesde: number, agora: number): number[] {
@@ -126,8 +126,9 @@ export function reposicoesPorVir(desm: Desmarcacao[], repos: Reposicao[], pacote
   for (const d of desm) {
     if (d.tipo !== 'repoe' || legada(d) || d.em < pacoteDesde) continue
     const rep = porId.get(d.id)
-    const quando = rep ?? d.em
-    if (quando >= agora) r.push(quando)
+    // Crédito sem reposição conta mesmo com a aula original já passada: ele ainda pode ser marcado depois da troca e a vaga não seria descontada.
+    if (rep === undefined) r.push(d.em)
+    else if (rep >= agora) r.push(rep)
   }
   return r.sort((x, y) => x - y)
 }

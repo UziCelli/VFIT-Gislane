@@ -79,7 +79,7 @@ export default function EditorFixos({ alunoId, nome, plano, pacote, onFechar, on
     const agora = Date.now()
     // Pacote com reposição por vir: recomeçar a contagem agora perderia a vaga dela (ou contaria duas vezes). Espera a reposição ou cancela antes.
     const porVir = pacote && plano?.tipo === 'pacote' ? reposicoesPorVir(desm.dados, repos.dados, pacote.desde, agora) : []
-    if (porVir.length > 0) return setErro(`${nome} tem ${porVir.length === 1 ? 'uma reposição por vir' : `${porVir.length} reposições por vir`} (${rotuloAula(porVir[0])}). Troque os horários depois dela ou cancele a reposição antes.`)
+    if (porVir.length > 0) return setErro(`${nome} tem ${porVir.length === 1 ? 'uma reposição pendente' : `${porVir.length} reposições pendentes`} (${rotuloAula(porVir[0])}). Troque os horários depois dela ou cancele a reposição antes.`)
     const c = remarcacoesEmConflito(sel ?? [], rem.dados, agora)
     const apagadas = new Set(c.map((r) => r.id))
     const antes = aulasDoAluno(plano ?? null, atuais.dados, rem.dados, pacote, agora, SEMANAS_SIMULACAO, desm.dados, repos.dados).fixas

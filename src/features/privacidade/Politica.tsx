@@ -34,7 +34,7 @@ export default function Politica() {
         <Logo className="h-10 text-white" />
         Política de Privacidade
       </h1>
-      <p className="text-center text-xs text-slate-500">Versão vigente: 16/12/2026 (vídeos de execução)</p>
+      <p className="text-center text-xs text-slate-500">Versão vigente: 17/12/2026 (cópia de recuperação dos vídeos)</p>
       <Secao n={1} titulo="Quem cuida dos seus dados">
         <p>
           {marca.responsavel.nome}, personal trainer (CREF {marca.responsavel.cref}), é {marca.responsavel.papel} pelos dados do app {marca.nome}. Contato:{' '}
@@ -125,7 +125,8 @@ export default function Politica() {
           <li>Enquanto você for aluno.</li>
           <li>
             Se você pedir a exclusão, apagamos tudo (perfil, login, treinos, cargas, anotações, cardio, avaliações físicas, anamneses, orientações Físio e seus relatos/liberações, opiniões enviadas com nome, reports do beta, vídeos de execução e orientações do coach e registros de erro) em até 24 horas,
-            inclusive das cópias de segurança.
+            inclusive das nossas cópias de segurança. Os vídeos de execução e as orientações saem do app nessa mesma limpeza, mas o serviço que guarda os
+            arquivos (Cloudflare) mantém uma cópia interna de recuperação por até 30 dias, que não usamos e que depois é apagada sozinha.
           </li>
           <li>Registros de erro e cópias de segurança são apagados sozinhos após 30 dias.</li>
           <li>Vídeos de execução e orientações: apagados sozinhos 60 dias depois do envio. As marcações e o histórico continuam no app.</li>

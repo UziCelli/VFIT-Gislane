@@ -183,6 +183,7 @@ export interface RegistroDoc {
   rir?: CargasDoc // repetições que ainda faria no fim da série (0, 1, 2 ou 3 = 3 ou mais), mesmo formato das cargas
   pc?: Record<string, number> // peso do corpo somado por exercício (slotId -> kg; 0 = desligado)
   ok?: Record<string, Record<string, boolean | null>> // séries confirmadas (#370): ok.<slotId>.sN = true
+  unidades?: Record<string, unknown> // kg ou lb escolhido pelo aluno no exercício (#450): slotId -> 'lb' | 'kg'. A carga fica em kg
   realizado?: boolean
 }
 

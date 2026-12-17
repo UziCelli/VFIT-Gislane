@@ -3,6 +3,7 @@ import type { AlvoDica, Degrau, DicaCarga } from '../../../engine'
 import { dicaDaSugestao, kgDaDica, mesmaDica } from '../../../lib/dicaCarga'
 import type { SugestaoDoExercicio } from '../../../lib/sugestaoCarga'
 import LoadInput from './LoadInput'
+import type { Unidade } from '../../../lib/unidade'
 
 // Sugestão de carga de um exercício na semana do coach (#425). Só em semana que não é passada. O coach toca "Usar" ou
 // ajusta com as setas, e isso vira uma DICA para o aluno ("Coach sugeriu X kg"). Regra firme do Celli: a carga é do
@@ -21,7 +22,9 @@ export default function SugestaoCarga({
   alvo,
   passo,
   onSalvar,
+  unidade = 'kg',
 }: {
+  unidade?: Unidade // #450: a dica é gravada em kg; o coach vê e digita em lb se escolheu
   nome: string
   resultado: SugestaoDoExercicio | null // null: sem treino anotado para comparar (ou exercício sem sugestão)
   dica: DicaCarga | null // já gravada para o aluno
@@ -43,7 +46,7 @@ export default function SugestaoCarga({
     const kg = atual.map((x, i) => (i === k ? v : x))
     onSalvar({ kg, aceitou: !!sugerida && mesmaDica(kg, sugerida.kg), ...alvo })
   }
-  const usar = sugerida && (new Set(sugerida.kg).size === 1 ? `Usar ${kgDaDica(sugerida.kg.slice(0, 1), false)}` : 'Usar a sugestão')
+  const usar = sugerida && (new Set(sugerida.kg).size === 1 ? `Usar ${kgDaDica(sugerida.kg.slice(0, 1), false, unidade)}` : 'Usar a sugestão')
 
   return (
     <div data-sugestao-carga className="mt-2 rounded-lg bg-slate-950/40 p-2">
@@ -55,17 +58,17 @@ export default function SugestaoCarga({
       )}
       {dica && !ajustando && (
         <p data-dica-coach className="mt-1 text-sm font-semibold text-marca-300">
-          Dica para o aluno: {kgDaDica(dica.kg, dois)}
+          Dica para o aluno: {kgDaDica(dica.kg, dois, unidade)}
         </p>
       )}
       {ajustando ? (
         <div className="mt-2">
-          <p className="text-xs text-slate-400">Dica por série{dois ? ' (kg em cada lado)' : ''}: grava ao sair do campo.</p>
+          <p className="text-xs text-slate-400">Dica por série{dois ? ` (${unidade} em cada lado)` : ''}: grava ao sair do campo.</p>
           <div className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
             {atual.map((kg, k) => (
               <label key={k} className="text-center">
                 <span className="text-xs font-semibold text-slate-400">S{k + 1}</span>
-                <LoadInput className="w-full" passo={passo} ariaLabel={`${nome}, S${k + 1}, dica de carga em kg`} valor={kg} onSalvar={gravarSerie(k)} />
+                <LoadInput className="w-full" unidade={unidade} passo={passo} ariaLabel={`${nome}, S${k + 1}, dica de carga em ${unidade}`} valor={kg} onSalvar={gravarSerie(k)} />
               </label>
             ))}
           </div>

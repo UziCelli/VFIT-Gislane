@@ -152,7 +152,7 @@ test('cadastro manual: do catálogo ao treino do aluno, com "Por lado" preservad
     await pa.getByRole('button', { name: /Treino 1/ }).click()
     await pa.getByRole('button', { name: 'Iniciar treino' }).click()
     const cartao = pa.locator('.rounded-xl.border').filter({ hasText: NOVO })
-    await expect(cartao.getByText(/kg de cada lado/)).toBeVisible()
+    await expect(cartao.getByText(/carga de cada lado/)).toBeVisible()
     await expect(pilulas(cartao)).toContainText('Halteres') // o aluno não lê exerciciosProprios: vem do resumo do slot
     await cartao.scrollIntoViewIfNeeded()
     await print(pa, '4-treino-aluno')

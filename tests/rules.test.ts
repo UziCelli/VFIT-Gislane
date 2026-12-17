@@ -557,6 +557,9 @@ describe('registros', () => {
       await assertFails(criar({ ...registro('ana', 2, 1), rir: 2 }));
       await assertFails(criar({ ...registro('ana', 2, 1), rir: 'x' }));
     });
+    it('permite unidades (kg ou lb da tela, #450)', () =>
+      assertSucceeds(criar({ ...registro('ana', 2, 1), cargas: { rosca: { s1: 22.68 } }, unidades: { rosca: 'lb' } })));
+    it('nega unidades que não é mapa', () => assertFails(criar({ ...registro('ana', 2, 1), unidades: 'lb' })));
     it('nega lados que não é mapa', async () => {
       await assertFails(criar({ ...registro('ana', 2, 1), lados: 6 }));
       await assertFails(criar({ ...registro('ana', 2, 1), lados: 'x' }));

@@ -12,6 +12,7 @@ import { Aviso, Botao, Campo, Cartao, Msg, Pagina } from '../../ui'
 import { IcCheck } from '../../icones'
 import ChavesAvisos from './ChavesAvisos'
 import ChaveEstimativaRm from './ChaveEstimativaRm'
+import ChaveCargasLb from './ChaveCargasLb'
 import SobreApp from './SobreApp'
 import { permissao } from '../aluno/AvisoNotificacoes'
 import { AVISOS_COACH, AVISOS_VIDEO_COACH, inscreverAvisos } from '../../lib/push'
@@ -251,6 +252,9 @@ export default function MinhaConta({ uid, email, abrirTutorial }: { uid: string;
         {perfil?.papel === 'coach' && !carregando && (
           <Cartao>
             <ChaveEstimativaRm uid={uid} ligada={perfil.estimativaRm === true} falhou={() => setErro('Não deu para salvar. Tente de novo.')} />
+            <div className="mt-4 border-t border-slate-800 pt-4">
+              <ChaveCargasLb uid={uid} ligada={perfil.cargasEmLb === true} falhou={() => setErro('Não deu para salvar. Tente de novo.')} />
+            </div>
           </Cartao>
         )}
         {perfil?.papel === 'coach' && !carregando && <NotificacoesCoach />}

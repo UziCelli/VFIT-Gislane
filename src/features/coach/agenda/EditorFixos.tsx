@@ -54,7 +54,7 @@ export default function EditorFixos({ alunoId, nome, plano, pacote, onFechar, on
     if (!pacote || !total) return undefined
     // Reposição da política nova ainda por vir ocupa uma vaga do pacote: sem somá-la, os fixos novos projetariam uma aula a mais.
     const feitas = feitasDoPacote(atuais.dados, rem.dados, pacote, total, agora, instantesQueNaoContam(desm.dados), reposicoesQueSubstituem(desm.dados, repos.dados))
-    return { feitas: Math.min(total, feitas + vagasReservadas(desm.dados, repos.dados, pacote.desde, agora)), desde: agora }
+    return { feitas: Math.min(total, feitas + vagasReservadas(desm.dados, repos.dados, pacote.desde, agora, sel ?? [])), desde: agora }
   }
   // Nome de quem já ocupa cada horário (só outros alunos), para o rótulo do painel.
   const ocupados = useMemo(() => {

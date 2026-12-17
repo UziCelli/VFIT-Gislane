@@ -252,20 +252,32 @@ describe('aulasDoAluno com desmarcações e reposições', () => {
       const b0 = { desde: t(1, 0), feitas: 0 }
       const feitas = feitasDoPacote(velhos, [], b0, 3, agora, instantesQueNaoContam(desm), reposicoesQueSubstituem(desm, rep))
       expect(feitas).toBe(1) // só a terça 15/12 foi consumida
-      expect(vagasReservadas(desm, rep, b0.desde, agora)).toBe(1)
+      expect(vagasReservadas(desm, rep, b0.desde, agora, novos)).toBe(1)
       const com = aulasDoAluno(pacote3, novos, [], { desde: agora, feitas: feitas + 1 }, agora, 4, desm, rep)
       expect(com.pacote?.restantes).toBe(1)
       expect(com.futuras.length).toBe(2) // 1 quarta + a reposição; mais 2 consumidas/reservadas = 3 no total
       const sem = aulasDoAluno(pacote3, novos, [], { desde: agora, feitas }, agora, 4, desm, rep) // sem reservar: era o erro
       expect(sem.futuras.length).toBe(3)
     })
+    it('trocar só um dos fixos: a vaga que continua nos fixos novos não é descontada duas vezes', () => {
+      // Pacote de 3 desde seg 21/12 (t(14,0)), ter e qui 18h; a terça 22/12 foi reposta na quarta 23/12; troca quinta -> sexta, mantendo a terça.
+      const agora = t(14, 10)
+      const velhos: Horario[] = [{ dia: 2, hora: '18:00' }, { dia: 4, hora: '18:00' }], novos: Horario[] = [{ dia: 2, hora: '18:00' }, { dia: 5, hora: '18:00' }]
+      const desm = [d(t(15, 18))], rep = [r(ID1, t(16, 18))]
+      const b0 = { desde: t(14, 0), feitas: 0 }
+      const feitas = feitasDoPacote(velhos, [], b0, 3, agora, instantesQueNaoContam(desm), reposicoesQueSubstituem(desm, rep))
+      expect(feitas).toBe(0)
+      expect(vagasReservadas(desm, rep, b0.desde, agora, novos)).toBe(0) // a terça segue nos fixos: já está na projeção
+      const x = aulasDoAluno(pacote3, novos, [], { desde: agora, feitas }, agora, 4, desm, rep)
+      expect(x.futuras.length).toBe(3) // reposição (qua 23) + qui->sex 25 + ter 29: todas as 3 contratadas
+    })
     it('vagasReservadas: pendente com origem passada já foi contada; reposição já feita e legada não reservam', () => {
       const agora = t(10, 10)
-      expect(vagasReservadas([d(t(1, 18))], [], t(0, 0), agora)).toBe(0) // pendente, origem passada: já conta como feita
-      expect(vagasReservadas([d(t(12, 18))], [], t(0, 0), agora)).toBe(1) // pendente, origem futura
-      expect(vagasReservadas([d(t(1, 18))], [r(ID1, t(2, 18))], t(0, 0), agora)).toBe(0) // reposição já passou
-      expect(vagasReservadas([dLeg(t(1, 18))], [r(ID1, t(17, 18))], t(0, 0), agora)).toBe(0) // legada
-      expect(vagasReservadas([d(t(1, 18))], [r(ID1, t(17, 18))], t(5, 0), agora)).toBe(0) // origem antes do pacote
+      expect(vagasReservadas([d(t(1, 18))], [], t(0, 0), agora, [])).toBe(0) // pendente, origem passada: já conta como feita
+      expect(vagasReservadas([d(t(12, 18))], [], t(0, 0), agora, [])).toBe(1) // pendente, origem futura
+      expect(vagasReservadas([d(t(1, 18))], [r(ID1, t(2, 18))], t(0, 0), agora, [])).toBe(0) // reposição já passou
+      expect(vagasReservadas([dLeg(t(1, 18))], [r(ID1, t(17, 18))], t(0, 0), agora, [])).toBe(0) // legada
+      expect(vagasReservadas([d(t(1, 18))], [r(ID1, t(17, 18))], t(5, 0), agora, [])).toBe(0) // origem antes do pacote
     })
     it('reposicoesQueSubstituem ignora a desmarcação legada (não recalcula pacotes antigos)', () => {
       expect([...reposicoesQueSubstituem([d(t(2, 7))], [r(ID1, t(1, 18))])]).toEqual([[t(2, 7), t(1, 18)]])

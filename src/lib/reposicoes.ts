@@ -1,7 +1,7 @@
 // Reposições de aulas (docs/plano-demo-planos-agenda.md, fase 6). Funções puras; a gravação fica em acoes.ts.
 // desmarcacoes/{alunoId}_{AAAA-MM}_{n} = { alunoId, em, tipo, criadaEm }: `em` = instante da aula fixa original (a origem, `deEm`, se a aula foi remarcada), `AAAA-MM` = mês de SP de `em`.
 // reposicoes/{mesmo id} = { alunoId, em, criadaEm }: `em` = horário da reposição. Horário sempre de São Paulo (UTC−03:00 fixo).
-import { comAntecedencia, instanteNaSemana, mesmoHorario, segundaSP, sobrepoe, type Aula, type Horario } from './aulas'
+import { comAntecedencia, horarioDe, instanteNaSemana, mesmoHorario, segundaSP, sobrepoe, type Aula, type Horario } from './aulas'
 import { mesDe, rotuloAvaliacao, type Agendamento } from './avaliacaoAgenda'
 
 // 'repoe' dá direito a reposição; 'cancelada' (coach cancelou, não repõe) e 'falta' não dão.
@@ -119,10 +119,13 @@ export const instantesQueNaoContam = (desm: Desmarcacao[]) => desm.filter((d) =>
 // Vagas do pacote que a política nova reserva para uma reposição e que o recomeço da contagem (trocar os fixos: `desde` = agora) perderia:
 // desmarcação `repoe` nova, de dentro do pacote (origem >= `pacoteDesde`), cuja reposição ainda não aconteceu (reposição marcada para depois de
 // `agora`) ou que ainda espera reposição com a aula original no futuro. Quem as soma às `feitas` que grava mantém o total do pacote.
-export function vagasReservadas(desm: Desmarcacao[], repos: Reposicao[], pacoteDesde: number, agora: number): number {
+// Só reserva a vaga que NÃO continua representada nos fixos novos: se a aula original cai na semana de `agora` ou depois e o horário dela
+// segue entre os `fixosNovos`, a projeção do pacote já a inclui (trocada pela reposição), e somar de novo descontaria duas vezes.
+export function vagasReservadas(desm: Desmarcacao[], repos: Reposicao[], pacoteDesde: number, agora: number, fixosNovos: Horario[]): number {
   const porId = new Map(repos.map((r) => [r.id, r.em]))
   return desm.filter((d) => {
     if (d.tipo !== 'repoe' || legada(d) || d.em < pacoteDesde) return false
+    if (segundaSP(d.em) >= segundaSP(agora) && fixosNovos.some((f) => mesmoHorario(f, horarioDe(d.em)))) return false
     const rep = porId.get(d.id)
     return rep === undefined ? d.em >= agora : rep >= agora
   }).length

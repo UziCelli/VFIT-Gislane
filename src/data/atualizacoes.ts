@@ -18,6 +18,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: '2026-12-17-tour-novidades', // #461-#463 (tour das novidades, #460)
+    data: '2026-12-17',
+    notas: [
+      {
+        publico: ['aluno'],
+        titulo: 'Novidades em 1 minuto',
+        texto: 'Ao abrir o app, um tour rápido mostra o que mudou e você testa tocando. Ele aparece uma vez; para rever, abra Novidades do app.',
+        onde: 'Conta → Novidades do app.',
+      },
+    ],
+  },
+  {
     id: '2026-12-16-previa-2027', // #457 (PRs #464 e da tela)
     data: '2026-12-17',
     notas: [

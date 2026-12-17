@@ -14,7 +14,7 @@ test('política abre sem login', async ({ page }) => {
   await page.goto('/privacidade')
   await expect(page.getByRole('heading', { name: 'Política de Privacidade' })).toBeVisible()
   await expect(page.getByText(`CREF ${marca.responsavel.cref}`)).toBeVisible()
-  await expect(page.getByText('Versão vigente: 15/11/2026', { exact: false })).toBeVisible()
+  await expect(page.getByText('Versão vigente: 16/12/2026', { exact: false })).toBeVisible()
   await expect(page.getByText('Assistentes externos:', { exact: false })).toContainText('Claude (Anthropic) ou ChatGPT (OpenAI)')
   const assistentes = page.getByText('Assistentes externos:', { exact: false })
   if (marca.id === 'vfit') {

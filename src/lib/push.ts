@@ -339,14 +339,15 @@ export const definirPublico = (publico: Publico, piloto: string[]): Promise<Camp
 // as outras ações guardam só a escolha do aluno (nunca o conteúdo da resposta). null = não deu para confirmar:
 // quem chama NÃO mostra convite automático.
 export type AcaoConvite = 'ver' | 'abordar' | 'respondeu' | 'pausar' | 'agora-nao' | 'nao-convidar' | 'reativar'
-export type RespostaConvite = { pode: boolean; nova: boolean; recusou: boolean; pausado: boolean }
+// `campanha`: só no 'ver' (campanha ligada e aluno no público); Worker antigo não manda = desligada.
+export type RespostaConvite = { pode: boolean; nova: boolean; recusou: boolean; pausado: boolean; campanha?: boolean }
 export async function pedirConvite(acao: AcaoConvite): Promise<RespostaConvite | null> {
   if (!BASE) return null
   try {
     const r = await chamar(BASE, '/convite', { acao })
     if (!r?.ok) return null
     const j = (await r.json()) as Record<string, unknown>
-    return { pode: j.pode === true, nova: j.nova === true, recusou: j.recusou === true, pausado: j.pausado === true }
+    return { pode: j.pode === true, nova: j.nova === true, recusou: j.recusou === true, pausado: j.pausado === true, campanha: j.campanha === true }
   } catch {
     return null
   }

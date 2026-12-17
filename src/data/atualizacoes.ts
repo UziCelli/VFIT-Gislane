@@ -18,6 +18,34 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: '2026-12-16-previa-2027', // #457 (PRs #464 e da tela)
+    data: '2026-12-17',
+    notas: [
+      {
+        publico: ['aluno'],
+        titulo: 'Uma prévia de 2027',
+        texto: 'No Início, toque em Uma prévia de 2027 para ver duas ideias para o app no ano que vem: um Início mais direto e um treino com um exercício por vez. São imagens de exemplo, ainda em desenvolvimento.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-16-videos-execucao', // #275
+    data: '2026-12-17',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Vídeos de execução dos alunos',
+        texto: 'Os alunos já podem enviar o vídeo da execução de um exercício. Você assiste, marca no vídeo e grava uma orientação com a sua voz. Cada vídeo fica guardado por 60 dias.',
+        onde: 'Início → Execuções para analisar.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Envie o vídeo da sua execução',
+        texto: 'No exercício, toque em Enviar minha execução (até 60 segundos; gravado aqui vai sem som, da galeria vai com o som do vídeo). Só você e o seu coach assistem, e a orientação dele aparece no mesmo exercício.',
+      },
+    ],
+  },
+  {
     id: '2026-12-calc-v2-cartao', // #443, #444, #445, #446, #450 (calculadora v2, #447); entra no ar com o próximo Publicar (acertar a data na publicação)
     data: '2026-12-16',
     notas: [

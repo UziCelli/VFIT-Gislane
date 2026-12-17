@@ -295,6 +295,13 @@ describe('conflitosDaMudanca (regra única: aulas antes x depois)', () => {
     expect(conf(sim(pac(1), fx, [], b0), sim(pac(1), fx, [], { desde: quarta9, feitas: 0 }), [], [av(qui)])).toMatchObject([{ aula: qui }]) // renovar
     expect(conf(sim(pac(1), fx, [], b0), sim(pac(1), fx, [], b0), [], [av(qui)])).toEqual([]) // nada mudou
   })
+  it('repor uma aula passada de pacote: a reposição nova não pode cair na aula que o pacote ganha no fim', () => {
+    const desmTer: Desmarcacao = { id: 'ana_2026-12_1', alunoId: 'ana', em: ter, tipo: 'repoe' }
+    const antes = sim(pac(1), fx, [], b0)
+    const depois = sim(pac(1), fx, [], b0, [desmTer]) // a terça deixa de contar: a quinta entra no pacote
+    expect(conf(antes, depois, [r('nova', qui + 30 * 60_000)], [])).toMatchObject([{ tipo: 'reposicao', aula: qui }])
+    expect(conf(antes, depois, [r('nova', sex)], [])).toEqual([])
+  })
   it('aumentar o pacote reativa a quinta; diminuir não cria aula', () => {
     expect(conf(sim(pac(1), fx, [], b0), sim(pac(2), fx, [], b0), [], [av(qui)])).toMatchObject([{ tipo: 'avaliacao', aula: qui }])
     expect(textoPacoteMaior('Ana', { tipo: 'avaliacao', em: qui, aula: qui })).toContain('Aumentar o pacote criaria aula de Ana em')

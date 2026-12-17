@@ -111,13 +111,14 @@ export default function Agenda() {
 
   // `ignorarId` = a marcação antiga que a nova substitui.
   // Estender o pacote com uma "Desmarcou" (repoe) de `origemEm` cria uma aula no fim: devolve o conflito dela com avaliação ou reposição, se houver.
-  const conflitoDePacote = (alunoId: string, origemEm: number, ignorarId?: string) => {
+  const conflitoDePacote = (alunoId: string, origemEm: number, ignorarId?: string, novaReposicaoEm?: number) => {
     const perfilA = ativos.find((p) => p.id === alunoId)
     const planoA = planos.find((p) => p.id === perfilA?.planoId)
     const baseA = perfilA ? lerPacote(perfilA) : undefined
     const fx = fixos.dados.get(alunoId) ?? []
     const rm = remarcacoes.dados.filter((r) => r.alunoId === alunoId)
-    const rp = repos.dados.filter((r) => r.alunoId === alunoId)
+    // `novaReposicaoEm`: a reposição que será criada junto (não pode cair na aula que o pacote ganha no fim).
+    const rp = [...repos.dados.filter((r) => r.alunoId === alunoId), ...(novaReposicaoEm === undefined ? [] : [{ id: 'nova', alunoId, em: novaReposicaoEm }])]
     const todos = desm.dados.filter((x) => x.alunoId === alunoId)
     const sim = (d: Desmarcacao[]) => aulasDoAluno(planoA ?? null, fx, rm, baseA, agora, SEMANAS_SIMULACAO, d, rp).fixas
     const nova: Desmarcacao = { id: 'simulada', alunoId, em: origemEm, tipo: 'repoe' }
@@ -354,8 +355,8 @@ export default function Agenda() {
         const todos = desm.dados.filter((x) => x.alunoId === rAluno)
         const n = nDoCoach(todos, rAluno, mesDe(origemEm), 'repoe')
         if (n === null) return Promise.reject(new Error('sem-n'))
-        const pacote = conflitoDePacote(rAluno, origemEm)
-        if (pacote) return Promise.reject(Object.assign(new Error('pacote'), { texto: textoPacoteEstendido(pacote, 'coach') }))
+        const pacote = conflitoDePacote(rAluno, origemEm, undefined, em)
+        if (pacote) return Promise.reject(Object.assign(new Error('pacote'), { texto: pacote.em === em ? `Neste horário cairia a aula que o pacote ganha no fim (${rotuloAula(pacote.aula)}). Escolha outro horário.` : textoPacoteEstendido(pacote, 'coach') }))
         return reporAula(rAluno, n, origemEm, em)
       })()
       const erro = (e: unknown) => {

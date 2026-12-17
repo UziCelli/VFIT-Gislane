@@ -63,8 +63,9 @@ export default function Inicio({ nome }: { nome: string }) {
   const arquivados = useArquivados()
   const liberados = useLista<{ id: string }>(useMemo(() => query(collection(db, 'relatorios'), where('liberado', '==', true)), []))
   const corte = corteAvaliacoes(agora)
-  const avaliacoes = useLista<{ alunoId: string; data: string }>(useMemo(() => query(collection(db, 'avaliacoes'), where('data', '>=', corte)), [corte]))
-  const avaliacoesTodas = useLista<{ alunoId: string; data: string }>(useMemo(() => query(collection(db, 'avaliacoes')), [])) // qualquer idade: o alerta de atraso olha a última avaliação, por velha que seja
+  // Uma leitura só, de qualquer idade: o alerta de atraso olha a última avaliação, por velha que seja; as prioridades usam só as recentes.
+  const avaliacoesTodas = useLista<{ alunoId: string; data: string }>(useMemo(() => query(collection(db, 'avaliacoes')), []))
+  const avaliacoes = { ...avaliacoesTodas, dados: avaliacoesTodas.dados.filter((a) => a.data >= corte) }
   const agendamentos = useTodosAgendamentos()
   const [agendando, setAgendando] = useState<string | null>(null)
   const [verTodasAval, setVerTodasAval] = useState(false)

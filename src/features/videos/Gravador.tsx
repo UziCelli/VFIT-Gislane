@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { escolherTraseiraPrincipal, restricoesVideo, zoomUm } from '../../lib/camera'
 import { conferirArquivo, mimeOk, type Mime } from '../../lib/midias'
 import { Botao, Modal, useEscondido } from '../../ui'
 
@@ -9,6 +10,41 @@ export type Gravado = { arquivo: Blob; mime: Mime; duracaoS: number }
 const MIME_GRAVACAO = ['video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm']
 const tipoGravacao = () => (typeof MediaRecorder === 'undefined' ? undefined : MIME_GRAVACAO.find((t) => MediaRecorder.isTypeSupported(t)))
 const podeGravar = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && !!tipoGravacao()
+
+// Traseira principal (1x) já descoberta nesta abertura do app: as próximas gravações abrem direto nela.
+let traseiraPrincipal: string | undefined
+
+// Abre a câmera: traseira principal 1x (a não ser que peça a frontal), sem espelho. Depois da permissão os nomes
+// das câmeras aparecem; se "environment" caiu na ultra-angular ou numa câmera virtual, troca para a principal.
+async function abrirCamera(deFrente: boolean, comAudio: boolean): Promise<MediaStream> {
+  const md = navigator.mediaDevices
+  const abrir = (id?: string) => md.getUserMedia({ video: restricoesVideo(deFrente, id), audio: comAudio })
+  let s: MediaStream
+  try {
+    s = await abrir(deFrente ? undefined : traseiraPrincipal)
+  } catch (e) {
+    if (deFrente || !traseiraPrincipal) throw e
+    traseiraPrincipal = undefined // a câmera guardada sumiu: volta para "environment"
+    s = await abrir()
+  }
+  if (!deFrente) {
+    try {
+      const atual = s.getVideoTracks()[0]?.getSettings().deviceId
+      const id = escolherTraseiraPrincipal(await md.enumerateDevices())
+      if (id && id !== atual) {
+        s.getTracks().forEach((t) => t.stop())
+        s = await abrir(id)
+      }
+      if (id) traseiraPrincipal = id
+    } catch {
+      s = s.active ? s : await abrir()
+    }
+  }
+  const trilha = s.getVideoTracks()[0]
+  const zoom = deFrente ? undefined : zoomUm(trilha?.getCapabilities?.() as unknown as { zoom?: { min?: number; max?: number } } | undefined, trilha?.label)
+  if (trilha && zoom) await trilha.applyConstraints({ advanced: [{ zoom } as unknown as MediaTrackConstraintSet] }).catch(() => {})
+  return s
+}
 
 // Duração do arquivo escolhido (webm gravado às vezes diz Infinity: aí vale a duração medida na gravação).
 function duracaoDe(arquivo: Blob): Promise<number> {
@@ -32,7 +68,8 @@ export default function Gravador({ titulo, maxS, comAudio, dica, enviar, fechar 
   fechar: () => void
 }) {
   const [fase, setFase] = useState<'escolher' | 'gravando' | 'previa'>('escolher')
-  const [frente, setFrente] = useState(false) // câmera de trás por padrão (outra pessoa filma); "Trocar câmera" vira
+  const [frente, setFrente] = useState(false) // sempre começa na traseira 1x (outra pessoa filma); "Trocar câmera" vira
+  const [camera, setCamera] = useState(0) // muda a cada câmera aberta: liga a imagem no vídeo da tela
   const [seg, setSeg] = useState(0)
   const [erro, setErro] = useState('')
   const [gravado, setGravado] = useState<Gravado | null>(null)
@@ -68,10 +105,7 @@ export default function Gravador({ titulo, maxS, comAudio, dica, enviar, fechar 
     setErro('')
     try {
       pararCamera()
-      stream.current = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: deFrente ? 'user' : 'environment', width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 30 } },
-        audio: comAudio,
-      })
+      stream.current = await abrirCamera(deFrente, comAudio)
     } catch {
       return setErro(comAudio ? 'Libere a câmera e o microfone para gravar.' : 'Libere a câmera para gravar.')
     }
@@ -87,12 +121,19 @@ export default function Gravador({ titulo, maxS, comAudio, dica, enviar, fechar 
     rec.current = r
     setFase('gravando')
     setSeg(0)
-    requestAnimationFrame(() => {
-      if (ao.current) ao.current.srcObject = stream.current
-    })
+    setCamera((n) => n + 1)
     inicio.current = performance.now()
     r.start(1000)
   }
+
+  // Liga a câmera no vídeo da tela depois que ele existe (antes, na 1ª gravação o vídeo ainda não estava na tela e a
+  // imagem ficava preta até tocar em Trocar câmera). play() explícito: o iPhone às vezes não começa sozinho.
+  useEffect(() => {
+    const v = ao.current
+    if (fase !== 'gravando' || !v || !stream.current) return
+    if (v.srcObject !== stream.current) v.srcObject = stream.current
+    void v.play().catch(() => {})
+  }, [fase, camera])
 
   // Treino escondido (a pessoa saiu dele, que segue montado em segundo plano): para a gravação e desliga a câmera;
   // o vídeo fica na prévia para enviar na volta.
@@ -141,7 +182,7 @@ export default function Gravador({ titulo, maxS, comAudio, dica, enviar, fechar 
         {dica && fase === 'escolher' && <p className="text-sm text-slate-300">{dica}</p>}
         {fase === 'escolher' && (
           <div className="grid gap-2">
-            {podeGravar() && <Botao tipo="primario" onClick={() => void gravar()}>Gravar agora</Botao>}
+            {podeGravar() && <Botao tipo="primario" onClick={() => (setFrente(false), void gravar(false))}>Gravar agora</Botao>}
             <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-slate-600 bg-slate-800 px-4 text-base font-semibold text-slate-100">
               Escolher da galeria
               <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" onChange={(e) => {
@@ -155,7 +196,8 @@ export default function Gravador({ titulo, maxS, comAudio, dica, enviar, fechar 
         )}
         {fase === 'gravando' && (
           <div className="space-y-2">
-            <video ref={ao} autoPlay muted playsInline className="mx-auto max-h-[55vh] w-full rounded-xl bg-black object-contain" />
+            {/* Sem espelho: mostra a imagem como ela é (igual ao vídeo gravado). */}
+            <video ref={ao} autoPlay muted playsInline style={{ transform: 'none' }} className="mx-auto max-h-[55vh] w-full rounded-xl bg-black object-contain" />
             <div className="flex items-center justify-between text-sm">
               <span className="flex items-center gap-2 font-bold text-rose-300" role="timer"><span aria-hidden className="size-2.5 animate-pulse rounded-full bg-rose-400" /> Gravando · {seg} s de {maxS} s</span>
               <button type="button" onClick={trocarCamera} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-slate-300 ring-1 ring-slate-700">Trocar câmera</button>

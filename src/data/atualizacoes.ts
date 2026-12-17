@@ -6,6 +6,23 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-17-camera-bloqueada', // #483, PR #484 (566ac19), Publicar 50071996770: VFIT e Gislane
+    data: '2026-12-17',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Câmera ou microfone bloqueado: o app mostra como liberar',
+        texto: 'Se a câmera ou o microfone estiverem bloqueados no aparelho, o app agora mostra o passo a passo para liberar, com o botão Tentar de novo. Se só o microfone estiver bloqueado, dá para gravar a orientação sem som. Antes o botão não fazia nada.',
+        onde: 'Início → Execuções para analisar → abra um vídeo → Gravar orientação → Gravar agora.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Câmera bloqueada: o app mostra como liberar',
+        texto: 'Se a câmera estiver bloqueada no seu aparelho, o app agora mostra o passo a passo para liberar, com o botão Tentar de novo. Antes o botão não fazia nada.',
+      },
+    ],
+  },
+  {
     id: '2026-12-17-politica-copia-videos', // entra no ar com o Publicar desta PR (conferir data na publicação)
     data: '2026-12-17',
     notas: [

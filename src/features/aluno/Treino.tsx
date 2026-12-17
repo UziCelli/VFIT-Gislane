@@ -14,6 +14,7 @@ import CheckinFim from '../fisio/CheckinFim'
 import { dispensarNota, notaDispensada } from '../../lib/notasMetodo'
 import { seriesDoRotulo } from '../../lib/metodoSeries'
 import RelatarDor from '../fisio/RelatarDor'
+import IconeMusculo from './IconeMusculo'
 import ConteudoMetodo from '../fisio/ConteudoMetodo'
 import BotaoSinal from '../fisio/BotaoSinal'
 import { useOrientacoes } from '../fisio/useOrientacoes'
@@ -754,7 +755,11 @@ const CartaoExercicio = memo(function CartaoExercicio({
       {cabecaGrupo}
       <div className="mb-3 space-y-2.5">
         <div>
-          <div className="break-words text-base font-semibold leading-snug tracking-tight" data-treino-nome>{e.slot.nome}</div>
+          {/* #444: músculo principal antes do nome; fora do catálogo, só o nome. */}
+          <div className="flex items-center gap-3">
+            <IconeMusculo nome={e.slot.nome.trim()} />
+            <div className="min-w-0 break-words text-base font-semibold leading-snug tracking-tight" data-treino-nome>{e.slot.nome}</div>
+          </div>
           <PilulasExercicio nome={e.slot.nome} resumo={e.slot.resumo} className="mt-1.5" />
           {!maquinaOculta && <LinhaMaquina maquina={e.slot.maquina} className="mt-1.5" />}
           {demo && <Demonstracao nome={e.slot.nome.trim()} fonte={demo} />}

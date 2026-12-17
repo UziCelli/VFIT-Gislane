@@ -74,7 +74,8 @@ export function outroMes(ano: number, mes: number, n: number): { ano: number; me
 }
 
 type Linha = Omit<Compromisso, 'juntoCom' | 'mesmoHorarioQue'>
-const origem = (a: Aula) => (a.remarcada && a.deEm !== undefined ? a.deEm : a.inicio)
+// Instante da aula fixa de origem (o `deEm`, se foi remarcada): é o que a desmarcação guarda.
+export const origem = (a: Aula) => (a.remarcada && a.deEm !== undefined ? a.deEm : a.inicio)
 
 // Compromissos com início em [desde, ate), em ordem (avaliação antes da aula no mesmo instante). Use dias inteiros: os selos
 // "Junto com"/"Mesmo horário que" comparam só as linhas do mesmo dia. Aula fixa só é projetada a partir de agenda.atualizadoEm;
@@ -142,4 +143,13 @@ export function foraDaAgenda(d: DadosAgenda, agora: number): { alunoId: string; 
     else if (aulasDoAluno(plano, f, dele(d.remarcacoes), lerPacote(al), agora, 1, dele(d.desmarcacoes)).pacote?.fechado) r.push({ alunoId: al.id, motivo: 'pacoteFechado' })
   }
   return r
+}
+
+export const SEMANAS_PARA_REPOR = 8
+// Aulas do aluno que já passaram (últimas `semanas` semanas) e podem virar reposição: nem reposição, nem riscada, nem já marcada
+// (desmarcou, cancelada ou faltou). O app não registra presença: só o coach sabe se a aula aconteceu.
+export function aulasParaRepor(d: DadosAgenda, alunoId: string, agora: number, semanas = SEMANAS_PARA_REPOR): Compromisso[] {
+  return compromissosNoPeriodo(d, agora - semanas * SEMANA, agora)
+    .filter((c) => c.tipo === 'aula' && c.alunoId === alunoId && !c.reposicao && !c.riscada && !c.desm)
+    .sort((a, b) => b.inicio - a.inicio)
 }

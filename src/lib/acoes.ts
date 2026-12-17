@@ -256,6 +256,14 @@ export async function criarReposicao(alunoId: string, desmarcacaoId: string, em:
     avisarCoach('reposicao')
   }
 }
+// Coach repõe uma aula que não está desmarcada (perdida, ou desmarcada de boca): grava a desmarcação `repoe` da aula de origem (`origemEm`,
+// n da faixa do coach, nDoCoach) e depois a reposição em `novoEm` (qualquer dia e hora). Dois passos, não um lote: a regra da reposição
+// confere se a desmarcação já existe (exists vê o estado de antes do lote). Se a segunda falhar, a desmarcação fica como crédito
+// ("Reposições para marcar") e o coach só marca de novo. Sem aviso ao aluno.
+export async function reporAula(alunoId: string, n: number, origemEm: number, novoEm: number) {
+  await criarDesmarcacao(alunoId, n, origemEm, 'repoe', true)
+  await criarReposicao(alunoId, idDesmarcacao(alunoId, mesDe(origemEm), n), novoEm, true)
+}
 // Aluno (a mais de 24 h) ou coach: cancela a reposição e o crédito volta.
 // `liberarEm`: só o aluno passa (instante da reposição) para liberar o horário em config/ocupacao.
 export async function cancelarReposicao(id: string, liberarEm?: number) {

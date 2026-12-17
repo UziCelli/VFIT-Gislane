@@ -3,6 +3,7 @@ import { degrauDasSetas, isometrico, metricasSessao, type Cargas, type DicaCarga
 import { registrarCarga, registrarCargaLados, salvarDicaCarga, salvarNota } from '../../../lib/acoes'
 import type { SugestaoDoExercicio } from '../../../lib/sugestaoCarga'
 import SugestaoCarga from './SugestaoCarga'
+import { paraUnidade, type Unidade } from '../../../lib/unidade'
 import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../../lib/notas'
 import PilulasExercicio, { LinhaMaquina } from '../../catalogo/PilulasExercicio'
 import { duracaoTreino } from '../../../lib/resumo'
@@ -63,22 +64,22 @@ function Metrica({ rotulo, nome, children }: { rotulo: string; nome: string; chi
 const Separador = () => <span aria-hidden> · </span>
 
 // Carga registrada pelo aluno, só para ler (semana passada, #422). Mesmo tamanho de toque do campo, sem ser campo.
-function CargaLida({ valor, rotulo }: { valor: string; rotulo: string }) {
+function CargaLida({ valor, rotulo, unidade }: { valor: string; rotulo: string; unidade: Unidade }) {
   return (
-    <output data-carga aria-label={`${rotulo}: ${valor === '—' ? 'sem registro' : `${valor} kg`}`} className="flex min-h-11 items-center justify-center rounded-lg text-sm font-semibold tabular-nums text-slate-100">
+    <output data-carga aria-label={`${rotulo}: ${valor === '—' ? 'sem registro' : `${valor} ${unidade}`}`} className="flex min-h-11 items-center justify-center rounded-lg text-sm font-semibold tabular-nums text-slate-100">
       {valor}
     </output>
   )
 }
 
 // Carga lida com a precisão anotada (1,25 por lado, plaquinha 0,625): sem o arredondamento de 1 casa do `fmt`.
-const kgLido = (v: number | null) => (v == null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: 3 }))
+const kgLido = (v: number | null, u: Unidade = 'kg') => (v == null ? '—' : paraUnidade(v, u).toLocaleString('pt-BR', { maximumFractionDigits: 3 }))
 
 // Dois lados em leitura: um número se iguais; "E x · D y" se diferentes. Célula antiga (sem lados) é o TOTAL anotado,
 // não um lado: aparece como "total x", para não parecer x em cada lado.
-function textoLados(c: CelulaLados): string {
-  if (c.esq == null) return c.antigo == null ? '—' : `total ${kgLido(c.antigo)}`
-  return c.esq === c.dir ? kgLido(c.esq) : `E ${kgLido(c.esq)} · D ${kgLido(c.dir)}`
+function textoLados(c: CelulaLados, u: Unidade): string {
+  if (c.esq == null) return c.antigo == null ? '—' : `total ${kgLido(c.antigo, u)}`
+  return c.esq === c.dir ? kgLido(c.esq, u) : `E ${kgLido(c.esq, u)} · D ${kgLido(c.dir, u)}`
 }
 
 export default function SessaoCard({
@@ -100,7 +101,9 @@ export default function SessaoCard({
   soLeitura = false,
   sugestoes,
   dicas = {},
+  unidade = 'kg',
 }: {
+  unidade?: Unidade // "Ver cargas em lb" do coach (#450): mostra e lê em lb; grava em kg
   mesoId: string
   alunoId: string
   notas: NotasDoc | null // lida uma vez pelo pai (VisaoSemana): evita uma assinatura por cartão
@@ -189,11 +192,11 @@ export default function SessaoCard({
               <RepsFeitas iso={iso} alvo={e.reps[coluna]} feita={rs[coluna]} />
               <div className="mt-1">
                 {soLeitura ? (
-                  <CargaLida valor={dois ? textoLados(cel(coluna)) : kgLido(extra(cs[coluna]))} rotulo={`${nome}, ${rotulo}, carga registrada`} />
+                  <CargaLida unidade={unidade} valor={dois ? textoLados(cel(coluna), unidade) : kgLido(extra(cs[coluna]), unidade)} rotulo={`${nome}, ${rotulo}, carga registrada`} />
                 ) : dois ? (
-                  <CampoLados className="w-full" passo={passo} cel={cel(coluna)} ed={!!ed} placeholder={placeholder} onGravar={gravarLados(coluna)} />
+                  <CampoLados className="w-full" unidade={unidade} passo={passo} cel={cel(coluna)} ed={!!ed} placeholder={placeholder} onGravar={gravarLados(coluna)} />
                 ) : (
-                  <LoadInput className="w-full" passo={passo} ariaLabel={`${nome}, ${rotulo}, carga em kg`} valor={extra(cs[coluna])} placeholder={placeholder} onSalvar={gravar(coluna)} />
+                  <LoadInput className="w-full" unidade={unidade} passo={passo} ariaLabel={`${nome}, ${rotulo}, carga em ${unidade}`} valor={extra(cs[coluna])} placeholder={placeholder} onSalvar={gravar(coluna)} />
                 )}
               </div>
             </div>
@@ -212,7 +215,7 @@ export default function SessaoCard({
                   {corpo > 0 && <p className="mt-1 text-xs text-slate-400">Inclui peso do corpo: {fmt(corpo)} kg</p>}
                   {dois && (
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                      kg em cada lado
+                      {unidade} em cada lado
                       {!diferentes && !soLeitura && <BotaoLadosDiferentes aberto={!!edAberto[id]} onAlternar={() => setEdAberto((p) => ({ ...p, [id]: !p[id] }))} />}
                     </div>
                   )}
@@ -244,6 +247,7 @@ export default function SessaoCard({
                   dois={dois}
                   alvo={alvoDaDica(e.slot)}
                   passo={passo}
+                  unidade={unidade}
                   onSalvar={(d) => void salvarDicaCarga(mesoId, sessao.semana, sessao.treino, id, d).catch(() => {})}
                 />
               )}

@@ -103,6 +103,44 @@ test.beforeAll(async () => {
   })
 })
 
+test('câmera bloqueada: mostra como liberar e o Tentar de novo pede a câmera de novo', async ({ page }) => {
+  // Como no iPhone com a câmera negada: o getUserMedia falha na hora, sem perguntar. Sem o passo a passo, o botão não fazia nada.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __negar: boolean; __pedidos: number }
+    w.__negar = true
+    w.__pedidos = 0
+    const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    navigator.mediaDevices.getUserMedia = (c) => {
+      w.__pedidos++
+      return w.__negar ? Promise.reject(new DOMException('negado', 'NotAllowedError')) : original(c)
+    }
+  })
+  await entrar(page, ANA)
+  await expect(page.getByRole('navigation', { name: 'Menu', exact: true })).toBeVisible()
+  await page.goto(`/#/treino/${mesoId}/1/1`)
+  const cartao = page.locator('[data-treino-cartao]').filter({ hasText: 'Supino Reto Barra' })
+  await cartao.getByRole('button', { name: 'Enviar minha execução' }).click()
+  const modal = page.getByRole('dialog', { name: 'Enviar minha execução' })
+  await modal.getByRole('button', { name: 'Gravar agora' }).click()
+  const ajuda = modal.getByRole('region', { name: 'Como liberar a câmera' })
+  await expect(ajuda).toContainText('A câmera está bloqueada para o app.')
+  await expect(ajuda).toContainText('cadeado') // Chromium do teste (computador)
+  await expect(ajuda).not.toContainText('Microfone') // o aluno grava sem som
+  await expect(modal.getByRole('timer')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { __pedidos: number }).__pedidos)).toBe(1)
+
+  // Liberou nos ajustes: "Tentar de novo" pede a câmera de novo e grava.
+  await page.evaluate(() => ((window as unknown as { __negar: boolean }).__negar = false))
+  await modal.getByRole('button', { name: 'Tentar de novo' }).click()
+  await expect(modal.getByRole('timer')).toContainText('Gravando')
+  await expect(ajuda).toHaveCount(0)
+  await modal.getByRole('button', { name: 'Parar' }).click()
+  await expect(modal.locator('video[controls]')).toBeVisible()
+  await modal.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(modal).toBeHidden()
+  expect(await midiasDe('execucao')).toHaveLength(0)
+})
+
 test('aluno grava, a conexão cai, retoma e vê "Aguardando análise"', async ({ page }) => {
   await entrar(page, ANA)
   await expect(page.getByRole('navigation', { name: 'Menu', exact: true })).toBeVisible()
@@ -163,9 +201,27 @@ test('coach vê a fila, marca o quadro e grava a orientação falada', async ({ 
   await expect.poll(async () => (await midiasDe('execucao'))[0].f.marcas?.arrayValue?.values?.length).toBe(1)
   if (process.env.PRINT_VIDEOS) await page.screenshot({ path: `${process.env.PRINT_VIDEOS}/revisao-coach.png` })
 
+  // Como no iPhone do coach: câmera liberada (o aluno grava), microfone negado (ex.: no ditado). Antes o botão não fazia nada.
+  await page.evaluate(() => {
+    const w = window as unknown as { __semMic: boolean }
+    w.__semMic = true
+    const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    navigator.mediaDevices.getUserMedia = (c) => (w.__semMic && c?.audio ? Promise.reject(new DOMException('negado', 'NotAllowedError')) : original(c))
+  })
   await page.getByRole('button', { name: 'Gravar orientação' }).click()
   const modal = page.getByRole('dialog', { name: 'Orientação para o aluno' })
   await modal.getByRole('button', { name: 'Gravar agora' }).click()
+  const ajuda = modal.getByRole('region', { name: 'Como liberar o microfone' })
+  await expect(ajuda).toContainText('O microfone está bloqueado para o app.')
+  await expect(ajuda).toContainText('permita Microfone')
+  await expect(ajuda).not.toContainText('Câmera')
+  await expect(modal.getByRole('button', { name: 'Gravar sem som' })).toBeVisible()
+  await expect(modal.getByRole('timer')).toHaveCount(0)
+  // Liberou o microfone: "Tentar de novo" grava com som.
+  await page.evaluate(() => ((window as unknown as { __semMic: boolean }).__semMic = false))
+  await modal.getByRole('button', { name: 'Tentar de novo' }).click()
+  await expect(modal.getByRole('timer')).toContainText('Gravando')
+  await expect(ajuda).toHaveCount(0)
   await page.waitForTimeout(2000)
   await modal.getByRole('button', { name: 'Parar' }).click()
   await modal.getByRole('button', { name: 'Enviar' }).click()

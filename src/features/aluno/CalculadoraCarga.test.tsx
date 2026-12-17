@@ -7,27 +7,36 @@ import BotaoCalculadora, { Calculadora } from './CalculadoraCarga'
 const fechar = () => {}
 
 describe('Calculadora de carga (tela)', () => {
-  it('abre com a referência dada, rotulada como estimativa', () => {
-    const html = renderToStaticMarkup(<Calculadora slot={{ nome: 'Supino Reto Barra' }} doisLados={false} kgInicial={42.5} repsInicial={10} aoFechar={fechar} />)
-    expect(html).toContain('Calculadora de carga')
-    expect(html).toContain('só estimativa')
-    expect(html).toContain('value="42,5"')
-    expect(html).toContain('value="10"')
-    // Barra: anilhas por lado já ligadas, com a barra de 20 kg.
-    expect(html).toContain('Anilhas por lado')
-    expect(html).toContain('value="20"')
-    expect(html).toContain('Sua carga no treino não muda')
+  it('abre com a série de hoje no resumo, na aba Outras reps, já com a conta', () => {
+    const html = renderToStaticMarkup(<Calculadora slot={{ nome: 'Supino Reto Barra' }} doisLados={false} kgInicial={100} repsInicial={8} repsAlvo={12} aoFechar={fechar} />)
+    expect(html).toContain('Calcular carga')
+    expect(html).toContain('hoje 100 kg × 8')
+    expect(html).toContain('Mudar a série de referência')
+    expect(html).not.toContain('Reps feitas') // campos só ao tocar em Mudar
+    expect(html).toContain('Para 12 reps, use')
+    expect(html).toMatch(/data-estimativa-reps="true">90 kg</)
+    // Barra: aba Anilhas; Supino não tem fator validado: sem aba Implemento.
+    expect(html).toContain('>Anilhas<')
+    expect(html).not.toContain('>Implemento<')
+    expect(html).toContain('Estimativa. Você confirma a carga na série.')
+    expect(html).not.toContain('Usar essa carga') // sem aoUsar (ex.: travado), sem botão
   })
 
-  it('2 lados: kg por lado e sem anilhas; polia: troca de implemento e anilhas só se ligar', () => {
+  it('sem carga anotada hoje: campos abertos para digitar', () => {
+    const html = renderToStaticMarkup(<Calculadora slot={{ nome: 'Supino Reto Barra' }} doisLados={false} kgInicial={null} repsInicial={10} aoFechar={fechar} />)
+    expect(html).toContain('Carga (kg)')
+    expect(html).toContain('value="10"')
+    expect(html).toContain('Digite a carga e as reps que você fez.')
+  })
+
+  it('2 lados: kg por lado e sem anilhas; polia reta: aba Implemento (fator validado) e sem anilhas', () => {
     const lados = renderToStaticMarkup(<Calculadora slot={{ nome: 'Supino Reto Halter' }} doisLados kgInicial={null} repsInicial={null} aoFechar={fechar} />)
     expect(lados).toContain('Carga (kg por lado)')
-    expect(lados).not.toContain('Anilhas por lado')
-    const polia = renderToStaticMarkup(<Calculadora slot={{ nome: 'Tríceps Pulley Barra Reta' }} doisLados={false} kgInicial={40} repsInicial={12} aoFechar={fechar} />)
-    expect(polia).toContain('Trocar implemento')
-    expect(polia).toContain('Tríceps Pulley Barra V')
-    expect(polia).toContain('Montar na barra')
-    expect(polia).not.toContain('Barra vazia')
+    expect(lados).not.toContain('role="tablist"') // só Outras reps: sem abas
+    const polia = renderToStaticMarkup(<Calculadora slot={{ nome: 'Tríceps Pulley Barra Reta' }} doisLados={false} kgInicial={40} repsInicial={12} aoUsar={() => {}} aoFechar={fechar} />)
+    expect(polia).toContain('>Implemento<')
+    expect(polia).not.toContain('>Anilhas<')
+    expect(polia).toContain('Usar essa carga')
   })
 
   it('fechada, só o botão no cartão', () => {

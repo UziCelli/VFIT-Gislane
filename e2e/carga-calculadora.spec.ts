@@ -1,15 +1,15 @@
 import { expect, test, devices } from '@playwright/test'
 import { criarAluno, criarMeso, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
 
-// #426: calculadora de carga no treino do aluno. Só estimativa: abre com a carga já anotada, estima outras reps, a troca de
-// implemento (só com fator validado pelo Celli) e as anilhas por lado, e nunca grava nem preenche o campo de carga.
+// #426 / v2 #445: calculadora de carga no treino do aluno. Abre com a carga já anotada, estima outras reps, a troca de
+// implemento (só com fator validado pelo Celli) e as anilhas por lado. Só grava pelo "Usar essa carga", na próxima série livre.
 const ALUNO = { nome: 'Caio Calc', email: 'caio.calculadora-e2e@teste.com', senha: 'senha123' }
 
 test.use({ ...devices['Pixel 7'] })
 
 const num = (v: any) => (v ? Number(v.integerValue ?? v.doubleValue) : null)
 
-test('aluno: calcula reps, implemento e anilhas sem mexer na carga; cabe em 320 px', async ({ page }) => {
+test('aluno: calcula reps, implemento e anilhas; Usar essa carga preenche a série; cabe em 320 px', async ({ page }) => {
   test.setTimeout(90_000)
   await limparEmuladores()
   const alunoId = await criarAluno(ALUNO.nome, ALUNO.email, ALUNO.senha, 70)
@@ -54,24 +54,33 @@ test('aluno: calcula reps, implemento e anilhas sem mexer na carga; cabe em 320 
   })
 
   const calc = page.locator('[data-calculadora-carga]')
-  await test.step('outras reps: abre com a carga anotada hoje e estima', async () => {
+  const menosReps = calc.getByRole('button', { name: 'Menos: Reps que quero fazer' })
+  await test.step('outras reps (#445): abre com a série de hoje e as reps da próxima série; ▼▲ mudam a conta', async () => {
     await triceps.getByRole('button', { name: 'Calcular carga: Tríceps Pulley Barra Reta' }).click()
-    await expect(calc.getByLabel('Carga (kg)')).toHaveValue('40')
-    await expect(calc.getByLabel('Reps feitas')).toHaveValue('12')
-    await calc.getByLabel('Reps desejadas').fill('10')
+    await expect(calc).toContainText('hoje 40 kg × 12')
+    await expect(calc.locator('[data-estimativa-reps]')).toHaveText('40 kg')
+    await menosReps.click()
+    await menosReps.click()
+    await expect(calc).toContainText('Para 10 reps, use')
     await expect(calc.locator('[data-estimativa-reps]')).toHaveText('42,5 kg')
-    await calc.getByLabel('Reps desejadas').fill('25')
+    // Série de referência editável: reps feitas acima de 15 ficam fora da tabela.
+    await calc.getByRole('button', { name: 'Mudar a série de referência' }).click()
+    await expect(calc.getByLabel('Carga (kg)')).toHaveValue('40')
+    await calc.getByLabel('Reps feitas').fill('18')
     await expect(calc).toContainText('Fora da faixa')
-    await calc.getByLabel('Reps desejadas').fill('')
+    await calc.getByLabel('Reps feitas').fill('12')
   })
 
-  await test.step('trocar implemento: Barra V tem fator; Corda, não', async () => {
-    await calc.getByLabel('Outra variação').selectOption({ label: 'Tríceps Pulley Barra V' })
-    await expect(calc.locator('[data-estimativa-implemento]')).toHaveText('42,5 kg')
+  await test.step('implemento: só aparece com fator; Barra V × 1,05; Corda sem fator; sem "Usar" nessa aba', async () => {
+    await expect(calc.getByRole('tab', { name: 'Anilhas' })).toHaveCount(0) // polia: sem anilhas
+    await calc.getByRole('tab', { name: 'Implemento' }).click()
+    await expect(calc.locator('[data-estimativa-implemento]')).toBeVisible()
     await expect(calc).toContainText('carga × 1,05')
-    await calc.getByLabel('Outra variação').selectOption({ label: 'Tríceps Pulley Corda' })
+    await expect(calc.getByRole('button', { name: 'Usar essa carga' })).toHaveCount(0)
+    await calc.getByRole('button', { name: 'Tríceps Pulley Corda' }).click()
     await expect(calc.locator('[data-sem-fator]')).toBeVisible()
     await expect(calc.locator('[data-estimativa-implemento]')).toHaveCount(0)
+    await calc.getByRole('tab', { name: 'Outras reps' }).click()
   })
 
   await test.step('320 px: a janela cabe e os campos não dão zoom', async () => {
@@ -80,28 +89,35 @@ test('aluno: calcula reps, implemento e anilhas sem mexer na carga; cabe em 320 
     const box = (await calc.boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(320)
-    expect(parseFloat(await calc.getByLabel('Reps desejadas').evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16)
-    await calc.getByRole('button', { name: 'Fechar' }).click()
-    await expect(calc).toHaveCount(0)
+    expect(parseFloat(await calc.getByLabel('Reps feitas').evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16)
   })
 
-  await test.step('anilhas por lado na barra; a carga do treino não muda', async () => {
+  await test.step('"Usar essa carga" preenche a próxima série sem carga (S2) e fecha', async () => {
+    await expect(calc.locator('[data-estimativa-reps]')).toHaveText('42,5 kg')
+    await calc.getByRole('button', { name: 'Usar essa carga' }).click()
+    await expect(calc).toHaveCount(0)
+    await expect.poll(() => carga('a', 's2'), { timeout: 15_000 }).toBe(42.5)
+    expect(await carga('a', 's1')).toBe(40) // a S1 anotada não muda
+  })
+
+  await test.step('anilhas na barra, desenhadas; fechar não mexe na carga', async () => {
     const supino = page.locator('[data-treino-cartao]').filter({ hasText: 'Supino Reto Barra' })
     await supino.getByRole('button', { name: 'Calcular carga: Supino Reto Barra' }).click()
-    await expect(calc.getByLabel('Carga (kg)')).toHaveValue('') // nada anotado hoje: vazio para o aluno digitar
+    await expect(calc.getByLabel('Carga (kg)')).toHaveValue('') // nada anotado hoje: campos abertos para digitar
     await calc.getByLabel('Carga (kg)').fill('100')
     await calc.getByLabel('Reps feitas').fill('8')
-    await calc.getByLabel('Reps desejadas').fill('12')
-    await expect(calc.locator('[data-estimativa-reps]')).toHaveText('90 kg')
-    await expect(calc.getByLabel('Barra vazia (kg)')).toHaveValue('20')
-    await expect(calc.locator('[data-anilhas]')).toHaveText('25 kg + 10 kg')
+    await expect(calc.locator('[data-estimativa-reps]')).toHaveText('90 kg') // começa nas 12 reps prescritas
+    await expect(calc.getByRole('tab', { name: 'Implemento' })).toHaveCount(0) // supino: sem fator validado
+    await calc.getByRole('tab', { name: 'Anilhas' }).click()
+    await expect(calc.locator('[data-anilhas]')).toHaveText('25 + 10 kg')
+    await expect(calc.locator('[data-desenho-anilhas]')).toBeVisible()
+    await calc.getByRole('button', { name: 'Mais: Carga total' }).click()
+    await expect(calc.locator('[data-anilhas]')).toHaveText('25 + 10 + 1,25 kg')
+    await calc.getByRole('button', { name: 'Barra 15 kg' }).click()
+    await expect(calc).toContainText('92,5 kg na barra de 15 kg')
     await calc.getByRole('button', { name: 'Fechar' }).click()
-    // Só estimativa: os campos do treino continuam como estavam e o registro guarda só o que o aluno digitou.
     await expect(supino.locator('input[inputmode="decimal"]').first()).toHaveValue('')
-    await expect(campos.nth(2)).toHaveValue('')
     await page.waitForTimeout(1500)
-    expect(await carga('a', 's1')).toBe(40)
-    expect(await carga('a', 's2')).toBeNull()
     expect(await cargas()).not.toHaveProperty('b')
   })
 })

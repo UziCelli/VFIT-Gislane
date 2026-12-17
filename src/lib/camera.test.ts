@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { escolherTraseiraPrincipal, restricoesVideo, zoomUm, type Dispositivo } from './camera'
+import { escolherTraseiraPrincipal, restricoesVideo, sistemaEspelhaFrontal, transformPrevia, zoomUm, type Dispositivo } from './camera'
 
 const cam = (deviceId: string, label: string): Dispositivo => ({ deviceId, label, kind: 'videoinput' })
 
@@ -53,5 +53,24 @@ describe('restrições da câmera', () => {
     // Câmera virtual: zoom 1 seria a 0,5x, então não pede.
     expect(zoomUm({ zoom: { min: 1, max: 15 } }, 'Back Triple Camera')).toBeUndefined()
     expect(zoomUm({ zoom: { min: 1, max: 15 } }, 'Câmera Dupla Grande-Angular Traseira')).toBeUndefined()
+  })
+})
+
+describe('frontal sem espelho na prévia', () => {
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'
+  const IPAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15'
+  const ANDROID = 'Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36'
+
+  it('iPhone e iPad espelham a frontal; Android e Mac sem toque, não', () => {
+    expect(sistemaEspelhaFrontal(IPHONE, 5)).toBe(true)
+    expect(sistemaEspelhaFrontal(IPAD, 5)).toBe(true)
+    expect(sistemaEspelhaFrontal(IPAD, 0)).toBe(false)
+    expect(sistemaEspelhaFrontal(ANDROID, 5)).toBe(false)
+  })
+
+  it('só desfaz o espelho na frontal de quem espelha; traseira nunca muda', () => {
+    expect(transformPrevia(true, true)).toBe('scaleX(-1)')
+    expect(transformPrevia(true, false)).toBe('none')
+    expect(transformPrevia(false, true)).toBe('none')
   })
 })

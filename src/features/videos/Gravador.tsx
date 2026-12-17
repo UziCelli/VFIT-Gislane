@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { escolherTraseiraPrincipal, restricoesVideo, zoomUm } from '../../lib/camera'
+import { escolherTraseiraPrincipal, restricoesVideo, sistemaEspelhaFrontal, transformPrevia, zoomUm } from '../../lib/camera'
+import { desespelharMp4 } from '../../lib/mp4Espelho'
 import { conferirArquivo, mimeOk, type Mime } from '../../lib/midias'
 import { Botao, Modal, useEscondido } from '../../ui'
 
@@ -46,6 +47,17 @@ async function abrirCamera(deFrente: boolean, comAudio: boolean): Promise<MediaS
   return s
 }
 
+// Vídeo gravado sem espelho: no iPhone o MP4 da frontal sai com espelho na matriz; tira só ela (ver mp4Espelho).
+async function semEspelho(arquivo: Blob): Promise<Blob> {
+  if (!arquivo.type.includes('mp4')) return arquivo
+  try {
+    const buf = await arquivo.arrayBuffer()
+    return desespelharMp4(buf) ? new Blob([buf], { type: arquivo.type }) : arquivo
+  } catch {
+    return arquivo
+  }
+}
+
 // Duração do arquivo escolhido (webm gravado às vezes diz Infinity: aí vale a duração medida na gravação).
 function duracaoDe(arquivo: Blob): Promise<number> {
   return new Promise((ok) => {
@@ -69,6 +81,7 @@ export default function Gravador({ titulo, maxS, comAudio, dica, enviar, fechar 
 }) {
   const [fase, setFase] = useState<'escolher' | 'gravando' | 'previa'>('escolher')
   const [frente, setFrente] = useState(false) // sempre começa na traseira 1x (outra pessoa filma); "Trocar câmera" vira
+  const [frenteAberta, setFrenteAberta] = useState(false) // lado da câmera que está na tela (para desfazer o espelho)
   const [camera, setCamera] = useState(0) // muda a cada câmera aberta: liga a imagem no vídeo da tela
   const [seg, setSeg] = useState(0)
   const [erro, setErro] = useState('')
@@ -116,11 +129,12 @@ export default function Gravador({ titulo, maxS, comAudio, dica, enviar, fechar 
     r.onstop = () => {
       const medida = (performance.now() - inicio.current) / 1000
       pararCamera()
-      void usar(new Blob(partes, { type: tipo.split(';')[0] }), tipo, Math.min(medida, maxS))
+      void semEspelho(new Blob(partes, { type: tipo.split(';')[0] })).then((b) => usar(b, tipo, Math.min(medida, maxS)))
     }
     rec.current = r
     setFase('gravando')
     setSeg(0)
+    setFrenteAberta(deFrente)
     setCamera((n) => n + 1)
     inicio.current = performance.now()
     r.start(1000)
@@ -196,8 +210,8 @@ export default function Gravador({ titulo, maxS, comAudio, dica, enviar, fechar 
         )}
         {fase === 'gravando' && (
           <div className="space-y-2">
-            {/* Sem espelho: mostra a imagem como ela é (igual ao vídeo gravado). */}
-            <video ref={ao} autoPlay muted playsInline style={{ transform: 'none' }} className="mx-auto max-h-[55vh] w-full rounded-xl bg-black object-contain" />
+            {/* Sem espelho: mostra a imagem como ela é (igual ao vídeo gravado), também na frontal do iPhone, que o sistema espelha. */}
+            <video ref={ao} autoPlay muted playsInline style={{ transform: transformPrevia(frenteAberta, sistemaEspelhaFrontal(navigator.userAgent, navigator.maxTouchPoints)) }} className="mx-auto max-h-[55vh] w-full rounded-xl bg-black object-contain" />
             <div className="flex items-center justify-between text-sm">
               <span className="flex items-center gap-2 font-bold text-rose-300" role="timer"><span aria-hidden className="size-2.5 animate-pulse rounded-full bg-rose-400" /> Gravando · {seg} s de {maxS} s</span>
               <button type="button" onClick={trocarCamera} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-slate-300 ring-1 ring-slate-700">Trocar câmera</button>

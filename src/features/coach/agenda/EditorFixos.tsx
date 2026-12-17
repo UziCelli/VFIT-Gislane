@@ -3,7 +3,7 @@ import { salvarFixos } from '../../../lib/acoes'
 import { DURACAO_PADRAO, FIXOS_MAX, feitasDoPacote, mesmoHorario, ordenarHorarios, passaDoPlano, remarcacoesEmConflito, rotuloAula, rotuloHorario, type Horario, type PacoteBase, type Remarcacao } from '../../../lib/aulas'
 import { aulasDoAluno, type PlanoComId } from '../../../lib/planos'
 import { registrarErro } from '../../../lib/log'
-import { conflitosDaMudanca, instantesQueNaoContam, reposicoesQueSubstituem, SEMANAS_SIMULACAO, vagasReservadas } from '../../../lib/reposicoes'
+import { conflitosDaMudanca, instantesQueNaoContam, reposicoesPorVir, reposicoesQueSubstituem, SEMANAS_SIMULACAO } from '../../../lib/reposicoes'
 import { rotuloAvaliacao } from '../../../lib/avaliacaoAgenda'
 import { useAgendamentosDoAluno, useDesmarcacoes, useReposicoes, useFixos, useHorariosCoach, useOcupacaoGeral, useRemarcacoesDoAluno } from '../../../lib/useAgenda'
 import { choquesDosFixos, rotuloOcupantes } from '../../../lib/ocupacao'
@@ -51,10 +51,7 @@ export default function EditorFixos({ alunoId, nome, plano, pacote, onFechar, on
   // Pacote em andamento: as feitas contadas com os fixos antigos e a contagem recomeçando agora com os fixos novos.
   const pacoteNovo = (agora: number): PacoteBase | undefined => {
     const total = plano?.tipo === 'pacote' ? plano.aulasPacote : undefined
-    if (!pacote || !total) return undefined
-    // Reposição da política nova ainda por vir ocupa uma vaga do pacote: sem somá-la, os fixos novos projetariam uma aula a mais.
-    const feitas = feitasDoPacote(atuais.dados, rem.dados, pacote, total, agora, instantesQueNaoContam(desm.dados), reposicoesQueSubstituem(desm.dados, repos.dados))
-    return { feitas: Math.min(total, feitas + vagasReservadas(desm.dados, repos.dados, pacote.desde, agora, sel ?? [])), desde: agora }
+    return pacote && total ? { feitas: feitasDoPacote(atuais.dados, rem.dados, pacote, total, agora, instantesQueNaoContam(desm.dados), reposicoesQueSubstituem(desm.dados, repos.dados)), desde: agora } : undefined
   }
   // Nome de quem já ocupa cada horário (só outros alunos), para o rótulo do painel.
   const ocupados = useMemo(() => {
@@ -80,6 +77,9 @@ export default function EditorFixos({ alunoId, nome, plano, pacote, onFechar, on
     // Regra única: simula as aulas antes e depois de salvar (fixos novos, remarcações que serão apagadas, pacote recomeçando agora) e
     // confere as que entram contra avaliações e reposições. Cobre fixo adicionado, fixo removido (o pacote avança) e aula restaurada.
     const agora = Date.now()
+    // Pacote com reposição por vir: recomeçar a contagem agora perderia a vaga dela (ou contaria duas vezes). Espera a reposição ou cancela antes.
+    const porVir = pacote && plano?.tipo === 'pacote' ? reposicoesPorVir(desm.dados, repos.dados, pacote.desde, agora) : []
+    if (porVir.length > 0) return setErro(`${nome} tem ${porVir.length === 1 ? 'uma reposição por vir' : `${porVir.length} reposições por vir`} (${rotuloAula(porVir[0])}). Troque os horários depois dela ou cancele a reposição antes.`)
     const c = remarcacoesEmConflito(sel ?? [], rem.dados, agora)
     const apagadas = new Set(c.map((r) => r.id))
     const antes = aulasDoAluno(plano ?? null, atuais.dados, rem.dados, pacote, agora, SEMANAS_SIMULACAO, desm.dados, repos.dados).fixas

@@ -1,7 +1,7 @@
 // Reposições de aulas (docs/plano-demo-planos-agenda.md, fase 6). Funções puras; a gravação fica em acoes.ts.
 // desmarcacoes/{alunoId}_{AAAA-MM}_{n} = { alunoId, em, tipo, criadaEm }: `em` = instante da aula fixa original (a origem, `deEm`, se a aula foi remarcada), `AAAA-MM` = mês de SP de `em`.
 // reposicoes/{mesmo id} = { alunoId, em, criadaEm }: `em` = horário da reposição. Horário sempre de São Paulo (UTC−03:00 fixo).
-import { comAntecedencia, horarioDe, instanteNaSemana, mesmoHorario, segundaSP, sobrepoe, type Aula, type Horario } from './aulas'
+import { comAntecedencia, instanteNaSemana, mesmoHorario, segundaSP, sobrepoe, type Aula, type Horario } from './aulas'
 import { mesDe, rotuloAvaliacao, type Agendamento } from './avaliacaoAgenda'
 
 // 'repoe' dá direito a reposição; 'cancelada' (coach cancelou, não repõe) e 'falta' não dão.
@@ -116,19 +116,20 @@ export const POLITICA_REPOSICAO_DESDE = Date.parse('2026-12-18T00:00:00-03:00')
 const legada = (d: Desmarcacao) => d.criadaEm !== undefined && d.criadaEm < POLITICA_REPOSICAO_DESDE
 // Instantes das aulas que não contam no pacote: só as desmarcadas `repoe` anteriores à política nova (o pacote delas se estende uma aula).
 export const instantesQueNaoContam = (desm: Desmarcacao[]) => desm.filter((d) => d.tipo === 'repoe' && legada(d)).map((d) => d.em)
-// Vagas do pacote que a política nova reserva para uma reposição e que o recomeço da contagem (trocar os fixos: `desde` = agora) perderia:
-// desmarcação `repoe` nova, de dentro do pacote (origem >= `pacoteDesde`), cuja reposição ainda não aconteceu (reposição marcada para depois de
-// `agora`) ou que ainda espera reposição com a aula original no futuro. Quem as soma às `feitas` que grava mantém o total do pacote.
-// Só reserva a vaga que NÃO continua representada nos fixos novos: se a aula original cai na semana de `agora` ou depois e o horário dela
-// segue entre os `fixosNovos`, a projeção do pacote já a inclui (trocada pela reposição), e somar de novo descontaria duas vezes.
-export function vagasReservadas(desm: Desmarcacao[], repos: Reposicao[], pacoteDesde: number, agora: number, fixosNovos: Horario[]): number {
+// Reposição por vir de um pacote em andamento (política nova): desmarcação `repoe` de dentro do pacote (origem >= `pacoteDesde`) cuja reposição está
+// marcada para depois de `agora`, ou que ainda espera reposição com a aula original no futuro. Devolve o instante de cada uma (a reposição, ou a aula
+// original se ainda não foi reposta), em ordem. Trocar os horários fixos recomeça a contagem do pacote em `agora` e não tem como guardar essas vagas
+// sem contar duas vezes (a contagem `feitas` não diz de onde veio cada unidade): o app pede para esperar a reposição ou cancelá-la antes.
+export function reposicoesPorVir(desm: Desmarcacao[], repos: Reposicao[], pacoteDesde: number, agora: number): number[] {
   const porId = new Map(repos.map((r) => [r.id, r.em]))
-  return desm.filter((d) => {
-    if (d.tipo !== 'repoe' || legada(d) || d.em < pacoteDesde) return false
-    if (segundaSP(d.em) >= segundaSP(agora) && fixosNovos.some((f) => mesmoHorario(f, horarioDe(d.em)))) return false
+  const r: number[] = []
+  for (const d of desm) {
+    if (d.tipo !== 'repoe' || legada(d) || d.em < pacoteDesde) continue
     const rep = porId.get(d.id)
-    return rep === undefined ? d.em >= agora : rep >= agora
-  }).length
+    const quando = rep ?? d.em
+    if (quando >= agora) r.push(quando)
+  }
+  return r.sort((x, y) => x - y)
 }
 // Aula perdida (instante da aula original) -> instante da reposição que ocupa o lugar dela no pacote. Sem reposição marcada, a vaga
 // fica na aula original; cancelar a reposição devolve a vaga para lá, sem criar aula nova. Só desmarcações da política nova.

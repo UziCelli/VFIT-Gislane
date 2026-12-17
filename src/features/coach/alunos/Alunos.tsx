@@ -15,7 +15,7 @@ import { MODALIDADES, modalidadeAluno, type ModalidadeAluno } from '../../../lib
 import { aulasDoAluno, temAulas, textoPacoteCoach, tipoDoPlano, type PlanoComId } from '../../../lib/planos'
 import { DURACAO_PADRAO, anoMesSP, aulasDoPacote, lerPacote, aulasNoMes, nomeMes, rotuloDia, situacaoPacote } from '../../../lib/aulas'
 import { useDesmarcacoes, useHorariosCoach, useReposicoes, useSincronizarOcupacao, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
-import { conflitosDaMudanca, instantesQueNaoContam, saldoReposicao, SEMANAS_SIMULACAO, textoConflitoRenovacao } from '../../../lib/reposicoes'
+import { conflitosDaMudanca, instantesQueNaoContam, reposicoesQueSubstituem, saldoReposicao, SEMANAS_SIMULACAO, textoConflitoRenovacao } from '../../../lib/reposicoes'
 import MarcarReposicao from '../../agenda/MarcarReposicao'
 import { Avatar } from '../../../avatar'
 import type { Foto } from '../../../lib/acesso'
@@ -167,7 +167,7 @@ export default function Alunos() {
       const base = lerPacote(a)
       if (!base || !p.aulasPacote) return null
       const antes = Math.min(p.aulasPacote, base.feitas)
-      const sit = situacaoPacote(aulasDoPacote(fixos, remarcTodas.filter((r) => r.alunoId === a.id), base.desde, p.aulasPacote - antes, instantesQueNaoContam(desmDe(a.id))), p.aulasPacote, agora.getTime(), antes)
+      const sit = situacaoPacote(aulasDoPacote(fixos, remarcTodas.filter((r) => r.alunoId === a.id), base.desde, p.aulasPacote - antes, instantesQueNaoContam(desmDe(a.id)), reposicoesQueSubstituem(desmDe(a.id), reposTodas.filter((r) => r.alunoId === a.id))), p.aulasPacote, agora.getTime(), antes)
       return (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-slate-300">{textoPacoteCoach(sit.feitas, p.aulasPacote, sit.ultima !== null ? rotuloDia(sit.ultima) : null, sit.fechado)}</span>

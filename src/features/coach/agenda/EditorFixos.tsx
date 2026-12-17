@@ -3,7 +3,7 @@ import { salvarFixos } from '../../../lib/acoes'
 import { DURACAO_PADRAO, FIXOS_MAX, feitasDoPacote, mesmoHorario, ordenarHorarios, passaDoPlano, remarcacoesEmConflito, rotuloAula, rotuloHorario, type Horario, type PacoteBase, type Remarcacao } from '../../../lib/aulas'
 import { aulasDoAluno, type PlanoComId } from '../../../lib/planos'
 import { registrarErro } from '../../../lib/log'
-import { conflitosDaMudanca, instantesQueNaoContam, SEMANAS_SIMULACAO } from '../../../lib/reposicoes'
+import { conflitosDaMudanca, instantesQueNaoContam, reposicoesQueSubstituem, SEMANAS_SIMULACAO } from '../../../lib/reposicoes'
 import { rotuloAvaliacao } from '../../../lib/avaliacaoAgenda'
 import { useAgendamentosDoAluno, useDesmarcacoes, useReposicoes, useFixos, useHorariosCoach, useOcupacaoGeral, useRemarcacoesDoAluno } from '../../../lib/useAgenda'
 import { choquesDosFixos, rotuloOcupantes } from '../../../lib/ocupacao'
@@ -51,7 +51,7 @@ export default function EditorFixos({ alunoId, nome, plano, pacote, onFechar, on
   // Pacote em andamento: as feitas contadas com os fixos antigos e a contagem recomeçando agora com os fixos novos.
   const pacoteNovo = (agora: number): PacoteBase | undefined => {
     const total = plano?.tipo === 'pacote' ? plano.aulasPacote : undefined
-    return pacote && total ? { feitas: feitasDoPacote(atuais.dados, rem.dados, pacote, total, agora, instantesQueNaoContam(desm.dados)), desde: agora } : undefined
+    return pacote && total ? { feitas: feitasDoPacote(atuais.dados, rem.dados, pacote, total, agora, instantesQueNaoContam(desm.dados), reposicoesQueSubstituem(desm.dados, repos.dados)), desde: agora } : undefined
   }
   // Nome de quem já ocupa cada horário (só outros alunos), para o rótulo do painel.
   const ocupados = useMemo(() => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { aulasDoPacote, type Horario, type Remarcacao } from './aulas'
 import {
   aplicarDesmarcacoes, aulasDeReposicao, conflitosDaMudanca, mostraCartaoAulas, aulasQueEntram, textoPacoteMaior, textoPacoteEstendido, textoConflitoRenovacao, conflitoNoHorario, textoConflito, horariosParaReposicao, idDaTroca, idDesmarcacao, lerDesmarcacao, lerReposicao, nDoCoach, podeDesmarcar, primeiroNLivre,
-  saldoReposicao, semReposicao, temVagaNoMes, usadasNoMes, type Desmarcacao, type Reposicao,
+  POLITICA_REPOSICAO_DESDE, reposicoesQueSubstituem, saldoReposicao, semReposicao, temVagaNoMes, usadasNoMes, type Desmarcacao, type Reposicao,
 } from './reposicoes'
 import { aulasDoAluno } from './planos'
 import { podeCancelar, podeRemarcar } from './aulas'
@@ -16,12 +16,16 @@ const AGORA = t(0, 10) // segunda 10:00
 const fixos: Horario[] = [{ dia: 3, hora: '07:00' }, { dia: 5, hora: '07:00' }] // qua e sex 07:00
 const d = (em: number, tipo: Desmarcacao['tipo'] = 'repoe', n = 1): Desmarcacao => ({ id: idDesmarcacao('ana', '2026-12', n), alunoId: 'ana', em, tipo })
 const r = (id: string, em: number): Reposicao => ({ id, alunoId: 'ana', em })
+// Desmarcação criada antes da política de 17/12/2026: o pacote dela ainda se estende (não recalcula o passado).
+const dLeg = (em: number, tipo: Desmarcacao['tipo'] = 'repoe', n = 1): Desmarcacao => ({ ...d(em, tipo, n), criadaEm: POLITICA_REPOSICAO_DESDE - DIA })
 
 describe('leitura', () => {
   const ts = (n: number) => ({ toMillis: () => n })
   it('aceita documento bom e descarta malformado', () => {
     expect(lerDesmarcacao('x', { alunoId: 'ana', em: ts(5), tipo: 'falta' })).toEqual({ id: 'x', alunoId: 'ana', em: 5, tipo: 'falta' })
     for (const v of [null, {}, { alunoId: 'a', em: ts(1), tipo: 'x' }, { alunoId: 1, em: ts(1), tipo: 'repoe' }, { alunoId: 'a', em: 1, tipo: 'repoe' }]) expect(lerDesmarcacao('x', v)).toBeNull()
+    expect(lerDesmarcacao('x', { alunoId: 'ana', em: ts(5), tipo: 'repoe', criadaEm: ts(9) })?.criadaEm).toBe(9)
+    expect(lerDesmarcacao('x', { alunoId: 'ana', em: ts(5), tipo: 'repoe', criadaEm: null })?.criadaEm).toBeUndefined() // gravação pendente = política nova
     expect(lerReposicao('x', { alunoId: 'ana', em: ts(7) })).toEqual({ id: 'x', alunoId: 'ana', em: 7 })
     expect(lerReposicao('x', { alunoId: 'ana' })).toBeNull()
   })
@@ -191,13 +195,58 @@ describe('aulasDoAluno com desmarcações e reposições', () => {
   })
   const pacote = { tipo: 'pacote' as const, aulasPacote: 3 }
   const base = { desde: AGORA, feitas: 0 }
-  it('pacote: desmarcada repoe NÃO conta (o pacote se estende), reposição não conta', () => {
+  it('pacote LEGADO: desmarcada repoe antiga NÃO conta (o pacote se estende), reposição não conta', () => {
     const sem = aulasDoAluno(pacote, fixos, [], base, AGORA, 3)
     expect(sem.pacote?.ultima).toBe(t(9, 7)) // qua, sex, qua seguinte
-    const com = aulasDoAluno(pacote, fixos, [], base, AGORA, 3, [d(t(2, 7))], [r('x', t(1, 18))])
+    const com = aulasDoAluno(pacote, fixos, [], base, AGORA, 3, [dLeg(t(2, 7))], [r('x', t(1, 18))])
     expect(com.pacote?.ultima).toBe(t(11, 7)) // sex, qua, sex: estendeu uma aula
     expect(com.pacote?.restantes).toBe(3)
     expect(com.doPlano.map((a) => a.inicio)).toEqual([t(1, 18), t(4, 7), t(9, 7), t(11, 7)])
+  })
+  describe('política nova (17/12/2026, #497/#498): a reposição substitui a aula perdida e conta no total do pacote', () => {
+    const ID1 = idDesmarcacao('ana', '2026-12', 1), ID2 = idDesmarcacao('ana', '2026-12', 2)
+    const uns = (x: ReturnType<typeof aulasDoAluno>) => x.doPlano.map((a) => a.inicio)
+    it('perdida e ainda sem reposição: nunca uma aula a mais; a vaga fica reservada', () => {
+      const x = aulasDoAluno(pacote, fixos, [], base, AGORA, 3, [d(t(2, 7))], [])
+      expect(x.pacote?.ultima).toBe(t(9, 7)) // igual a sem desmarcar
+      expect(x.pacote?.restantes).toBe(3)
+      expect(uns(x)).toEqual([t(4, 7), t(9, 7)]) // a desmarcada sai da lista; a vaga espera a reposição
+      expect(saldoReposicao([d(t(2, 7))], [])).toBe(1)
+    })
+    it('reposta: 2 originais + 1 reposição = 3 (exatamente uma unidade, nunca a 4ª)', () => {
+      const x = aulasDoAluno(pacote, fixos, [], base, AGORA, 3, [d(t(2, 7))], [r(ID1, t(1, 18))])
+      expect(uns(x)).toEqual([t(1, 18), t(4, 7), t(9, 7)])
+      expect(x.pacote?.restantes).toBe(3)
+      expect(x.pacote?.ultima).toBe(t(9, 7))
+      expect(x.doPlano.filter((a) => a.reposicao)).toHaveLength(1)
+      expect(saldoReposicao([d(t(2, 7))], [r(ID1, t(1, 18))])).toBe(0)
+    })
+    it('mais de uma reposição: cada uma ocupa uma vaga, o total continua 3', () => {
+      const x = aulasDoAluno(pacote, fixos, [], base, AGORA, 3, [d(t(2, 7), 'repoe', 1), d(t(4, 7), 'repoe', 2)], [r(ID1, t(1, 18)), r(ID2, t(3, 18))])
+      expect(uns(x)).toEqual([t(1, 18), t(3, 18), t(9, 7)])
+      expect(x.pacote?.ultima).toBe(t(9, 7))
+    })
+    it('aula remarcada que depois é reposta: a origem é o horário fixo e o total não muda', () => {
+      const rem: Remarcacao = { id: 'm', alunoId: 'ana', deEm: t(2, 7), paraEm: t(3, 7), semana: '2026-12-07' } // qua -> qui
+      const x = aulasDoAluno(pacote, fixos, [rem], base, AGORA, 3, [d(t(2, 7))], [r(ID1, t(1, 18))])
+      expect(uns(x)).toEqual([t(1, 18), t(4, 7), t(9, 7)])
+    })
+    it('falha entre as duas gravações: sobra só o crédito; tentar de novo usa o mesmo id e não duplica', () => {
+      const so = [d(t(2, 7))]
+      expect(semReposicao(so, []).map((x) => x.id)).toEqual([ID1]) // crédito rastreável
+      const depois = [r(ID1, t(1, 18))] // a retentativa grava reposicoes/{mesmo id}: um documento só
+      expect(semReposicao(so, depois)).toEqual([])
+      expect(aulasDoAluno(pacote, fixos, [], base, AGORA, 3, so, depois).doPlano).toHaveLength(3)
+    })
+    it('cancelar a reposição devolve a vaga à aula original, sem criar aula nova', () => {
+      const x = aulasDoAluno(pacote, fixos, [], base, AGORA, 3, [d(t(2, 7))], [])
+      expect(x.pacote?.ultima).toBe(t(9, 7))
+      expect(x.pacote?.restantes).toBe(3)
+    })
+    it('reposicoesQueSubstituem ignora a desmarcação legada (não recalcula pacotes antigos)', () => {
+      expect([...reposicoesQueSubstituem([d(t(2, 7))], [r(ID1, t(1, 18))])]).toEqual([[t(2, 7), t(1, 18)]])
+      expect(reposicoesQueSubstituem([dLeg(t(2, 7))], [r(ID1, t(1, 18))]).size).toBe(0)
+    })
   })
   it('pacote: cancelada conta como usada (a aula sai da lista, mas o pacote não estende)', () => {
     const c = aulasDoAluno(pacote, fixos, [], base, AGORA, 3, [d(t(2, 7), 'cancelada', 50)])
@@ -295,21 +344,22 @@ describe('conflitosDaMudanca (regra única: aulas antes x depois)', () => {
     expect(conf(sim(pac(1), fx, [], b0), sim(pac(1), fx, [], { desde: quarta9, feitas: 0 }), [], [av(qui)])).toMatchObject([{ aula: qui }]) // renovar
     expect(conf(sim(pac(1), fx, [], b0), sim(pac(1), fx, [], b0), [], [av(qui)])).toEqual([]) // nada mudou
   })
-  it('repor uma aula passada de pacote: a reposição nova não pode cair na aula que o pacote ganha no fim', () => {
-    const desmTer: Desmarcacao = { id: 'ana_2026-12_1', alunoId: 'ana', em: ter, tipo: 'repoe' }
-    const antes = sim(pac(1), fx, [], b0)
-    const depois = sim(pac(1), fx, [], b0, [desmTer]) // a terça deixa de contar: a quinta entra no pacote
-    expect(conf(antes, depois, [r('nova', qui + 30 * 60_000)], [])).toMatchObject([{ tipo: 'reposicao', aula: qui }])
-    expect(conf(antes, depois, [r('nova', sex)], [])).toEqual([])
+  it('política nova: desmarcar repoe não estende o pacote, então não há colisão no antigo limite', () => {
+    const b1 = { desde: ter - 2 * DIA, feitas: 0 }
+    const antes = sim(pac(1), fx, [], b1), depois = sim(pac(1), fx, [], b1, [d(ter)])
+    expect(conf(antes, depois, [], [av(qui)])).toEqual([]) // a quinta (antigo limite) com avaliação não é problema
+    expect(conf(antes, depois, [r('nova', qui + 30 * 60_000)], [])).toEqual([]) // nem reposição nova perto dela
+    // Legado: o mesmo cenário ainda bloqueia.
+    expect(conf(antes, sim(pac(1), fx, [], b1, [dLeg(ter)]), [r('nova', qui + 30 * 60_000)], [])).toMatchObject([{ tipo: 'reposicao', aula: qui }])
   })
   it('aumentar o pacote reativa a quinta; diminuir não cria aula', () => {
     expect(conf(sim(pac(1), fx, [], b0), sim(pac(2), fx, [], b0), [], [av(qui)])).toMatchObject([{ tipo: 'avaliacao', aula: qui }])
     expect(textoPacoteMaior('Ana', { tipo: 'avaliacao', em: qui, aula: qui })).toContain('Aumentar o pacote criaria aula de Ana em')
     expect(conf(sim(pac(2), fx, [], b0), sim(pac(1), fx, [], b0), [], [av(qui)])).toEqual([])
   })
-  it('desmarcar repoe no pacote estende para a quinta com avaliação; nada novo se já estava desmarcada', () => {
+  it('desmarcar repoe LEGADO no pacote estende para a quinta com avaliação; nada novo se já estava desmarcada', () => {
     const b1 = { desde: ter - 2 * DIA, feitas: 0 }
-    const antes = sim(pac(1), fx, [], b1), depois = sim(pac(1), fx, [], b1, [d(ter)])
+    const antes = sim(pac(1), fx, [], b1), depois = sim(pac(1), fx, [], b1, [dLeg(ter)])
     const c = conf(antes, depois, [], [av(qui)])
     expect(c).toMatchObject([{ tipo: 'avaliacao', aula: qui }])
     expect(textoPacoteEstendido(c[0], 'aluno')).toContain('Fale com o coach')

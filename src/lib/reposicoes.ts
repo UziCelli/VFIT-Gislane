@@ -18,6 +18,7 @@ export interface Desmarcacao {
   alunoId: string
   em: number
   tipo: TipoDesmarcacao
+  criadaEm?: number // ms; ausente (gravação pendente ou desmarcação simulada) = política nova do pacote
 }
 export interface Reposicao {
   id: string
@@ -48,7 +49,8 @@ export function lerDesmarcacao(id: string, d: unknown): Desmarcacao | null {
   const x = d as Record<string, unknown>
   const em = ms(x.em)
   if (typeof x.alunoId !== 'string' || em === null || !tipoValido(x.tipo)) return null
-  return { id, alunoId: x.alunoId, em, tipo: x.tipo }
+  const criadaEm = ms(x.criadaEm)
+  return { id, alunoId: x.alunoId, em, tipo: x.tipo, ...(criadaEm === null ? {} : { criadaEm }) }
 }
 export function lerReposicao(id: string, d: unknown): Reposicao | null {
   if (!d || typeof d !== 'object') return null
@@ -106,8 +108,22 @@ export function aplicarDesmarcacoes(aulas: Aula[], desm: Desmarcacao[]): Aula[] 
 // Reposições marcadas viram aulas (`reposicao: true`).
 export const aulasDeReposicao = (repos: Reposicao[]): Aula[] =>
   repos.map((r) => ({ inicio: r.em, remarcada: false, reposicao: true, reposicaoId: r.id })).sort((a, b) => a.inicio - b.inicio)
-// Instantes das aulas que não contam no pacote (desmarcadas `repoe`: o pacote se estende uma aula).
-export const instantesQueNaoContam = (desm: Desmarcacao[]) => desm.filter((d) => d.tipo === 'repoe').map((d) => d.em)
+// Pacote e reposição (decisão do dono, 17/12/2026, #497/#498): a reposição SUBSTITUI a aula perdida e conta no total do pacote
+// (8 contratadas, 1 perdida e reposta = 7 originais + 1 reposição, nunca uma 9ª). A desmarcada `repoe` não estende mais o pacote.
+// Só vale para desmarcações criadas a partir de POLITICA_REPOSICAO_DESDE: as anteriores seguem estendendo o pacote (sem recalcular o passado).
+// Ajuste esta data para o dia da publicação ao juntar o PR.
+export const POLITICA_REPOSICAO_DESDE = Date.parse('2026-12-18T00:00:00-03:00')
+const legada = (d: Desmarcacao) => d.criadaEm !== undefined && d.criadaEm < POLITICA_REPOSICAO_DESDE
+// Instantes das aulas que não contam no pacote: só as desmarcadas `repoe` anteriores à política nova (o pacote delas se estende uma aula).
+export const instantesQueNaoContam = (desm: Desmarcacao[]) => desm.filter((d) => d.tipo === 'repoe' && legada(d)).map((d) => d.em)
+// Aula perdida (instante da aula original) -> instante da reposição que ocupa o lugar dela no pacote. Sem reposição marcada, a vaga
+// fica na aula original; cancelar a reposição devolve a vaga para lá, sem criar aula nova. Só desmarcações da política nova.
+export const reposicoesQueSubstituem = (desm: Desmarcacao[], repos: Reposicao[]): Map<number, number> => {
+  const porId = new Map(repos.map((r) => [r.id, r.em]))
+  const m = new Map<number, number>()
+  for (const d of desm) if (d.tipo === 'repoe' && !legada(d) && porId.has(d.id)) m.set(d.em, porId.get(d.id)!)
+  return m
+}
 
 // Algo do aluno (aula, reposição ou avaliação) que sobrepõe, pela duração, uma aula que começaria em `t`. `ignorar` = inícios de aula
 // que não contam (ex.: a própria aula que está saindo). Usado ao gravar ou restaurar qualquer horário do aluno.
@@ -164,7 +180,7 @@ export function conflitosDaMudanca(antes: Aula[], depois: Aula[], repos: Reposic
 export const textoConflitoRenovacao = (c: ConflitoFixo, outros = 0, acao = 'renovar') =>
   `${rotuloAvaliacao(c.em)} já tem ${c.tipo === 'avaliacao' ? 'uma avaliação' : 'uma reposição'} deste aluno. ${c.tipo === 'avaliacao' ? 'Apague a avaliação' : 'Cancele a reposição'} ou mude os horários antes de ${acao}.${outros > 0 ? ` (mais ${outros} ${outros === 1 ? 'conflito' : 'conflitos'})` : ''}`
 
-// Desmarcar `repoe` num pacote estende o pacote em uma aula: a que entra é conferida por conflitosDaMudanca.
+// Desmarcações `repoe` antigas estendiam o pacote em uma aula (a que entra é conferida por conflitosDaMudanca); as novas não estendem.
 export const textoPacoteMaior = (nome: string, c: ConflitoPacote) =>
   `Aumentar o pacote criaria aula de ${nome} em ${rotuloAvaliacao(c.aula)}, em cima de ${c.tipo === 'avaliacao' ? 'uma avaliação' : 'uma reposição'}. Mude ${c.tipo === 'avaliacao' ? 'a avaliação' : 'a reposição'} antes.`
 export const textoPacoteEstendido = (c: ConflitoPacote, quem: 'aluno' | 'coach') => {

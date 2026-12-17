@@ -4,6 +4,7 @@ Pedido do Celli: remarcar/repor aula só daquele dia (sem virar horário fixo) e
 
 ## O que já está feito (back + tela mínima)
 - `acoes.reporAula(alunoId, n, origemEm, novoEm)`: desmarcação `repoe` + reposição, 2 passos (a regra da reposição usa `exists` do estado de antes do lote). Se o 2º falhar, sobra um crédito em "Reposições para marcar".
+- **Pacote (decisão do Celli, 17/12):** a reposição substitui a aula perdida e conta no total (nunca uma aula a mais). `reposicoesQueSubstituem` + `aulasDoPacote(..., substituidas)`; só para desmarcações criadas depois de `POLITICA_REPOSICAO_DESDE` (ajustar na publicação).
 - `aulasParaRepor(dados, alunoId, agora)` (`agendaCoach.ts`): aulas passadas das últimas 8 semanas sem marca.
 - `situacaoAvaliacao` / `avaliacoesPendentes` (`avaliacao.ts`): `{ nivel: proxima|atrasada|urgente, semanasSemAvaliar, ciclosSemAvaliar, ultima, agendada, alvo, intervaloMedioSem }`. Limites em constantes (`SEMANAS_URGENTE` 12, `CICLOS_URGENTE` 2, `DIAS_PROXIMA` 14).
 - Agenda do coach: botão **+ Incluir aula** (topo), **Repor aula** na folha de aula passada, botão **Marcar** em "Reposições para marcar".

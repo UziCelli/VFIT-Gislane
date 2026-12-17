@@ -7,6 +7,8 @@ const ALUNO = { nome: 'Carla Aluna', email: 'carla.av-e2e@teste.com', senha: 'se
 const DOBRAS = ['Peitoral', 'Axilar média', 'Tríceps', 'Subescapular', 'Abdominal', 'Supra-ilíaca', 'Coxa']
 
 const dataBR = (iso: string) => iso.split('-').reverse().join('/')
+// Faz 30 anos em 1º de janeiro deste ano: a % de gordura esperada (16,3%) usa 30 anos.
+const NASC = () => `${+hojeSaoPaulo().slice(0, 4) - 30}-01-01`
 const amanha = () => new Date(Date.parse(`${hojeSaoPaulo()}T12:00Z`) + 86_400_000).toISOString().slice(0, 10)
 
 async function entrar(page: Page, email: string, senha: string) {
@@ -23,9 +25,11 @@ const campo = (page: Page, rotulo: string) => page.getByLabel(rotulo, { exact: t
 // O scrollWidth sozinho não detecta um controle que invade a coluna do vizinho.
 async function conferirCamposEstreitos(page: Page) {
   await page.setViewportSize({ width: 320, height: 740 })
+  // Linha inteira: Data, Data de nascimento e Sexo, um abaixo do outro; o resto em duas colunas.
+  const empilhados = ['Data', 'Data de nascimento']
   const pairs = [
-    ['Data', 'Sexo'],
-    ['Sexo', 'Data de nascimento'],
+    ['Data', 'Data de nascimento'],
+    ['Data de nascimento', 'Sexo'],
     ['Peso (kg)', 'Altura (cm)'],
     ['Ombro', 'Tórax'],
     ['Cintura', 'Abdômen'],
@@ -39,7 +43,7 @@ async function conferirCamposEstreitos(page: Page) {
     await expect(right).toBeVisible()
     const boxA = (await left.boundingBox())!
     const boxB = (await right.boundingBox())!
-    const separated = a === 'Data' ? boxA.y + boxA.height + 4 <= boxB.y : boxA.x + boxA.width + 4 <= boxB.x
+    const separated = empilhados.includes(a) ? boxA.y + boxA.height + 4 <= boxB.y : boxA.x + boxA.width + 4 <= boxB.x
     expect(separated, `${a} / ${b} precisam de espaço entre os campos`).toBe(true)
   }
   const dupla = page.getByLabel(/Medir 2 vezes/)
@@ -78,7 +82,11 @@ test('coach lança, libera e recolhe; o aluno vê a evolução', async ({ browse
   await campo(coach, 'Altura (cm)').fill('180')
   await coach.getByLabel('Sexo').selectOption('M')
   await conferirCamposEstreitos(coach)
-  await campo(coach, 'Data de nascimento').fill('1990-01-01')
+  await campo(coach, 'Data de nascimento').fill(NASC())
+  await expect(coach.getByText(/^Idade na avaliação: 30 anos$/)).toBeVisible()
+  await coach.setViewportSize({ width: 320, height: 740 })
+  await coach.locator('section').first().screenshot({ path: `${process.env.PRINTS_DIR ?? 'test-results'}/avaliacao-nascimento-320.png` })
+  await coach.setViewportSize({ width: 390, height: 844 })
   for (const d of DOBRAS) await campo(coach, d).fill('16')
   await campo(coach, 'Cintura').fill('87')
   await campo(coach, 'Braço direito').fill('30')
@@ -104,8 +112,17 @@ test('coach lança, libera e recolhe; o aluno vê a evolução', async ({ browse
   // 2ª avaliação (dia seguinte, peso 78): compara com a 1ª.
   await coach.goto(`/#/aluno/${alunoId}/avaliacoes`)
   await expect(coach.getByText('Liberada')).toBeVisible()
+  const perfil = coach.getByLabel('Perfil físico')
+  await expect(perfil.getByText(dataBR(NASC()))).toBeVisible() // nascimento e altura ficaram no perfil
+  await expect(perfil.getByText('180 cm')).toBeVisible()
+  await coach.setViewportSize({ width: 320, height: 740 })
+  expect(await cabeNaTela(coach)).toBe(true)
+  await coach.screenshot({ path: `${process.env.PRINTS_DIR ?? 'test-results'}/avaliacao-perfil-320.png` })
+  await coach.setViewportSize({ width: 390, height: 844 })
   await coach.getByRole('button', { name: 'Nova avaliação' }).click()
-  await expect(campo(coach, 'Altura (cm)')).toHaveValue('180') // vem da avaliação anterior
+  await expect(campo(coach, 'Altura (cm)')).toHaveValue('180') // vem do perfil
+  await expect(campo(coach, 'Data de nascimento')).toHaveValue(NASC())
+  await expect(coach.getByText('· do perfil do aluno')).toBeVisible()
   await campo(coach, 'Data').fill(amanha())
   await campo(coach, 'Peso (kg)').fill('78')
   await expect(coach.getByLabel('Lipedema nas pernas')).toBeChecked() // vem da avaliação anterior

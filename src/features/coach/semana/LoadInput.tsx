@@ -165,6 +165,24 @@ export default function LoadInput({
   }
   const largarRef = useRef(largarCampo)
   largarRef.current = largarCampo
+  // Dedo (ou mouse) encostou no botão. Quando o gesto termina, o clique vem logo em seguida; se não vier (arrastou para
+  // fora e soltou, sem pointercancel), solta a trava, senão o próximo blur do campo deixaria de gravar.
+  const timerTroca = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timerTroca.current), [])
+  const prenderTroca = () => {
+    naTroca.current = true
+    clearTimeout(timerTroca.current)
+    const soltar = () => {
+      document.removeEventListener('pointerup', soltar, true)
+      document.removeEventListener('pointercancel', soltar, true)
+      clearTimeout(timerTroca.current)
+      timerTroca.current = setTimeout(() => {
+        if (naTroca.current) largarRef.current()
+      }, 700)
+    }
+    document.addEventListener('pointerup', soltar, true)
+    document.addEventListener('pointercancel', soltar, true)
+  }
   useEffect(() => {
     if (!trocaPendente) return
     const fora = (e: PointerEvent) => {
@@ -314,7 +332,7 @@ export default function LoadInput({
         type="button"
         onPointerDown={(e) => {
           segura(e)
-          naTroca.current = true
+          prenderTroca()
         }}
         onMouseDown={segura}
         onPointerCancel={() => largarRef.current()}

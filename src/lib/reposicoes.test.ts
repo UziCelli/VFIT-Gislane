@@ -254,6 +254,13 @@ describe('aulasDoAluno com desmarcações e reposições', () => {
       expect(reposicoesPorVir([d(t(1, 18))], [r(ID1, t(17, 18))], t(5, 0), agora)).toEqual([]) // origem antes do pacote
       expect(reposicoesPorVir([d(t(12, 18), 'repoe', 1), d(t(1, 18), 'repoe', 2)], [r(ID2, t(14, 18))], desde, agora)).toEqual([t(12, 18), t(14, 18)])
     })
+    it('crédito de pacote anterior (origem antes do desde) não tira vaga do pacote renovado', () => {
+      const desde = t(2, 0) // pacote novo começa na quarta
+      const origem = t(1, 18) // terça, antes do pacote novo
+      const sub = new Map([[origem, t(5, 18)]])
+      const sem = aulasDoPacote([{ dia: 2, hora: '18:00' }], [], desde, 1, [], new Map())
+      expect(aulasDoPacote([{ dia: 2, hora: '18:00' }], [], desde, 1, [], sub)).toEqual(sem)
+    })
     it('reposicoesQueSubstituem ignora a desmarcação legada (não recalcula pacotes antigos)', () => {
       expect([...reposicoesQueSubstituem([d(t(2, 7))], [r(ID1, t(1, 18))])]).toEqual([[t(2, 7), t(1, 18)]])
       expect(reposicoesQueSubstituem([dLeg(t(2, 7))], [r(ID1, t(1, 18))]).size).toBe(0)

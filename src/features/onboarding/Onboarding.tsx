@@ -18,8 +18,18 @@ const passoAnima = (desloca: number) => ({
 // Onboarding em tela cheia (aluno e coach, as duas marcas): passos curtos, barra de progresso estilo story,
 // arrastar para os lados, setas do teclado e Esc. Abre 1x por aparelho (chave no localStorage).
 
+// Passo prático (`pratica`, o aviso de enquanto falta o teste): a ilustração recebe `feito` e só libera o Próximo depois dele.
+// `pronto` diz se o teste já foi feito (ao voltar para o passo, o desenho mostra o teste concluído).
 // `informativo`: a ilustração tem conteúdo que o texto não diz (ex.: a lista de melhorias), então o leitor de tela lê.
-export type Passo = { rotulo: string; titulo: ReactNode; texto: ReactNode; ilustracao: ReactNode; informativo?: boolean }
+export type Pratica = { feito: () => void; pronto: boolean }
+export type Passo = {
+  rotulo: string
+  titulo: ReactNode
+  texto: ReactNode
+  ilustracao: ReactNode | ((p: Pratica) => ReactNode)
+  pratica?: string
+  informativo?: boolean
+}
 export type Atalho = { Icone: Icone; texto: string; href: string }
 // Último passo: por padrão é o "Tudo pronto"; as Novidades trocam o texto e o botão (href: o botão leva para a tela).
 export type Fim = { rotulo: string; titulo: string; texto: ReactNode; botao: string; href?: string }
@@ -82,6 +92,11 @@ export default function Onboarding({
   const quieto = useReducedMotion()
   const ref = useRef<HTMLDivElement>(null)
   const ultimo = i === total - 1
+  const [feitos, setFeitos] = useState<ReadonlySet<number>>(() => new Set())
+  const praticas = passos.filter((x) => x.pratica).length
+  // Passo prático sem o teste feito: não avança (botão, seta do teclado ou arrasto).
+  const bloqueado = !ultimo && !!passos[i]?.pratica && !feitos.has(i)
+  const avancar = () => { if (!bloqueado) ir(i + 1) }
 
   const ir = (n: number) => setPasso(([a]) => (n < 0 || n >= total ? [a, 0] : [n, n > a ? 1 : -1]))
   const sair = () => {
@@ -92,8 +107,8 @@ export default function Onboarding({
     sair()
     if (fim.href) location.hash = fim.href
   }
-  const acoes = useRef({ sair, ir, i, pulavel })
-  acoes.current = { sair, ir, i, pulavel }
+  const acoes = useRef({ sair, ir, avancar, i, pulavel })
+  acoes.current = { sair, ir, avancar, i, pulavel }
   useEffect(() => {
     // Fica fora do #root (portal) e deixa o app atrás inerte: o Tab não escapa. Ao fechar, o foco volta a quem abriu.
     const raiz = document.getElementById('root')
@@ -104,7 +119,7 @@ export default function Onboarding({
     const tecla = (e: KeyboardEvent) => {
       const a = acoes.current
       if (e.key === 'Escape') { if (a.pulavel) a.sair() }
-      else if (e.key === 'ArrowRight') a.ir(a.i + 1)
+      else if (e.key === 'ArrowRight') a.avancar()
       else if (e.key === 'ArrowLeft') a.ir(a.i - 1)
     }
     window.addEventListener('keydown', tecla)
@@ -157,16 +172,21 @@ export default function Onboarding({
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.25}
             onDragEnd={(_, info) => {
-              if (info.offset.x < -60) ir(i + 1)
+              if (info.offset.x < -60) avancar()
               else if (info.offset.x > 60) ir(i - 1)
             }}
             className="flex flex-1 touch-pan-y flex-col justify-center pb-4"
           >
             {ultimo ? (
-              <Pronto id={`onboarding-titulo-${i}`} atalhos={atalhos} sair={sair} fim={fim} />
+              <Pronto id={`onboarding-titulo-${i}`} atalhos={atalhos} sair={sair} fim={fim} testes={praticas} />
             ) : (
               <>
-                <div aria-hidden={!p.informativo || undefined}>{p.ilustracao}</div>
+                {/* O desenho é só enfeite; no passo prático ele é o teste e no informativo é conteúdo, então fica acessível. */}
+                <div aria-hidden={!(p.pratica || p.informativo) || undefined}>
+                  {typeof p.ilustracao === 'function'
+                    ? p.ilustracao({ pronto: feitos.has(i), feito: () => { const n = i; setFeitos((f) => (f.has(n) ? f : new Set(f).add(n))) } })
+                    : p.ilustracao}
+                </div>
                 <p className="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-marca-300">{p.rotulo}</p>
                 <h2 id={`onboarding-titulo-${i}`} className="mt-1.5 font-display text-[28px] font-extrabold leading-[1.1] text-white">{p.titulo}</h2>
                 <p className="mt-2.5 text-base leading-snug text-slate-200">{p.texto}</p>
@@ -177,12 +197,14 @@ export default function Onboarding({
       </div>
 
       <div className="mx-auto w-full max-w-md px-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <p className="mb-2 text-center text-xs text-slate-400">{i + 1} de {total}</p>
+        <p aria-live="polite" className={`mb-2 text-center text-xs ${bloqueado ? 'font-semibold text-amber-300' : 'text-slate-400'}`}>
+          {bloqueado ? passos[i].pratica : `${i + 1} de ${total}`}
+        </p>
         <div className="flex items-center gap-2">
           {i > 0 && (
             <Botao type="button" tipo="vidro" tamanho="lg" onClick={() => ir(i - 1)} className="text-[15px]!">Voltar</Botao>
           )}
-          <Botao type="button" tipo="primario" tamanho="lg" onClick={ultimo ? terminar : () => ir(i + 1)} className="flex flex-1 items-center justify-center gap-2">
+          <Botao type="button" tipo="primario" tamanho="lg" disabled={bloqueado} onClick={ultimo ? terminar : avancar} className="flex flex-1 items-center justify-center gap-2">
             {ultimo ? fim.botao : 'Próximo'} {!ultimo && <IcSeta className="size-5" />}
           </Botao>
         </div>
@@ -195,7 +217,7 @@ export default function Onboarding({
 }
 
 // Último passo: comemoração + atalhos para a primeira ação (cada atalho fecha e já leva para a tela).
-function Pronto({ id, atalhos, sair, fim }: { id: string; atalhos: Atalho[]; sair: () => void; fim: Fim }) {
+function Pronto({ id, atalhos, sair, fim, testes }: { id: string; atalhos: Atalho[]; sair: () => void; fim: Fim; testes: number }) {
   return (
     <>
       <div aria-hidden className="grid place-items-center">
@@ -213,6 +235,11 @@ function Pronto({ id, atalhos, sair, fim }: { id: string; atalhos: Atalho[]; sai
       <p className="mt-6 text-center text-xs font-bold uppercase tracking-[0.18em] text-marca-300">{fim.rotulo}</p>
       <h2 id={id} className="mt-1.5 text-center font-display text-[28px] font-extrabold leading-[1.1] text-white">{fim.titulo}</h2>
       <p className="mt-2 text-center text-base text-slate-200">{fim.texto}</p>
+      {testes > 0 && (
+        <p className="mx-auto mt-4 w-fit rounded-full bg-marca-500/15 px-3 py-1.5 text-sm font-semibold text-marca-200 ring-1 ring-marca-400/40">
+          {testes === 1 ? '1 teste feito' : `${testes} testes feitos`}
+        </p>
+      )}
       <ul className="mt-5 space-y-2.5">
         {atalhos.map(({ Icone, texto, href }) => (
           <li key={href}>

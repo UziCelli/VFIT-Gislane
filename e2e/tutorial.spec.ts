@@ -86,13 +86,26 @@ test('novidades do aluno: reaberto em Conta, pode fechar e termina em Bom treino
   await expect(dialogo.getByRole('heading', { name: 'Seu app ficou melhor' })).toBeVisible()
   // Reaberto pelo aluno: pode pular. (Quando abre sozinho, não tem Pular; no e2e o tour não abre sozinho.)
   await expect(dialogo.getByRole('button', { name: 'Pular' })).toBeVisible()
-  // A quantidade de telas muda com as práticas e com os vídeos ligados: avança até o fim.
+  await dialogo.getByRole('button', { name: 'Próximo' }).click()
+  // Práticas: o Próximo só libera depois do teste.
+  await expect(dialogo.getByRole('heading', { name: 'Toque no selo Beta' })).toBeVisible()
+  await expect(dialogo.getByRole('button', { name: 'Próximo' })).toBeDisabled()
+  await dialogo.getByRole('button', { name: 'BETA' }).click()
+  await expect(dialogo.getByText('Funcionou! No app, abre o report com print.')).toBeVisible()
+  await dialogo.getByRole('button', { name: 'Próximo' }).click()
+  await expect(dialogo.getByRole('heading', { name: 'Use as setinhas ▲▼' })).toBeVisible()
+  await expect(dialogo.getByRole('button', { name: 'Próximo' })).toBeDisabled()
+  await dialogo.getByRole('button', { name: 'Aumentar 2 kg' }).click()
+  await expect(dialogo.getByText('Isso! 22 kg, como o coach sugeriu.')).toBeVisible()
+  await dialogo.getByRole('button', { name: 'Próximo' }).click()
+  // Depois das práticas, a quantidade de telas muda com os vídeos ligados: avança até o fim.
   const fim = dialogo.getByRole('heading', { name: 'Bom treino!' })
   for (let n = 0; n < 10 && !(await fim.isVisible()); n++) {
     if (await dialogo.getByRole('heading', { name: 'Outras melhorias' }).isVisible()) await expect(dialogo.getByText('Carga em kg ou lb')).toBeVisible()
     await dialogo.getByRole('button', { name: 'Próximo' }).click()
   }
   await expect(fim).toBeVisible()
+  await expect(dialogo.getByText('2 testes feitos')).toBeVisible()
   await dialogo.getByRole('button', { name: 'Começar a treinar' }).click()
   await expect(dialogo).toBeHidden()
   await expect(page).toHaveURL(/#\/treino$/)

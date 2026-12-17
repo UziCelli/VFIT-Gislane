@@ -14,7 +14,9 @@ test('política abre sem login', async ({ page }) => {
   await page.goto('/privacidade')
   await expect(page.getByRole('heading', { name: 'Política de Privacidade' })).toBeVisible()
   await expect(page.getByText(`CREF ${marca.responsavel.cref}`)).toBeVisible()
-  await expect(page.getByText('Versão vigente: 16/12/2026', { exact: false })).toBeVisible()
+  await expect(page.getByText('Versão vigente: 17/12/2026', { exact: false })).toBeVisible()
+  // Exclusão: não prometer apagar a cópia de recuperação da Cloudflare em 24 h (ela fica até 30 dias).
+  await expect(page.getByText('inclusive das nossas cópias de segurança', { exact: false })).toContainText('cópia interna de recuperação por até 30 dias')
   await expect(page.getByText('Assistentes externos:', { exact: false })).toContainText('Claude (Anthropic) ou ChatGPT (OpenAI)')
   const assistentes = page.getByText('Assistentes externos:', { exact: false })
   if (marca.id === 'vfit') {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { escolherTraseiraPrincipal, restricoesVideo, sistemaEspelhaFrontal, transformPrevia, zoomUm, type Dispositivo } from './camera'
+import { aparelhoDe, escolherTraseiraPrincipal, passosLiberar, restricoesVideo, sistemaEspelhaFrontal, tipoFalhaCamera, transformPrevia, zoomUm, type Dispositivo } from './camera'
 
 const cam = (deviceId: string, label: string): Dispositivo => ({ deviceId, label, kind: 'videoinput' })
 
@@ -72,5 +72,37 @@ describe('frontal sem espelho na prévia', () => {
     expect(transformPrevia(true, true)).toBe('scaleX(-1)')
     expect(transformPrevia(true, false)).toBe('none')
     expect(transformPrevia(false, true)).toBe('none')
+  })
+})
+
+describe('câmera bloqueada', () => {
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'
+  const erro = (name: string) => Object.assign(new Error('x'), { name })
+  it('classifica o erro do getUserMedia', () => {
+    expect(tipoFalhaCamera(erro('NotAllowedError'))).toBe('negada')
+    expect(tipoFalhaCamera(erro('SecurityError'))).toBe('negada')
+    expect(tipoFalhaCamera(erro('NotFoundError'))).toBe('sem-camera')
+    expect(tipoFalhaCamera(erro('OverconstrainedError'))).toBe('sem-camera')
+    expect(tipoFalhaCamera(erro('NotReadableError'))).toBe('ocupada')
+    expect(tipoFalhaCamera(erro('TypeError'))).toBe('outra')
+    expect(tipoFalhaCamera(null)).toBe('outra')
+  })
+  it('separa iPhone no app da tela inicial, iPhone no Safari, Android e computador', () => {
+    expect(aparelhoDe(IPHONE, 5, true)).toBe('ios-app')
+    expect(aparelhoDe(IPHONE, 5, false)).toBe('ios-navegador')
+    expect(aparelhoDe('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5, true)).toBe('ios-app') // iPad
+    expect(aparelhoDe('Mozilla/5.0 (Linux; Android 14; Pixel 7)', 5, false)).toBe('android')
+    expect(aparelhoDe('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 0, false)).toBe('computador')
+  })
+  it('passo a passo cita câmera e microfone só quando a gravação tem som', () => {
+    for (const a of ['ios-app', 'ios-navegador', 'android', 'computador'] as const) {
+      const comSom = passosLiberar(a, true, 'VFITCOACH').join(' ')
+      expect(comSom).toContain('Câmera e Microfone')
+      expect(passosLiberar(a, false, 'VFITCOACH').join(' ')).not.toContain('Microfone')
+      expect(comSom).toContain('Tentar de novo')
+    }
+    expect(passosLiberar('ios-app', false, 'VFITCOACH').join(' ')).toContain('Ajustes do iPhone')
+    expect(passosLiberar('ios-app', false, 'VFITCOACH').join(' ')).toContain('Feche o VFITCOACH de vez')
+    expect(passosLiberar('ios-navegador', false, 'X').join(' ')).toContain('Ajustes do Site')
   })
 })

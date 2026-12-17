@@ -39,3 +39,56 @@ export function sistemaEspelhaFrontal(ua: string, toques: number): boolean {
 
 // Transformação da prévia ao vivo: sempre a imagem como ela é (sem espelho), igual ao vídeo gravado.
 export const transformPrevia = (deFrente: boolean, sistemaEspelha: boolean) => (deFrente && sistemaEspelha ? 'scaleX(-1)' : 'none')
+
+// Por que a câmera não abriu (nome do erro do getUserMedia). "negada": o navegador ou o sistema bloqueou; no iPhone
+// e no app da tela inicial ele não pergunta de novo, então o app mostra como liberar em vez de um botão que não faz nada.
+export type FalhaCamera = 'negada' | 'sem-camera' | 'ocupada' | 'outra'
+export function tipoFalhaCamera(e: unknown): FalhaCamera {
+  const nome = (e as { name?: unknown } | null)?.name
+  if (nome === 'NotAllowedError' || nome === 'SecurityError' || nome === 'PermissionDeniedError') return 'negada'
+  if (nome === 'NotFoundError' || nome === 'OverconstrainedError' || nome === 'DevicesNotFoundError') return 'sem-camera'
+  if (nome === 'NotReadableError' || nome === 'TrackStartError' || nome === 'AbortError') return 'ocupada'
+  return 'outra'
+}
+
+export const MENSAGEM_FALHA: Record<Exclude<FalhaCamera, 'negada'>, string> = {
+  'sem-camera': 'Não achamos a câmera deste aparelho. Use Escolher da galeria.',
+  ocupada: 'A câmera está em uso por outro app. Feche o outro app e tente de novo.',
+  outra: 'Não deu para abrir a câmera. Tente de novo ou use Escolher da galeria.',
+}
+
+export type Aparelho = 'ios-app' | 'ios-navegador' | 'android' | 'computador'
+export function aparelhoDe(ua: string, toques: number, telaInicial: boolean): Aparelho {
+  if (sistemaEspelhaFrontal(ua, toques)) return telaInicial ? 'ios-app' : 'ios-navegador'
+  return /Android/i.test(ua) ? 'android' : 'computador'
+}
+
+// Passo a passo para liberar a câmera (e o microfone, se a gravação tem som) em cada aparelho.
+export function passosLiberar(aparelho: Aparelho, comAudio: boolean, nomeApp: string): string[] {
+  const o = comAudio ? 'Câmera e Microfone' : 'Câmera'
+  switch (aparelho) {
+    case 'ios-app':
+      return [
+        'Abra os Ajustes do iPhone e entre em Safari (no iOS 18 ou mais novo: Apps → Safari).',
+        `Desça até ${o} e escolha Perguntar ou Permitir.`,
+        `Feche o ${nomeApp} de vez (deslize de baixo para cima e tire da lista) e abra de novo.`,
+        'Toque em Tentar de novo e escolha Permitir.',
+      ]
+    case 'ios-navegador':
+      return [
+        'Toque em aA (ou ⋯) ao lado do endereço e depois em Ajustes do Site.',
+        `Em ${o}, escolha Permitir.`,
+        'Recarregue a página e toque em Tentar de novo.',
+        `Se não achar: Ajustes do iPhone → Safari → ${o} → Permitir.`,
+      ]
+    case 'android':
+      return [
+        'Toque no ícone ao lado do endereço (cadeado ou ajustes) e depois em Permissões.',
+        `Ative ${o}.`,
+        `No app instalado: Configurações do Android → Apps → ${nomeApp} (ou Chrome) → Permissões.`,
+        'Volte e toque em Tentar de novo.',
+      ]
+    default:
+      return [`Clique no cadeado ao lado do endereço e permita ${o}.`, 'Recarregue a página e clique em Tentar de novo.']
+  }
+}

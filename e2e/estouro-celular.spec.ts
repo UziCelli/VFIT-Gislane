@@ -77,12 +77,14 @@ for (const width of [320, 360, 390, 440]) {
 
     // 3. Avaliação física: campo de data (e os demais) dentro do cartão e da tela.
     await page.goto(`/#/aluno/${alunoId}/avaliacao/nova`)
-    const data = page.locator('input[type="date"]')
-    await expect(data).toBeVisible()
+    const datas = page.locator('input[type="date"]') // data da avaliação e data de nascimento
+    await expect(datas).toHaveCount(2)
     expect(await vazando(page, 'main input, main select, main label')).toEqual([])
-    const [d, cartao] = await Promise.all([data.boundingBox(), page.locator('main section').first().boundingBox()])
-    expect(d!.x + d!.width).toBeLessThanOrEqual(cartao!.x + cartao!.width)
-    expect(d!.height).toBeGreaterThanOrEqual(44)
+    for (const data of await datas.all()) {
+      const [d, cartao] = await Promise.all([data.boundingBox(), page.locator('main section').first().boundingBox()])
+      expect(d!.x + d!.width).toBeLessThanOrEqual(cartao!.x + cartao!.width)
+      expect(d!.height).toBeGreaterThanOrEqual(44)
+    }
 
     if (width === 440) await page.screenshot({ path: `${prints}/avaliacao-440.png` })
     await ctx.close()

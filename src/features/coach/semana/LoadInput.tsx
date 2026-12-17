@@ -210,6 +210,7 @@ export default function LoadInput({
       setBarra(false)
       if (adiado.current && campo) {
         adiado.current = false
+        setFocado(false)
         commit(campo)
       }
     }, 400)
@@ -263,11 +264,12 @@ export default function LoadInput({
       }}
       onChange={() => setConferir(null)}
       onBlur={(e) => {
-        setFocado(false)
-        if (pularBlur.current) return
+        if (pularBlur.current) return void setFocado(false)
         // Dedo no "Usar setas" (o iPhone tira o foco no toque de qualquer botão): o botão fica e quem grava é o clique
-        // (pelas setas) ou o fim do toque sem clique (soltarBarra).
+        // (pelas setas) ou o fim do toque sem clique (soltarBarra). `focado` segue ligado até lá: a chave do campo
+        // fica congelada e um valor que chegue de outro aparelho não recria o campo nem apaga o digitado.
         if (naBarra.current) return void (adiado.current = true)
+        setFocado(false)
         setBarra(false)
         commit(e.target)
       }}
@@ -338,6 +340,7 @@ export default function LoadInput({
           naBarra.current = false
           const eraAdiado = adiado.current
           adiado.current = false
+          setFocado(false) // junto com o painel aberto (mesma renderização): a chave segue congelada
           setModo('setas')
           setBarra(false)
           const campo = campoRef.current

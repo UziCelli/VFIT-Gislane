@@ -95,4 +95,41 @@ test('setinhas: barra anda de 2,5 em 2,5, grava só ao confirmar e troca para di
     await expect(page.getByRole('group', { name: 'Ajustar carga com setas' })).toBeVisible()
     await expect(campos.first()).toHaveJSProperty('readOnly', true)
   })
+
+  await test.step('#469: setas → digitar → setas no mesmo campo, com o iPhone tirando o foco no toque do botão', async () => {
+    const setas = page.getByRole('group', { name: 'Ajustar carga com setas' })
+    // Vem do passo anterior: setas abertas no S1 (carga gravada: 10).
+    await setas.getByRole('button', { name: 'Digitar números' }).tap()
+    await expect(setas).toHaveCount(0)
+    await expect(campos.first()).toHaveJSProperty('readOnly', false)
+    await campos.first().fill('12,5') // digitado, ainda não gravado
+    const usar = page.getByRole('button', { name: '▲▼ Usar setas' })
+    await expect(usar).toBeVisible()
+    // O que o Safari do iPhone faz: o dedo encosta no botão e o campo perde o foco antes do clique.
+    await usar.dispatchEvent('pointerdown')
+    await campos.first().evaluate((el) => (el as HTMLInputElement).blur())
+    await usar.tap()
+    await expect(setas).toBeVisible()
+    await expect(setas.locator('output')).toContainText('12,5') // o número digitado vai para as setas
+    await expect(campos.first()).toHaveJSProperty('readOnly', true)
+    await setas.getByRole('button', { name: 'Aumentar carga' }).tap()
+    await expect(campos.first()).toHaveValue('15')
+    await setas.getByRole('button', { name: 'OK' }).tap()
+    await expect(setas).toHaveCount(0)
+    await expect.poll(() => carga('s1'), { timeout: 15_000 }).toBe(15)
+  })
+
+  await test.step('#469: o toque no "Usar setas" que não vira clique (dedo arrastado) sai do campo e grava o digitado', async () => {
+    await campos.first().tap()
+    const setas = page.getByRole('group', { name: 'Ajustar carga com setas' })
+    await setas.getByRole('button', { name: 'Digitar números' }).tap()
+    await campos.first().fill('17,5')
+    const usar = page.getByRole('button', { name: '▲▼ Usar setas' })
+    await usar.dispatchEvent('pointerdown')
+    await campos.first().evaluate((el) => (el as HTMLInputElement).blur())
+    await usar.dispatchEvent('pointercancel')
+    await expect(usar).toHaveCount(0)
+    await expect(setas).toHaveCount(0)
+    await expect.poll(() => carga('s1'), { timeout: 15_000 }).toBe(17.5)
+  })
 })

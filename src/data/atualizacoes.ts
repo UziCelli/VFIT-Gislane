@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-17-setas-voltar', // #469; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-17',
+    notas: [
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Voltar para as setinhas funciona',
+        texto: 'Depois de tocar em Digitar números, o botão Usar setas volta para as setinhas de novo, também no iPhone. O número que você digitou continua lá.',
+        onde: 'Treino → campo de carga → Digitar números → Usar setas.',
+      },
+    ],
+  },
+  {
     id: '2026-12-17-tour-novidades', // #461-#463 (tour das novidades, #460)
     data: '2026-12-17',
     notas: [

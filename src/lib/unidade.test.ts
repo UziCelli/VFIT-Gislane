@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deUnidade, kgDoCampo, kgParaLb, lbParaKg, paraUnidade, unidadeDoExercicio } from './unidade'
+import { deUnidade, kgDoCampo, kgParaLb, lbParaKg, paraUnidade, unidadeDoExercicio, unidadeNoExercicio, emNivelDoPino } from './unidade'
 
 describe('kg e lb (#450)', () => {
   it('converte ida e volta sem perder o número digitado', () => {
@@ -32,5 +32,19 @@ describe('kg e lb (#450)', () => {
     expect(unidadeDoExercicio(regs, 'b', 1, 1)).toBe('kg') // escolha de depois não vale para trás
     expect(unidadeDoExercicio(regs, 'c', 3, 1)).toBe('kg')
     expect(unidadeDoExercicio([{ semana: 1, treino: 1, unidades: { a: 'libras' } }], 'a', 1, 1)).toBe('kg')
+  })
+  it('máquina de nível do pino fica no número do pino, sem lb (#473)', () => {
+    const nivel = { maquina: { unidade: 'nivel' } }
+    expect(emNivelDoPino(nivel)).toBe(true)
+    expect(unidadeNoExercicio('lb', nivel)).toBe('kg')
+    expect(paraUnidade(5, unidadeNoExercicio('lb', nivel))).toBe(5) // nível 5 continua 5, não 11
+    expect(unidadeNoExercicio('lb', { maquina: { unidade: 'kg' } })).toBe('lb')
+    expect(unidadeNoExercicio('lb', {})).toBe('lb')
+    expect(unidadeNoExercicio('kg', nivel)).toBe('kg')
+  })
+  it('ganho de recorde em lb: converte o ganho em kg antes de arredondar (Codex, #476)', () => {
+    const ganho = lbParaKg(55) - lbParaKg(50)
+    expect(kgParaLb(ganho)).toBe(5)
+    expect(kgParaLb(Math.round(ganho * 10) / 10)).toBe(5.1) // o erro: arredondar em kg antes
   })
 })

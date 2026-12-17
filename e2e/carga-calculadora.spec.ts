@@ -36,15 +36,21 @@ test('aluno: calcula reps, implemento e anilhas sem mexer na carga; cabe em 320 
   await campos.first().blur()
   await expect.poll(() => carga('a', 's1'), { timeout: 15_000 }).toBe(40)
 
-  await test.step('Calcular carga ao lado do Senti dor: mesma linha, altura e cor (#441)', async () => {
+  await test.step('cartão (#443): descanso à esquerda; dor e calcular em ícones na mesma linha, à direita', async () => {
+    const descanso = triceps.getByRole('button', { name: /^Descansar \d+ s$/ })
     const dor = triceps.getByRole('button', { name: 'Senti dor' })
     const botao = triceps.getByRole('button', { name: 'Calcular carga: Tríceps Pulley Barra Reta' })
-    const [a, b] = [(await dor.boundingBox())!, (await botao.boundingBox())!]
+    const [d, a, b] = [(await descanso.boundingBox())!, (await dor.boundingBox())!, (await botao.boundingBox())!]
     expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1)
     expect(Math.abs(a.height - b.height)).toBeLessThanOrEqual(1)
     expect(b.height).toBeGreaterThanOrEqual(44)
-    const cor = (l: typeof dor) => l.evaluate((el) => { const c = getComputedStyle(el); return [c.color, c.borderColor, c.opacity].join('|') })
-    expect(await cor(botao)).toBe(await cor(dor))
+    expect(b.width).toBeGreaterThanOrEqual(44)
+    expect(d.x).toBeLessThan(a.x)
+    await expect(dor).toHaveText('')
+    await expect(botao).toHaveText('')
+    // Títulos das colunas uma vez só; sem "kg"/"feitas" ao lado de cada campo.
+    await expect(triceps.locator('[data-titulos-series]')).toHaveText(/Série\s*Carga \(kg\)\s*Reps/)
+    await expect(triceps.getByText('feitas', { exact: true })).toHaveCount(0)
   })
 
   const calc = page.locator('[data-calculadora-carga]')

@@ -8,16 +8,18 @@ import { relatarDor } from './acoesFisio'
 import { useTextosVoz } from '../aluno/voz'
 
 export const ROTULO_LOCAL: Record<LocalDor, string> = { ombro: 'Ombro', cotovelo: 'Cotovelo', punho: 'Punho', cervical: 'Cervical', lombar: 'Lombar', quadril: 'Quadril', joelho: 'Joelho', tornozelo: 'Tornozelo', outro: 'Outro' }
-// Botões da linha de ações do exercício no treino ("Sentiu dor", "Calcular carga"): mesma cor, tamanho e área de toque
-// (#441). A margem fica com a linha (Treino.tsx), não com o botão.
+// Botão "Senti dor" com texto (fim do treino e onde couber). A margem fica com quem usa, não com o botão.
 export const CLASSE_BOTAO_EXERCICIO = 'inline-flex min-h-11 items-center gap-1.5 !border !border-amber-400 !px-3 !text-amber-300'
+// Cartão do exercício (#443): "Senti dor" vira só o ícone, na linha de ícones (âmbar = dor, como antes).
+export const CLASSE_ICONE_DOR = 'inline-flex min-h-11 min-w-11 items-center justify-center !border !border-amber-400 !px-0 !text-amber-300'
 const chip = (on: boolean) => `min-h-11 rounded-xl border px-3 text-sm ${on ? 'border-marca-400 bg-marca-600 text-white' : 'border-slate-700 bg-slate-950'}`
 const vazio = (exercicio: string): DorForm => ({ exercicio, articulacao: '' as LocalDor, tipo: 'dor', intensidade: -1, momento: 'durante', texto: '' })
 
 // "Senti dor" no treino. Grava sem esperar a internet e nunca toca nas cargas.
 // Fim do treino: `exercicios` deixa escolher o exercício; `semBotao` abre direto (quem chama controla); `momentoInicial` pré-marca o "Quando?".
 // `sessao` + `slots` (nome → slotId): liga o relato ao treino exato (A1). Sem eles, o relato fica sem treino (como antes).
-export default function RelatarDor({ uid, exercicio = '', exercicios, momentoInicial, semBotao, aoFechar, sessao, slots }: { uid: string; exercicio?: string; exercicios?: string[]; momentoInicial?: DorForm['momento']; semBotao?: boolean; aoFechar?: () => void; sessao?: { mesoId: string; semana: number; treino: number }; slots?: Record<string, string> }) {
+// `icone`: só o ícone (cartão do exercício, #443); o nome acessível continua "Senti dor".
+export default function RelatarDor({ uid, exercicio = '', exercicios, momentoInicial, semBotao, aoFechar, sessao, slots, icone }: { uid: string; exercicio?: string; exercicios?: string[]; momentoInicial?: DorForm['momento']; semBotao?: boolean; aoFechar?: () => void; sessao?: { mesoId: string; semana: number; treino: number }; slots?: Record<string, string>; icone?: boolean }) {
   const t = useTextosVoz() // presencial: o coach relata pelo aluno (3ª pessoa)
   const inicial = () => ({ ...vazio(exercicio), ...(momentoInicial ? { momento: momentoInicial } : {}) })
   const [aberto, setAberto] = useState(!!semBotao)
@@ -37,7 +39,9 @@ export default function RelatarDor({ uid, exercicio = '', exercicios, momentoIni
   }
   const dica = enviado ? dicaDaDor(enviado.intensidade) : null
   return <>
-    {!semBotao && <Botao tipo="fantasma" onClick={abrir} className={CLASSE_BOTAO_EXERCICIO}><IcFisio className="size-5" />{t.dorBotao}</Botao>}
+    {!semBotao && (icone
+      ? <Botao tipo="fantasma" onClick={abrir} aria-label={t.dorBotao} title={t.dorBotao} className={CLASSE_ICONE_DOR}><IcFisio className="size-5" /></Botao>
+      : <Botao tipo="fantasma" onClick={abrir} className={CLASSE_BOTAO_EXERCICIO}><IcFisio className="size-5" />{t.dorBotao}</Botao>)}
     <AnimatePresence>
       {aberto && <Modal rotulo={t.dorBotao} aoFechar={fechar}>
         <h2 className="mb-1 text-lg font-bold">{t.dorBotao}</h2>

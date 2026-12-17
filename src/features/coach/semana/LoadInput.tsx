@@ -17,9 +17,9 @@ function campoSeguinte(campo: HTMLInputElement) {
 
 // Input de carga (kg): grava no blur/Enter, sem esperar confirmação do servidor (offline-first).
 // Com `proximo`, o Enter do teclado ("Próximo") grava e pula para o campo seguinte da série.
-// Com `passo` (#423), tocar no campo abre setinhas ▲▼ no lugar do teclado (campo só leitura no toque); "Digitar números" troca
-// para o teclado (escolha do aparelho, ver modoCarga.ts). As setas só mudam o campo: grava ao sair, como digitar.
-// Foco sem toque (Tab, Enter "Próximo", teste automático) não abre as setas: digitar continua valendo.
+// Com `passo` (#423), tocar no campo abre setinhas ▲▼ no lugar do teclado (um botão por cima do campo recebe o toque);
+// "Digitar números" troca para o teclado (escolha do aparelho, ver modoCarga.ts). As setas só mudam o campo: grava no OK
+// ou num toque fora, como digitar. Foco sem toque (Tab, Enter "Próximo") não abre as setas: digitar continua valendo.
 export default function LoadInput({
   valor: valorKg,
   placeholder: placeholderKg,
@@ -60,14 +60,14 @@ export default function LoadInput({
   const [salvo, setSalvo] = useState(false)
   const [modo, setModo] = useModoCarga()
   const setas = !!passo && modo === 'setas'
-  const [aberto, setAberto] = useState(false) // setinhas abertas (só com o campo em foco)
+  const [aberto, setAberto] = useState(false) // painel das setinhas aberto (estado próprio, não depende do foco)
+  const [barra, setBarra] = useState(false) // botão "▲▼ Usar setas" à vista (modo teclado)
   const [rascunho, setRascunho] = useState<number | null>(null) // número mostrado nas setas
-  const tocou = useRef(false) // o foco veio de um toque no campo
   const [conferir, setConferir] = useState<number | null>(null) // valor digitado bem fora da referência, esperando 1 toque
   const campoRef = useRef<HTMLInputElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  // Enquanto o campo tem foco, a `key` fica congelada: um valor que chega (ex.: o D vira 0 ao gravar o E) não
-  // recria o campo, não tira o foco nem fecha o teclado. Ao sair, o campo se recria com o valor atual.
+  // Enquanto o campo tem foco ou as setas estão abertas, a `key` fica congelada: um valor que chega (ex.: o D vira 0 ao
+  // gravar o E) não recria o campo, não tira o foco nem apaga o número das setas. Ao sair, o campo se recria com o valor atual.
   const [focado, setFocado] = useState(false)
   const chaveFoco = useRef('')
   const aoFocar = useRef<{ valor: number | null; texto: string }>({ valor, texto: '' })
@@ -136,83 +136,50 @@ export default function LoadInput({
     setRascunho(novo)
     setConferir(null)
   }
-  const segura = (e: { preventDefault(): void }) => e.preventDefault() // botão das setas não tira o foco do campo
   // Painel centrado no campo, mas preso às bordas da tela (campo da 1ª ou da última coluna numa tela estreita).
   const painelRef = useRef<HTMLDivElement>(null)
   const [desloc, setDesloc] = useState(0)
-  // Não depende do foco: no celular (iPhone/Safari sobretudo) o toque nas setas tira o foco do campo mesmo com
-  // preventDefault, e o painel sumia antes do toque chegar ao botão. Fecha no OK, num toque fora ou no foco em outro campo.
-  const painelAberto = setas && aberto && !!passo && !disabled && conferir == null
+  // Setas e teclado (#423, #436, #469): no modo setas o campo NUNCA recebe o foco pelo toque. Um botão transparente por cima
+  // dele abre o painel; o painel é estado próprio e não depende de foco nem de blur (o iPhone tira o foco no toque de
+  // qualquer botão, e era isso que fazia o painel e o "Usar setas" sumirem antes do clique). Só o "Digitar números" dá
+  // foco ao campo, dentro do próprio toque, e num campo que estava sem foco: é o único jeito de o iPhone abrir o teclado.
+  const painelAberto = setas && aberto && !disabled && conferir == null
   const caixaRef = useRef<HTMLDivElement>(null)
   const abertoRef = useRef(false)
   abertoRef.current = painelAberto
-  // Fecha as setas e grava o número mostrado, como sair do campo depois de digitar.
-  const fecharSetas = () => {
+  // Abre as setas com o número do campo. `inicio`: guarda o estado de agora para o commit (como um foco novo).
+  const abrirSetas = (inicio: boolean) => {
     const campo = campoRef.current
-    setAberto(false)
-    setFocado(false)
     if (!campo) return
-    campo.readOnly = false
-    pularBlur.current = true
-    if (document.activeElement === campo) campo.blur()
-    pularBlur.current = false
-    commit(campo)
+    if (inicio) {
+      chaveFoco.current = chave
+      aoFocar.current = { valor, texto: campo.value }
+    }
+    setRascunho(lerCampo())
+    setConferir(null)
+    setAberto(true)
+  }
+  // Fecha as setas e grava o número mostrado, como sair do campo depois de digitar. Só uma vez por abertura.
+  const fecharSetas = () => {
+    if (!abertoRef.current) return
+    abertoRef.current = false
+    setAberto(false)
+    const campo = campoRef.current
+    if (campo) commit(campo)
   }
   const fecharRef = useRef(fecharSetas)
   fecharRef.current = fecharSetas
-  // "▲▼ Usar setas" (#469): no iPhone o toque no botão tira o foco do campo antes do clique, mesmo com preventDefault.
-  // Sem isto, o blur gravava, o botão sumia (só aparece com foco) e o clique se perdia: as setas não voltavam.
-  // Com o dedo no botão, o blur não fecha o campo nem grava; o clique troca para as setas com o número digitado.
-  const naTroca = useRef(false)
-  const [trocaPendente, setTrocaPendente] = useState(false) // o blur veio e ficou esperando o clique do botão
-  // Sai do campo como um blur normal (grava o digitado): o toque no botão não virou clique.
-  const largarCampo = () => {
-    naTroca.current = false
-    setTrocaPendente(false)
-    const campo = campoRef.current
-    if (campo && document.activeElement === campo) return // o foco voltou ao campo: segue digitando
-    setFocado(false)
-    setAberto(false)
-    if (!campo) return
-    campo.readOnly = false
-    commit(campo)
-  }
-  const largarRef = useRef(largarCampo)
-  largarRef.current = largarCampo
-  // Dedo (ou mouse) encostou no botão. Quando o gesto termina, o clique vem logo em seguida; se não vier (arrastou para
-  // fora e soltou, sem pointercancel), solta a trava, senão o próximo blur do campo deixaria de gravar.
-  const timerTroca = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timerTroca.current), [])
-  const prenderTroca = () => {
-    naTroca.current = true
-    clearTimeout(timerTroca.current)
-    const soltar = () => {
-      document.removeEventListener('pointerup', soltar, true)
-      document.removeEventListener('pointercancel', soltar, true)
-      clearTimeout(timerTroca.current)
-      timerTroca.current = setTimeout(() => {
-        if (naTroca.current) largarRef.current()
-      }, 700)
-    }
-    document.addEventListener('pointerup', soltar, true)
-    document.addEventListener('pointercancel', soltar, true)
-  }
+  // Toque fora fecha (e grava) as setas, ou esconde o "Usar setas".
   useEffect(() => {
-    if (!trocaPendente) return
+    if (!painelAberto && !barra) return
     const fora = (e: PointerEvent) => {
-      if (!caixaRef.current?.contains(e.target as Node)) largarRef.current()
+      if (caixaRef.current?.contains(e.target as Node)) return
+      if (abertoRef.current) fecharRef.current()
+      setBarra(false)
     }
     document.addEventListener('pointerdown', fora, true)
     return () => document.removeEventListener('pointerdown', fora, true)
-  }, [trocaPendente])
-  useEffect(() => {
-    if (!painelAberto) return
-    const fora = (e: PointerEvent) => {
-      if (!caixaRef.current?.contains(e.target as Node)) fecharRef.current()
-    }
-    document.addEventListener('pointerdown', fora, true)
-    return () => document.removeEventListener('pointerdown', fora, true)
-  }, [painelAberto])
+  }, [painelAberto, barra])
   useLayoutEffect(() => {
     const el = painelRef.current
     if (!painelAberto || !el) return setDesloc(0)
@@ -224,6 +191,44 @@ export default function LoadInput({
     const max = document.documentElement.clientWidth - margem
     setDesloc(esquerda < margem ? margem - esquerda : esquerda + largura > max ? max - (esquerda + largura) : 0)
   }, [painelAberto])
+  // Botões que não devem tirar o foco do campo (computador e iPhone): o foco muda no mousedown, não no pointerdown.
+  // Não use preventDefault no pointerdown: ele cancela o mousedown e o campo perde o foco do mesmo jeito.
+  const segura = (e: { preventDefault(): void }) => e.preventDefault()
+  // Dedo no "Usar setas": o blur do campo (iPhone) não esconde o botão nem grava; o digitado fica `adiado` para o
+  // clique levar às setas. Gravar ali podia abrir o "Confere?", que esconde o botão e perdia o clique.
+  // Se o toque não virar clique, o botão some logo depois e o digitado grava, como numa saída normal.
+  const naBarra = useRef(false)
+  const adiado = useRef(false)
+  const timerBarra = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timerBarra.current), [])
+  const soltarBarra = () => {
+    clearTimeout(timerBarra.current)
+    timerBarra.current = setTimeout(() => {
+      naBarra.current = false
+      const campo = campoRef.current
+      if (campo && document.activeElement === campo) return void (adiado.current = false) // voltou ao campo: o próximo blur grava
+      setBarra(false)
+      if (adiado.current && campo) {
+        adiado.current = false
+        setFocado(false)
+        commit(campo)
+      }
+    }, 400)
+  }
+  const soltarRef = useRef(soltarBarra)
+  soltarRef.current = soltarBarra
+  // O fim do gesto é ouvido no documento: com o mouse, soltar fora do botão não chega ao botão.
+  const prenderBarra = () => {
+    naBarra.current = true
+    clearTimeout(timerBarra.current)
+    const fim = () => {
+      document.removeEventListener('pointerup', fim, true)
+      document.removeEventListener('pointercancel', fim, true)
+      soltarRef.current()
+    }
+    document.addEventListener('pointerup', fim, true)
+    document.addEventListener('pointercancel', fim, true)
+  }
   return (
     <div
       ref={caixaRef}
@@ -243,57 +248,30 @@ export default function LoadInput({
       autoComplete="off"
       enterKeyHint={proximo ? 'next' : undefined}
       data-proximo={proximo || undefined}
-      key={focado ? chaveFoco.current : chave}
+      key={focado || painelAberto ? chaveFoco.current : chave}
       defaultValue={valor ?? ''}
       disabled={disabled}
       placeholder={placeholder == null ? undefined : String(placeholder)}
-      onPointerDown={(e) => {
-        // Toque com setas: o campo fica só leitura antes do foco, e o celular não abre o teclado (as setas abrem no lugar).
-        if (!setas || disabled) return
-        e.currentTarget.readOnly = true
-        // Já em foco (veio pelo Tab ou pelo "Próximo"): o toque não dispara outro foco, então as setas abrem aqui.
-        if (document.activeElement === e.currentTarget) {
-          setRascunho(lerCampo())
-          setAberto(true)
-          return
-        }
-        tocou.current = true
-      }}
       onFocus={(e) => {
-        chaveFoco.current = chave
-        aoFocar.current = { valor, texto: e.target.value }
+        if (!abertoRef.current) {
+          chaveFoco.current = chave
+          aoFocar.current = { valor, texto: e.target.value }
+        }
         setFocado(true)
         setConferir(null)
-        if (setas && tocou.current) {
-          setRascunho(lerCampo())
-          setAberto(true)
-        }
-        tocou.current = false
-        naTroca.current = false
-        setTrocaPendente(false)
+        adiado.current = false
+        if (passo) setBarra(true) // só aparece no modo teclado (ver render)
       }}
       onChange={() => setConferir(null)}
       onBlur={(e) => {
-        // Dedo no "Usar setas" (iPhone tira o foco no toque): quem decide é o clique do botão (ou largarCampo).
-        if (naTroca.current && !pularBlur.current) {
-          setTrocaPendente(true)
-          return
-        }
-        // Setas abertas e o foco não foi para outro campo (toque nas setas, no OK ou fora): quem fecha e grava é o
-        // OK ou o toque fora (fecharSetas). Foco em outro campo (Tab, "Próximo") fecha e grava aqui.
-        if (abertoRef.current && !pularBlur.current) {
-          const destino = e.relatedTarget as Node | null
-          if (!destino || caixaRef.current?.contains(destino)) return
-          setFocado(false)
-          setAberto(false)
-          e.target.readOnly = false
-          commit(e.target)
-          return
-        }
+        if (pularBlur.current) return void setFocado(false)
+        // Dedo no "Usar setas" (o iPhone tira o foco no toque de qualquer botão): o botão fica e quem grava é o clique
+        // (pelas setas) ou o fim do toque sem clique (soltarBarra). `focado` segue ligado até lá: a chave do campo
+        // fica congelada e um valor que chegue de outro aparelho não recria o campo nem apaga o digitado.
+        if (naBarra.current) return void (adiado.current = true)
         setFocado(false)
-        setAberto(false)
-        e.target.readOnly = false
-        if (!pularBlur.current) commit(e.target)
+        setBarra(false)
+        commit(e.target)
       }}
       onKeyDown={(e) => {
         if (e.key !== 'Enter') return
@@ -301,71 +279,81 @@ export default function LoadInput({
         if (proximo) avancar(e.currentTarget)
         else e.currentTarget.blur()
       }}
-      className={`min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-1 py-1 text-center font-display text-base font-bold text-slate-100 outline-none focus:border-marca-500 disabled:opacity-50`}
+      className={`min-h-11 w-full rounded border bg-slate-950 px-1 py-1 text-center font-display text-base font-bold text-slate-100 outline-none focus:border-marca-500 disabled:opacity-50 ${painelAberto ? 'border-marca-500' : 'border-slate-700'}`}
     />
+    {setas && !disabled && (
+      // Por cima do campo: o toque abre as setas e o campo não ganha foco (sem teclado). Fora do Tab: Tab e "Próximo"
+      // continuam indo para o campo e digitando.
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Setas da carga" // nome curto: não repete o rótulo do campo (getByLabel/leitor de tela acham o campo)
+        onClick={() => {
+          const campo = campoRef.current
+          // Veio pelo "Próximo" com o teclado aberto: sai do campo (grava o digitado) e abre as setas.
+          if (campo && document.activeElement === campo) campo.blur()
+          if (!abertoRef.current) abrirSetas(true)
+        }}
+        className="absolute inset-0 z-10 cursor-pointer rounded"
+      />
+    )}
     {painelAberto && passo && (
       // Acima do campo: não cobre a série de baixo, que é o próximo toque.
       <div ref={painelRef} role="group" aria-label="Ajustar carga com setas" style={{ transform: `translateX(calc(-50% + ${desloc}px))` }} className="absolute bottom-full left-1/2 z-30 mb-1 w-56 rounded-xl border border-slate-600 bg-slate-900 p-2 shadow-lg">
         <div className="flex items-center justify-between gap-2">
-          <button type="button" aria-label="Diminuir carga" onPointerDown={segura} onClick={() => andar(-1)} className="flex size-11 items-center justify-center rounded-lg bg-slate-800 text-lg font-bold text-slate-100 hover:bg-slate-700">▼</button>
+          <button type="button" aria-label="Diminuir carga" onMouseDown={segura} onClick={() => andar(-1)} className="flex size-11 items-center justify-center rounded-lg bg-slate-800 text-lg font-bold text-slate-100 hover:bg-slate-700">▼</button>
           <output aria-live="polite" className="min-w-0 flex-1 text-center font-display text-2xl font-bold tabular-nums text-slate-100">
             {rascunho == null ? '—' : fmt(rascunho)}<span className="ml-1 text-xs font-normal text-slate-400">{unidade}</span>
           </output>
-          <button type="button" aria-label="Aumentar carga" onPointerDown={segura} onClick={() => andar(1)} className="flex size-11 items-center justify-center rounded-lg bg-slate-800 text-lg font-bold text-slate-100 hover:bg-slate-700">▲</button>
+          <button type="button" aria-label="Aumentar carga" onMouseDown={segura} onClick={() => andar(1)} className="flex size-11 items-center justify-center rounded-lg bg-slate-800 text-lg font-bold text-slate-100 hover:bg-slate-700">▲</button>
         </div>
         <p className="mt-1 text-center text-xs text-slate-400">de {rotuloPasso(passo)} em {rotuloPasso(passo)}</p>
         <div className="mt-2 flex gap-2">
           <button
             type="button"
-            onPointerDown={segura}
+            onMouseDown={segura}
             onClick={() => {
-              const campo = campoRef.current
               setModo('teclado')
+              // Foco AINDA dentro do toque e num campo sem foco: só assim o iPhone abre o teclado. O número das setas
+              // fica no campo e grava ao sair, como qualquer digitação. O foco vem antes de fechar o painel para o
+              // onFocus manter a chave e o ponto de partida da abertura das setas.
+              campoRef.current?.focus()
+              abertoRef.current = false
               setAberto(false)
-              if (!campo) return
-              // Reabre o foco sem o "só leitura", AINDA dentro do toque: o iPhone só mostra o teclado com focus() no
-              // próprio toque (num requestAnimationFrame ele ignora), e só num campo que estava sem foco.
-              campo.readOnly = false
-              pularBlur.current = true
-              campo.blur()
-              pularBlur.current = false
-              campo.focus()
             }}
             className="min-h-11 flex-1 rounded-lg border border-slate-600 px-2 text-xs font-semibold text-slate-200"
           >
             Digitar números
           </button>
-          <button type="button" onPointerDown={segura} onClick={() => fecharSetas()} className="min-h-11 flex-1 rounded-lg bg-marca-500 px-2 text-sm font-semibold text-white">
+          <button type="button" onMouseDown={segura} onClick={() => fecharSetas()} className="min-h-11 flex-1 rounded-lg bg-marca-500 px-2 text-sm font-semibold text-white">
             OK
           </button>
         </div>
       </div>
     )}
-    {passo && !setas && focado && !disabled && conferir == null && (
+    {passo && !setas && barra && !disabled && conferir == null && (
       <button
         type="button"
-        onPointerDown={(e) => {
-          segura(e)
-          prenderTroca()
-        }}
+        onPointerDown={prenderBarra}
         onMouseDown={segura}
-        onPointerCancel={() => largarRef.current()}
         onClick={() => {
-          naTroca.current = false
-          setTrocaPendente(false)
+          naBarra.current = false
+          const eraAdiado = adiado.current
+          adiado.current = false
+          setFocado(false) // junto com o painel aberto (mesma renderização): a chave segue congelada
           setModo('setas')
-          // Fecha o teclado: sai do campo sem gravar e volta a ele só leitura.
+          setBarra(false)
           const campo = campoRef.current
           if (!campo) return
-          pularBlur.current = true
-          campo.blur()
-          pularBlur.current = false
-          campo.readOnly = true
-          campo.focus()
-          // O onFocus ainda vê o modo antigo (setModo não aplicou): abre as setas aqui.
-          tocou.current = false
-          setRascunho(lerCampo())
-          setAberto(true)
+          // Fecha o teclado sem gravar: o número digitado vai para as setas e grava no OK ou num toque fora
+          // (com o "Confere?", se for o caso). Vale também quando o iPhone já tirou o foco no toque (adiado).
+          const tinhaFoco = document.activeElement === campo
+          if (tinhaFoco) {
+            pularBlur.current = true
+            campo.blur()
+            pularBlur.current = false
+          }
+          abrirSetas(!tinhaFoco && !eraAdiado)
         }}
         className="absolute bottom-full left-1/2 z-20 mb-1 min-h-11 -translate-x-1/2 whitespace-nowrap rounded-lg border border-slate-600 bg-slate-900 px-3 text-xs font-semibold text-slate-200 shadow-lg"
       >

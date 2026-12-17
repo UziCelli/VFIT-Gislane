@@ -77,7 +77,7 @@ test('coach: sugestão na semana futura vira dica; semana passada sem sugestão;
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(320)
     expect(parseFloat(await campo.evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16)
-    await campo.tap()
+    await supino.getByRole('button', { name: 'Setas da carga', exact: true }).first().tap() // o toque no campo cai no botão das setas
     const setas = page.getByRole('group', { name: 'Ajustar carga com setas' })
     await setas.getByRole('button', { name: 'Aumentar carga' }).tap()
     await setas.getByRole('button', { name: 'OK' }).tap()

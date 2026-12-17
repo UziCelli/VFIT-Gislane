@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-17-camera-gravacao', // #471; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-17',
+    notas: [
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Câmera da gravação arrumada',
+        texto: 'Ao gravar um vídeo, a câmera já aparece na hora (antes ficava preta até tocar em Trocar câmera). Ela abre sempre na câmera de trás, no 1x, e mostra a imagem como ela é, sem espelho. Trocar câmera continua funcionando.',
+        onde: 'Início → Execuções para analisar → abra um vídeo → Gravar orientação → Gravar agora.',
+      },
+    ],
+  },
+  {
     id: '2026-12-17-setas-voltar', // #469; entra no ar com o Publicar desta PR (conferir data na publicação)
     data: '2026-12-17',
     notas: [

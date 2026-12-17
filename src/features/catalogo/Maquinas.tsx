@@ -10,7 +10,7 @@ import {
   LIMITES, lerNumero, lerPlaquinhas, nomeDoExercicio, paraEntrada, resumoEscala, TIPOS_MAQUINA, validarMaquina,
   type EntradaMaquina, type Maquina, type TipoMaquina,
 } from '../../lib/maquinas'
-import { Botao, Campo, campoBase, Cartao, classesOpcao, Msg } from '../../ui'
+import { Botao, Campo, campoBase, Cartao, Msg, grupoSeletor, PilulaSeletora, segmento } from '../../ui'
 import { BotaoVoltar } from '../../voltar'
 import { useExerciciosProprios } from './useProprios'
 import { useAcademias } from './useAcademias'
@@ -24,9 +24,10 @@ function Opcoes<T extends string>({ rotulo, valor, opcoes, mudar, cols }: { rotu
   return (
     <div>
       <p className="mb-1 text-sm text-slate-400">{rotulo}</p>
-      <div role="radiogroup" aria-label={rotulo} className={`grid gap-2 ${cols}`}>
+      <div role="radiogroup" aria-label={rotulo} className={`${grupoSeletor} ${cols}`}>
+        <PilulaSeletora indice={opcoes.findIndex((o) => o.id === valor)} />
         {opcoes.map((o) => (
-          <button key={o.id} type="button" role="radio" aria-checked={valor === o.id} onClick={() => mudar(o.id)} className={classesOpcao(valor === o.id, 'min-h-11 rounded-xl px-1 text-sm leading-tight')}>
+          <button key={o.id} type="button" role="radio" aria-checked={valor === o.id} onClick={() => mudar(o.id)} className={`${segmento} leading-tight`}>
             {o.rotulo}
             {o.apoio && <span className="block text-[11px] font-normal opacity-75">{o.apoio}</span>}
           </button>

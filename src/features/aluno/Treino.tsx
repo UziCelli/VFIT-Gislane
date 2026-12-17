@@ -47,7 +47,7 @@ import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../lib/notas'
 import { IcCadeado, IcCheck, IcInfo, IcLapis, IcLixeira, IcMais, IcPausa, IcPlay, IcReiniciar, IcRelogio, IcSino, IcSinoMudo, IcVoltar } from '../../icones'
 import { ir, trocarRota, useConsulta, voltar } from '../../rota'
 import { versaoAjustes } from '../../data/catalogo'
-import { Botao, classesBotao, cascata, Centro, item, Modal, Painel, sobe, useDepoisDaEntrada, useMontou, mexe } from '../../ui'
+import { Botao, classesBotao, cascata, Centro, item, Modal, Painel, PilulaSeletora, sobe, useDepoisDaEntrada, useMontou, mexe } from '../../ui'
 import { BrilhoBorda } from '../../vidro'
 import { BotaoVoltar } from '../../voltar'
 import { lembrarSemana } from './semanaVista'
@@ -335,7 +335,7 @@ function BotaoDescanso({ contagem, rodando, pausaS, alternar, iso }: {
       className="inline-flex items-center gap-1"
       onClick={alternar}
     >
-      {contagem && rodando ? <IcPausa className="size-4" /> : <IcPlay className="size-4" />} {iso && 'Descanso '}{contagem ? tempo : `${pausaS} s`}
+      {contagem && rodando ? <IcPausa className="entra-icone size-4" /> : <IcPlay className={contagem ? 'entra-icone size-4' : 'size-4'} />} {iso && 'Descanso '}{contagem ? tempo : `${pausaS} s`}
     </Botao>
   )
 }
@@ -402,7 +402,7 @@ function RelogioTreino({ inicio, fim, realizado, quieto, previsto, coach, onInic
   const tempo = agora - inicio > TETO_TREINO_MS ? 'mais de 3 h' : hms(agora - inicio)
   return (
     <div ref={linha} className="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <p role="timer" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-400">
+      <p role="timer" className="entra-conteudo flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-400">
         <span aria-hidden className={`h-2 w-2 rounded-full bg-emerald-400 ${quieto ? '' : 'animate-pulse'}`} />
         Treino em andamento · <span data-testid="relogio-treino" className="font-semibold tabular-nums text-slate-100">{tempo}</span>
         <span className="text-slate-500">· previsto {previsto}</span>
@@ -637,28 +637,26 @@ function PartesDaSerie({ partes: p, aberto, alternar, linha }: { partes: PartesS
         {titulo}
         <IcVoltar className={`size-4 transition-transform ${aberto ? 'rotate-90' : '-rotate-90'}`} />
       </button>
-      {aberto && (
-        <div className="relative ml-6 pl-3">
-          <span aria-hidden className={`absolute inset-y-0 left-0 w-1 rounded-full ${cor.faixa}`} />
-          <ol aria-label={`${p.metodo} da S${p.serie}`} className="space-y-1">
-            {p.passos.map((x, i) =>
-              x.tipo === 'pausa' ? (
-                <li key={i} className="flex items-center gap-1.5 text-xs text-slate-400">
-                  <IcRelogio className="size-3.5 shrink-0" />
-                  {x.segundos > 0 ? `${x.segundos} s de pausa` : 'sem pausa'}
-                </li>
-              ) : x.coluna != null ? (
-                <li key={i}>{linha(x.coluna, { rotulo: x.rotulo, alvo: x.alvo, serie: p.serie })}</li>
-              ) : (
-                <li key={i} className="flex items-baseline gap-2 text-sm">
-                  <span className={`w-14 shrink-0 text-xs font-bold ${cor.texto}`}>{x.rotulo}</span>
-                  {x.alvo === ALVO_ABERTO ? <><span aria-hidden className="text-slate-400">—</span><span className="sr-only">sem alvo definido</span></> : <span className="text-slate-200">{x.alvo}</span>}
-                </li>
-              ),
-            )}
-          </ol>
-        </div>
-      )}
+      <Painel aberto={aberto} className="relative ml-6 pl-3">
+        <span aria-hidden className={`absolute inset-y-0 left-0 w-1 rounded-full ${cor.faixa}`} />
+        <ol aria-label={`${p.metodo} da S${p.serie}`} className="space-y-1">
+          {aberto && p.passos.map((x, i) =>
+            x.tipo === 'pausa' ? (
+              <li key={i} className="flex items-center gap-1.5 text-xs text-slate-400">
+                <IcRelogio className="size-3.5 shrink-0" />
+                {x.segundos > 0 ? `${x.segundos} s de pausa` : 'sem pausa'}
+              </li>
+            ) : x.coluna != null ? (
+              <li key={i}>{linha(x.coluna, { rotulo: x.rotulo, alvo: x.alvo, serie: p.serie })}</li>
+            ) : (
+              <li key={i} className="flex items-baseline gap-2 text-sm">
+                <span className={`w-14 shrink-0 text-xs font-bold ${cor.texto}`}>{x.rotulo}</span>
+                {x.alvo === ALVO_ABERTO ? <><span aria-hidden className="text-slate-400">—</span><span className="sr-only">sem alvo definido</span></> : <span className="text-slate-200">{x.alvo}</span>}
+              </li>
+            ),
+          )}
+        </ol>
+      </Painel>
     </>
   )
 }
@@ -745,7 +743,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1">
             <div className="break-words text-base font-semibold leading-snug tracking-tight" data-treino-nome>{e.slot.nome}</div>
-            <p className="mt-0.5 flex items-center gap-1 text-sm font-semibold text-emerald-300"><IcCheck className="size-4 shrink-0" />Exercício concluído · {prog.feitas}/{prog.total}</p>
+            <p role="status" className="entra-conteudo mt-0.5 flex items-center gap-1 text-sm font-semibold text-emerald-300"><IcCheck className="entra-icone size-4 shrink-0" />Exercício concluído · {prog.feitas}/{prog.total}</p>
           </div>
           <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-1.5" data-treino-controles>
             {botoesDescanso}
@@ -758,7 +756,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
     <m.div variants={item} className={`relative rounded-xl border p-4 ${gc ? gc.borda : pol && !discretoPol ? 'border-teal-400/50' : 'border-slate-700/70'}`} data-treino-cartao>
       {grupo && grupo.ordem > 0 && <span aria-hidden className={`absolute -top-4 left-6 h-4 w-0.5 ${gc?.faixa}`} />}
       {cabecaGrupo}
-      <div className="mb-3 space-y-2.5">
+      <div className={`mb-3 space-y-2.5 ${reaberto ? 'entra-conteudo' : ''}`}>
         <div>
           {/* #444: músculo principal antes do nome; fora do catálogo, só o nome. */}
           <div className="flex items-center gap-3">
@@ -770,7 +768,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
           {demo && <Demonstracao nome={e.slot.nome.trim()} fonte={demo} />}
           {prog.concluido ? (
             <div className="mt-1.5 flex items-center justify-between gap-2">
-              <p role="status" className="flex items-center gap-1 text-sm font-semibold text-emerald-300"><IcCheck className="size-4 shrink-0" />Exercício concluído</p>
+              <p role="status" className="flex items-center gap-1 text-sm font-semibold text-emerald-300"><IcCheck className="entra-icone size-4 shrink-0" />Exercício concluído</p>
               <Botao tipo="fantasma" aria-expanded aria-label={`Recolher ${e.slot.nome}`} onClick={() => vivo.current.setReaberto(slot, false)}>Recolher</Botao>
             </div>
           ) : prog.feitas > 0 && (
@@ -862,9 +860,10 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   onClick={() => registrarUnidade(mesoId, uid, semana, treino, slot, unidade === 'kg' ? 'lb' : 'kg')}
                   className="-my-3 flex min-h-11 shrink-0 items-center rounded-lg px-1 disabled:opacity-50"
                 >
-                  <span className="flex rounded-md bg-slate-950 p-0.5 ring-1 ring-slate-700">
+                  <span className="relative grid grid-cols-2 gap-1 rounded-md bg-slate-950 p-0.5 ring-1 ring-slate-700">
+                    <PilulaSeletora indice={unidade === 'kg' ? 0 : 1} />
                     {(['kg', 'lb'] as const).map((x) => (
-                      <span key={x} className={`rounded px-1.5 py-0.5 ${unidade === x ? 'bg-marca-500 text-white' : 'text-slate-400'}`}>{x}</span>
+                      <span key={x} className={`relative px-1 py-0.5 text-center ${unidade === x ? 'text-white' : 'text-slate-400'}`}>{x}</span>
                     ))}
                   </span>
                 </button>
@@ -938,7 +937,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
               className={`flex min-h-11 items-center justify-center gap-0.5 rounded-lg text-xs font-bold ring-1 disabled:opacity-50 ${feita ? 'bg-emerald-500/20 text-emerald-200 ring-emerald-400/60' : `ring-slate-600 ${cores[0] ? COR_METODO[cores[0]].texto : 'text-slate-300'}`}`}
               onClick={() => vivo.current.alternarOk(slot, e.n, ok, k)}
             >
-              <IcCheck className={`size-3.5 shrink-0 ${feita ? '' : 'opacity-40'}`} />
+              <IcCheck className={`marca-serie size-3.5 shrink-0 ${feita ? '' : 'opacity-40'}`} />
               <span>{rotuloCol}</span>
             </button>
           )
@@ -964,7 +963,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   onClick={() => descanso().alternar(repAlvo, chaveIso(k))}
                 >
                   <span className={`whitespace-nowrap font-normal ${isoAtivo === k ? '' : 'text-slate-400'}`}>{repAlvo} s</span>
-                  {isoAtivo === k ? (isoRodando ? <IcPausa className="size-4 shrink-0" /> : <IcPlay className="size-4 shrink-0" />) : <IcRelogio className="size-4 shrink-0" />}
+                  {isoAtivo === k ? (isoRodando ? <IcPausa className="entra-icone size-4 shrink-0" /> : <IcPlay className="entra-icone size-4 shrink-0" />) : <IcRelogio className="size-4 shrink-0" />}
                 </button>
               ) : iso ? <span aria-hidden /> : null}
               {dois ? (
@@ -1044,7 +1043,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                       <IcVoltar className={`size-4 transition-transform ${aberto ? 'rotate-90' : '-rotate-90'}`} />
                     </button>
                   )}
-                  {aberto && cols.map((c) => linha(c))}
+                  {cols.length > 0 && <Painel aberto={aberto} className="space-y-2">{aberto && cols.map((c) => linha(c))}</Painel>}
                   {partesMetodo.filter((p) => p.serie === k + 1).map((p) => {
                     const chaveP = `${p.metodo}-${p.serie}`
                     const aberta = partesAbertas[chaveP] ?? p.passos.some((x) => x.tipo === 'esforco' && x.coluna != null && (colunasCargas[x.coluna] != null || colunasReps[x.coluna] != null))

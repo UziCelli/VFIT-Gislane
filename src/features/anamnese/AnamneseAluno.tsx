@@ -31,7 +31,7 @@ const seleciona = (on: boolean) => classesOpcao(on, 'min-h-12 rounded-xl px-4 te
 
 const Caixa = ({ rotulo, on, mudar }: { rotulo: string; on: boolean; mudar: (v: boolean) => void }) => (
   <button type="button" role="checkbox" aria-checked={on} onClick={() => mudar(!on)} className={`${seleciona(on)} flex w-full items-center gap-2 py-2 text-left`}>
-    <span className={`grid size-6 shrink-0 place-items-center rounded-md border ${on ? 'border-white' : 'border-white/40'}`}>{on && <IcCheck className="size-5" />}</span>
+    <span className={`grid size-6 shrink-0 place-items-center rounded-md border ${on ? 'border-white' : 'border-white/40'}`}>{on && <IcCheck className="entra-icone size-5" />}</span>
     {rotulo}
   </button>
 )

@@ -9,7 +9,7 @@ import { registrarErro } from '../../../lib/log'
 import { contarPushAtivos } from '../../../lib/push'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet } from '../../../lib/hooks'
 import { IcEstrela } from '../../../icones'
-import { Botao, classesOpcao, Msg, Pagina } from '../../../ui'
+import { Botao, classesOpcao, Msg, Pagina, grupoSeletor, PilulaSeletora, segmento } from '../../../ui'
 import { Quadro } from '../../../vidro'
 import BotaoCompartilhar from '../../evolucao/BotaoCompartilhar'
 import ControleCampanha from './ControleCampanha'
@@ -116,9 +116,10 @@ export default function Feedbacks() {
   const lista = filtrar(fb.dados, filtro)
   return (
     <Pagina titulo="Feedbacks">
-      <div role="group" aria-label="Tipo de retorno" className="mb-3 flex gap-2">
+      <div role="group" aria-label="Tipo de retorno" className={`${grupoSeletor} mb-3 grid-cols-2`}>
+        <PilulaSeletora indice={aba === 'opinioes' ? 0 : 1} />
         {([['opinioes', 'Opiniões'], ['reports', reportsNovos ? `Reports ${reportsNovos}` : 'Reports']] as const).map(([k, t]) => (
-          <button key={k} type="button" aria-pressed={aba === k} onClick={() => setAba(k)} className={classesOpcao(aba === k, 'min-h-11 flex-1 rounded-full px-4 text-sm')}>{t}</button>
+          <button key={k} type="button" aria-pressed={aba === k} onClick={() => setAba(k)} className={segmento}>{t}</button>
         ))}
       </div>
       {/* Fora do fluxo: o aviso não empurra os cartões. */}

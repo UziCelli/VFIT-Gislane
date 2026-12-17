@@ -1,6 +1,7 @@
 import { AnimatePresence, m, useIsPresent, useReducedMotion, type Variants } from 'motion/react'
 import { createContext, useContext, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { IcCheck, IcCopiar } from './icones'
 import Logo from '@marca/Logo'
 import { agil, ESPERA_ENTRADA_MS, saida, suave } from './movimento'
 
@@ -48,11 +49,21 @@ const tamanhos = {
 
 // Sem `transition-*` aqui: a transição de todo botão/link vem do index.css (molas + `button:active`).
 export const classesBotao = (tipo: keyof typeof estilos, tamanho: keyof typeof tamanhos, extra = '') =>
-  `border disabled:opacity-50 ${tamanhos[tamanho]} ${estilos[tipo]} ${extra}`
+  `border disabled:opacity-50 ${tamanhos[tamanho]} ${estilos[tipo]} ${tipo === 'primario' || tipo === 'destaque' ? 'acao-principal' : ''} ${extra}`
 
 // Opção de escolha (filtro, resposta de ficha): marcada = cor da marca; desmarcada = vidro tênue. Forma e tamanho vão em `extra`.
 export const classesOpcao = (on: boolean, extra = '') =>
   `border font-semibold ${on ? 'border-marca-400 bg-marca-500 text-white' : 'vidro-tenue text-slate-200'} ${extra}`
+
+// Dentro de uma grade relative de colunas iguais com gap-1. A primeira célula dá a largura real,
+// inclusive com padding no contêiner. Não mede a tela nem participa do clique.
+export const PilulaSeletora = ({ indice }: { indice: number }) => indice < 0 ? null : (
+  <span aria-hidden className="pilula-seletora pointer-events-none absolute inset-0 col-start-1 col-end-2 row-start-1 row-end-2 rounded-lg bg-marca-500"
+    style={{ transform: `translateX(calc(${indice} * (100% + 0.25rem)))` }} />
+)
+
+export const grupoSeletor = 'relative grid gap-1 rounded-xl border border-slate-700 bg-slate-900 p-1'
+export const segmento = 'segmento relative min-h-11 rounded-lg px-1 text-sm font-semibold text-slate-300 [overflow-wrap:anywhere] aria-checked:text-white aria-pressed:text-white aria-selected:text-white'
 
 export const Botao = ({
   tipo = 'secundario',
@@ -66,9 +77,9 @@ export const Botao = ({
   tamanho?: keyof typeof tamanhos
   carregando?: boolean
 }) => (
-  <button {...p} className={classesBotao(tipo, tamanho, className)}>
+  <button aria-busy={carregando || undefined} {...p} className={classesBotao(tipo, tamanho, className)}>
     {carregando ? (
-      <span className="inline-flex items-center justify-center gap-2">
+      <span className="entra-conteudo inline-flex items-center justify-center gap-2">
         <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
         {children}
       </span>
@@ -77,6 +88,41 @@ export const Botao = ({
     )}
   </button>
 )
+
+// O ícone confirma somente a escrita concluída. O texto e o tratamento de falha pertencem à tela.
+export function BotaoCopiar({ texto, aoCopiar, children, tipo, className }: {
+  texto: string
+  aoCopiar: (ok: boolean) => void
+  children: ReactNode
+  tipo?: keyof typeof estilos
+  className?: string
+}) {
+  const [copiado, setCopiado] = useState<string | null>(null)
+  useEffect(() => {
+    if (copiado == null) return
+    const volta = setTimeout(() => setCopiado(null), 1800)
+    return () => clearTimeout(volta)
+  }, [copiado])
+
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(texto)
+    } catch {
+      setCopiado(null)
+      aoCopiar(false)
+      return
+    }
+    setCopiado(texto)
+    aoCopiar(true)
+  }
+
+  return (
+    <Botao type="button" tipo={tipo} className={`inline-flex items-center justify-center gap-2 ${className ?? ''}`} onClick={copiar}>
+      {copiado === texto ? <IcCheck className="entra-icone size-5 shrink-0" /> : <IcCopiar className="size-5 shrink-0" />}
+      {children}
+    </Botao>
+  )
+}
 
 export const Campo = ({ rotulo, className = '', ...p }: InputHTMLAttributes<HTMLInputElement> & { rotulo: string }) => (
   <label className={`group flex min-w-0 flex-col gap-1 text-sm ${className}`}>
@@ -429,12 +475,12 @@ export const Contar = ({ n }: { n: number }) => <>{n}</>
 // No <body> (Fixo) e acima da barra de navegação (z-40): sem isso a barra cobre o fim da folha e o `fixed` fica preso à Camada.
 export function Folha({ titulo, onFechar, children }: { titulo: string; onFechar: () => void; children: ReactNode }) {
   return (
-    <Fixo><div className="fixed inset-0 z-50 flex items-end bg-black/60" onClick={onFechar}>
-      <div role="dialog" aria-label={titulo} className="mx-auto max-h-[80dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl bg-slate-900 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
+    <Fixo><m.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={agil} className="fixed inset-0 z-50 flex items-end bg-black/60" onClick={onFechar}>
+      <m.div initial={mexe('translateY(56px)')} animate={sobe} transition={suave} role="dialog" aria-modal="true" aria-label={titulo} className="mx-auto max-h-[80dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl bg-slate-900 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-base font-bold">{titulo}</h2>
         {children}
-      </div>
-    </div></Fixo>
+      </m.div>
+    </m.div></Fixo>
   )
 }
 

@@ -38,4 +38,24 @@ test('coach vê as telas que mais e menos abriu e copia a lista', async ({ page,
   const texto = await page.evaluate(() => navigator.clipboard.readText())
   expect(texto).toContain('Uso das telas do coach')
   expect(texto).toMatch(/Alunos \(lista\): 2 visitas/)
+
+  // A pílula não pode interceptar a segunda escolha nem terminar sobre a opção anterior.
+  const periodo = page.getByRole('group', { name: 'Período' })
+  const pilula = periodo.locator('.pilula-seletora')
+  const alinhada = () => periodo.evaluate((grupo) => {
+    const opcao = grupo.querySelector('[aria-pressed="true"]')!.getBoundingClientRect()
+    const fundo = grupo.querySelector('.pilula-seletora')!.getBoundingClientRect()
+    return Math.abs(opcao.x - fundo.x) < 1 && Math.abs(opcao.width - fundo.width) < 1
+  })
+  await periodo.getByText('90 dias').tap()
+  await periodo.getByText('7 dias').tap()
+  await expect(periodo.getByText('7 dias')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(alinhada).toBe(true)
+  await expect(page.getByText('Lista copiada.')).toHaveCount(0)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await periodo.getByText('30 dias').press('Enter')
+  await expect(periodo.getByText('30 dias')).toHaveAttribute('aria-pressed', 'true')
+  await expect(pilula).toHaveCSS('transition-duration', '0s')
+  expect(await alinhada()).toBe(true)
 })

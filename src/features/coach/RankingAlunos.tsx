@@ -8,7 +8,7 @@ import { docRanking, mudancasRanking, type DocRanking } from '../../lib/rankingP
 import { registrarErro } from '../../lib/log'
 import { janelaSemanas, ordenarPor, rankingXp, type ExtrasXp, type LinhaXp } from '../../lib/xp'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet } from '../../lib/hooks'
-import { Cartao, Pagina } from '../../ui'
+import { Cartao, Pagina, grupoSeletor, PilulaSeletora, segmento } from '../../ui'
 import { BotaoVoltar } from '../../voltar'
 import { IcMedalha } from '../../icones'
 
@@ -237,13 +237,14 @@ export default function RankingAlunos() {
         ))}
       </div>
       {COM_PERIODO.includes(aba) && (
-        <div role="group" aria-label="Período" className="mb-3 flex gap-2">
+        <div role="group" aria-label="Período" className={`${grupoSeletor} mb-3 grid-cols-2`}>
+          <PilulaSeletora indice={PERIODOS.findIndex(([n]) => semanas === n)} />
           {PERIODOS.map(([n, t]) => (
             <button
               key={n}
               aria-pressed={semanas === n}
               onClick={() => setSemanas(n)}
-              className={`min-h-11 flex-1 rounded-lg border border-slate-600 px-3 text-sm ${semanas === n ? 'bg-marca-600 font-semibold text-white' : 'bg-slate-800 text-slate-300'}`}
+              className={segmento}
             >
               {t}
             </button>

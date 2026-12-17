@@ -4,7 +4,7 @@ import { IcCalculadora } from '../../icones'
 import { DEGRAU_LB, type Unidade } from '../../lib/unidade'
 import GuiaCalculadora, { guiaCalculadoraNaoVisto } from './GuiaCalculadora'
 import { baseDaTroca, estimarNaVariacao, estimarParaReps, fatorDaTroca, variacoesDoMovimento, type SlotCalculadora } from '../../lib/calculadoraCarga'
-import { Botao, campoBase, Modal } from '../../ui'
+import { Botao, campoBase, Modal, PilulaSeletora } from '../../ui'
 
 // Calculadora de carga no treino (#426, v2 #445). SÓ ESTIMATIVA: esta tela não grava nada. "Usar essa carga" só passa
 // o número para o cartão (`aoUsar`), que preenche a série pelo mesmo caminho do campo; o aluno confirma na série.
@@ -160,7 +160,8 @@ export function Calculadora({ slot, doisLados, kgInicial, repsInicial, repsAlvo,
         </div>
 
         {abas.length > 1 && (
-          <div role="tablist" aria-label="Contas" className="grid gap-1 rounded-xl bg-slate-950 p-1" style={{ gridTemplateColumns: `repeat(${abas.length}, minmax(0, 1fr))` }}>
+          <div role="tablist" aria-label="Contas" className="relative grid gap-1 rounded-xl bg-slate-950 p-1" style={{ gridTemplateColumns: `repeat(${abas.length}, minmax(0, 1fr))` }}>
+            <PilulaSeletora indice={abas.indexOf(aba)} />
             {abas.map((a) => (
               <button
                 key={a}
@@ -173,7 +174,7 @@ export function Calculadora({ slot, doisLados, kgInicial, repsInicial, repsAlvo,
                 tabIndex={aba === a ? 0 : -1}
                 onClick={() => setAba(a)}
                 onKeyDown={(ev) => teclaAba(ev, a)}
-                className={`min-h-11 rounded-lg px-1 text-sm ${aba === a ? 'bg-marca-500 font-bold text-white' : 'font-semibold text-slate-400'}`}
+                className={`relative min-h-11 rounded-lg px-1 text-sm ${aba === a ? 'font-bold text-white' : 'font-semibold text-slate-400'}`}
               >
                 {NOME_ABA[a]}
               </button>
@@ -181,7 +182,7 @@ export function Calculadora({ slot, doisLados, kgInicial, repsInicial, repsAlvo,
           </div>
         )}
 
-        <div id={`${id}-painel`} role={abas.length > 1 ? 'tabpanel' : undefined} aria-labelledby={abas.length > 1 ? `${id}-aba-${aba}` : undefined} className="flex flex-col gap-3">
+        <div key={aba} id={`${id}-painel`} role={abas.length > 1 ? 'tabpanel' : undefined} aria-labelledby={abas.length > 1 ? `${id}-aba-${aba}` : undefined} className="entra-conteudo flex flex-col gap-3">
           {aba === 'reps' && <>
             <Destaque>
               {paraReps.tipo === 'ok' ? <>

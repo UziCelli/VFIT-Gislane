@@ -76,7 +76,7 @@ export function EditarExercicio({ meso, mesoId, semana, treino, pos, nome, n, te
             {nomesAtuais.length > 0 && (
               <div className="mb-2 flex flex-wrap gap-1.5">
                 {nomesAtuais.map((m) => (
-                  <span key={m} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-bold ring-1 ${COR_METODO[m].selo}`}>
+                  <span key={m} className={`entra-conteudo flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-bold ring-1 ${COR_METODO[m].selo}`}>
                     <button aria-label={`Séries do ${m}`} aria-expanded={seriesDe === m} className="flex min-h-8 items-center gap-1.5" onClick={() => setSeriesDe(seriesDe === m ? null : m)}>
                       <IconeMetodo metodo={m} tamanho={20} /> {m}
                     </button>
@@ -87,7 +87,7 @@ export function EditarExercicio({ meso, mesoId, semana, treino, pos, nome, n, te
             )}
             {seriesDe === 'Dropset' && nomesAtuais.includes('Dropset') && (
               // Dropset: liga/desliga em cada série (drop em várias séries); a última ligada não desliga.
-              <div className="mb-2 flex flex-wrap gap-1.5">
+              <div className="entra-conteudo mb-2 flex flex-wrap gap-1.5">
                 <Botao aria-pressed={atuais.some((x) => x.metodo === 'Dropset' && x.escopo === 'Última série')} onClick={() => {
                   aplicar(fixaImplicita ? mudarSeries(s, pos, 'Dropset', 'Última série') : alternarUltimaSerieDropset(s, pos))
                   setFixaImplicita(false)
@@ -99,7 +99,7 @@ export function EditarExercicio({ meso, mesoId, semana, treino, pos, nome, n, te
               </div>
             )}
             {seriesDe && seriesDe !== 'Dropset' && nomesAtuais.includes(seriesDe) && (
-              <div className="mb-2 flex flex-wrap gap-1.5">
+              <div key={seriesDe} className="entra-conteudo mb-2 flex flex-wrap gap-1.5">
                 {opcoesSeries(n, seriesDe).map(([rotulo, escopo, serie]) => {
                   const a = atuais.find((x) => x.metodo === seriesDe)
                   const ativo = a?.escopo === escopo && (escopo !== 'Série específica' || a.serie === serie)

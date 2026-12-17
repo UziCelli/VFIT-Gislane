@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-17-setas-teclado-ios', // #423/#436/#469; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-17',
+    notas: [
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Setinhas e teclado trocam sem travar',
+        texto: 'No campo de carga você alterna quantas vezes quiser entre as setinhas e o teclado, também no iPhone. Digitar números abre o teclado na hora; Usar setas volta para as setinhas com o número que você digitou. Grava no OK ou ao tocar fora.',
+        onde: 'Treino → campo de carga → Digitar números ou Usar setas.',
+      },
+    ],
+  },
+  {
     id: '2026-12-17-politica-copia-videos', // entra no ar com o Publicar desta PR (conferir data na publicação)
     data: '2026-12-17',
     notas: [

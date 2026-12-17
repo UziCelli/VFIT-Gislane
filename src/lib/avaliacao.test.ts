@@ -222,6 +222,10 @@ describe('firestore.rules', () => {
     ['dobras', DOBRAS],
     ['perimetros2', PERIMETROS],
     ['dobras2', DOBRAS],
+    ['perimetros3', PERIMETROS],
+    ['dobras3', DOBRAS],
+    ['perimetros4', PERIMETROS],
+    ['dobras4', DOBRAS],
     ['bio', BIO],
   ] as const)('as chaves de %s são as mesmas das regras', (campo, ids) => {
     expect(regras).toContain(`'${campo}', ${lista(ids)}`)

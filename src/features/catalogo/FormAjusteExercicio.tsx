@@ -3,7 +3,7 @@ import { EQUIPAMENTOS, ajusteDe, baseDoExercicio, mecanismoDe, resolverExercicio
 import { apagarAjusteCatalogo, atualizarProprio, gravarAjusteCatalogo } from '../../lib/acoes'
 import { proprioPorNome } from '../../lib/catalogoProprio'
 import { registrarErro } from '../../lib/log'
-import { Botao, campoBase, classesOpcao } from '../../ui'
+import { Botao, campoBase, grupoSeletor, PilulaSeletora, segmento } from '../../ui'
 
 const LADOS: { id: Lateralidade; rotulo: string }[] = [
   { id: 'bilateral', rotulo: 'Os dois juntos' },
@@ -64,14 +64,16 @@ export default function FormAjusteExercicio({ nome, titulo, aoFechar }: { nome: 
         </select>
         {trava && <span className="text-xs text-slate-400">O equipamento faz parte do nome e não pode mudar aqui.</span>}
       </label>
-      <div role="radiogroup" aria-label="Como a carga é anotada" className="grid grid-cols-3 gap-2">
+      <div role="radiogroup" aria-label="Como a carga é anotada" className={`${grupoSeletor} grid-cols-3`}>
+        <PilulaSeletora indice={CARGAS.findIndex((c) => c.id === carga)} />
         {CARGAS.map((c) => (
-          <button key={c.id} type="button" role="radio" aria-checked={carga === c.id} onClick={() => setCarga(c.id)} className={classesOpcao(carga === c.id, 'min-h-11 rounded-xl text-sm')}>{c.rotulo}</button>
+          <button key={c.id} type="button" role="radio" aria-checked={carga === c.id} onClick={() => setCarga(c.id)} className={segmento}>{c.rotulo}</button>
         ))}
       </div>
-      <div role="radiogroup" aria-label="Lados" className="grid grid-cols-3 gap-2">
+      <div role="radiogroup" aria-label="Lados" className={`${grupoSeletor} grid-cols-3`}>
+        <PilulaSeletora indice={LADOS.findIndex((l) => l.id === lateralidade)} />
         {LADOS.map((l) => (
-          <button key={l.id} type="button" role="radio" aria-checked={lateralidade === l.id} onClick={() => setLateralidade(l.id)} className={classesOpcao(lateralidade === l.id, 'min-h-11 rounded-xl text-sm')}>{l.rotulo}</button>
+          <button key={l.id} type="button" role="radio" aria-checked={lateralidade === l.id} onClick={() => setLateralidade(l.id)} className={segmento}>{l.rotulo}</button>
         ))}
       </div>
       <p className="text-xs text-slate-400">

@@ -1,9 +1,7 @@
 import { useState } from 'react'
-import { m } from 'motion/react'
 import { avisosDesligados, trocarAviso, type TipoAviso } from '../../lib/push'
-import { agil } from '../../movimento'
 
-// Chave liga/desliga (role="switch"). A bolinha anda por `x`, não por `layout`: com `layout` ela animava
+// Chave liga/desliga (role="switch"). A bolinha anda por CSS, não por `layout`: com `layout` ela animava
 // também quando a tela mudava de lugar (entrada da aba, foto carregando) e chegava atrasada, vindo de baixo.
 export function Chave({ ligada, rotulo, onChange, desabilitada, semFoco }: { ligada: boolean; rotulo: string; onChange: (v: boolean) => void; desabilitada?: boolean; semFoco?: boolean }) {
   return (
@@ -17,7 +15,7 @@ export function Chave({ ligada, rotulo, onChange, desabilitada, semFoco }: { lig
       onClick={() => onChange(!ligada)}
       className={`relative flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition-colors disabled:opacity-50 after:absolute after:-inset-2 ${ligada ? 'bg-marca-500' : 'bg-white/15'}`}
     >
-      <m.span initial={false} animate={{ transform: ligada ? 'translateX(24px)' : 'translateX(0px)' }} transition={agil} className="size-6 rounded-full bg-white shadow" />
+      <span className="chave-bolinha size-6 rounded-full bg-white shadow" style={{ transform: ligada ? 'translateX(100%)' : 'translateX(0)' }} />
     </button>
   )
 }

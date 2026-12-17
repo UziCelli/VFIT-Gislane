@@ -10,7 +10,7 @@ import {
   LIMITES, lerNumero, lerPlaquinhas, nomeDoExercicio, paraEntrada, resumoEscala, TIPOS_MAQUINA, validarMaquina,
   type EntradaMaquina, type Maquina, type TipoMaquina,
 } from '../../lib/maquinas'
-import { Botao, Campo, campoBase, Cartao, classesOpcao, Msg } from '../../ui'
+import { Botao, Campo, campoBase, Cartao, Msg, grupoSeletor, PilulaSeletora, segmento } from '../../ui'
 import { BotaoVoltar } from '../../voltar'
 import { useExerciciosProprios } from './useProprios'
 import { useAcademias } from './useAcademias'
@@ -20,13 +20,14 @@ import { useMaquinas } from './useMaquinas'
 // degraus, plaquinhas, polia 2:1, por lado) e ligar aos exercícios em que ela é usada. A carga por máquina vem na #262.
 const txt = (n: number | undefined) => (n == null ? '' : String(n).replace('.', ','))
 
-function Opcoes<T extends string>({ rotulo, valor, opcoes, mudar, cols }: { rotulo: string; valor: T; opcoes: readonly { id: T; rotulo: string; apoio?: string }[]; mudar: (v: T) => void; cols: string }) {
+function Opcoes<T extends string>({ rotulo, valor, opcoes, mudar, colunas }: { rotulo: string; valor: T; opcoes: readonly { id: T; rotulo: string; apoio?: string }[]; mudar: (v: T) => void; colunas: number }) {
   return (
     <div>
       <p className="mb-1 text-sm text-slate-400">{rotulo}</p>
-      <div role="radiogroup" aria-label={rotulo} className={`grid gap-2 ${cols}`}>
+      <div role="radiogroup" aria-label={rotulo} className={grupoSeletor} style={{ gridTemplateColumns: `repeat(${colunas}, minmax(0, 1fr))` }}>
+        <PilulaSeletora indice={opcoes.findIndex((o) => o.id === valor)} colunas={colunas} />
         {opcoes.map((o) => (
-          <button key={o.id} type="button" role="radio" aria-checked={valor === o.id} onClick={() => mudar(o.id)} className={classesOpcao(valor === o.id, 'min-h-11 rounded-xl px-1 text-sm leading-tight')}>
+          <button key={o.id} type="button" role="radio" aria-checked={valor === o.id} onClick={() => mudar(o.id)} className={`${segmento} leading-tight`}>
             {o.rotulo}
             {o.apoio && <span className="block text-[11px] font-normal opacity-75">{o.apoio}</span>}
           </button>
@@ -161,13 +162,14 @@ function Formulario({ inicial, existentes, academias, nome, confirmado, fechar, 
         <Campo rotulo="Nome para o aluno (opcional)" placeholder={f.nome.trim() || 'Ex.: Extensora 2'} maxLength={LIMITES.rotulo} value={f.rotuloAluno ?? ''} onChange={(e) => mudar({ rotuloAluno: e.target.value })} />
         <p className="mt-1 text-xs text-slate-400">O aluno vê só este nome no treino. O local e a observação ficam só com você.</p>
       </div>
-      <Opcoes rotulo="Tipo" valor={f.tipo} opcoes={TIPOS_MAQUINA} mudar={(tipo: TipoMaquina) => mudar({ tipo })} cols="grid-cols-4" />
+      {/* 2 × 2: em 4 colunas, a 320 px "Seletora" e "Articulada" quebravam no meio da palavra. */}
+      <Opcoes rotulo="Tipo" valor={f.tipo} opcoes={TIPOS_MAQUINA} mudar={(tipo: TipoMaquina) => mudar({ tipo })} colunas={2} />
       <div className="grid grid-cols-2 gap-2">
         <Campo rotulo="Marca (opcional)" placeholder="Ex.: Movement" maxLength={LIMITES.rotulo} value={f.fabricante ?? ''} onChange={(e) => mudar({ fabricante: e.target.value })} />
         <Campo rotulo="Modelo (opcional)" placeholder="Ex.: W4" maxLength={LIMITES.rotulo} value={f.modelo ?? ''} onChange={(e) => mudar({ modelo: e.target.value })} />
       </div>
 
-      <Opcoes<Unidade> rotulo="O aluno anota" valor={f.unidade} opcoes={[{ id: 'nivel', rotulo: 'Nível (pino)', apoio: 'sem kg escrito' }, { id: 'kg', rotulo: 'Kg', apoio: 'kg escrito na placa' }]} mudar={(unidade) => mudar({ unidade })} cols="grid-cols-2" />
+      <Opcoes<Unidade> rotulo="O aluno anota" valor={f.unidade} opcoes={[{ id: 'nivel', rotulo: 'Nível (pino)', apoio: 'sem kg escrito' }, { id: 'kg', rotulo: 'Kg', apoio: 'kg escrito na placa' }]} mudar={(unidade) => mudar({ unidade })} colunas={2} />
       {f.unidade === 'kg' ? (
         <>
           <div className="grid grid-cols-3 gap-2">
@@ -192,7 +194,7 @@ function Formulario({ inicial, existentes, academias, nome, confirmado, fechar, 
         </>
       )}
       {polia && (
-        <Opcoes<RazaoPolia> rotulo="Polia" valor={f.polia ?? '1:1'} opcoes={[{ id: '1:1', rotulo: '1:1', apoio: 'puxa o que marca' }, { id: '2:1', rotulo: '2:1', apoio: 'puxa a metade' }]} mudar={(p) => mudar({ polia: p })} cols="grid-cols-2" />
+        <Opcoes<RazaoPolia> rotulo="Polia" valor={f.polia ?? '1:1'} opcoes={[{ id: '1:1', rotulo: '1:1', apoio: 'puxa o que marca' }, { id: '2:1', rotulo: '2:1', apoio: 'puxa a metade' }]} mudar={(p) => mudar({ polia: p })} colunas={2} />
       )}
       <label className="flex min-h-11 items-center gap-3 text-sm">
         <input type="checkbox" checked={f.porLado} onChange={(e) => mudar({ porLado: e.target.checked })} className="size-5 accent-marca-500" />

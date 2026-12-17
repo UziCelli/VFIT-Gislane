@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AVISO_FISIO, METODOS_FISIO, QUEIXAS, REGRAS_FISIO, linkPubmed, opcional, type Nivel, type QueixaId, type Ref } from '../../data/fisio'
+import { Chave } from '../conta/ChavesAvisos'
 import { Aviso, Cartao } from '../../ui'
 
 const SELO: Record<Nivel, string> = {
@@ -46,7 +47,7 @@ export default function GuiaFisio() {
       </div>
 
       <label className="mb-3 flex min-h-11 items-center gap-2 text-sm">
-        <input type="checkbox" role="switch" checked={semLimitrofe} onChange={(e) => setSemLimitrofe(e.target.checked)} className="size-5" />
+        <Chave ligada={semLimitrofe} rotulo="Esconder evidência limítrofe" onChange={setSemLimitrofe} />
         Esconder evidência limítrofe
       </label>
 

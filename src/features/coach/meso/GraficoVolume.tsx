@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { AnaliseProgressao } from '../../../engine'
 import { IcCheck, IcInfo, IcRaio } from '../../../icones'
-import { Botao } from '../../../ui'
+import { grupoSeletor, PilulaSeletora, segmento } from '../../../ui'
 
 // Gráfico do volume (movimentos) por semana na prévia do "Ajustar volume": linha cheia = como vai ficar,
 // tracejada = como está hoje (só aparece se mudar). Em "% da S1", cada linha é comparada à própria semana 1.
@@ -67,16 +67,17 @@ export default function GraficoVolume({ antes, depois, analise }: { antes: numbe
     <div className="mt-3 space-y-2" data-testid="grafico-volume">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm font-semibold">Volume por semana</span>
-        <div className="flex gap-1.5">
-          <Botao aria-pressed={escala === 'total'} tipo={escala === 'total' ? 'primario' : undefined} onClick={() => setEscala('total')}>
+        <div className={`${grupoSeletor} grid-cols-2`}>
+          <PilulaSeletora indice={escala === 'total' ? 0 : 1} />
+          <button type="button" className={segmento} aria-pressed={escala === 'total'} onClick={() => setEscala('total')}>
             Movimentos
-          </Botao>
-          <Botao aria-pressed={escala === 'pct'} tipo={escala === 'pct' ? 'primario' : undefined} onClick={() => setEscala('pct')}>
+          </button>
+          <button type="button" className={segmento} aria-pressed={escala === 'pct'} onClick={() => setEscala('pct')}>
             % da S1
-          </Botao>
+          </button>
         </div>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="mx-auto w-full max-w-lg select-none" role="img" aria-label={`Volume por semana: ${depois.join(', ')} movimentos`}>
+      <svg key={escala} viewBox={`0 0 ${W} ${H}`} className="entra-conteudo mx-auto w-full max-w-lg select-none" role="img" aria-label={`Volume por semana: ${depois.join(', ')} movimentos`}>
         {polimento && (
           <g>
             <rect x={x(analise.pico) + coluna / 2} y={M.c} width={x(n - 1) - x(analise.pico) - coluna / 2 + M.d / 2} height={H - M.c - M.b} className="fill-slate-800/50" rx={4} />

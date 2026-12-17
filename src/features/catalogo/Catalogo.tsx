@@ -6,7 +6,7 @@ import { cargaPadrao, GRUPOS, MAX_BASE, nomeDoProprio, validarProprio, type Exer
 import { TEXTO_SEM_INTERNET, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import { pilulasDosAtributos } from '../../lib/pilulas'
-import { Botao, Campo, campoBase, Cartao, classesOpcao, Msg } from '../../ui'
+import { Botao, Campo, campoBase, Cartao, Msg, grupoSeletor, PilulaSeletora, segmento } from '../../ui'
 import { BotaoVoltar } from '../../voltar'
 import FormAjusteExercicio from './FormAjusteExercicio'
 import PilulasExercicio, { ListaPilulas } from './PilulasExercicio'
@@ -89,26 +89,29 @@ function Novo({ existentes, nome, confirmado, fechar, aviso }: { existentes: rea
         <input type="checkbox" checked={!sufixo} onChange={(e) => setSufixo(!e.target.checked)} className="size-5 accent-marca-500" />
         Máquina com nome próprio (não repetir o equipamento no nome)
       </label>
-      <div role="radiogroup" aria-label="Lados" className="grid grid-cols-3 gap-2">
+      <div role="radiogroup" aria-label="Lados" className={`${grupoSeletor} grid-cols-3`}>
+        <PilulaSeletora indice={LADOS.findIndex((l) => l.id === lateralidade)} />
         {LADOS.map((l) => (
-          <button key={l.id} type="button" role="radio" aria-checked={lateralidade === l.id} onClick={() => setLateralidade(l.id)} className={classesOpcao(lateralidade === l.id, 'min-h-11 rounded-xl text-sm')}>
+          <button key={l.id} type="button" role="radio" aria-checked={lateralidade === l.id} onClick={() => setLateralidade(l.id)} className={segmento}>
             {l.rotulo}
           </button>
         ))}
       </div>
       {equipamento && equipamento !== 'peso_do_corpo' && (
-        <div role="radiogroup" aria-label="Como a carga é anotada" className="grid grid-cols-2 gap-2">
+        <div role="radiogroup" aria-label="Como a carga é anotada" className={`${grupoSeletor} grid-cols-2`}>
+          <PilulaSeletora indice={CARGAS.findIndex((c) => c.id === carga)} />
           {CARGAS.map((c) => (
-            <button key={c.id} type="button" role="radio" aria-checked={carga === c.id} onClick={() => setCarga(c.id)} className={classesOpcao(carga === c.id, 'min-h-11 rounded-xl text-sm')}>
+            <button key={c.id} type="button" role="radio" aria-checked={carga === c.id} onClick={() => setCarga(c.id)} className={segmento}>
               {c.rotulo}
             </button>
           ))}
         </div>
       )}
       <div>
-        <div role="radiogroup" aria-label="Tipo de execução" className="grid grid-cols-3 gap-2">
+        <div role="radiogroup" aria-label="Tipo de execução" className={`${grupoSeletor} grid-cols-3`}>
+          <PilulaSeletora indice={MODOS.findIndex((m) => m.id === modo)} />
           {MODOS.map((m) => (
-            <button key={m.rotulo} type="button" role="radio" aria-checked={modo === m.id} onClick={() => setModo(m.id)} className={classesOpcao(modo === m.id, 'min-h-11 rounded-xl text-sm')}>
+            <button key={m.rotulo} type="button" role="radio" aria-checked={modo === m.id} onClick={() => setModo(m.id)} className={segmento}>
               {m.rotulo}
             </button>
           ))}

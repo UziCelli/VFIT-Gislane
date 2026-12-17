@@ -7,7 +7,7 @@ import { db } from '../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import { contarVideos, dadosVideo, filtrarVideos, linhasVideos, MAX_LINK, MAX_NOTA, rotuloStatus, STATUS_VIDEO, type DocVideo, type LinhaVideo, type StatusVideo } from '../../lib/videos'
-import { Barra, Botao, Campo, Cartao, classesOpcao, Msg } from '../../ui'
+import { Barra, Botao, Campo, Cartao, Msg, grupoSeletor, PilulaSeletora, segmento } from '../../ui'
 
 // Aba Consultas > Vídeos (só coach): o que falta gravar, o que foi gravado e o que já está no ar.
 // O vídeo fica no YouTube como "não listado" (sem custo); aqui só o status, o link e uma nota. Regras em lib/videos.ts.
@@ -33,10 +33,11 @@ function Editor({ l, nome, confirmado, fechar, aviso }: { l: LinhaVideo; nome: s
     fechar()
   }
   return (
-    <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
-      <div role="radiogroup" aria-label="Situação do vídeo" className="grid grid-cols-3 gap-2">
+    <div className="entra-conteudo mt-3 space-y-3 border-t border-slate-800 pt-3">
+      <div role="radiogroup" aria-label="Situação do vídeo" className={`${grupoSeletor} grid-cols-3`}>
+        <PilulaSeletora indice={STATUS_VIDEO.findIndex((s) => s.id === status)} />
         {STATUS_VIDEO.map((s) => (
-          <button key={s.id} role="radio" aria-checked={status === s.id} onClick={() => setStatus(s.id)} className={classesOpcao(status === s.id, 'min-h-11 rounded-xl text-sm')}>
+          <button key={s.id} role="radio" aria-checked={status === s.id} onClick={() => setStatus(s.id)} className={segmento}>
             {s.rotulo}
           </button>
         ))}
@@ -99,9 +100,10 @@ export default function Videos({ nome }: { nome: string }) {
             <Barra frac={n.total ? gravados / n.total : 0} />
           </Cartao>
 
-          <div role="radiogroup" aria-label="Mostrar" className="mb-3 grid grid-cols-3 gap-2">
+          <div role="radiogroup" aria-label="Mostrar" className={`${grupoSeletor} mb-3 grid-cols-3`}>
+            <PilulaSeletora indice={STATUS_VIDEO.findIndex((s) => s.id === filtro)} />
             {STATUS_VIDEO.map((s) => (
-              <button key={s.id} role="radio" aria-checked={filtro === s.id} onClick={() => trocarFiltro(s.id)} className={classesOpcao(filtro === s.id, 'min-h-11 rounded-xl text-sm')}>
+              <button key={s.id} role="radio" aria-checked={filtro === s.id} onClick={() => trocarFiltro(s.id)} className={segmento}>
                 {s.rotulo} · {qtd[s.id]}
               </button>
             ))}
@@ -112,7 +114,7 @@ export default function Videos({ nome }: { nome: string }) {
           {lista.length === 0 ? (
             <p className="text-sm text-slate-400">{busca ? 'Nenhum exercício com esse nome aqui.' : filtro === 'gravar' ? 'Tudo gravado.' : 'Nenhum exercício aqui ainda.'}</p>
           ) : (
-            <ul className="space-y-2">
+            <ul key={filtro} className="entra-conteudo space-y-2">
               {lista.slice(0, limite).map((l) => (
                 <li key={l.id}>
                   <Cartao className="p-3">

@@ -22,6 +22,7 @@ export const IcCartao = svg(<><rect x="3" y="5" width="18" height="14" rx="2.5" 
 export const IcPrancheta = svg(<><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 3h6v3H9zM9 11h6M9 15h4" /></>)
 export const IcLivro = svg(<><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z" /><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 7h6" /></>)
 export const IcCadeado = svg(<><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>)
+export const IcCopiar = svg(<><rect x="8" y="8" width="12" height="13" rx="2" /><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1" /></>)
 export const IcCheck = svg(<path d="m5 12.5 4.5 4.5L19 7.5" />)
 export const IcRelogio = svg(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>)
 export const IcCompartilhar = svg(<><path d="M12 15V3m0 0L8 7m4-4 4 4" /><path d="M8 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2" /></>)

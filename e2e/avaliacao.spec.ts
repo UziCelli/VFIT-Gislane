@@ -24,9 +24,8 @@ const campo = (page: Page, rotulo: string) => page.getByLabel(rotulo, { exact: t
 async function conferirCamposEstreitos(page: Page) {
   await page.setViewportSize({ width: 320, height: 740 })
   const pairs = [
-    ['Data', 'Sexo'],
-    ['Sexo', 'Data de nascimento'],
-    ['Peso (kg)', 'Altura (cm)'],
+    ['Data', 'Data de nascimento'],
+    ['Sexo', 'Altura (cm)'],
     ['Ombro', 'Tórax'],
     ['Cintura', 'Abdômen'],
   ] as const
@@ -78,7 +77,7 @@ test('coach lança, libera e recolhe; o aluno vê a evolução', async ({ browse
   await campo(coach, 'Altura (cm)').fill('180')
   await coach.getByLabel('Sexo').selectOption('M')
   await conferirCamposEstreitos(coach)
-  await campo(coach, 'Data de nascimento').fill('1990-01-01')
+  await campo(coach, 'Data de nascimento').fill(`${new Date().getFullYear() - 30}-01-01`) // 30 anos hoje (o % de gordura esperado abaixo depende da idade)
   for (const d of DOBRAS) await campo(coach, d).fill('16')
   await campo(coach, 'Cintura').fill('87')
   await campo(coach, 'Braço direito').fill('30')

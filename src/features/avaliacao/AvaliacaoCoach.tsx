@@ -208,6 +208,13 @@ function Editor({ uid, id, aluno, ficha, outras, dados }: { uid: string; id: str
             <span className="text-slate-400">Data</span>
             <input type="date" value={v.data} onChange={(e) => set('data')(e.target.value)} className={`${campoBase} min-h-11 w-full min-w-0 max-w-full px-3 py-2 outline-none focus:border-marca-500`} />
           </label>
+          <label className="col-span-2 flex min-w-0 flex-col gap-1 text-sm">
+            <span className="text-slate-400">Data de nascimento</span>
+            <input type="date" value={v.nascimento} aria-invalid={ruim('nascimento')} onChange={(e) => set('nascimento')(e.target.value)} className={`${ruim('nascimento') ? 'rounded-lg border border-red-500 bg-slate-950 text-base text-slate-100' : campoBase} min-h-11 w-full min-w-0 max-w-full px-3 py-2 outline-none focus:border-marca-500`} />
+          </label>
+          <p className="col-span-2 -mt-2 text-xs text-slate-400">
+            {ruim('nascimento') ? 'Data fora do aceito (10 a 100 anos na data da avaliação).' : idade != null ? `Idade na avaliação: ${idade} anos.` : 'Informe uma vez: fica salva no perfil do aluno.'}
+          </p>
           <label className="flex min-w-0 flex-col gap-1 text-sm">
             <span className="text-slate-400">Sexo</span>
             <select value={v.sexo} onChange={(e) => set('sexo')(e.target.value)} className={`${campoBase} min-h-11 w-full min-w-0 px-3 py-2 outline-none focus:border-marca-500`}>
@@ -216,15 +223,8 @@ function Editor({ uid, id, aluno, ficha, outras, dados }: { uid: string; id: str
               <option value="F">Feminino</option>
             </select>
           </label>
-          <label className="col-span-2 flex min-w-0 flex-col gap-1 text-sm">
-            <span className="text-slate-400">Data de nascimento</span>
-            <input type="date" value={v.nascimento} aria-invalid={ruim('nascimento')} onChange={(e) => set('nascimento')(e.target.value)} className={`${ruim('nascimento') ? 'rounded-lg border border-red-500 bg-slate-950 text-base text-slate-100' : campoBase} min-h-11 w-full min-w-0 max-w-full px-3 py-2 outline-none focus:border-marca-500`} />
-          </label>
-          <p className="col-span-2 -mt-2 text-xs text-slate-400">
-            {ruim('nascimento') ? 'Data fora do aceito (10 a 100 anos na data da avaliação).' : idade != null ? `Idade na avaliação: ${idade} anos.` : 'Informe uma vez: fica salva no perfil do aluno.'}
-          </p>
-          <Num rotulo="Peso (kg)" v={v.peso} onChange={set('peso')} ruim={ruim('peso')} />
           <Num rotulo="Altura (cm)" v={v.altura} onChange={set('altura')} ruim={ruim('altura')} />
+          <Num rotulo="Peso (kg)" v={v.peso} onChange={set('peso')} ruim={ruim('peso')} />
         </div>
         <fieldset className="space-y-1">
           <legend className="sr-only">Lipedema</legend>

@@ -6,6 +6,23 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-17-lb-nivel-recorde', // #473; entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-17',
+    notas: [
+      {
+        publico: ['aluno'],
+        titulo: 'Recorde em lb e máquina de nível',
+        texto: 'Se você anota um exercício em lb, o aviso de recorde também aparece em lb. Em máquina que se anota pelo número do pino, a troca kg | lb não aparece mais: vale sempre o número do pino.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Ver cargas em lb respeita a máquina de nível',
+        texto: 'Com Ver cargas em lb ligado, o número do pino das máquinas de nível aparece e é gravado como está, sem virar libras.',
+        onde: 'Minha conta → Ver cargas em lb. Vale na semana do aluno e no presencial.',
+      },
+    ],
+  },
+  {
     id: '2026-12-17-setas-voltar', // #469; entra no ar com o Publicar desta PR (conferir data na publicação)
     data: '2026-12-17',
     notas: [

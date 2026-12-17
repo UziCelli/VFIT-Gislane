@@ -14,6 +14,7 @@ import { classesBotao } from '../../../ui'
 import { fmtData } from '../semana/format'
 import IconeMetodo from '../../metodos/IconeMetodo'
 import MecanicaMetodos from '../../metodos/MecanicaMetodos'
+import IconeMusculo from '../../aluno/IconeMusculo'
 
 // Campo de carga/reps como na tela do aluno (LoadInput), só para ver: nada grava.
 const campo = (placeholder: string | number | null | undefined, rotulo: string) => (
@@ -111,7 +112,10 @@ export default function PreviaAluno({ meso, semana, treino }: { meso: Meso; sema
                   </div>
                 )}
                 <div className="mb-3 space-y-2.5">
-                  <div className="break-words text-base font-semibold leading-snug tracking-tight">{e.slot.nome || <span className="text-slate-500">(exercício sem nome)</span>}</div>
+                  <div className="flex items-center gap-3">
+                    {e.slot.nome.trim() && <IconeMusculo nome={e.slot.nome.trim()} inerte />}
+                    <div className="min-w-0 break-words text-base font-semibold leading-snug tracking-tight">{e.slot.nome || <span className="text-slate-500">(exercício sem nome)</span>}</div>
+                  </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {partes.length > 0 && (
                       <div className="flex min-w-0 flex-wrap gap-2">

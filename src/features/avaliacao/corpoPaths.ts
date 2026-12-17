@@ -29,6 +29,13 @@ export const REGIOES: Record<SegmentoId, { frente?: string; costas?: string }> =
   panturrilhas: { frente: 'M140 1225L262 1225L262 1300L262 1400L252 1500L245 1575L180 1575L172 1500L140 1400L138 1300ZM438 1300L436 1400L404 1500L396 1575L331 1575L324 1500L314 1400L314 1300L314 1225L436 1225Z', costas: 'M145 1237L262 1237L262 1330L258 1430L248 1500L240 1575L240 1600L175 1600L168 1520L145 1440L143 1330ZM433 1330L431 1440L408 1520L401 1600L336 1600L336 1575L328 1500L318 1430L314 1330L314 1237L431 1237Z' },
 }
 
+// Músculos sem segmento próprio na avaliação: desenho só para o ícone do exercício (#444). Mesmo sistema de coordenadas.
+export const REGIOES_EXTRA = {
+  trapezio: { costas: 'M250 232L244 262L233 280L200 303L153 327L190 345L235 400L288 520L341 400L386 345L423 327L376 303L343 280L332 262L326 232Z' },
+  lombar: { costas: 'M240 610L336 610L346 700L326 740L288 765L250 740L230 700Z' },
+  adutores: { frente: 'M293 895L250 900L225 960L222 1050L240 1120L262 1170L268 1100L275 1050L285 950ZM283 895L291 950L301 1050L308 1100L314 1170L336 1120L354 1050L351 960L326 900Z' },
+} satisfies Record<string, { frente?: string; costas?: string }>
+
 // Cores por veredito (a cor nunca fala sozinha: a legenda tem texto). Leitura `fraca` = mesma cor misturada com branco.
 export const COR_CORPO: Record<Veredito, string> = { melhorou: '#16a34a', observar: '#d97706', estavel: '#64748b' }
 export const ESTAVEL_PDF = '#6b7280'

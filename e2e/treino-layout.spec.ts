@@ -51,8 +51,8 @@ test('treino: nomes, métodos e controles não se sobrepõem no aluno e no prese
               const b = rects[j]
               if (r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) erros.push(`sobreposição: ${el.textContent}`)
             }
-            // Só pílulas de método; o interruptor (role="switch") também é rounded-full, mas a bolinha não tem texto.
-            if (el.matches('button.rounded-full:not([role="switch"])')) {
+            // Só pílulas de método; o interruptor (role="switch") e o ícone do músculo também são rounded-full, mas não têm texto.
+            if (el.matches('button.rounded-full:not([role="switch"]):not([data-icone-musculo])')) {
               const texto = el.querySelector('span')
               if (texto && texto.getBoundingClientRect().height > parseFloat(getComputedStyle(texto).lineHeight) + 1) erros.push(`método quebrado: ${texto.textContent}`)
             }

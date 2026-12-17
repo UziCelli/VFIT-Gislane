@@ -1,11 +1,12 @@
-import { useId, useMemo, useState, type ReactNode } from 'react'
-import { anilhasPorLado, barraPadrao, CARGA_MAX_BARRA, degrauDasSetas } from '../../engine'
-import { IcCalculadora, IcInfo } from '../../icones'
-import { baseDaTroca, estimarNaVariacao, estimarParaReps, variacoesDoMovimento, type SlotCalculadora } from '../../lib/calculadoraCarga'
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { ANILHAS_PADRAO, anilhasPorLado, barraPadrao, CARGA_MAX_BARRA, degrauDasSetas } from '../../engine'
+import { IcCalculadora } from '../../icones'
+import { baseDaTroca, estimarNaVariacao, estimarParaReps, fatorDaTroca, variacoesDoMovimento, type SlotCalculadora } from '../../lib/calculadoraCarga'
 import { Botao, campoBase, Modal } from '../../ui'
 
-// Calculadora de carga no treino (#426). SÓ ESTIMATIVA: nada aqui grava, preenche ou muda o campo de carga, a dica ou
-// o registro (a carga é do aluno). Os números digitados aqui ficam só nesta janela. Contas em lib/calculadoraCarga.ts.
+// Calculadora de carga no treino (#426, v2 #445). SÓ ESTIMATIVA: esta tela não grava nada. "Usar essa carga" só passa
+// o número para o cartão (`aoUsar`), que preenche a série pelo mesmo caminho do campo; o aluno confirma na série.
+// Três abas: Outras reps (sempre), Implemento (só com fator validado) e Anilhas (só em barra). Contas em lib/calculadoraCarga.ts.
 
 const fmt = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
 const lerNum = (t: string): number | null => {
@@ -15,7 +16,14 @@ const lerNum = (t: string): number | null => {
   return Number.isFinite(n) ? n : null
 }
 const textoDe = (n: number | null) => (n == null ? '' : String(n).replace('.', ','))
+const positivo = (n: number | null): n is number => n != null && n > 0
 const estiloCampo = `${campoBase} min-h-11 w-full min-w-0 px-3 py-2 outline-none focus:border-marca-500`
+const REPS_MIN = 1
+const REPS_MAX = 20
+const PASSO_TOTAL = 2.5
+const BARRAS = [20, 15, 10]
+// Cores das anilhas no desenho (padrão de competição); o texto embaixo diz os pesos: a cor não fala sozinha.
+const COR_ANILHA: Record<number, string> = { 25: '#dc2626', 20: '#2563eb', 15: '#ca8a04', 10: '#16a34a', 5: '#e2e8f0', 2.5: '#64748b', 1.25: '#94a3b8' }
 
 function CampoCalc({ rotulo, valor, aoMudar, inteiro = false }: { rotulo: string; valor: string; aoMudar: (t: string) => void; inteiro?: boolean }) {
   return (
@@ -26,128 +34,203 @@ function CampoCalc({ rotulo, valor, aoMudar, inteiro = false }: { rotulo: string
   )
 }
 
-const Resultado = ({ children }: { children: ReactNode }) => (
-  <p aria-live="polite" className="mt-2 text-sm text-slate-300">{children}</p>
+// Caixa do resultado: o número grande no meio.
+const Destaque = ({ children }: { children: ReactNode }) => (
+  <div aria-live="polite" className="flex flex-col items-center gap-0.5 rounded-xl bg-marca-500/15 p-4 text-center">{children}</div>
 )
+
+function Passos({ rotulo, valor, menos, mais, podeMenos, podeMais, largura = 'w-10' }: { rotulo: string; valor: string; menos: () => void; mais: () => void; podeMenos: boolean; podeMais: boolean; largura?: string }) {
+  const classe = 'grid size-12 place-items-center rounded-lg border border-slate-700 bg-slate-950 text-xl font-bold text-slate-100 disabled:opacity-40'
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-base">{rotulo}</span>
+      <div className="flex items-center gap-1.5">
+        <button type="button" aria-label={`Menos: ${rotulo}`} className={classe} disabled={!podeMenos} onClick={menos}>▼</button>
+        <span aria-live="polite" className={`${largura} text-center text-xl font-bold`}>{valor}</span>
+        <button type="button" aria-label={`Mais: ${rotulo}`} className={classe} disabled={!podeMais} onClick={mais}>▲</button>
+      </div>
+    </div>
+  )
+}
+
+// Barra vista de lado: ponta, anilhas de um lado (a maior encostada no batente), batente e o começo da pega.
+function DesenhoAnilhas({ porLado, rotulo }: { porLado: number[]; rotulo: string }) {
+  return (
+    <div role="img" aria-label={rotulo} className="flex h-28 items-center justify-center" data-desenho-anilhas>
+      <span className="h-2.5 w-12 rounded-sm bg-slate-400" />
+      {[...porLado].reverse().map((d, i) => (
+        <span key={i} className="mr-0.5 rounded-sm" style={{ width: d >= 10 ? 16 : 10, height: Math.round(40 + d * 2.6), background: COR_ANILHA[d] ?? '#94a3b8' }} />
+      ))}
+      <span className="h-5 w-3.5 bg-slate-500" />
+      <span className="h-2.5 w-10 rounded-sm bg-slate-400" />
+    </div>
+  )
+}
+
+type Aba = 'reps' | 'implemento' | 'anilhas'
+const NOME_ABA: Record<Aba, string> = { reps: 'Outras reps', implemento: 'Implemento', anilhas: 'Anilhas' }
 
 export interface PropsCalculadora {
   slot: SlotCalculadora
   doisLados: boolean
   kgInicial: number | null
   repsInicial: number | null
+  repsAlvo?: number | null // reps prescritas: onde o ▼▲ começa
+  aoUsar?: (kg: number) => void // "Usar essa carga"; sem isso (ex.: série travada), o botão não aparece
 }
 
-export function Calculadora({ slot, doisLados, kgInicial, repsInicial, aoFechar }: PropsCalculadora & { aoFechar: () => void }) {
+export function Calculadora({ slot, doisLados, kgInicial, repsInicial, repsAlvo, aoUsar, aoFechar }: PropsCalculadora & { aoFechar: () => void }) {
   const id = useId()
   const unidade = doisLados ? 'kg por lado' : 'kg'
   const [kgT, setKgT] = useState(textoDe(kgInicial))
   const [repsT, setRepsT] = useState(textoDe(repsInicial))
-  const [alvoT, setAlvoT] = useState('')
-  const [paraId, setParaId] = useState('')
-  const padraoBarra = doisLados ? null : barraPadrao(slot.nome)
-  const [naBarra, setNaBarra] = useState(padraoBarra != null)
-  const [barraT, setBarraT] = useState(textoDe(padraoBarra ?? 20))
+  // Abre com a série de hoje (só o resumo); sem carga anotada, os campos já abertos para digitar.
+  const [editandoRef, setEditandoRef] = useState(!positivo(kgInicial))
   const kg = lerNum(kgT)
   const reps = lerNum(repsT)
-  const alvo = lerNum(alvoT)
+  const [alvo, setAlvo] = useState(() => Math.min(REPS_MAX, Math.max(REPS_MIN, Math.round(repsAlvo ?? repsInicial ?? 10))))
   const degrau = useMemo(() => degrauDasSetas(slot, doisLados), [slot, doisLados])
   const variacoes = useMemo(() => variacoesDoMovimento(slot.nome, doisLados), [slot.nome, doisLados])
+  const fatores = useMemo(() => new Map(variacoes.map((v) => [v.id, fatorDaTroca(slot.nome, doisLados, v.id)])), [variacoes, slot.nome, doisLados])
+  const padraoBarra = doisLados ? null : barraPadrao(slot.nome)
+  // Aba que não faz sentido some: Implemento só com algum fator validado; Anilhas só em barra.
+  const abas: Aba[] = ['reps', ...([...fatores.values()].some((f) => f != null) ? ['implemento' as const] : []), ...(padraoBarra != null ? ['anilhas' as const] : [])]
+  const [aba, setAba] = useState<Aba>('reps')
+  const refsAbas = useRef<Partial<Record<Aba, HTMLButtonElement | null>>>({})
+
   const paraReps = estimarParaReps(kg, reps, alvo, degrau)
-  const repsDaTroca = paraReps.tipo === 'ok' ? alvo : reps
+  const [paraId, setParaId] = useState(() => variacoes.find((v) => fatores.get(v.id) != null)?.id ?? '')
   const troca = paraId ? estimarNaVariacao(baseDaTroca(kg, reps, paraReps.tipo === 'ok' ? alvo : null), slot.nome, doisLados, paraId) : null
-  // Anilhas: para a carga das reps desejadas, senão a de referência.
-  const kgBarra = paraReps.tipo === 'ok' ? paraReps.kg : kg != null && kg > 0 ? kg : null
-  const barra = lerNum(barraT)
-  const anilhas = naBarra && kgBarra != null && barra != null ? anilhasPorLado(kgBarra, barra) : null
+  const nomePara = variacoes.find((v) => v.id === paraId)?.nome ?? ''
+
+  const [barra, setBarra] = useState(padraoBarra ?? 20)
+  const baseTotal = paraReps.tipo === 'ok' ? paraReps.kg : positivo(kg) ? kg : null
+  const [totalMexido, setTotalMexido] = useState<number | null>(null) // null: segue a conta de Outras reps
+  const total = totalMexido ?? baseTotal
+  const anilhas = total != null ? anilhasPorLado(total, barra, ANILHAS_PADRAO) : null
+  const textoAnilhas = !anilhas || anilhas.abaixoDaBarra ? '' : anilhas.porLado.length ? `${anilhas.porLado.map(fmt).join(' + ')} kg` : 'Só a barra'
+
+  // O que "Usar essa carga" põe na série: a conta da aba aberta. Implemento é de OUTRO exercício: lá o botão some.
+  const usar = aba === 'reps' ? (paraReps.tipo === 'ok' ? paraReps.kg : null) : aba === 'anilhas' && anilhas && !anilhas.abaixoDaBarra ? anilhas.montado : null
+
+  const teclaAba = (ev: KeyboardEvent, atual: Aba) => {
+    const i = abas.indexOf(atual)
+    const j = ev.key === 'ArrowRight' ? (i + 1) % abas.length : ev.key === 'ArrowLeft' ? (i - 1 + abas.length) % abas.length : -1
+    if (j < 0) return
+    ev.preventDefault()
+    setAba(abas[j])
+    refsAbas.current[abas[j]]?.focus()
+  }
+
   return (
-    <Modal rotulo="Calculadora de carga" aoFechar={aoFechar}>
-      <div data-calculadora-carga>
-        <h2 className="text-lg font-bold">Calculadora de carga</h2>
-        <p className="mt-1 break-words text-sm text-slate-400">{slot.nome} · só estimativa</p>
-
-        <section aria-labelledby={`${id}-ref`} className="mt-4">
-          <h3 id={`${id}-ref`} className="text-base font-bold">Referência</h3>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <CampoCalc rotulo={doisLados ? 'Carga (kg por lado)' : 'Carga (kg)'} valor={kgT} aoMudar={setKgT} />
-            <CampoCalc rotulo="Reps feitas" valor={repsT} aoMudar={setRepsT} inteiro />
-          </div>
-        </section>
-
-        <section aria-labelledby={`${id}-reps`} className="mt-5">
-          <h3 id={`${id}-reps`} className="text-base font-bold">Outras repetições</h3>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <CampoCalc rotulo="Reps desejadas" valor={alvoT} aoMudar={setAlvoT} inteiro />
-          </div>
-          <Resultado>
-            {paraReps.tipo === 'ok' ? (
-              <>Estimativa: <strong className="text-lg text-slate-100" data-estimativa-reps>{fmt(paraReps.kg)} {unidade}</strong> para {fmt(alvo!)} reps</>
-            ) : paraReps.tipo === 'fora' ? (
-              'Fora da faixa: a conta vale com 1 a 15 reps feitas e até 20 desejadas.'
-            ) : (
-              'Digite a carga, as reps feitas e as reps desejadas.'
-            )}
-          </Resultado>
-        </section>
-
-        {variacoes.length > 0 && (
-          <section aria-labelledby={`${id}-imp`} className="mt-5">
-            <h3 id={`${id}-imp`} className="text-base font-bold">Trocar implemento</h3>
-            <label className="mt-2 flex min-w-0 flex-col gap-1 text-sm">
-              <span className="text-slate-400">Outra variação</span>
-              <select value={paraId} onChange={(e) => setParaId(e.target.value)} className={estiloCampo}>
-                <option value="">Escolha</option>
-                {variacoes.map((v) => <option key={v.id} value={v.id}>{v.nome}</option>)}
-              </select>
-            </label>
-            {troca && (
-              <Resultado>
-                {troca.tipo === 'ok' ? (
-                  <>Estimativa: <strong className="text-lg text-slate-100" data-estimativa-implemento>{fmt(troca.kg)} {troca.porLado ? 'kg por lado' : 'kg'}</strong>{repsDaTroca ? ` para ${fmt(repsDaTroca)} reps` : ''} (carga {troca.divide ? '÷' : '×'} {fmt(troca.fator)})</>
-                ) : troca.tipo === 'semFator' ? (
-                  <span data-sem-fator>Sem fator ainda para esta troca. Comece leve e ajuste pelas reps.</span>
-                ) : (
-                  'Digite a carga de referência.'
-                )}
-              </Resultado>
-            )}
-          </section>
-        )}
-
-        {!doisLados && (
-          <section aria-labelledby={`${id}-anilhas`} className="mt-5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 id={`${id}-anilhas`} className="text-base font-bold">Anilhas por lado</h3>
-              {padraoBarra == null && (
-                <Botao tipo="fantasma" className="!px-2" aria-expanded={naBarra} onClick={() => setNaBarra((v) => !v)}>
-                  {naBarra ? 'Esconder' : 'Montar na barra'}
-                </Botao>
-              )}
+    <Modal rotulo="Calcular carga" aoFechar={aoFechar}>
+      <div data-calculadora-carga className="flex flex-col gap-3.5">
+        <div>
+          <h2 className="text-lg font-bold">Calcular carga</h2>
+          <p className="mt-0.5 break-words text-sm text-slate-400">
+            {slot.nome}
+            {!editandoRef && positivo(kg) && <> · hoje {fmt(kg)} {unidade}{positivo(reps) ? ` × ${fmt(reps)}` : ''}</>}
+          </p>
+          {editandoRef ? (
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <CampoCalc rotulo={doisLados ? 'Carga (kg por lado)' : 'Carga (kg)'} valor={kgT} aoMudar={setKgT} />
+              <CampoCalc rotulo="Reps feitas" valor={repsT} aoMudar={setRepsT} inteiro />
             </div>
-            {naBarra && (
-              <>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <CampoCalc rotulo="Barra vazia (kg)" valor={barraT} aoMudar={setBarraT} />
-                </div>
-                <Resultado>
-                  {kgBarra == null || barra == null || barra < 0 || !anilhas ? (
-                    (kgBarra ?? 0) > CARGA_MAX_BARRA || (barra ?? 0) > CARGA_MAX_BARRA ? 'Carga fora da faixa.' : 'Digite a carga de referência e o peso da barra.'
-                  ) : anilhas.abaixoDaBarra ? (
-                    `${fmt(kgBarra)} kg é menos que a barra vazia.`
-                  ) : (
-                    <>
-                      <span className="block">Para {fmt(kgBarra)} kg, em cada lado:</span>
-                      <strong className="block text-lg text-slate-100" data-anilhas>{anilhas.porLado.length ? anilhas.porLado.map((d) => `${fmt(d)} kg`).join(' + ') : 'nada, só a barra'}</strong>
-                      {anilhas.falta > 0 && <span className="block text-xs text-slate-400">Faltam {fmt(anilhas.falta)} kg por lado: monta {fmt(anilhas.montado)} kg.</span>}
-                    </>
-                  )}
-                </Resultado>
-              </>
-            )}
-          </section>
+          ) : (
+            <button type="button" className="min-h-11 text-sm font-semibold text-marca-300 underline underline-offset-2" onClick={() => setEditandoRef(true)}>Mudar a série de referência</button>
+          )}
+        </div>
+
+        {abas.length > 1 && (
+          <div role="tablist" aria-label="Contas" className="grid gap-1 rounded-xl bg-slate-950 p-1" style={{ gridTemplateColumns: `repeat(${abas.length}, minmax(0, 1fr))` }}>
+            {abas.map((a) => (
+              <button
+                key={a}
+                ref={(el) => { refsAbas.current[a] = el }}
+                type="button"
+                role="tab"
+                id={`${id}-aba-${a}`}
+                aria-selected={aba === a}
+                aria-controls={`${id}-painel`}
+                tabIndex={aba === a ? 0 : -1}
+                onClick={() => setAba(a)}
+                onKeyDown={(ev) => teclaAba(ev, a)}
+                className={`min-h-11 rounded-lg px-1 text-sm ${aba === a ? 'bg-marca-500 font-bold text-white' : 'font-semibold text-slate-400'}`}
+              >
+                {NOME_ABA[a]}
+              </button>
+            ))}
+          </div>
         )}
 
-        <p className="mt-5 flex items-start gap-1.5 text-xs text-slate-400"><IcInfo className="mt-px size-4 shrink-0" />É uma estimativa. Sua carga no treino não muda: anote o que fizer.</p>
-        <Botao tipo="primario" tamanho="lg" className="mt-4 w-full" onClick={aoFechar}>Fechar</Botao>
+        <div id={`${id}-painel`} role={abas.length > 1 ? 'tabpanel' : undefined} aria-labelledby={abas.length > 1 ? `${id}-aba-${aba}` : undefined} className="flex flex-col gap-3">
+          {aba === 'reps' && <>
+            <Destaque>
+              {paraReps.tipo === 'ok' ? <>
+                <span className="text-sm text-slate-400">Para {alvo} reps, use</span>
+                <strong className="text-4xl font-extrabold leading-tight text-slate-100" data-estimativa-reps>{fmt(paraReps.kg)} {unidade}</strong>
+              </> : <span className="text-sm text-slate-300">{paraReps.tipo === 'fora' ? 'Fora da faixa: a conta vale com 1 a 15 reps feitas e até 20 desejadas.' : 'Digite a carga e as reps que você fez.'}</span>}
+            </Destaque>
+            <Passos rotulo="Reps que quero fazer" valor={String(alvo)} podeMenos={alvo > REPS_MIN} podeMais={alvo < REPS_MAX}
+              menos={() => { setAlvo((r) => Math.max(REPS_MIN, r - 1)); setTotalMexido(null) }} mais={() => { setAlvo((r) => Math.min(REPS_MAX, r + 1)); setTotalMexido(null) }} />
+          </>}
+
+          {aba === 'implemento' && <>
+            <Destaque>
+              {troca?.tipo === 'ok' ? <>
+                <span className="text-sm text-slate-400">Na {nomePara}{paraReps.tipo === 'ok' ? `, para ${alvo} reps` : ''}</span>
+                <strong className="text-3xl font-extrabold leading-tight text-slate-100" data-estimativa-implemento>{fmt(troca.kg)} {troca.porLado ? 'kg por lado' : 'kg'}</strong>
+                <span className="text-sm text-marca-300">carga {troca.divide ? '÷' : '×'} {fmt(troca.fator)}</span>
+              </> : troca?.tipo === 'semFator' ? <span data-sem-fator>
+                <strong className="block text-2xl font-extrabold text-slate-100">Sem fator ainda</strong>
+                <span className="text-sm text-marca-300">Comece leve e ajuste pelas reps.</span>
+              </span> : <span className="text-sm text-slate-300">Digite a carga que você fez.</span>}
+            </Destaque>
+            <span className="text-base">Trocar para</span>
+            <div className="flex flex-wrap gap-2">
+              {variacoes.map((v) => (
+                <button key={v.id} type="button" aria-pressed={paraId === v.id} onClick={() => setParaId(v.id)}
+                  className={`min-h-11 rounded-full border px-3.5 text-sm font-semibold ${paraId === v.id ? 'border-marca-500 bg-marca-500 text-white' : 'border-slate-700 text-slate-300'}`}>
+                  {v.nome}
+                </button>
+              ))}
+            </div>
+          </>}
+
+          {aba === 'anilhas' && <>
+            <Destaque>
+              {total == null ? <span className="text-sm text-slate-300">Digite a carga que você fez.</span>
+                : !anilhas ? <span className="text-sm text-slate-300">{total > CARGA_MAX_BARRA ? 'Carga fora da faixa.' : 'Confira a carga.'}</span>
+                : anilhas.abaixoDaBarra ? <span className="text-sm text-slate-300">{fmt(total)} kg é menos que a barra de {fmt(barra)} kg.</span>
+                : <>
+                  <span className="text-sm text-slate-400">{fmt(total)} kg na barra de {fmt(barra)} kg · cada lado</span>
+                  <DesenhoAnilhas porLado={anilhas.porLado} rotulo={`Em cada lado: ${textoAnilhas}`} />
+                  <strong className="text-lg font-extrabold text-slate-100" data-anilhas>{textoAnilhas}</strong>
+                  {anilhas.falta > 0 && <span className="text-xs text-slate-400">Faltam {fmt(anilhas.falta)} kg por lado: monta {fmt(anilhas.montado)} kg.</span>}
+                </>}
+            </Destaque>
+            {total != null && (
+              <Passos rotulo="Carga total" valor={fmt(total)} largura="w-16" podeMenos={total - PASSO_TOTAL >= barra} podeMais={total + PASSO_TOTAL <= CARGA_MAX_BARRA}
+                menos={() => setTotalMexido(Math.max(barra, total - PASSO_TOTAL))} mais={() => setTotalMexido(total + PASSO_TOTAL)} />
+            )}
+            <div className="flex flex-wrap gap-2">
+              {[...new Set([padraoBarra ?? 20, ...BARRAS])].sort((a, b) => b - a).map((b) => (
+                <button key={b} type="button" aria-pressed={barra === b} onClick={() => setBarra(b)}
+                  className={`min-h-11 rounded-full border px-3.5 text-sm font-semibold ${barra === b ? 'border-marca-500 bg-marca-500 text-white' : 'border-slate-700 text-slate-300'}`}>
+                  Barra {fmt(b)} kg
+                </button>
+              ))}
+            </div>
+          </>}
+        </div>
+
+        {aoUsar && aba !== 'implemento' && (
+          <Botao tipo="primario" tamanho="lg" className="w-full" disabled={usar == null} onClick={() => { if (usar != null) { aoUsar(usar); aoFechar() } }}>
+            Usar essa carga
+          </Botao>
+        )}
+        <p className="text-center text-xs text-slate-400">Estimativa. Você confirma a carga na série.</p>
+        <Botao tipo="fantasma" className="w-full" onClick={aoFechar}>Fechar</Botao>
       </div>
     </Modal>
   )

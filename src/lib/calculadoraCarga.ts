@@ -1,5 +1,5 @@
-// Calculadora de carga no treino do aluno (#426). Funções puras. SÓ ESTIMATIVA: nada aqui grava, preenche ou sugere
-// carga no registro; a carga é do aluno. Três contas:
+// Calculadora de carga no treino do aluno (#426, v2 #445). Funções puras. SÓ ESTIMATIVA: nada aqui grava; o
+// "Usar essa carga" da tela só passa o número ao cartão, que preenche a série pelo mesmo caminho do campo. Três contas:
 // 1) outras reps: a tabela de RM (engine/rm.ts, cargaEquivalente), com os limites dela (base até 15 reps, alvo até 20);
 // 2) outro implemento do mesmo movimento: só com fator validado pelo Celli (data/fatoresImplemento.ts); sem fator, diz;
 // 3) anilhas por lado: engine/anilhas.ts.
@@ -40,6 +40,14 @@ export function variacoesDoMovimento(nome: string, doisLados: boolean): Exercici
   const com = (o: Exercicio) => (fatorEntre(de, variacao(o.id, doisLadosPadrao(o.nome))) != null ? 0 : 1)
   return EXERCICIOS_ATIVOS.filter((o) => o.id !== ex.id && o.movimento === ex.movimento && o.carga !== 'corporal' && o.unidade === 'reps' && o.modo.includes('dinamico'))
     .sort((a, b) => com(a) - com(b) || a.nome.localeCompare(b.nome, 'pt-BR'))
+}
+
+// Fator validado da troca (sem fator: null). Decide se a aba Implemento aparece e a ordem das opções.
+export function fatorDaTroca(nome: string, doisLados: boolean, paraId: string): number | null {
+  const ex = resolverExercicio(nome)
+  const para = EXERCICIOS_ATIVOS.find((o) => o.id === paraId)
+  if (!ex || !para) return null
+  return fatorEntre(variacao(ex.id, doisLados), variacao(para.id, doisLadosPadrao(para.nome)))
 }
 
 // `fator` como está na tabela validada; `divide`: a troca é no sentido contrário da linha (carga ÷ fator).

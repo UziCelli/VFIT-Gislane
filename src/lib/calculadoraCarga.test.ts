@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { degrauDasSetas } from '../engine'
-import { baseDaTroca, calculadoraCabe, estimarNaVariacao, estimarParaReps, referenciaInicial, variacoesDoMovimento } from './calculadoraCarga'
+import { baseDaTroca, calculadoraCabe, estimarNaVariacao, fatorDaTroca, estimarParaReps, referenciaInicial, variacoesDoMovimento } from './calculadoraCarga'
 
 const RETA = 'Tríceps Pulley Barra Reta'
 const polia = degrauDasSetas({ nome: RETA })
@@ -50,6 +50,13 @@ describe('trocar implemento (só fator validado)', () => {
   it('sem linha validada: "sem fator", nunca a mesma carga', () => {
     expect(estimarNaVariacao(40, RETA, false, 'triceps-pulley-corda')).toEqual({ tipo: 'semFator' })
     expect(estimarNaVariacao(40, RETA, true, 'triceps-pulley-barra-v')).toEqual({ tipo: 'semFator' })
+  })
+
+  it('fatorDaTroca (aba Implemento, #445): só o par validado, nos dois sentidos', () => {
+    expect(fatorDaTroca(RETA, false, 'triceps-pulley-barra-v')).toBe(1.05)
+    expect(fatorDaTroca('Tríceps Pulley Barra V', false, 'triceps-pulley-barra-reta')).toBeCloseTo(1 / 1.05)
+    expect(fatorDaTroca(RETA, false, 'triceps-pulley-corda')).toBeNull()
+    expect(fatorDaTroca(RETA, false, 'nao-existe')).toBeNull()
   })
 
   it('sem carga ou variação desconhecida: vazio', () => {

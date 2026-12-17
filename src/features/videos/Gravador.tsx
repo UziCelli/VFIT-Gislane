@@ -150,7 +150,7 @@ export default function Gravador({ titulo, maxS, comAudio, dica, enviar, fechar 
                 if (f) void usar(f, f.type)
               }} />
             </label>
-            <p className="text-xs text-slate-400">Até {maxS} s.{comAudio ? ' Com som.' : ''}</p>
+            <p className="text-xs text-slate-400">Até {maxS} s.{comAudio ? ' Com som.' : ' Gravado aqui vai sem som; da galeria, vai com o som do vídeo.'}</p>
           </div>
         )}
         {fase === 'gravando' && (

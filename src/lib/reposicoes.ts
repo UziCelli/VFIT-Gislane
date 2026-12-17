@@ -116,6 +116,17 @@ export const POLITICA_REPOSICAO_DESDE = Date.parse('2026-12-18T00:00:00-03:00')
 const legada = (d: Desmarcacao) => d.criadaEm !== undefined && d.criadaEm < POLITICA_REPOSICAO_DESDE
 // Instantes das aulas que não contam no pacote: só as desmarcadas `repoe` anteriores à política nova (o pacote delas se estende uma aula).
 export const instantesQueNaoContam = (desm: Desmarcacao[]) => desm.filter((d) => d.tipo === 'repoe' && legada(d)).map((d) => d.em)
+// Vagas do pacote que a política nova reserva para uma reposição e que o recomeço da contagem (trocar os fixos: `desde` = agora) perderia:
+// desmarcação `repoe` nova, de dentro do pacote (origem >= `pacoteDesde`), cuja reposição ainda não aconteceu (reposição marcada para depois de
+// `agora`) ou que ainda espera reposição com a aula original no futuro. Quem as soma às `feitas` que grava mantém o total do pacote.
+export function vagasReservadas(desm: Desmarcacao[], repos: Reposicao[], pacoteDesde: number, agora: number): number {
+  const porId = new Map(repos.map((r) => [r.id, r.em]))
+  return desm.filter((d) => {
+    if (d.tipo !== 'repoe' || legada(d) || d.em < pacoteDesde) return false
+    const rep = porId.get(d.id)
+    return rep === undefined ? d.em >= agora : rep >= agora
+  }).length
+}
 // Aula perdida (instante da aula original) -> instante da reposição que ocupa o lugar dela no pacote. Sem reposição marcada, a vaga
 // fica na aula original; cancelar a reposição devolve a vaga para lá, sem criar aula nova. Só desmarcações da política nova.
 export const reposicoesQueSubstituem = (desm: Desmarcacao[], repos: Reposicao[]): Map<number, number> => {

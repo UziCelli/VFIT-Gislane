@@ -31,6 +31,7 @@ describe('projeto explícito', () => {
     })
   }
 
+  // Limite próprio (#376): prepara dois projetos no emulador e roda um subprocesso; leva ~10 s e estourava os 5 s padrão.
   it('limpeza do projeto X nunca toca o projeto Y (Firestore e Auth)', async () => {
     const y = initializeApp({ projectId: 'demo-y' }, 'projeto-y')
     const x = initializeApp({ projectId: 'demo-x' }, 'projeto-x')
@@ -50,5 +51,5 @@ describe('projeto explícito', () => {
     expect((await dbX.doc('usuarios/alunoX').get()).exists).toBe(false)
     for (const p of ['usuarios/alunoY', 'registros/rY', 'exclusoes/alunoY']) expect((await dbY.doc(p).get()).exists, p).toBe(true)
     expect((await authY.getUser('alunoY')).uid).toBe('alunoY')
-  })
+  }, 15_000)
 })

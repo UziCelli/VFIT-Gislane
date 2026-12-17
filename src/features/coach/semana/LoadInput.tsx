@@ -146,6 +146,33 @@ export default function LoadInput({
   }
   const fecharRef = useRef(fecharSetas)
   fecharRef.current = fecharSetas
+  // "▲▼ Usar setas" (#469): no iPhone o toque no botão tira o foco do campo antes do clique, mesmo com preventDefault.
+  // Sem isto, o blur gravava, o botão sumia (só aparece com foco) e o clique se perdia: as setas não voltavam.
+  // Com o dedo no botão, o blur não fecha o campo nem grava; o clique troca para as setas com o número digitado.
+  const naTroca = useRef(false)
+  const [trocaPendente, setTrocaPendente] = useState(false) // o blur veio e ficou esperando o clique do botão
+  // Sai do campo como um blur normal (grava o digitado): o toque no botão não virou clique.
+  const largarCampo = () => {
+    naTroca.current = false
+    setTrocaPendente(false)
+    const campo = campoRef.current
+    if (campo && document.activeElement === campo) return // o foco voltou ao campo: segue digitando
+    setFocado(false)
+    setAberto(false)
+    if (!campo) return
+    campo.readOnly = false
+    commit(campo)
+  }
+  const largarRef = useRef(largarCampo)
+  largarRef.current = largarCampo
+  useEffect(() => {
+    if (!trocaPendente) return
+    const fora = (e: PointerEvent) => {
+      if (!caixaRef.current?.contains(e.target as Node)) largarRef.current()
+    }
+    document.addEventListener('pointerdown', fora, true)
+    return () => document.removeEventListener('pointerdown', fora, true)
+  }, [trocaPendente])
   useEffect(() => {
     if (!painelAberto) return
     const fora = (e: PointerEvent) => {
@@ -210,9 +237,16 @@ export default function LoadInput({
           setAberto(true)
         }
         tocou.current = false
+        naTroca.current = false
+        setTrocaPendente(false)
       }}
       onChange={() => setConferir(null)}
       onBlur={(e) => {
+        // Dedo no "Usar setas" (iPhone tira o foco no toque): quem decide é o clique do botão (ou largarCampo).
+        if (naTroca.current && !pularBlur.current) {
+          setTrocaPendente(true)
+          return
+        }
         // Setas abertas e o foco não foi para outro campo (toque nas setas, no OK ou fora): quem fecha e grava é o
         // OK ou o toque fora (fecharSetas). Foco em outro campo (Tab, "Próximo") fecha e grava aqui.
         if (abertoRef.current && !pularBlur.current) {
@@ -278,8 +312,15 @@ export default function LoadInput({
     {passo && !setas && focado && !disabled && conferir == null && (
       <button
         type="button"
-        onPointerDown={segura}
+        onPointerDown={(e) => {
+          segura(e)
+          naTroca.current = true
+        }}
+        onMouseDown={segura}
+        onPointerCancel={() => largarRef.current()}
         onClick={() => {
+          naTroca.current = false
+          setTrocaPendente(false)
           setModo('setas')
           // Fecha o teclado: sai do campo sem gravar e volta a ele só leitura.
           const campo = campoRef.current

@@ -22,6 +22,18 @@ Regras para agentes: [.github/AI_WORKFLOW_RULES.md](../.github/AI_WORKFLOW_RULES
 execuções de CI de commits diferentes, não evita conflitos entre agentes e não
 substitui revisão de YAML antes do envio.
 
+Publicação (issue #250, 16/12/2026): `Publicar` não roda mais no push. Na fila, a
+ordem é push na main → `Segredos no código` → `Publicar` (por `workflow_run`) →
+conector. O passo "Portão" de cada job de `Publicar`
+([script](../.github/scripts/portao-publicacao.sh)) confere pela API, sem rodar
+teste de novo, que o commit ainda é a main, que a busca de segredos dele passou e
+que o CI da PR que o gerou terminou verde. Commit ultrapassado sai sem publicar e
+sem erro (a main mais nova publica). Teste pendente ou vermelho, ou commit sem PR,
+para com erro: com o CI verde, rode `Publicar` à mão. Teste do portão, à mão:
+`bash .github/scripts/portao-publicacao.test.sh`. Como o job de `Publicar` pode
+terminar verde sem publicar (commit ultrapassado), o conector confere o passo que
+publica ("Publicar no Firebase"), não só o job.
+
 No app, o conector é disparado por `workflow_run` depois de `Publicar`
 terminar na main do próprio repositório (com sucesso ou com falha de outro
 job, como o da Gislane; cancelado ou pulado não dispara), inclusive quando

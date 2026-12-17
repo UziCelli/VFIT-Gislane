@@ -46,6 +46,7 @@ describe('presencial não esconde funções do aluno', () => {
       'if (!coach && semanaAtual(', // ciclo que ainda não começou
       'const travado = !coach && !comecou && !realizado', // aluno só anota depois de iniciar
       'if (!coach && !comecou && !realizado && travadoAgenda(', // trava da agenda
+      '{!coach ? (', // #450: o kg | lb do aluno grava a escolha DELE; no presencial vale a chave do coach (Ver cargas em lb), mostrada no título
       "return <BotaoCalculadora", // #446: só o guia não abre SOZINHO no coach (onboarding={!coach}); o "?" da calculadora abre para os dois
     ]
     const novos = linhas.filter((l) => !permitidos.some((p) => l.startsWith(p)))

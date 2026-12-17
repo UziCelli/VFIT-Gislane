@@ -72,5 +72,7 @@ describe('textoDica', () => {
     expect(textoDica({ kg: [12, 12], aceitou: false, ...rosca }, true)).toBe('Coach sugeriu 12 kg em cada lado')
     expect(textoDica({ kg: [102.5, 82.5], aceitou: true, ...supino }, false)).toBe('Coach sugeriu S1 102,5 · S2 82,5 kg')
     expect(textoDica({ kg: [1.25], aceitou: true, ...supino }, false)).toBe('Coach sugeriu 1,25 kg')
+    // #450: em lb, a mesma dica (gravada em kg) aparece convertida.
+    expect(textoDica({ kg: [22.68, 22.68], aceitou: true, ...rosca }, true, 'lb')).toBe('Coach sugeriu 50 lb em cada lado')
   })
 })

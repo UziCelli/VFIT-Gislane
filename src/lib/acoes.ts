@@ -653,6 +653,16 @@ export const registrarCargaLados = (
   })
 }
 
+// kg ou lb do exercício nesta sessão (#450): unidades.<slotId>. Só a unidade da tela: a carga continua gravada em kg.
+export const registrarUnidade = (
+  mesoId: string,
+  alunoId: string,
+  semana: number,
+  treino: number,
+  slotId: string,
+  unidade: 'kg' | 'lb',
+) => registro(mesoId, alunoId, semana, treino, { unidades: { [slotId]: unidade } })
+
 // Reps feitas (opcional): mesmo caminho campo a campo das cargas (reps.<slotId>.sN).
 export const registrarReps = (
   mesoId: string,
@@ -727,6 +737,8 @@ export const salvarNome = (uid: string, nome: string) => updateDoc(doc(db, 'usua
 export const salvarSelo = (uid: string, selo: boolean) => updateDoc(doc(db, 'usuarios', uid), { selo })
 // Escolha da carga sugerida pelas repetições (RM): vale para aluno e coach, cada um no próprio perfil.
 export const salvarEstimativaRm = (uid: string, estimativaRm: boolean) => updateDoc(doc(db, 'usuarios', uid), { estimativaRm })
+// Coach (#450): "Ver cargas em lb". Só a tela converte; as cargas continuam em kg. A regra deixa o coach mexer no próprio perfil.
+export const salvarCargasEmLb = (uid: string, cargasEmLb: boolean) => updateDoc(doc(db, 'usuarios', uid), { cargasEmLb })
 
 // Ranking dos alunos (opt-in). Ligar só marca o perfil (o coach grava ranking/{uid} ao abrir o ranking). Desligar apaga
 // o próprio ranking/{uid} no mesmo lote, para sair da lista na hora.

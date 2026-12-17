@@ -55,14 +55,15 @@ export type NaVariacao = { tipo: 'ok'; kg: number; fator: number; divide: boolea
 
 // Carga estimada em `paraId` a partir de `kg` no exercício `nome` (as mesmas reps). Sem fator validado: 'semFator',
 // nunca fator 1 calado. `kg` sem arredondar ao aparelho; o resultado cai no degrau da outra variação.
-export function estimarNaVariacao(kg: number | null, nome: string, doisLados: boolean, paraId: string): NaVariacao {
+// `degrauLb`: a conta está em lb (#450): arredonda nesse degrau, não no do aparelho em kg (o fator não tem unidade).
+export function estimarNaVariacao(kg: number | null, nome: string, doisLados: boolean, paraId: string, degrauLb?: number): NaVariacao {
   const ex = resolverExercicio(nome)
   const para = EXERCICIOS_ATIVOS.find((o) => o.id === paraId)
   if (!ex || !para || !positivo(kg)) return { tipo: 'vazio' }
   const doisPara = doisLadosPadrao(para.nome)
   const fator = fatorEntre(variacao(ex.id, doisLados), variacao(para.id, doisPara))
   if (fator == null) return { tipo: 'semFator' }
-  const r = arredondarNoDegrau(kg * fator, degrauDasSetas({ nome: para.nome }, doisPara))
+  const r = arredondarNoDegrau(kg * fator, degrauLb ? { tipo: 'fixo', kg: degrauLb } : degrauDasSetas({ nome: para.nome }, doisPara))
   const de = variacao(ex.id, doisLados)
   const pa = variacao(para.id, doisPara)
   const contrario = FATORES_APROVADOS.find((f) => f.de === pa && f.para === de)

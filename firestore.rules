@@ -72,7 +72,8 @@ service cloud.firestore {
         && d.get('lados', {}) is map
         && d.get('rir', {}) is map
         && d.get('ok', {}) is map
-        && d.get('pc', {}) is map;
+        && d.get('pc', {}) is map
+        && d.get('unidades', {}) is map;
     }
 
     // Peso corporal do aluno (kg): número entre 20 e 300.
@@ -448,7 +449,7 @@ service cloud.firestore {
 
       allow create: if own(request.resource.data) && liberado() && semPausaParq()
         && request.resource.data.keys().hasOnly(
-             ['alunoId', 'mesoId', 'semana', 'treino', 'realizado', 'realizadoEm', 'inicioEm', 'cargas', 'reps', 'lados', 'rir', 'ok', 'pc', 'atualizadoEm', 'prescricaoRegistrada'])
+             ['alunoId', 'mesoId', 'semana', 'treino', 'realizado', 'realizadoEm', 'inicioEm', 'cargas', 'reps', 'lados', 'rir', 'ok', 'pc', 'unidades', 'atualizadoEm', 'prescricaoRegistrada'])
         && request.resource.data.get('prescricaoRegistrada', '') is string
         && request.resource.data.get('prescricaoRegistrada', '').size() <= 60000
         && request.resource.data.semana is int
@@ -473,9 +474,10 @@ service cloud.firestore {
       // lados = kg do lado esquerdo por série (exercício de 2 lados); cargas guarda o total. Mesma validação (map).
       // pc = kg do corpo usado por exercício (slotId → número; 0 = desligado).
       // ok = séries confirmadas (#370): slotId → { sN: true }; desfazer apaga o campo. Só se confere que é mapa.
+      // unidades = kg ou lb da tela por exercício (#450): slotId → 'kg' | 'lb'. A carga continua em kg; só se confere que é mapa.
       allow update: if own(resource.data) && liberado() && semPausaParq()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['realizado', 'realizadoEm', 'inicioEm', 'cargas', 'reps', 'lados', 'rir', 'ok', 'pc', 'atualizadoEm', 'prescricaoRegistrada'])
+             .hasOnly(['realizado', 'realizadoEm', 'inicioEm', 'cargas', 'reps', 'lados', 'rir', 'ok', 'pc', 'unidades', 'atualizadoEm', 'prescricaoRegistrada'])
         && request.resource.data.get('prescricaoRegistrada', '') is string
         && request.resource.data.get('prescricaoRegistrada', '').size() <= 60000
         && (!('prescricaoRegistrada' in resource.data) || request.resource.data.prescricaoRegistrada == resource.data.prescricaoRegistrada)

@@ -144,7 +144,7 @@ export default function PreviaAluno({ meso, semana, treino }: { meso: Meso; sema
                 </div>
                 {e.folgaPolimento != null && <p className="text-sm text-marca-300">Polimento: encerre a série quando sentir que ainda faria cerca de {e.folgaPolimento} {e.folgaPolimento === 1 ? 'repetição boa' : 'repetições boas'}.</p>}
                 {iso && <p className="mb-2 text-xs text-slate-400">Tempo em segundos. Cronometre cada série e anote os segundos feitos. Carga opcional.</p>}
-                {dois && <p className="mb-2 text-xs text-slate-400">Anote os kg de cada lado (o app soma os dois).</p>}
+                {dois && <p className="mb-2 text-xs text-slate-400">Anote a carga de cada lado (o app soma os dois).</p>}
                 <div className="mb-2 flex min-h-11 items-center gap-1 text-sm text-slate-300">
                   <span>Peso do corpo</span>
                   <span className="grid min-h-11 min-w-11 place-items-center text-slate-400"><IcInfo className="size-4" /></span>
@@ -153,7 +153,14 @@ export default function PreviaAluno({ meso, semana, treino }: { meso: Meso; sema
                 <div aria-hidden className={`mb-1 grid ${colunasSerie} items-end gap-1.5 text-xs font-semibold text-slate-400 ${e.rotulo ? 'pl-3' : ''}`}>
                   <span className="text-center">Série</span>
                   {iso && <span className="text-center">Tempo</span>}
-                  <span className="truncate">{corpoEhCarga(e.slot.nome) ? 'Extra' : 'Carga'} ({dois ? 'kg/lado' : 'kg'})</span>
+                  {/* Como no Treino (#450): título + kg | lb (aqui só desenho, em kg). */}
+                  <span className="flex min-w-0 items-end gap-1.5">
+                    <span className="truncate">{corpoEhCarga(e.slot.nome) ? 'Extra' : 'Carga'}{dois ? ' por lado' : ''}</span>
+                    <span className="flex shrink-0 rounded-md bg-slate-950 p-0.5 ring-1 ring-slate-700">
+                      <span className="rounded bg-marca-500 px-1.5 py-0.5 text-white">kg</span>
+                      <span className="rounded px-1.5 py-0.5">lb</span>
+                    </span>
+                  </span>
                   <span className="text-center">{iso ? 'Seg.' : 'Reps'}</span>
                 </div>
                 <div className="space-y-2">

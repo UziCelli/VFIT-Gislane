@@ -23,7 +23,7 @@ import IconeMetodo from '../metodos/IconeMetodo'
 import MecanicaMetodos from '../metodos/MecanicaMetodos'
 import AvisoNotificacoes from './AvisoNotificacoes'
 import FimTreino from './FimTreino'
-import { cancelarTreino, confirmarSerie, marcarInicio, marcarRealizado, reabrirTreino, registrarCarga, registrarCargaLados, registrarPc, registrarReps, registrarSerieIsometrica, salvarNota, salvarPeso } from '../../lib/acoes'
+import { cancelarTreino, confirmarSerie, marcarInicio, marcarRealizado, reabrirTreino, registrarCarga, registrarCargaLados, registrarPc, registrarReps, registrarSerieIsometrica, registrarUnidade, salvarNota, salvarPeso } from '../../lib/acoes'
 import { alternarSerie, cartaoRecolhido, confirmarAoRegistrar, progressoExercicio } from '../../lib/seriesConfirmadas'
 import { duracaoTreino, fimDaSessao, TETO_TREINO_MS } from '../../lib/resumo'
 import { diaSP, type Usuario } from '../../lib/acesso'
@@ -55,6 +55,7 @@ import { acimaDoLimite, fmtMin } from '../../lib/tempo'
 import { diaCurto } from './mesoAtual'
 import { fmt, fmtData } from '../coach/semana/format'
 import LoadInput from '../coach/semana/LoadInput'
+import { paraUnidade, paraUnidadeOuNulo, deUnidade, unidadeDoExercicio, type Unidade } from '../../lib/unidade'
 import CampoLados, { BotaoLadosDiferentes } from '../coach/semana/CampoLados'
 import { doisLados, ladosDiferentes, lerCelula } from '../../lib/lados'
 import { Chave } from '../conta/ChavesAvisos'
@@ -556,6 +557,7 @@ type PropsCartao = {
   anterior: ReturnType<typeof cargaAnterior>
   semReferenciaMaquina: boolean // #262: há carga anterior, mas em outra máquina ou escala; nesta não há referência
   dicaCoach: string // "Coach sugeriu X kg" (#425); '' = sem dica. Só texto: o campo de carga continua em branco
+  unidade: Unidade // #450: kg ou lb da tela neste exercício (aluno: a escolha dele; coach: a chave "Ver cargas em lb")
   corpo: number
   auto: boolean
   pol: string[] | null
@@ -661,7 +663,7 @@ function PartesDaSerie({ partes: p, aberto, alternar, linha }: { partes: PartesS
 // Cartão de um exercício. Só redesenha quando os dados DELE mudam (#237): anotar a carga de um exercício não refaz os
 // outros nove. Tudo que aparece na tela vem por prop (comparada por valor); o que só vale no toque vem de `vivo`.
 const CartaoExercicio = memo(function CartaoExercicio({
-  e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, partesMetodo, colunasCargas, colunasReps, colunasLados, ok, reaberto, anterior, semReferenciaMaquina, dicaCoach, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
+  e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, partesMetodo, colunasCargas, colunasReps, colunasLados, ok, reaberto, anterior, semReferenciaMaquina, dicaCoach, unidade, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
   meso, mesoId, uid, semana, treino, som, contagem, rodando, isoAtivo, isoRodando, notaTexto, notaEm, notaOutras, fisio, rir, dropsAbertos, pesoKg, demo, videos, vivo,
 }: PropsCartao) {
   const t = useTextosVoz()
@@ -802,12 +804,13 @@ const CartaoExercicio = memo(function CartaoExercicio({
               const cargasEsq = dois ? colunasCargas.map((_, k) => celula(k).esq ?? null) : colunasCargas
               const ref = referenciaInicial(cargasEsq, colunasReps, e.reps, e.n)
               const livre = travado ? undefined : Array.from({ length: e.n }, (_, k) => k).find((k) => colunasCargas[k] == null && ok[k] !== true) // pelo total: série antiga sem divisão de lados já tem carga
-              const aoUsar = livre == null ? undefined : (kg: number) => {
+              const aoUsar = livre == null ? undefined : (v: number) => {
+                const kg = deUnidade(v, unidade) // a calculadora conta na unidade da tela; grava em kg
                 if (dois) registrarCargaLados(mesoId, uid, semana, treino, e.slot.slotId, livre, kg, kg, corpo)
                 else registrarCarga(mesoId, uid, semana, treino, e.slot.slotId, livre, Math.round((kg + corpo) * 100) / 100)
                 vivo.current.aoGravar(e.slot.nome, Math.round(((dois ? 2 * kg : kg) + corpo) * 100) / 100, e.slot.slotId)
               }
-              return <BotaoCalculadora slot={e.slot} doisLados={dois} kgInicial={ref.kg} repsInicial={ref.reps} repsAlvo={e.reps[livre ?? 0] ?? null} aoUsar={aoUsar} onboarding={!coach} />
+              return <BotaoCalculadora slot={e.slot} doisLados={dois} unidade={unidade} kgInicial={paraUnidadeOuNulo(ref.kg, unidade)} repsInicial={ref.reps} repsAlvo={e.reps[livre ?? 0] ?? null} aoUsar={aoUsar} onboarding={!coach} />
             })()}
             <Botao aria-label="Som do cronômetro" className="min-w-11" onClick={() => descanso().alternarSom()}>
               {som ? <IcSino className="size-5" /> : <IcSinoMudo className="size-5" />}
@@ -821,7 +824,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
       {iso && <p className="mb-2 text-xs text-slate-400">Tempo em segundos. Cronometre cada série e anote os segundos feitos. Carga opcional.</p>}
       {dois && (
         <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="text-xs text-slate-400">Anote os kg de cada lado (o app soma os dois).</span>
+          <span className="text-xs text-slate-400">Anote a carga de cada lado (o app soma os dois).</span>
           {!ladosDiferentes(colunasCargas.map((_, k) => celula(k))) && <BotaoLadosDiferentes aberto={edAberto} onAlternar={() => vivo.current.setEdAberto((p) => ({ ...p, [slot]: !p[slot] }))} />}
         </div>
       )}
@@ -837,11 +840,33 @@ const CartaoExercicio = memo(function CartaoExercicio({
       <LinhaPesoCorpo ligado={corpo > 0} corpo={corpo} pesoKg={pesoKg} frac={frac} vemLigado={auto || (corpo > 0 && corpoEhCarga(e.slot.nome))} desabilitada={trocandoPc || travado} alternar={alternarPc} />
       {/* Títulos das colunas uma vez só (#443), no lugar do "9 reps", "kg" e "feitas" em cada série. As reps planejadas
           ficam em cinza dentro do campo. Os campos têm nome acessível próprio: os títulos são só para o olho. */}
-      <div aria-hidden className={`mb-1 grid ${colunasSerie} items-end gap-1.5 text-xs font-semibold text-slate-400 ${e.rotulo ? 'pl-3' : ''}`} data-titulos-series>
-        <span className="text-center">Série</span>
-        {iso && <span className="text-center">Tempo</span>}
-        <span className="truncate">{corpo > 0 ? 'Extra' : 'Carga'} ({dois && !ed ? 'kg/lado' : 'kg'})</span>
-        <span className="text-center">{iso ? 'Seg.' : 'Reps'}</span>
+      {/* kg | lb (#450): o aluno troca a unidade do exercício aqui (a máquina dele pode ser em lb). A carga continua
+          gravada em kg; a escolha fica no registro do dia e se repete na próxima vez. No presencial vale a chave do coach. */}
+      <div className={`mb-1 grid ${colunasSerie} items-end gap-1.5 text-xs font-semibold text-slate-400 ${e.rotulo ? 'pl-3' : ''}`} data-titulos-series>
+        <span aria-hidden className="text-center">Série</span>
+        {iso && <span aria-hidden className="text-center">Tempo</span>}
+        <span className="flex min-w-0 items-end gap-1.5">
+          <span aria-hidden className="truncate">{corpo > 0 ? 'Extra' : 'Carga'}{dois && !ed ? ' por lado' : ''}</span>
+          {!coach ? (
+            <button
+              type="button"
+              disabled={travado}
+              data-unidade-carga={unidade}
+              aria-label={`Carga em ${unidade}. Trocar para ${unidade === 'kg' ? 'lb' : 'kg'}: ${e.slot.nome}`}
+              onClick={() => registrarUnidade(mesoId, uid, semana, treino, slot, unidade === 'kg' ? 'lb' : 'kg')}
+              className="-my-3 flex min-h-11 shrink-0 items-center rounded-lg px-1 disabled:opacity-50"
+            >
+              <span className="flex rounded-md bg-slate-950 p-0.5 ring-1 ring-slate-700">
+                {(['kg', 'lb'] as const).map((x) => (
+                  <span key={x} className={`rounded px-1.5 py-0.5 ${unidade === x ? 'bg-marca-500 text-white' : 'text-slate-400'}`}>{x}</span>
+                ))}
+              </span>
+            </button>
+          ) : (
+            <span aria-hidden data-unidade-carga={unidade}>({unidade})</span>
+          )}
+        </span>
+        <span aria-hidden className="text-center">{iso ? 'Seg.' : 'Reps'}</span>
       </div>
       {/* data-campos-serie: o "Próximo" do teclado anda só entre os campos deste exercício. */}
       <div className="space-y-2" data-campos-serie>
@@ -855,7 +880,8 @@ const CartaoExercicio = memo(function CartaoExercicio({
           const rotuloCol = mini ? `${mini.rotulo} da S${mini.serie}` : dropStage ? `D${e.drops[k - e.n]?.etapa ?? k - e.n + 1}` : `S${k + 1}`
           const chaveDrop = `${slot}-${k + 1}`
           const temDrop = !mini && !dropStage && dropsDa(k + 1).length > 0
-          const pv = (n: number) => fmt(volta ? cargaVolta(n) : n)
+          const pv = (n: number) => fmt(paraUnidade(volta ? cargaVolta(n) : n, unidade))
+          const fu = (n: number) => fmt(paraUnidade(n, unidade)) // número cinza na unidade da tela (#450)
           const antE = mini ? null : dropStage ? anterior?.drops[k - e.n] : anterior?.series[k]
           const antD = mini ? null : dropStage ? anterior?.dir?.drops[k - e.n] : anterior?.dir?.series[k]
           // Carga do drop: carga anotada na série × (1 − redução)^etapa, no aparelho do exercício (cada lado, se por lado).
@@ -870,13 +896,13 @@ const CartaoExercicio = memo(function CartaoExercicio({
           const celPrincipal = mini && dois && colunasCargas[mini.serie - 1] != null ? celula(mini.serie - 1) : null
           const cargaPrincipal = mini && colunasCargas[mini.serie - 1] != null ? Math.max(0, Math.round((colunasCargas[mini.serie - 1]! - corpo) * 100) / 100) : null
           const placeholderKg = mini
-            ? dois ? (celPrincipal?.esq != null ? fmt(celPrincipal.esq) : null) : cargaPrincipal != null ? fmt(cargaPrincipal) : null
+            ? dois ? (celPrincipal?.esq != null ? fu(celPrincipal.esq) : null) : cargaPrincipal != null ? fu(cargaPrincipal) : null
             : dropStage
-            ? (dropE != null ? (dois && dropD != null && dropD !== dropE && !ed ? `${fmt(dropE)}/${fmt(dropD)}` : fmt(dropE)) : (e.cargaSugerida[k] ?? (antE != null ? pv(antE) : null))) // cargaSugerida: só cópias antigas
+            ? (dropE != null ? (dois && dropD != null && dropD !== dropE && !ed ? `${fu(dropE)}/${fu(dropD)}` : fu(dropE)) : (e.cargaSugerida[k] != null ? fu(e.cargaSugerida[k]!) : antE != null ? pv(antE) : null)) // cargaSugerida: só cópias antigas
             : antE != null
               ? dois && antD != null && antD !== antE && !ed ? `${pv(antE)}/${pv(antD)}` : pv(antE)
               : null
-          const placeholderD = mini ? (celPrincipal?.dir != null ? fmt(celPrincipal.dir) : null) : dropD != null ? fmt(dropD) : antD != null ? pv(antD) : null
+          const placeholderD = mini ? (celPrincipal?.dir != null ? fu(celPrincipal.dir) : null) : dropD != null ? fu(dropD) : antD != null ? pv(antD) : null
           // "Confere?": referência numérica do número cinza (a mesma que o aluno vê), para pedir confirmação de carga bem diferente.
           const refNum = (n: number | null | undefined) => (n == null ? null : volta ? cargaVolta(n) : n)
           const referenciaE = mini ? null : dropE ?? (dropStage && e.cargaSugerida[k] != null ? e.cargaSugerida[k] : refNum(antE))
@@ -936,6 +962,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
               {dois ? (
                 <CampoLados
                   className="min-w-0"
+                  unidade={unidade}
                   passo={passo}
                   proximo
                   disabled={travado}
@@ -956,6 +983,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
               ) : (
                 <LoadInput
                   className="w-full min-w-0 max-w-28"
+                  unidade={unidade}
                   passo={passo}
                   proximo
                   disabled={travado}
@@ -1093,6 +1121,10 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     if (VIDEOS_PRIVADOS && euUid) void envioPendentes(euUid)
   }, [euUid])
   const estimarRm = eu.perfil?.estimativaRm === true
+  // kg ou lb da tela por exercício (#450). Coach: a chave "Ver cargas em lb" (vale para todos). Aluno: a escolha de hoje
+  // no exercício; sem ela, a última que ele escolheu neste meso; sem nenhuma, kg.
+  const unidadeCoach: Unidade = eu.perfil?.cargasEmLb === true ? 'lb' : 'kg'
+  const unidadeDe = (slotId: string): Unidade => (coach ? unidadeCoach : unidadeDoExercicio(docsRegistros, slotId, semana, treino))
   const perguntarRm = !!eu.user && !!eu.perfil && eu.perfil.estimativaRm === undefined && !navigator.webdriver // e2e não abre pop-up
   const an = useAnamnese(uid)
   const orient = useOrientacoes(uid) // presencial também: o coach vê e usa a Físio do aluno
@@ -1461,7 +1493,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               colunasLados={ladosFeitos[chave]?.[slot] ?? SEM}
               ok={okDia[slot] ?? SEM_OK}
               reaberto={!!reabertos[chaveReaberto(slot)]}
-              dicaCoach={((d) => (d ? textoDica(d, doisLados(e.slot)) : ''))(dicaDe(dicas, semana, treino, e.slot))}
+              dicaCoach={((d) => (d ? textoDica(d, doisLados(e.slot), unidadeDe(slot)) : ''))(dicaDe(dicas, semana, treino, e.slot))}
+              unidade={unidadeDe(slot)}
               anterior={cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, estimarRm ? repsFeitas : undefined, { anterior: estimarRm ? fonteAnterior : null, modelos: estimarRm ? modelosRm : null })} // só o extra, com o corpo do registro de origem
               semReferenciaMaquina={!!aparelhoDeHoje(meso, semana, treino, e.slot) && !cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, undefined, { anterior: estimarRm ? fonteAnterior : null }) && !!cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, undefined, { anterior: estimarRm ? fonteAnterior : null, qualquerMaquina: true })}
               corpo={corpo}

@@ -8,7 +8,7 @@ import { msSessao } from '../../../lib/resumo'
 import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
 import { comVolta, diasDaSemana, semanaAbreEm } from '../../../lib/agenda'
 import { db } from '../../../lib/firebase'
-import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet } from '../../../lib/hooks'
+import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet, useUsuarioAtual } from '../../../lib/hooks'
 import { ir, trocarRota } from '../../../rota'
 import { Botao, Cartao, Centro, Deslizar, Pagina } from '../../../ui'
 import { BotaoVoltar } from '../../../voltar'
@@ -34,6 +34,7 @@ const botaoSeta = 'flex size-11 shrink-0 items-center justify-center rounded-xl 
 const irAoTreino = (treino: number) => document.querySelector(`[data-treino="${treino}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
 export default function VisaoSemana({ id, semana }: { id: string; semana: number }) {
+  const lb = useUsuarioAtual().perfil?.cargasEmLb === true // "Ver cargas em lb" do coach (#450): só a tela converte
   const { dados, carregando } = useDoc<MesoSalvo>(doc(db, 'mesos', id))
   const { dados: notas } = useDoc<NotasDoc>(dados?.alunoId ? doc(db, 'notas', dados.alunoId) : null) // uma assinatura para todos os cartões
   const semInternet = useSemInternet()
@@ -184,6 +185,7 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
                   maquinaOculta={maquinaDesconhecida(meso, semanaAtual, treino, tempos[chave])}
                   sugestoes={sugestoes?.[treino]}
                   dicas={dicas[chave]}
+                  unidade={lb ? 'lb' : 'kg'}
                   onRealizado={(v) => marcarRealizado(id, dados.alunoId, semanaAtual, treino, v, !!tempos[chave]?.realizadoEm)}
                 />
               </div>

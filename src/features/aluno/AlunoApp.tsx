@@ -32,6 +32,9 @@ import Novidades, { CHAVE_NOVIDADES, novidadesNaoVistas } from './Novidades'
 import OnboardingReport, { onboardingBetaNaoVisto } from '../report/OnboardingReport'
 import ReportBeta from '../report/ReportBeta'
 import { aoPedirOnboardingBeta } from '../../lib/reports'
+import PreviaAno from './PreviaAno'
+import { abrirPreviaSozinha, previaVista } from '../../lib/previa2027'
+import { janelaNestaAbertura } from '../../lib/aberturaAvisos'
 import { marcarVisto } from '../onboarding/Onboarding'
 import { portaDemo } from '../../lib/demo'
 import AvisoDemo from '../demo/AvisoDemo'
@@ -67,6 +70,18 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
   const [ultimoTreino, setUltimoTreino] = useState<string | null>(null)
   useEffect(() => { if (chaveTreino) setUltimoTreino(chaveTreino) }, [chaveTreino])
   const emAndamento = useEmAndamento().some((a) => a.uid === uid)
+  // Prévia de 2027 (#457): por último na fila de janelas. Espera 2 s no Início e confere de novo, para não abrir junto
+  // com o Pix automático; nunca na mesma abertura do aceite dos termos ou de um onboarding (tour, novidades, beta).
+  const [previa, setPrevia] = useState(false)
+  const emTreino = !!chaveTreino || emAndamento
+  const outraPendente = tutorial || !!novidades || beta
+  const noInicio = rota === '/' && !pausado && perfil.status !== 'demo'
+  useEffect(() => {
+    const pode = () => abrirPreviaSozinha({ vista: previaVista(uid), noInicio, emTreino, outraPendente, outraJanelaNestaAbertura: janelaNestaAbertura() })
+    if (!pode()) return
+    const t = setTimeout(() => { if (pode()) setPrevia(true) }, 2000)
+    return () => clearTimeout(t)
+  }, [uid, noInicio, emTreino, outraPendente])
   const chaveMontada = chaveTreino ?? (emAndamento ? ultimoTreino : null)
   // Rolagem de cada treino: guardada enquanto à vista e restaurada ao voltar (pela bolha). `agora` ignora o "scroll"
   // que o navegador dispara ao esconder o treino (ajuste da página, não do aluno).
@@ -134,6 +149,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
         {/* Sem Pular: não abre sozinho no meio de um treino; espera o aluno sair dele. */}
         {novidades && !tutorial && !(novidades === 'sozinho' && chaveTreino) && <Novidades nome={nome} sozinho={novidades === 'sozinho'} fechar={() => setNovidades(false)} />}
         {beta && !tutorial && !novidades && !chaveTreino && <OnboardingReport papel="aluno" fechar={() => setBeta(false)} />}
+        {previa && !chaveTreino && <PreviaAno uid={uid} fechar={() => setPrevia(false)} />}
       </AnimatePresence>
       <div className="pt-topo">
         {diasDemo != null && <AvisoDemo dias={diasDemo} />}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { aceitarPrivacidade, sair } from '../../lib/acoes'
+import { marcarJanelaNestaAbertura } from '../../lib/aberturaAvisos'
 import { Aviso, Botao, Fixo, Msg } from '../../ui'
 import { Brilho } from '../../vidro'
 import { CaixaAceite } from './Politica'
@@ -14,6 +15,7 @@ export default function Aceite({ uid, atualizou }: { uid: string; atualizou: boo
   const [erro, setErro] = useState('')
   const titulo = useRef<HTMLHeadingElement>(null)
   useEffect(() => titulo.current?.focus(), []) // leitor de tela começa pelo pop-up
+  useEffect(marcarJanelaNestaAbertura, []) // aceitou agora: a prévia de 2027 espera a próxima abertura
 
   function aceitar() {
     setEnviando(true)

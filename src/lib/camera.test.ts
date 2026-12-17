@@ -49,5 +49,9 @@ describe('restrições da câmera', () => {
     expect(zoomUm({ zoom: { min: 2, max: 6 } })).toBeUndefined()
     expect(zoomUm({})).toBeUndefined()
     expect(zoomUm(undefined)).toBeUndefined()
+    expect(zoomUm({ zoom: { min: 1, max: 10 } }, 'Câmera Traseira')).toBe(1)
+    // Câmera virtual: zoom 1 seria a 0,5x, então não pede.
+    expect(zoomUm({ zoom: { min: 1, max: 15 } }, 'Back Triple Camera')).toBeUndefined()
+    expect(zoomUm({ zoom: { min: 1, max: 15 } }, 'Câmera Dupla Grande-Angular Traseira')).toBeUndefined()
   })
 })

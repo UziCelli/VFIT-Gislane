@@ -22,7 +22,9 @@ export function restricoesVideo(deFrente: boolean, deviceId?: string): MediaTrac
 }
 
 // Zoom 1x quando a câmera tem zoom (Android e alguns iPhones): undefined quando não dá para pedir.
-export function zoomUm(capacidades: { zoom?: { min?: number; max?: number } } | undefined): number | undefined {
+// Numa câmera virtual do iPhone (dupla/tripla) o zoom 1 é a ultra-angular (0,5x): aí não mexe no zoom.
+export function zoomUm(capacidades: { zoom?: { min?: number; max?: number } } | undefined, rotulo = ''): number | undefined {
+  if (OUTRA_LENTE.test(rotulo)) return undefined
   const z = capacidades?.zoom
   if (!z || typeof z.min !== 'number' || typeof z.max !== 'number') return undefined
   return z.min <= 1 && z.max >= 1 ? 1 : undefined

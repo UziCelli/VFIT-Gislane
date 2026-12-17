@@ -41,7 +41,7 @@ async function abrirCamera(deFrente: boolean, comAudio: boolean): Promise<MediaS
     }
   }
   const trilha = s.getVideoTracks()[0]
-  const zoom = deFrente ? undefined : zoomUm(trilha?.getCapabilities?.() as unknown as { zoom?: { min?: number; max?: number } } | undefined)
+  const zoom = deFrente ? undefined : zoomUm(trilha?.getCapabilities?.() as unknown as { zoom?: { min?: number; max?: number } } | undefined, trilha?.label)
   if (trilha && zoom) await trilha.applyConstraints({ advanced: [{ zoom } as unknown as MediaTrackConstraintSet] }).catch(() => {})
   return s
 }

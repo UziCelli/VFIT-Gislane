@@ -7,6 +7,7 @@ import { fmt } from './format'
 import { mexe } from '../../../ui'
 import { proximaCarga, rotuloDegrau, type Degrau } from '../../../engine'
 import { useModoCarga } from './modoCarga'
+import { DEGRAU_LB, kgDoCampo, paraUnidadeOuNulo, type Unidade } from '../../../lib/unidade'
 
 // Próximo campo de série do mesmo exercício (ordem da tela: carga, reps, próxima série). Só campos com `proximo`.
 function campoSeguinte(campo: HTMLInputElement) {
@@ -20,18 +21,22 @@ function campoSeguinte(campo: HTMLInputElement) {
 // para o teclado (escolha do aparelho, ver modoCarga.ts). As setas só mudam o campo: grava ao sair, como digitar.
 // Foco sem toque (Tab, Enter "Próximo", teste automático) não abre as setas: digitar continua valendo.
 export default function LoadInput({
-  valor,
-  placeholder,
-  onSalvar,
+  valor: valorKg,
+  placeholder: placeholderKg,
+  onSalvar: onSalvarKg,
   className = 'w-16',
   disabled = false,
   ariaLabel,
-  referencia,
-  baseSetas,
+  referencia: referenciaKg,
+  baseSetas: baseSetasKg,
   proximo = false,
   aoConferir,
-  passo,
+  passo: passoKg,
+  unidade = 'kg',
 }: {
+  // Carga em lb (#450): os números entram em kg e saem em kg; o campo mostra e lê lb, com setas de 5 em 5 lb.
+  // O placeholder em texto já vem formatado pelo chamador (na unidade da tela); o numérico é convertido aqui.
+  unidade?: Unidade
   passo?: Degrau | null
   aoConferir?: (pendente: boolean) => void // avisa quando o "Confere?" abre ou fecha (o cartão não recolhe com ele aberto, #370)
   proximo?: boolean
@@ -44,6 +49,14 @@ export default function LoadInput({
   onSalvar: (v: number | null) => void
   className?: string
 }) {
+  const lb = unidade === 'lb'
+  const valor = lb ? paraUnidadeOuNulo(valorKg, 'lb') : valorKg
+  const referencia = lb ? paraUnidadeOuNulo(referenciaKg, 'lb') : referenciaKg
+  const baseSetas = lb ? paraUnidadeOuNulo(baseSetasKg, 'lb') : baseSetasKg
+  const placeholder = lb && typeof placeholderKg === 'number' ? paraUnidadeOuNulo(placeholderKg, 'lb') : placeholderKg
+  const passo: Degrau | null | undefined = lb && passoKg ? { tipo: 'fixo', kg: DEGRAU_LB } : passoKg
+  const onSalvar = (v: number | null) => onSalvarKg(kgDoCampo(v, unidade, valor, valorKg)) // tocar sem mudar não reconverte
+  const rotuloPasso = (d: Degrau) => (lb ? `${fmt(DEGRAU_LB)} lb` : rotuloDegrau(d))
   const [salvo, setSalvo] = useState(false)
   const [modo, setModo] = useModoCarga()
   const setas = !!passo && modo === 'setas'
@@ -62,7 +75,8 @@ export default function LoadInput({
   useEffect(() => () => clearTimeout(timer.current), [])
   // A pergunta não sobrevive a campo desabilitado (treino cancelado ou travado) nem a outro valor chegando na célula
   // (o coach no presencial, outro aparelho): "Está certo" nunca grava por cima.
-  useEffect(() => setConferir(null), [disabled, valor])
+  // Trocar kg | lb também: o número pendente foi digitado na unidade antiga (#454).
+  useEffect(() => setConferir(null), [disabled, valor, unidade])
   // Só avisa nas trocas (de aberto para fechado e vice-versa) e ao desmontar com a pergunta aberta, para a contagem do cartão não sair do zero.
   const avisar = useRef(aoConferir)
   avisar.current = aoConferir
@@ -106,7 +120,7 @@ export default function LoadInput({
     if (document.activeElement === campo) campo.blur() // último campo ou "Confere?": fecha o teclado
     pularBlur.current = false
   }
-  const chave = String(valor ?? 'vazio')
+  const chave = `${unidade}:${valor ?? 'vazio'}` // trocar a unidade recria o campo: texto digitado e não gravado some
   const lerCampo = (): number | null => {
     const t = campoRef.current?.value.trim().replace(',', '.') ?? ''
     return t !== '' && /^(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : null
@@ -295,11 +309,11 @@ export default function LoadInput({
         <div className="flex items-center justify-between gap-2">
           <button type="button" aria-label="Diminuir carga" onPointerDown={segura} onClick={() => andar(-1)} className="flex size-11 items-center justify-center rounded-lg bg-slate-800 text-lg font-bold text-slate-100 hover:bg-slate-700">▼</button>
           <output aria-live="polite" className="min-w-0 flex-1 text-center font-display text-2xl font-bold tabular-nums text-slate-100">
-            {rascunho == null ? '—' : fmt(rascunho)}<span className="ml-1 text-xs font-normal text-slate-400">kg</span>
+            {rascunho == null ? '—' : fmt(rascunho)}<span className="ml-1 text-xs font-normal text-slate-400">{unidade}</span>
           </output>
           <button type="button" aria-label="Aumentar carga" onPointerDown={segura} onClick={() => andar(1)} className="flex size-11 items-center justify-center rounded-lg bg-slate-800 text-lg font-bold text-slate-100 hover:bg-slate-700">▲</button>
         </div>
-        <p className="mt-1 text-center text-xs text-slate-400">de {rotuloDegrau(passo)} em {rotuloDegrau(passo)}</p>
+        <p className="mt-1 text-center text-xs text-slate-400">de {rotuloPasso(passo)} em {rotuloPasso(passo)}</p>
         <div className="mt-2 flex gap-2">
           <button
             type="button"
@@ -360,7 +374,7 @@ export default function LoadInput({
     )}
     {conferir != null && !disabled && (
       <div role="alert" className="absolute left-0 top-full z-20 mt-1 w-44 rounded-lg border border-amber-500/60 bg-slate-900 p-2 text-left text-xs text-slate-200 shadow-lg">
-        <p>Confere? {fmt(conferir)} kg está bem diferente de {referencia != null ? fmt(referencia) : '—'} kg.</p>
+        <p>Confere? {fmt(conferir)} {unidade} está bem diferente de {referencia != null ? fmt(referencia) : '—'} {unidade}.</p>
         <div className="mt-2 flex gap-2">
           <button
             type="button"

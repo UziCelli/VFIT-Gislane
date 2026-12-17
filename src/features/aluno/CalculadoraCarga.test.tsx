@@ -40,6 +40,15 @@ describe('Calculadora de carga (tela)', () => {
     expect(polia).toContain('Usar essa carga')
   })
 
+  it('em lb (#450): conta e mostra em lb; sem aba Anilhas (anilhas em kg)', () => {
+    const html = renderToStaticMarkup(<Calculadora slot={{ nome: 'Supino Reto Barra' }} doisLados={false} unidade="lb" kgInicial={135} repsInicial={8} repsAlvo={8} aoFechar={fechar} />)
+    expect(html).toContain('hoje 135 lb × 8')
+    expect(html).toMatch(/data-estimativa-reps="true">135 lb</)
+    expect(html).not.toContain('>Anilhas<')
+    const halter = renderToStaticMarkup(<Calculadora slot={{ nome: 'Supino Reto Halter' }} doisLados unidade="lb" kgInicial={null} repsInicial={null} aoFechar={fechar} />)
+    expect(halter).toContain('Carga (lb por lado)')
+  })
+
   it('fechada, só o botão no cartão', () => {
     const html = renderToStaticMarkup(<BotaoCalculadora slot={{ nome: 'Supino Reto Barra' }} doisLados={false} kgInicial={null} repsInicial={null} />)
     expect(html).toContain('Calcular carga')

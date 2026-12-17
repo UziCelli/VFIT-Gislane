@@ -18,7 +18,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
-    id: '2026-12-calc-v2-cartao', // #443, #444, #445, #446 (calculadora v2, #447); entra no ar com o próximo Publicar (acertar a data na publicação)
+    id: '2026-12-calc-v2-cartao', // #443, #444, #445, #446, #450 (calculadora v2, #447); entra no ar com o próximo Publicar (acertar a data na publicação)
     data: '2026-12-16',
     notas: [
       {
@@ -44,6 +44,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
         titulo: 'Calculadora explica como funciona',
         texto: 'Na primeira vez que você abre a calculadora, 3 telas rápidas mostram o que ela faz: outras reps, trocar o implemento e as anilhas. Depois, o ? no topo da calculadora mostra de novo.',
         onde: 'Treino → exercício → ícone azul da calculadora → ?.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Carga em kg ou lb',
+        texto: 'Se a máquina mostra libras, toque em kg | lb no título da coluna Carga do exercício e anote em lb. O app converte sozinho e lembra a sua escolha naquele exercício.',
+        onde: 'Treino → exercício → título Carga → kg | lb.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Ver cargas em lb',
+        texto: 'O aluno pode anotar em kg ou lb, conforme a máquina. Você vê tudo na unidade que escolher: ligue Ver cargas em lb para ver a semana dos alunos e o presencial em libras.',
+        onde: 'Minha conta → Ver cargas em lb.',
       },
     ],
   },

@@ -40,7 +40,7 @@ test('2 lados: aluno anota 6 por lado, grava total 12 + esquerdo 6; coach vê vo
   const martelo = page.locator('.rounded-xl.border').filter({ hasText: 'Rosca Martelo Halter' })
 
   await test.step('6 por lado grava total 12 e esquerdo 6 juntos', async () => {
-    await expect(rosca.getByText(/kg de cada lado/)).toBeVisible()
+    await expect(rosca.getByText(/carga de cada lado/)).toBeVisible()
     const kg = rosca.locator('input[inputmode="decimal"]').first()
     await kg.fill('6')
     await kg.blur()

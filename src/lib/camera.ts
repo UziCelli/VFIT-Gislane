@@ -56,6 +56,21 @@ export const MENSAGEM_FALHA: Record<Exclude<FalhaCamera, 'negada'>, string> = {
   ocupada: 'A câmera está em uso por outro app. Feche o outro app e tente de novo.',
   outra: 'Não deu para abrir a câmera. Tente de novo ou use Escolher da galeria.',
 }
+// Com som (orientação do coach) o microfone também entra: ele pode ser o que está em uso (ligação, ditado).
+export const mensagemFalha = (f: Exclude<FalhaCamera, 'negada'>, comAudio: boolean) =>
+  comAudio && f === 'ocupada' ? 'A câmera ou o microfone está em uso por outro app (ligação, ditado). Feche e tente de novo.' : MENSAGEM_FALHA[f]
+
+// O que está bloqueado. Com som, a câmera pode estar liberada e só o microfone negado (o aluno grava, o coach não).
+export type Bloqueio = 'camera' | 'microfone' | 'ambos'
+export function bloqueioDe(camera: boolean, microfone: boolean): Bloqueio | null {
+  return camera && microfone ? 'ambos' : camera ? 'camera' : microfone ? 'microfone' : null
+}
+export const TITULO_BLOQUEIO: Record<Bloqueio, string> = {
+  camera: 'A câmera está bloqueada para o app.',
+  microfone: 'O microfone está bloqueado para o app.',
+  ambos: 'A câmera e o microfone estão bloqueados para o app.',
+}
+const NOME_BLOQUEIO: Record<Bloqueio, string> = { camera: 'Câmera', microfone: 'Microfone', ambos: 'Câmera e Microfone' }
 
 export type Aparelho = 'ios-app' | 'ios-navegador' | 'android' | 'computador'
 export function aparelhoDe(ua: string, toques: number, telaInicial: boolean): Aparelho {
@@ -63,9 +78,9 @@ export function aparelhoDe(ua: string, toques: number, telaInicial: boolean): Ap
   return /Android/i.test(ua) ? 'android' : 'computador'
 }
 
-// Passo a passo para liberar a câmera (e o microfone, se a gravação tem som) em cada aparelho.
-export function passosLiberar(aparelho: Aparelho, comAudio: boolean, nomeApp: string): string[] {
-  const o = comAudio ? 'Câmera e Microfone' : 'Câmera'
+// Passo a passo para liberar o que está bloqueado (câmera, microfone ou os dois) em cada aparelho.
+export function passosLiberar(aparelho: Aparelho, bloqueio: Bloqueio, nomeApp: string): string[] {
+  const o = NOME_BLOQUEIO[bloqueio]
   switch (aparelho) {
     case 'ios-app':
       return [

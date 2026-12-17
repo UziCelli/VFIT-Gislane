@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aparelhoDe, escolherTraseiraPrincipal, passosLiberar, restricoesVideo, sistemaEspelhaFrontal, tipoFalhaCamera, transformPrevia, zoomUm, type Dispositivo } from './camera'
+import { aparelhoDe, bloqueioDe, escolherTraseiraPrincipal, MENSAGEM_FALHA, mensagemFalha, passosLiberar, TITULO_BLOQUEIO, restricoesVideo, sistemaEspelhaFrontal, tipoFalhaCamera, transformPrevia, zoomUm, type Dispositivo } from './camera'
 
 const cam = (deviceId: string, label: string): Dispositivo => ({ deviceId, label, kind: 'videoinput' })
 
@@ -96,13 +96,28 @@ describe('câmera bloqueada', () => {
   })
   it('passo a passo cita câmera e microfone só quando a gravação tem som', () => {
     for (const a of ['ios-app', 'ios-navegador', 'android', 'computador'] as const) {
-      const comSom = passosLiberar(a, true, 'VFITCOACH').join(' ')
+      const comSom = passosLiberar(a, 'ambos', 'VFITCOACH').join(' ')
       expect(comSom).toContain('Câmera e Microfone')
-      expect(passosLiberar(a, false, 'VFITCOACH').join(' ')).not.toContain('Microfone')
+      expect(passosLiberar(a, 'camera', 'VFITCOACH').join(' ')).not.toContain('Microfone')
       expect(comSom).toContain('Tentar de novo')
     }
-    expect(passosLiberar('ios-app', false, 'VFITCOACH').join(' ')).toContain('Ajustes do iPhone')
-    expect(passosLiberar('ios-app', false, 'VFITCOACH').join(' ')).toContain('Feche o VFITCOACH de vez')
-    expect(passosLiberar('ios-navegador', false, 'X').join(' ')).toContain('Ajustes do Site')
+    expect(passosLiberar('ios-app', 'camera', 'VFITCOACH').join(' ')).toContain('Ajustes do iPhone')
+    expect(passosLiberar('ios-app', 'camera', 'VFITCOACH').join(' ')).toContain('Feche o VFITCOACH de vez')
+    expect(passosLiberar('ios-navegador', 'camera', 'X').join(' ')).toContain('Ajustes do Site')
+  })
+  it('coach com a câmera liberada e só o microfone negado: passo a passo cita só o Microfone', () => {
+    expect(bloqueioDe(false, true)).toBe('microfone')
+    expect(bloqueioDe(true, true)).toBe('ambos')
+    expect(bloqueioDe(true, false)).toBe('camera')
+    expect(bloqueioDe(false, false)).toBeNull()
+    expect(TITULO_BLOQUEIO.microfone).toBe('O microfone está bloqueado para o app.')
+    const passos = passosLiberar('ios-app', 'microfone', 'VFITCOACH').join(' ')
+    expect(passos).toContain('Desça até Microfone')
+    expect(passos).not.toContain('Câmera')
+  })
+  it('câmera em uso: com som, avisa que pode ser o microfone (ligação, ditado)', () => {
+    expect(mensagemFalha('ocupada', true)).toContain('microfone')
+    expect(mensagemFalha('ocupada', false)).toBe(MENSAGEM_FALHA.ocupada)
+    expect(mensagemFalha('sem-camera', true)).toBe(MENSAGEM_FALHA['sem-camera'])
   })
 })

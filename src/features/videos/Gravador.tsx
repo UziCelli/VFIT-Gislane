@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import marca from '@marca/marca.json'
-import { aparelhoDe, escolherTraseiraPrincipal, MENSAGEM_FALHA, passosLiberar, restricoesVideo, sistemaEspelhaFrontal, tipoFalhaCamera, transformPrevia, zoomUm, type FalhaCamera } from '../../lib/camera'
+import { aparelhoDe, bloqueioDe, escolherTraseiraPrincipal, mensagemFalha, passosLiberar, restricoesVideo, sistemaEspelhaFrontal, tipoFalhaCamera, TITULO_BLOQUEIO, transformPrevia, zoomUm, type Bloqueio } from '../../lib/camera'
 import { desespelharMp4 } from '../../lib/mp4Espelho'
 import { conferirArquivo, mimeOk, type Mime } from '../../lib/midias'
 import { Botao, Modal, useEscondido } from '../../ui'
@@ -14,12 +14,35 @@ const tipoGravacao = () => (typeof MediaRecorder === 'undefined' ? undefined : M
 const podeGravar = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && !!tipoGravacao()
 
 // O navegador já diz que a câmera (ou o microfone) está bloqueada? Assim o passo a passo aparece antes do toque.
-async function bloqueadaAntes(comAudio: boolean): Promise<boolean> {
+async function bloqueadaAntes(comAudio: boolean): Promise<Bloqueio | null> {
   const p = navigator.permissions
-  if (!p?.query) return false
-  const nomes = comAudio ? ['camera', 'microphone'] : ['camera']
-  const estados = await Promise.all(nomes.map((name) => p.query({ name } as unknown as PermissionDescriptor).then((r) => r.state, () => 'prompt')))
-  return estados.includes('denied')
+  if (!p?.query) return null
+  const negada = (name: string) => p.query({ name } as unknown as PermissionDescriptor).then((r) => r.state === 'denied', () => false)
+  const [camera, microfone] = await Promise.all([negada('camera'), comAudio ? negada('microphone') : false])
+  return bloqueioDe(camera, microfone)
+}
+
+// Negou com som: a câmera sozinha abre? Então é só o microfone (caso do coach que negou o microfone, por exemplo no
+// ditado por voz, e tem a câmera liberada porque grava a própria execução). Não pergunta nada: só usa o que já foi liberado.
+async function soMicrofone(): Promise<boolean> {
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+    s.getTracks().forEach((t) => t.stop())
+    return true
+  } catch {
+    return false
+  }
+}
+
+// MediaRecorder no formato e bitrate do app; se o aparelho recusar essas opções, deixa no padrão dele
+// (antes a exceção escapava e o botão parecia não fazer nada).
+function criarGravador(s: MediaStream, comAudio: boolean): MediaRecorder {
+  const tipo = tipoGravacao()
+  try {
+    return new MediaRecorder(s, { mimeType: tipo, videoBitsPerSecond: 900_000, ...(comAudio ? { audioBitsPerSecond: 64_000 } : {}) })
+  } catch {
+    return new MediaRecorder(s)
+  }
 }
 const naTelaInicial = () =>
   matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true
@@ -97,7 +120,9 @@ export default function Gravador({ titulo, maxS, comAudio, dica, enviar, fechar 
   const [camera, setCamera] = useState(0) // muda a cada câmera aberta: liga a imagem no vídeo da tela
   const [seg, setSeg] = useState(0)
   const [erro, setErro] = useState('')
-  const [falha, setFalha] = useState<FalhaCamera | null>(null)
+  const [falha, setFalha] = useState(false) // a última tentativa falhou: o botão vira "Tentar de novo"
+  const [bloqueio, setBloqueio] = useState<Bloqueio | null>(null)
+  const [semSom, setSemSom] = useState(false) // coach com o microfone bloqueado escolheu gravar sem som
   const [gravado, setGravado] = useState<Gravado | null>(null)
   const [url, setUrl] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -118,7 +143,7 @@ export default function Gravador({ titulo, maxS, comAudio, dica, enviar, fechar 
   useEffect(() => {
     if (!podeGravar()) return
     let vivo = true
-    void bloqueadaAntes(comAudio).then((b) => vivo && b && setFalha((f) => f ?? 'negada'), () => {})
+    void bloqueadaAntes(comAudio).then((b) => vivo && b && (setBloqueio((x) => x ?? b), setFalha(true)), () => {})
     return () => void (vivo = false)
   }, [comAudio])
 
@@ -133,22 +158,33 @@ export default function Gravador({ titulo, maxS, comAudio, dica, enviar, fechar 
     setFase('previa')
   }
 
-  const gravar = async (deFrente = frente) => {
+  const gravar = async (deFrente = frente, comSom = comAudio && !semSom) => {
     setErro('')
     try {
       pararCamera()
-      stream.current = await abrirCamera(deFrente, comAudio)
+      stream.current = await abrirCamera(deFrente, comSom)
     } catch (e) {
       // Bloqueada: o aparelho não pergunta de novo, então mostra como liberar (o botão vira "Tentar de novo").
       pararCamera()
       const f = tipoFalhaCamera(e)
-      setFalha(f)
+      setFalha(true)
       setFase('escolher')
-      return setErro(f === 'negada' ? '' : MENSAGEM_FALHA[f])
+      if (f !== 'negada') return setErro(mensagemFalha(f, comSom))
+      setBloqueio(comSom ? ((await soMicrofone()) ? 'microfone' : 'ambos') : 'camera')
+      return
     }
-    setFalha(null)
-    const tipo = tipoGravacao()!
-    const r = new MediaRecorder(stream.current, { mimeType: tipo, videoBitsPerSecond: 900_000, ...(comAudio ? { audioBitsPerSecond: 64_000 } : {}) })
+    let r: MediaRecorder
+    try {
+      r = criarGravador(stream.current, comSom)
+    } catch {
+      pararCamera()
+      setFalha(true)
+      setFase('escolher')
+      return setErro('Este aparelho não conseguiu gravar pelo app. Use Escolher da galeria.')
+    }
+    setFalha(false)
+    setBloqueio(null)
+    const tipo = r.mimeType || tipoGravacao()!
     const partes: Blob[] = []
     r.ondataavailable = (e) => e.data.size && partes.push(e.data)
     r.onstop = () => {
@@ -162,7 +198,15 @@ export default function Gravador({ titulo, maxS, comAudio, dica, enviar, fechar 
     setFrenteAberta(deFrente)
     setCamera((n) => n + 1)
     inicio.current = performance.now()
-    r.start(1000)
+    try {
+      r.start(1000)
+    } catch {
+      r.onstop = null
+      pararCamera()
+      setFalha(true)
+      setFase('escolher')
+      setErro('Este aparelho não conseguiu gravar pelo app. Use Escolher da galeria.')
+    }
   }
 
   // Liga a câmera no vídeo da tela depois que ele existe (antes, na 1ª gravação o vídeo ainda não estava na tela e a
@@ -221,17 +265,20 @@ export default function Gravador({ titulo, maxS, comAudio, dica, enviar, fechar 
         {dica && fase === 'escolher' && <p className="text-sm text-slate-300">{dica}</p>}
         {fase === 'escolher' && (
           <div className="grid gap-2">
-            {podeGravar() && falha === 'negada' && (
-              <div role="region" aria-label="Como liberar a câmera" className="space-y-2 rounded-xl border border-amber-700 bg-amber-950/50 p-3 text-sm text-amber-100">
-                <p className="font-bold">{comAudio ? 'A câmera e o microfone estão bloqueados para o app.' : 'A câmera está bloqueada para o app.'}</p>
+            {podeGravar() && bloqueio && (
+              <div role="region" aria-label={bloqueio === 'microfone' ? 'Como liberar o microfone' : 'Como liberar a câmera'} className="space-y-2 rounded-xl border border-amber-700 bg-amber-950/50 p-3 text-sm text-amber-100">
+                <p className="font-bold">{TITULO_BLOQUEIO[bloqueio]}</p>
                 <p>O aparelho não pergunta de novo sozinho. Para liberar:</p>
                 <ol className="list-decimal space-y-1 pl-5">
-                  {passosLiberar(aparelhoDe(navigator.userAgent, navigator.maxTouchPoints, naTelaInicial()), comAudio, marca.nomeCurto).map((p) => <li key={p}>{p}</li>)}
+                  {passosLiberar(aparelhoDe(navigator.userAgent, navigator.maxTouchPoints, naTelaInicial()), bloqueio, marca.nomeCurto).map((p) => <li key={p}>{p}</li>)}
                 </ol>
               </div>
             )}
             {/* getUserMedia é chamado direto no toque (sem await antes), para o navegador pedir a permissão. */}
-            {podeGravar() && <Botao tipo="primario" onClick={() => (setFrente(false), void gravar(false))}>{falha ? 'Tentar de novo' : 'Gravar agora'}</Botao>}
+            {podeGravar() && <Botao tipo="primario" onClick={() => (setFrente(false), setSemSom(false), void gravar(false, comAudio))}>{falha ? 'Tentar de novo' : 'Gravar agora'}</Botao>}
+            {podeGravar() && bloqueio === 'microfone' && (
+              <Botao tipo="secundario" onClick={() => (setFrente(false), setSemSom(true), void gravar(false, false))}>Gravar sem som</Botao>
+            )}
             <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-slate-600 bg-slate-800 px-4 text-base font-semibold text-slate-100">
               Escolher da galeria
               <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" onChange={(e) => {
@@ -240,7 +287,7 @@ export default function Gravador({ titulo, maxS, comAudio, dica, enviar, fechar 
                 if (f) void usar(f, f.type)
               }} />
             </label>
-            <p className="text-xs text-slate-400">Até {maxS} s.{comAudio ? ' Com som.' : ' Gravado aqui vai sem som; da galeria, vai com o som do vídeo.'}</p>
+            <p className="text-xs text-slate-400">Até {maxS} s.{comAudio && !semSom ? ' Com som.' : ' Gravado aqui vai sem som; da galeria, vai com o som do vídeo.'}</p>
           </div>
         )}
         {fase === 'gravando' && (

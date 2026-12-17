@@ -3046,6 +3046,17 @@ describe('planos', () => {
     await assertSucceeds(updateDoc(ref('coach', 'p2'), { tipo: 'online', aulasSemana: deleteField(), remarcacoesSemana: deleteField() }));
   });
 
+  it('nascimento e alturaCm no perfil: só o coach grava, com formato e faixa', async () => {
+    const bia = doc(db('coach'), 'usuarios', 'bia');
+    await assertSucceeds(updateDoc(bia, { nascimento: '1990-06-15', alturaCm: 168 }));
+    for (const v of ['15/06/1990', '1990-13-01', '1990-02-32', '1890-01-01', 19900615, null]) await assertFails(updateDoc(bia, { nascimento: v }));
+    for (const v of [99, 251, '170', null]) await assertFails(updateDoc(bia, { alturaCm: v }));
+    // aluno não grava nenhum dos dois
+    const eu = doc(db('bia'), 'usuarios', 'bia');
+    await assertFails(updateDoc(eu, { nascimento: '1990-06-15' }));
+    await assertFails(updateDoc(eu, { alturaCm: 168 }));
+  });
+
   it('pacoteDesde e pacoteFeitas: só o coach grava, com tipo e faixa', async () => {
     const bia = doc(db('coach'), 'usuarios', 'bia');
     await assertSucceeds(updateDoc(bia, { planoId: 'p2', mensalidade: 400, pacoteDesde: Timestamp.now(), pacoteFeitas: 0 }));

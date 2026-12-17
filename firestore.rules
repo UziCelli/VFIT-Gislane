@@ -109,6 +109,15 @@ service cloud.firestore {
       return v is int && v >= 0 && v <= 200;
     }
 
+    // Nascimento e altura fixos no perfil (só o coach grava; pré-preenchem a avaliação física).
+    // A regra confere o formato; a idade 10..100 na data da avaliação é conferida no app (src/lib/avaliacao.ts).
+    function nascimentoValido(v) {
+      return v is string && v.matches('(19|20)[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])');
+    }
+    function alturaPerfilValida(v) {
+      return v is number && v >= 100 && v <= 250;
+    }
+
     match /usuarios/{uid} {
       // Lê o próprio mesmo bloqueado (o app mostra a tela "bloqueado").
       allow read: if isCoach() || (signedIn() && request.auth.uid == uid);
@@ -121,7 +130,9 @@ service cloud.firestore {
         && (!('planoId' in request.resource.data) || planoIdValido(request.resource.data.planoId))
         && (!('academiaId' in request.resource.data) || academiaIdValido(request.resource.data.academiaId))
         && (!('pacoteDesde' in request.resource.data) || pacoteDesdeValido(request.resource.data.pacoteDesde))
-        && (!('pacoteFeitas' in request.resource.data) || pacoteFeitasValido(request.resource.data.pacoteFeitas));
+        && (!('pacoteFeitas' in request.resource.data) || pacoteFeitasValido(request.resource.data.pacoteFeitas))
+        && (!('nascimento' in request.resource.data) || nascimentoValido(request.resource.data.nascimento))
+        && (!('alturaCm' in request.resource.data) || alturaPerfilValida(request.resource.data.alturaCm));
       allow delete: if isCoach();
 
       // Cadastro próprio: sempre aluno, sem pagoAte, com o e-mail do login. Dois jeitos:

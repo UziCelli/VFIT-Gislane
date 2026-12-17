@@ -25,7 +25,7 @@ async function conferirCamposEstreitos(page: Page) {
   await page.setViewportSize({ width: 320, height: 740 })
   const pairs = [
     ['Data', 'Sexo'],
-    ['Sexo', 'Idade'],
+    ['Sexo', 'Data de nascimento'],
     ['Peso (kg)', 'Altura (cm)'],
     ['Ombro', 'Tórax'],
     ['Cintura', 'Abdômen'],
@@ -78,7 +78,7 @@ test('coach lança, libera e recolhe; o aluno vê a evolução', async ({ browse
   await campo(coach, 'Altura (cm)').fill('180')
   await coach.getByLabel('Sexo').selectOption('M')
   await conferirCamposEstreitos(coach)
-  await campo(coach, 'Idade').fill('30')
+  await campo(coach, 'Data de nascimento').fill('1990-01-01')
   for (const d of DOBRAS) await campo(coach, d).fill('16')
   await campo(coach, 'Cintura').fill('87')
   await campo(coach, 'Braço direito').fill('30')

@@ -50,7 +50,7 @@ export default function Politica() {
           <li>Treinos, cargas, repetições e anotações.</li>
           <li>Horários de treino.</li>
           <li>Cardio (dia, tipo e minutos).</li>
-          <li>Avaliação física, se o seu coach fizer: data, idade, sexo, peso, altura, perímetros, dobras cutâneas, bioimpedância, o recado do coach e, se existir, a condição de saúde lipedema (braços e/ou pernas).</li>
+          <li>Avaliação física, se o seu coach fizer: data, data de nascimento (guardada no seu perfil; a idade é calculada dela), sexo, peso, altura, perímetros, dobras cutâneas, bioimpedância, o recado do coach e, se existir, a condição de saúde lipedema (braços e/ou pernas).</li>
           <li>Anamnese (histórico de saúde): respostas sobre saúde, dores, rotina e treino, e se você tem menos de 18 anos, a autorização do responsável.</li>
           <li>Orientações Físio: condição informada, método e recado do coach, registro de liberação de médico/fisioterapeuta (nome, profissão, conselho/registro e data) e se você relatou algum sinal de alerta, com o horário do relato.</li>
           <li>Relatos de dor do treino (local, intensidade e texto), com a resposta do coach.</li>
@@ -95,7 +95,7 @@ export default function Politica() {
           O aviso ao coach depende da sincronização com a internet e não é um serviço de emergência. A cópia já carregada pode ficar no aparelho para consulta offline.
           Esses dados são apagados junto com a conta.
         </p>
-        <p>Não pedimos CPF, data de nascimento (só a idade, na avaliação física), endereço nem cartão.</p>
+        <p>Não pedimos CPF, endereço nem cartão. A data de nascimento só é pedida pelo coach, na avaliação física.</p>
       </Secao>
       <Secao n={3} titulo="Dados de saúde">
         <p>

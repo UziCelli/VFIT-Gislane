@@ -558,6 +558,12 @@ export const recolherRelatorio = (mesoId: string) =>
 export const novaAvaliacaoId = () => doc(collection(db, 'avaliacoes')).id
 export const salvarAvaliacao = (id: string, f: AvaliacaoForm, liberado: boolean) =>
   setDoc(doc(db, 'avaliacoes', id), { ...paraDoc(f), liberado, liberadoEm: liberado ? serverTimestamp() : null, atualizadoEm: serverTimestamp() })
+// Coach: nascimento e altura ficam fixos no perfil do aluno e pré-preenchem as próximas avaliações.
+export const salvarPerfilFisico = (uid: string, d: { nascimento?: string; alturaCm?: number }) =>
+  updateDoc(doc(db, 'usuarios', uid), {
+    ...(d.nascimento ? { nascimento: d.nascimento } : {}),
+    ...(d.alturaCm != null ? { alturaCm: d.alturaCm } : {}),
+  })
 export const recolherAvaliacao = (id: string) =>
   updateDoc(doc(db, 'avaliacoes', id), { liberado: false, liberadoEm: null, atualizadoEm: serverTimestamp() })
 export const apagarAvaliacao = (id: string) => deleteDoc(doc(db, 'avaliacoes', id))

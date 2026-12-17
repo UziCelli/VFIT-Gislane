@@ -6,6 +6,17 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-17-politica-copia-videos', // entra no ar com o Publicar desta PR (conferir data na publicação)
+    data: '2026-12-17',
+    notas: [
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Política de privacidade atualizada',
+        texto: 'A política agora explica que, depois de um pedido de exclusão, o serviço que guarda os vídeos ainda mantém uma cópia interna de recuperação por até 30 dias. Ao entrar, o app pede que você aceite a nova versão.',
+      },
+    ],
+  },
+  {
     id: '2026-12-17-camera-frontal', // #479; entra no ar com o Publicar desta PR (conferir data na publicação)
     data: '2026-12-17',
     notas: [

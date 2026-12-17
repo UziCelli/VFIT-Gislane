@@ -214,6 +214,20 @@ export default function LoadInput({
       }
     }, 400)
   }
+  const soltarRef = useRef(soltarBarra)
+  soltarRef.current = soltarBarra
+  // O fim do gesto é ouvido no documento: com o mouse, soltar fora do botão não chega ao botão.
+  const prenderBarra = () => {
+    naBarra.current = true
+    clearTimeout(timerBarra.current)
+    const fim = () => {
+      document.removeEventListener('pointerup', fim, true)
+      document.removeEventListener('pointercancel', fim, true)
+      soltarRef.current()
+    }
+    document.addEventListener('pointerup', fim, true)
+    document.addEventListener('pointercancel', fim, true)
+  }
   return (
     <div
       ref={caixaRef}
@@ -318,9 +332,7 @@ export default function LoadInput({
     {passo && !setas && barra && !disabled && conferir == null && (
       <button
         type="button"
-        onPointerDown={() => { naBarra.current = true; clearTimeout(timerBarra.current) }}
-        onPointerUp={soltarBarra}
-        onPointerCancel={soltarBarra}
+        onPointerDown={prenderBarra}
         onMouseDown={segura}
         onClick={() => {
           naBarra.current = false

@@ -134,13 +134,13 @@ test('setinhas: barra anda de 2,5 em 2,5, grava só ao confirmar e troca para di
     await expect.poll(() => carga('s1'), { timeout: 15_000 }).toBe(30)
   })
 
-  await test.step('iPhone: toque no "Usar setas" que não vira clique (dedo arrastado): o botão some e nada se perde', async () => {
+  await test.step('iPhone: toque no "Usar setas" que não vira clique (soltou fora do botão): o botão some e nada se perde', async () => {
     await tocarSetas(0).tap()
     await setas.getByRole('button', { name: 'Digitar números' }).tap()
     await campos.first().fill('31')
     await usar.dispatchEvent('pointerdown')
     await campos.first().evaluate((el) => (el as HTMLInputElement).blur())
-    await usar.dispatchEvent('pointercancel')
+    await page.evaluate(() => document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))) // soltou fora do botão
     await expect(usar).toHaveCount(0)
     await expect(setas).toHaveCount(0)
     await expect.poll(() => carga('s1'), { timeout: 15_000 }).toBe(31)

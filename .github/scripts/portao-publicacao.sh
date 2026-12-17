@@ -58,7 +58,12 @@ verificar=$(jq -r '[.[] | select(.name == "verificar")] | sort_by(.started_at //
 [ "$verificar" = success ] || nao_publica "o CI (verificar) da PR #$numero não está verde: $verificar. Quando terminar verde, rode Publicar à mão."
 
 # Cada parte do e2e também pode ter rodadas antigas no mesmo commit: vale a mais recente de cada parte.
-e2e_ruim=$(jq -r '[.[] | select(.name | startswith("e2e ("))] | group_by(.name) | map(sort_by(.started_at // "") | last)
+# Uma rodada cancelada ou pulada antes de abrir a matriz deixa um e2e com o nome cru ("e2e (${{ matrix.parte }}/2)"):
+# ele não é uma parte; se uma rodada mais nova abriu a matriz, ele fica de fora (PR #475 parou a publicação por isso).
+e2e_ruim=$(jq -r '[.[] | select(.name | startswith("e2e ("))]
+  | (map(select(.name | contains("${{") | not) | .started_at // "") | max // "") as $ultima_aberta
+  | map(select((.name | contains("${{") | not) or ((.started_at // "") > $ultima_aberta)))
+  | group_by(.name) | map(sort_by(.started_at // "") | last)
   | [.[] | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped"))
   | "\(.name): \(if .status != "completed" then "ainda rodando" else .conclusion end)"] | join("; ")' <<<"$checks")
 [ -z "$e2e_ruim" ] || nao_publica "o e2e da PR #$numero não está verde ($e2e_ruim). Quando terminar verde, rode Publicar à mão."

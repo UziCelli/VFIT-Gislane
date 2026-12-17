@@ -244,7 +244,7 @@ function Nota({ uid, nome, texto, em, outras, sessao, aoEditar }: { uid: string;
   }, [editando, aoEditar])
   const montou = useMontou()
   const conteudo = editando ? (
-      <div className="mb-2">
+      <div className="mt-3">
         <textarea
           autoFocus
           maxLength={300}
@@ -280,7 +280,7 @@ function Nota({ uid, nome, texto, em, outras, sessao, aoEditar }: { uid: string;
   const data = dataDaNota(em)
   const fechado = texto ? (
     // Lápis e lixeira na mesma altura, centrados no bloco da anotação (texto + data), mesmo com texto de várias linhas.
-    <div className="mb-3 flex items-center gap-1 border-l-2 border-marca-500/50 pl-3">
+    <div className="mt-3 flex items-center gap-1 border-l-2 border-marca-500/50 pl-3">
       <button onClick={abrir} aria-label={`Editar anotação de ${nome}`} className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 py-1 text-left text-sm text-slate-300">
         <span className="min-w-0">
           <span className="block break-words">{texto}</span>
@@ -297,7 +297,7 @@ function Nota({ uid, nome, texto, em, outras, sessao, aoEditar }: { uid: string;
       </button>
     </div>
   ) : (
-    <Botao tipo="fantasma" onClick={abrir} className="mb-3 inline-flex items-center gap-1.5 !px-2">
+    <Botao tipo="fantasma" onClick={abrir} className="mt-2 inline-flex items-center gap-1.5 !px-2">
       <IcMais className="size-4" /> Anotação
     </Botao>
   )
@@ -613,6 +613,12 @@ function LinhaPesoCorpo({ ligado, corpo, pesoKg, frac, vemLigado, desabilitada, 
 // ler; cada mini do Rest-pause com coluna (#381) vira uma linha de carga e reps (`linha`), depois dos drops no registro.
 // O alvo aberto pelo coach fica "—" (ou "máx."), nunca um número inventado.
 type LinhaMini = (k: number, mini: { rotulo: string; alvo: string; serie: number }) => ReactNode
+// Alvo da mini-série no campo de reps, em cinza (#443): "6 reps" → 6; "máx." fica como texto; alvo aberto ("—") fica vazio.
+const alvoMini = (alvo: string): number | string | null => {
+  if (alvo === ALVO_ABERTO) return null
+  const n = Number(alvo.split(' ')[0])
+  return Number.isFinite(n) && n > 0 ? n : alvo
+}
 function PartesDaSerie({ partes: p, aberto, alternar, linha }: { partes: PartesSerie; aberto: boolean; alternar: () => void; linha: LinhaMini }) {
   const cor = COR_METODO[p.metodo]
   const esforcos = p.passos.filter((x) => x.tipo === 'esforco').length
@@ -669,6 +675,8 @@ const CartaoExercicio = memo(function CartaoExercicio({
   const passo = degrauDasSetas(e.slot, dois) // setinhas ▲▼ da carga (#423); em 2 lados, o degrau de um lado
   const celula = (k: number) => lerCelula(colunasCargas[k], colunasLados[k], corpo)
   const ed = dois && (edAberto || ladosDiferentes(colunasCargas.map((_, k) => celula(k))))
+  // Colunas das séries (#443): Série | Carga | Reps; na isometria, o cronômetro da série entra entre Série e Carga.
+  const colunasSerie = iso ? 'grid-cols-[2.75rem_4.5rem_minmax(0,1fr)_4.5rem]' : 'grid-cols-[2.75rem_minmax(0,1fr)_4.5rem]'
   const gravaPc = (kg: number) => {
     const v = vivo.current
     v.setPcLocal((p) => ({ ...p, [slot]: kg }))
@@ -759,7 +767,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
             <p role="status" className="mt-1.5 flex items-center gap-1 text-xs text-slate-400"><IcCheck className="size-3.5 shrink-0" />{prog.feitas} de {prog.total} séries feitas</p>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        {(e.rotulo || mecanicas.length > 0) && <div className="flex flex-wrap items-center gap-2">
           {e.rotulo && (
             <div className="flex min-w-0 flex-wrap gap-2">
               {partes.map(({ p: parte, mt }, ip) => (
@@ -775,19 +783,28 @@ const CartaoExercicio = memo(function CartaoExercicio({
               ))}
             </div>
           )}
-          <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-1.5" data-treino-controles>
-            {coach && <EditarExercicio meso={meso} mesoId={mesoId} semana={semana} treino={treino} pos={e.pos} nome={e.slot.nome} n={e.n} temCarga={colunasCargas.some((v) => v != null)} />}
+          <MecanicaMetodos itens={mecanicas} />
+        </div>}
+        {/* Linha de ações (#443): descanso à esquerda, em destaque; à direita, só ícones: dor (âmbar), calcular carga
+            (cor da marca), som do cronômetro e, no presencial, editar. Quebra a linha em tela estreita, sem sobrepor. */}
+        <div className="flex flex-wrap items-center gap-1.5" data-treino-controles>
+          {botoesDescanso}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <RelatarDor icone uid={uid} exercicio={e.slot.nome.trim()} sessao={{ mesoId, semana, treino }} slots={{ [e.slot.nome.trim()]: e.slot.slotId }} />
+            {/* Calculadora de carga (#426): abre com a carga já anotada hoje. */}
+            {calculadoraCabe(e.slot, { isometrico: iso, corpo }) && (() => {
+              const ref = referenciaInicial(dois ? colunasCargas.map((_, k) => celula(k).esq ?? null) : colunasCargas, colunasReps, e.reps, e.n)
+              return <BotaoCalculadora slot={e.slot} doisLados={dois} kgInicial={ref.kg} repsInicial={ref.reps} />
+            })()}
             <Botao aria-label="Som do cronômetro" className="min-w-11" onClick={() => descanso().alternarSom()}>
               {som ? <IcSino className="size-5" /> : <IcSinoMudo className="size-5" />}
             </Botao>
-            {botoesDescanso}
+            {coach && <EditarExercicio meso={meso} mesoId={mesoId} semana={semana} treino={treino} pos={e.pos} nome={e.slot.nome} n={e.n} temCarga={colunasCargas.some((v) => v != null)} />}
           </div>
-          <MecanicaMetodos itens={mecanicas} />
         </div>
       </div>
       {pol && <SeloPolimento mudancas={pol} discreto={discretoPol} />}
       {videos !== null && videos !== undefined && <VideosDoCartao alunoId={uid} nome={e.slot.nome.trim()} exercicioId={chaveExercicio(e.slot.nome)} sessao={{ mesoId, semana, treino }} coach={coach} resumo={videos.orientacao || videos.execucao ? videos : undefined} />}
-      <Nota key={notaTexto} uid={uid} nome={e.slot.nome.trim()} texto={notaTexto} em={notaEm} outras={notaOutras} sessao={{ treino, semana, mesoId }} aoEditar={setAnotando} />
       {iso && <p className="mb-2 text-xs text-slate-400">Tempo em segundos. Cronometre cada série e anote os segundos feitos. Carga opcional.</p>}
       {dois && (
         <div className="mb-2 flex items-center justify-between gap-2">
@@ -800,20 +817,19 @@ const CartaoExercicio = memo(function CartaoExercicio({
           {o.sinalRelatado ? t.fisioPausado : `Físio · ${o.metodoId}`}
         </button>
       ))}
-      {/* Linha de ações do exercício (#441): "Sentiu dor" e "Calcular carga" lado a lado, mesmo estilo e área de toque. */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <RelatarDor uid={uid} exercicio={e.slot.nome.trim()} sessao={{ mesoId, semana, treino }} slots={{ [e.slot.nome.trim()]: e.slot.slotId }} />
-        {/* Calculadora de carga (#426): só estimativa, abre com a carga já anotada hoje e nunca grava nem preenche o campo. */}
-        {calculadoraCabe(e.slot, { isometrico: iso, corpo }) && (() => {
-          const ref = referenciaInicial(dois ? colunasCargas.map((_, k) => celula(k).esq ?? null) : colunasCargas, colunasReps, e.reps, e.n)
-          return <BotaoCalculadora slot={e.slot} doisLados={dois} kgInicial={ref.kg} repsInicial={ref.reps} />
-        })()}
-      </div>
       {/* Dica do coach (#425): só texto. A carga é do aluno: nada preenche o campo nem grava por ele. */}
       {dicaCoach && <p data-dica-coach className="mb-2 text-sm font-semibold text-marca-300">{dicaCoach}</p>}
       {semReferenciaMaquina && <p data-sem-referencia className="mb-2 text-xs text-slate-400">Sem referência nesta máquina</p>}
       {anterior && (anterior.estimada || anterior.origem.anterior || anterior.origem.treino !== treino) && <p className="mb-2 text-xs text-slate-400">Cargas em cinza: {anterior.estimada ? 'ajustadas às repetições de hoje, a partir do' : 'última vez no'} Treino {anterior.origem.treino} · {anterior.origem.anterior ? `ciclo anterior (semana ${anterior.origem.semana})` : anterior.origem.semana === semana ? 'esta semana' : `semana ${anterior.origem.semana}`}</p>}
       <LinhaPesoCorpo ligado={corpo > 0} corpo={corpo} pesoKg={pesoKg} frac={frac} vemLigado={auto || (corpo > 0 && corpoEhCarga(e.slot.nome))} desabilitada={trocandoPc || travado} alternar={alternarPc} />
+      {/* Títulos das colunas uma vez só (#443), no lugar do "9 reps", "kg" e "feitas" em cada série. As reps planejadas
+          ficam em cinza dentro do campo. Os campos têm nome acessível próprio: os títulos são só para o olho. */}
+      <div aria-hidden className={`mb-1 grid ${colunasSerie} items-end gap-1.5 text-xs font-semibold text-slate-400 ${e.rotulo ? 'pl-3' : ''}`} data-titulos-series>
+        <span className="text-center">Série</span>
+        {iso && <span className="text-center">Tempo</span>}
+        <span className="truncate">{corpo > 0 ? 'Extra' : 'Carga'} ({dois && !ed ? 'kg/lado' : 'kg'})</span>
+        <span className="text-center">{iso ? 'Seg.' : 'Reps'}</span>
+      </div>
       {/* data-campos-serie: o "Próximo" do teclado anda só entre os campos deste exercício. */}
       <div className="space-y-2" data-campos-serie>
         {(() => {
@@ -880,7 +896,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
             </button>
           )
           return (
-            <div key={k} className={`relative grid grid-cols-[2.75rem_3.5rem_minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-1.5 ${mini ? '' : dropStage ? 'pl-6' : e.rotulo ? 'pl-3' : ''}`}>
+            <div key={k} className={`relative grid ${colunasSerie} items-center gap-1.5 ${mini ? '' : dropStage ? 'pl-6' : e.rotulo ? 'pl-3' : ''}`}>
               {!mini && cores.length > 0 && (
                 <span aria-hidden className="absolute inset-y-0 left-0 flex gap-0.5">
                   {cores.map((c) => (
@@ -903,9 +919,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   <span className={`whitespace-nowrap font-normal ${isoAtivo === k ? '' : 'text-slate-400'}`}>{repAlvo} s</span>
                   {isoAtivo === k ? (isoRodando ? <IcPausa className="size-4 shrink-0" /> : <IcPlay className="size-4 shrink-0" />) : <IcRelogio className="size-4 shrink-0" />}
                 </button>
-              ) : (
-                <span className="truncate text-xs text-slate-400">{mini ? mini.alvo : `${repAlvo} reps`}</span>
-              )}
+              ) : iso ? <span aria-hidden /> : null}
               {dois ? (
                 <CampoLados
                   className="min-w-0"
@@ -928,7 +942,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 />
               ) : (
                 <LoadInput
-                  className="w-full min-w-0"
+                  className="w-full min-w-0 max-w-28"
                   passo={passo}
                   proximo
                   disabled={travado}
@@ -945,17 +959,15 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   }}
                 />
               )}
-              <span className="text-xs text-slate-600">{corpo > 0 ? '+' : ''}{dois ? (ed ? 'kg' : 'kg/lado') : 'kg'}</span>
               <LoadInput
                 className="w-full min-w-0"
                 proximo
                 disabled={travado}
                 ariaLabel={`${e.slot.nome}, ${rotuloCol}, ${iso ? 'segundos feitos' : 'repetições feitas'}`}
                 valor={colunasReps[k] ?? null}
-                placeholder={mini ? null : repAlvo}
+                placeholder={mini ? alvoMini(mini.alvo) : repAlvo}
                 onSalvar={(v) => { registrarReps(mesoId, uid, semana, treino, e.slot.slotId, k, v) }}
               />
-              <span className="text-xs text-slate-600">{iso ? 's feitos' : 'feitas'}</span>
             </div>
           )
         }
@@ -997,6 +1009,8 @@ const CartaoExercicio = memo(function CartaoExercicio({
         )
         })()}
       </div>
+      {/* Anotação no fim do cartão (#443): é o que menos se usa durante a série. */}
+      <Nota key={notaTexto} uid={uid} nome={e.slot.nome.trim()} texto={notaTexto} em={notaEm} outras={notaOutras} sessao={{ treino, semana, mesoId }} aoEditar={setAnotando} />
     </m.div>
   )
 }, iguais)

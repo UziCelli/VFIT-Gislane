@@ -431,7 +431,7 @@ function RelogioTreino({ inicio, fim, realizado, quieto, previsto, coach, onInic
   )
 }
 
-type Festa = { n: number; exercicio: string; kg: number; ganho: number; unidade: Unidade } // kg e ganho em kg; a tela mostra na unidade do exercício (#473)
+type Festa = { n: number; exercicio: string; kg: number; ganho: number; unidade: Unidade } // kg e ganho em kg, ganho sem arredondar; a tela converte e só então arredonda (#473)
 
 // Aviso de recorde sem caixa: "Recorde!" + o ganho contando de 0 até "+3 kg". Some sozinho em 4 s (o pai troca a `key` a cada recorde).
 // Fica a 30% da área visível: no iPhone o app passa por baixo da barra de status (black-translucent) e,
@@ -446,7 +446,7 @@ const topoVisivel = () => {
 function FestaRecorde({ festa, quieto, fechar }: { festa: Festa; quieto: boolean | null; fechar: () => void }) {
   const [topo, setTopo] = useState(topoVisivel)
   const u = festa.unidade
-  const alvo = u === 'lb' ? kgParaLb(festa.ganho) : festa.ganho // ganho na unidade da tela (#473)
+  const alvo = u === 'lb' ? kgParaLb(festa.ganho) : Math.round(festa.ganho * 10) / 10 // converte antes de arredondar: 50→55 lb dá +5 lb, não +5,1 (#473)
   const total = paraUnidade(festa.kg, u)
   const inteiro = Number.isInteger(alvo)
   const ganho = useMotionValue(quieto ? alvo : 0)
@@ -1402,7 +1402,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
       if (comecou && !festejados.current.has(nome) && ehRecorde(anterior, total) && ganho > 0) {
         festejados.current.add(nome)
         navigator.vibrate?.([80, 40, 120])
-        setFesta({ n: festejados.current.size, exercicio: nome, kg: total!, ganho, unidade: slot ? unidadeDe(slot) : 'kg' })
+        setFesta({ n: festejados.current.size, exercicio: nome, kg: total!, ganho: (total ?? 0) - (anterior ?? 0), unidade: slot ? unidadeDe(slot) : 'kg' })
       }
     },
     setPcLocal,

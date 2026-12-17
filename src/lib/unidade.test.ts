@@ -42,4 +42,9 @@ describe('kg e lb (#450)', () => {
     expect(unidadeNoExercicio('lb', {})).toBe('lb')
     expect(unidadeNoExercicio('kg', nivel)).toBe('kg')
   })
+  it('ganho de recorde em lb: converte o ganho em kg antes de arredondar (Codex, #476)', () => {
+    const ganho = lbParaKg(55) - lbParaKg(50)
+    expect(kgParaLb(ganho)).toBe(5)
+    expect(kgParaLb(Math.round(ganho * 10) / 10)).toBe(5.1) // o erro: arredondar em kg antes
+  })
 })

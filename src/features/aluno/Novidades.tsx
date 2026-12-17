@@ -162,16 +162,25 @@ function TesteCalculadora({ feito, pronto }: Pratica) {
       <div className="space-y-2.5 text-left">
         <div className="flex items-center gap-2">
           <p className="flex-1 text-sm font-bold text-white">Supino Reto</p>
-          <m.button
-            type="button"
-            aria-label="Calcular carga"
-            onClick={() => setAberta(true)}
-            animate={aberta ? { scale: 1 } : { scale: [1, 1.12, 1] }}
-            transition={aberta ? undefined : { duration: 1.2, repeat: Infinity }}
-            className="grid size-9 place-items-center rounded-xl bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/50"
-          >
-            <IcCalculadora className="size-5" />
-          </m.button>
+          {/* Ícone parado (alvo firme); quem pisca é o anel em volta, até abrir. */}
+          <div className="relative">
+            {!aberta && (
+              <m.span
+                aria-hidden
+                animate={{ opacity: [0.9, 0.2, 0.9], scale: [1, 1.15, 1] }}
+                transition={{ duration: 1.2, repeat: Infinity }}
+                className="pointer-events-none absolute -inset-1 rounded-2xl ring-2 ring-sky-300"
+              />
+            )}
+            <button
+              type="button"
+              aria-label="Calcular carga"
+              onClick={() => setAberta(true)}
+              className="relative grid size-9 place-items-center rounded-xl bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/50"
+            >
+              <IcCalculadora className="size-5" />
+            </button>
+          </div>
         </div>
         <p className="text-xs text-slate-400">Hoje: 40 kg × 9 reps</p>
         {!aberta && <p className="text-right text-xs font-semibold text-amber-300">↑ Toque no ícone azul ao lado do nome</p>}

@@ -26,6 +26,11 @@ export function kgDoCampo(v: number | null, u: Unidade, mostrado: number | null,
 // Setinhas ▲▼ em lb: 5 lb (pino da máquina em lb, halteres de 5 em 5, 2,5 lb de cada lado da barra).
 export const DEGRAU_LB = 5
 
+// Máquina de "Nível (pino)": o número anotado é o nível do pino, não kg, e não tem lb. Ali a tela fica sempre no
+// número do pino, mesmo com o aluno em lb ou o coach com "Ver cargas em lb" (#473).
+export const emNivelDoPino = (slot: { maquina?: { unidade?: string } | null }) => slot.maquina?.unidade === 'nivel'
+export const unidadeNoExercicio = (u: Unidade, slot: { maquina?: { unidade?: string } | null }): Unidade => (emNivelDoPino(slot) ? 'kg' : u)
+
 type RegistroComUnidade = { semana: number; treino: number; unidades?: Record<string, unknown> | null }
 const lerUnidade = (v: unknown): Unidade | null => (v === 'lb' || v === 'kg' ? v : null)
 

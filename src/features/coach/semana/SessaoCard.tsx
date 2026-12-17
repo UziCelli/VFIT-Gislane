@@ -3,7 +3,7 @@ import { degrauDasSetas, isometrico, metricasSessao, type Cargas, type DicaCarga
 import { registrarCarga, registrarCargaLados, salvarDicaCarga, salvarNota } from '../../../lib/acoes'
 import type { SugestaoDoExercicio } from '../../../lib/sugestaoCarga'
 import SugestaoCarga from './SugestaoCarga'
-import { paraUnidade, type Unidade } from '../../../lib/unidade'
+import { paraUnidade, unidadeNoExercicio, type Unidade } from '../../../lib/unidade'
 import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../../lib/notas'
 import PilulasExercicio, { LinhaMaquina } from '../../catalogo/PilulasExercicio'
 import { duracaoTreino } from '../../../lib/resumo'
@@ -101,7 +101,7 @@ export default function SessaoCard({
   soLeitura = false,
   sugestoes,
   dicas = {},
-  unidade = 'kg',
+  unidade: unidadeTela = 'kg',
 }: {
   unidade?: Unidade // "Ver cargas em lb" do coach (#450): mostra e lê em lb; grava em kg
   mesoId: string
@@ -175,6 +175,7 @@ export default function SessaoCard({
           const extra = (c: number | null | undefined) => (c != null ? Math.max(0, Math.round((c - corpo) * 100) / 100) : null)
           const dois = doisLados(e.slot)
           const passo = degrauDasSetas(e.slot, dois) // setinhas ▲▼ (#423)
+          const unidade = unidadeNoExercicio(unidadeTela, e.slot) // máquina de nível do pino: sem converter (#473)
           const cel = (k: number) => lerCelula(cs[k], lados[id]?.[k], corpo)
           const diferentes = ladosDiferentes(cs.map((_, k) => cel(k)))
           const ed = dois && (edAberto[id] || diferentes)

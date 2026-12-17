@@ -3,7 +3,7 @@ import { collection, doc, query, where } from 'firebase/firestore'
 import { AnimatePresence, animate, m, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
 import { contagem, elastico, saida, suave } from '../../movimento'
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
-import { ALVO_ABERTO, cargaDoDrop, copiaVazia, degrauDasSetas, mecanicaMetodo, serieDoDrop, isometrico, mecanicasDoExercicio, metricasSessao, metodosDaSessao, partesDoExercicio, prescreverSessao, type Cargas, type ExercicioPrescrito, type Meso, type Metodo, type PartesSerie } from '../../engine'
+import { ALVO_ABERTO, cargaDoDrop, copiaVazia, degrauDasSetas, mecanicaMetodo, serieDoDrop, isometrico, mecanicasDoExercicio, metricasSessao, metodosDaSessao, partesDoExercicio, prescreverSessao, type Cargas, type ExercicioPrescrito, type Meso, type Metodo, type PartesSerie, type Slot } from '../../engine'
 import { COR_METODO, METODOS, metodoDoRotulo } from '../../data/metodos'
 import { limparTreino, marcarTreino } from '../../lib/inatividade'
 import { chaveIsometria, descreverCronometro, ehIsometria, lerChaveIsometria, mmss, useContagemDescanso, useDescanso, type ContagemDescanso } from '../../lib/descanso'
@@ -55,7 +55,7 @@ import { acimaDoLimite, fmtMin } from '../../lib/tempo'
 import { diaCurto } from './mesoAtual'
 import { fmt, fmtData } from '../coach/semana/format'
 import LoadInput from '../coach/semana/LoadInput'
-import { paraUnidade, paraUnidadeOuNulo, deUnidade, unidadeDoExercicio, type Unidade } from '../../lib/unidade'
+import { paraUnidade, paraUnidadeOuNulo, deUnidade, unidadeDoExercicio, unidadeNoExercicio, emNivelDoPino, kgParaLb, type Unidade } from '../../lib/unidade'
 import CampoLados, { BotaoLadosDiferentes } from '../coach/semana/CampoLados'
 import { doisLados, ladosDiferentes, lerCelula } from '../../lib/lados'
 import { Chave } from '../conta/ChavesAvisos'
@@ -431,7 +431,7 @@ function RelogioTreino({ inicio, fim, realizado, quieto, previsto, coach, onInic
   )
 }
 
-type Festa = { n: number; exercicio: string; kg: number; ganho: number }
+type Festa = { n: number; exercicio: string; kg: number; ganho: number; unidade: Unidade } // kg e ganho em kg, ganho sem arredondar; a tela converte e só então arredonda (#473)
 
 // Aviso de recorde sem caixa: "Recorde!" + o ganho contando de 0 até "+3 kg". Some sozinho em 4 s (o pai troca a `key` a cada recorde).
 // Fica a 30% da área visível: no iPhone o app passa por baixo da barra de status (black-translucent) e,
@@ -445,18 +445,21 @@ const topoVisivel = () => {
 }
 function FestaRecorde({ festa, quieto, fechar }: { festa: Festa; quieto: boolean | null; fechar: () => void }) {
   const [topo, setTopo] = useState(topoVisivel)
-  const inteiro = Number.isInteger(festa.ganho)
-  const ganho = useMotionValue(quieto ? festa.ganho : 0)
-  const texto = useTransform(ganho, (v) => `+${fmt(inteiro ? Math.round(v) : Math.round(v * 10) / 10)} kg`)
+  const u = festa.unidade
+  const alvo = u === 'lb' ? kgParaLb(festa.ganho) : Math.round(festa.ganho * 10) / 10 // converte antes de arredondar: 50→55 lb dá +5 lb, não +5,1 (#473)
+  const total = paraUnidade(festa.kg, u)
+  const inteiro = Number.isInteger(alvo)
+  const ganho = useMotionValue(quieto ? alvo : 0)
+  const texto = useTransform(ganho, (v) => `+${fmt(inteiro ? Math.round(v) : Math.round(v * 10) / 10)} ${u}`)
   useEffect(() => {
     const t = setTimeout(fechar, 4000)
     return () => clearTimeout(t)
   }, [fechar])
   useEffect(() => {
     if (quieto) return
-    const c = animate(ganho, festa.ganho, { ...contagem, delay: 0.2 })
+    const c = animate(ganho, alvo, { ...contagem, delay: 0.2 })
     return () => c.stop()
-  }, [ganho, festa.ganho, quieto])
+  }, [ganho, alvo, quieto])
   useEffect(() => {
     const vv = window.visualViewport
     if (!vv) return
@@ -480,14 +483,14 @@ function FestaRecorde({ festa, quieto, fechar }: { festa: Festa; quieto: boolean
       transition={elastico}
       className="pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top)+25vh)] z-40 mx-auto max-w-sm text-center [text-shadow:0_2px_16px_rgb(2_6_23/0.9)]"
     >
-      <span className="sr-only">Novo recorde! {festa.exercicio}: {fmt(festa.kg)} kg, mais {fmt(festa.ganho)} kg</span>
+      <span className="sr-only">Novo recorde! {festa.exercicio}: {fmt(total)} {u}, mais {fmt(alvo)} {u}</span>
       {/* Halo, não caixa: escurece o que está atrás e some nas pontas, para o texto ler sobre qualquer tela. */}
       <span aria-hidden className="absolute -inset-x-6 -inset-y-14 -z-10 bg-[radial-gradient(closest-side,rgb(2_6_23/0.92)_50%,transparent)]" />
       <span aria-hidden className="block">
         <span className="block text-sm font-bold uppercase tracking-[0.3em] text-amber-300">Recorde!</span>
         <m.span className="block text-6xl font-black tabular-nums leading-tight text-amber-200">{texto}</m.span>
         <span className="block text-base font-bold text-slate-100">pra conta</span>
-        <span className="mt-0.5 block text-xs text-slate-300">{festa.exercicio} · {fmt(festa.kg)} kg</span>
+        <span className="mt-0.5 block text-xs text-slate-300">{festa.exercicio} · {fmt(total)} {u}</span>
       </span>
     </m.div>
   )
@@ -841,29 +844,34 @@ const CartaoExercicio = memo(function CartaoExercicio({
       {/* Títulos das colunas uma vez só (#443), no lugar do "9 reps", "kg" e "feitas" em cada série. As reps planejadas
           ficam em cinza dentro do campo. Os campos têm nome acessível próprio: os títulos são só para o olho. */}
       {/* kg | lb (#450): o aluno troca a unidade do exercício aqui (a máquina dele pode ser em lb). A carga continua
-          gravada em kg; a escolha fica no registro do dia e se repete na próxima vez. No presencial vale a chave do coach. */}
+          gravada em kg; a escolha fica no registro do dia e se repete na próxima vez. No presencial vale a chave do coach.
+          Máquina de "Nível (pino)" não tem kg | lb: o número é o do pino (#473). */}
       <div className={`mb-1 grid ${colunasSerie} items-end gap-1.5 text-xs font-semibold text-slate-400 ${e.rotulo ? 'pl-3' : ''}`} data-titulos-series>
         <span aria-hidden className="text-center">Série</span>
         {iso && <span aria-hidden className="text-center">Tempo</span>}
         <span className="flex min-w-0 items-end gap-1.5">
           <span aria-hidden className="truncate">{corpo > 0 ? 'Extra' : 'Carga'}{dois && !ed ? ' por lado' : ''}</span>
-          {!coach ? (
-            <button
-              type="button"
-              disabled={travado}
-              data-unidade-carga={unidade}
-              aria-label={`Carga em ${unidade}. Trocar para ${unidade === 'kg' ? 'lb' : 'kg'}: ${e.slot.nome}`}
-              onClick={() => registrarUnidade(mesoId, uid, semana, treino, slot, unidade === 'kg' ? 'lb' : 'kg')}
-              className="-my-3 flex min-h-11 shrink-0 items-center rounded-lg px-1 disabled:opacity-50"
-            >
-              <span className="flex rounded-md bg-slate-950 p-0.5 ring-1 ring-slate-700">
-                {(['kg', 'lb'] as const).map((x) => (
-                  <span key={x} className={`rounded px-1.5 py-0.5 ${unidade === x ? 'bg-marca-500 text-white' : 'text-slate-400'}`}>{x}</span>
-                ))}
-              </span>
-            </button>
-          ) : (
-            <span aria-hidden data-unidade-carga={unidade}>({unidade})</span>
+          {!emNivelDoPino(e.slot) && (
+            <>
+              {!coach ? (
+                <button
+                  type="button"
+                  disabled={travado}
+                  data-unidade-carga={unidade}
+                  aria-label={`Carga em ${unidade}. Trocar para ${unidade === 'kg' ? 'lb' : 'kg'}: ${e.slot.nome}`}
+                  onClick={() => registrarUnidade(mesoId, uid, semana, treino, slot, unidade === 'kg' ? 'lb' : 'kg')}
+                  className="-my-3 flex min-h-11 shrink-0 items-center rounded-lg px-1 disabled:opacity-50"
+                >
+                  <span className="flex rounded-md bg-slate-950 p-0.5 ring-1 ring-slate-700">
+                    {(['kg', 'lb'] as const).map((x) => (
+                      <span key={x} className={`rounded px-1.5 py-0.5 ${unidade === x ? 'bg-marca-500 text-white' : 'text-slate-400'}`}>{x}</span>
+                    ))}
+                  </span>
+                </button>
+              ) : (
+                <span aria-hidden data-unidade-carga={unidade}>({unidade})</span>
+              )}
+            </>
           )}
         </span>
         <span aria-hidden className="text-center">{iso ? 'Seg.' : 'Reps'}</span>
@@ -1124,7 +1132,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   // kg ou lb da tela por exercício (#450). Coach: a chave "Ver cargas em lb" (vale para todos). Aluno: a escolha de hoje
   // no exercício; sem ela, a última que ele escolheu neste meso; sem nenhuma, kg.
   const unidadeCoach: Unidade = eu.perfil?.cargasEmLb === true ? 'lb' : 'kg'
-  const unidadeDe = (slotId: string): Unidade => (coach ? unidadeCoach : unidadeDoExercicio(docsRegistros, slotId, semana, treino))
+  // Máquina de "Nível (pino)": sempre o número do pino, sem converter (#473).
+  const unidadeDe = (s: Slot): Unidade => unidadeNoExercicio(coach ? unidadeCoach : unidadeDoExercicio(docsRegistros, s.slotId, semana, treino), s)
   const perguntarRm = !!eu.user && !!eu.perfil && eu.perfil.estimativaRm === undefined && !navigator.webdriver // e2e não abre pop-up
   const an = useAnamnese(uid)
   const orient = useOrientacoes(uid) // presencial também: o coach vê e usa a Físio do aluno
@@ -1393,7 +1402,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
       if (comecou && !festejados.current.has(nome) && ehRecorde(anterior, total) && ganho > 0) {
         festejados.current.add(nome)
         navigator.vibrate?.([80, 40, 120])
-        setFesta({ n: festejados.current.size, exercicio: nome, kg: total!, ganho })
+        setFesta({ n: festejados.current.size, exercicio: nome, kg: total!, ganho: (total ?? 0) - (anterior ?? 0), unidade: slot ? unidadeDe(slot) : 'kg' })
       }
     },
     setPcLocal,
@@ -1493,8 +1502,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               colunasLados={ladosFeitos[chave]?.[slot] ?? SEM}
               ok={okDia[slot] ?? SEM_OK}
               reaberto={!!reabertos[chaveReaberto(slot)]}
-              dicaCoach={((d) => (d ? textoDica(d, doisLados(e.slot), unidadeDe(slot)) : ''))(dicaDe(dicas, semana, treino, e.slot))}
-              unidade={unidadeDe(slot)}
+              dicaCoach={((d) => (d ? textoDica(d, doisLados(e.slot), unidadeDe(e.slot)) : ''))(dicaDe(dicas, semana, treino, e.slot))}
+              unidade={unidadeDe(e.slot)}
               anterior={cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, estimarRm ? repsFeitas : undefined, { anterior: estimarRm ? fonteAnterior : null, modelos: estimarRm ? modelosRm : null })} // só o extra, com o corpo do registro de origem
               semReferenciaMaquina={!!aparelhoDeHoje(meso, semana, treino, e.slot) && !cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, undefined, { anterior: estimarRm ? fonteAnterior : null }) && !!cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, undefined, { anterior: estimarRm ? fonteAnterior : null, qualquerMaquina: true })}
               corpo={corpo}

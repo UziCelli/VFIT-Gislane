@@ -468,7 +468,7 @@ function TrocasEAdicoes({ meso, registros, onAtualizar }: { meso: Meso; registro
             const lugares = posicoesDoGrupo(meso, g).filter((x) => x.pos > 0)
             const nums = [...new Set(lugares.map((x) => x.pos))]
             const ordem = nums.length === 1 ? `${nums[0]}º no treino` : `${Math.min(...nums)}º–${Math.max(...nums)}º no treino`
-            const sobe = lugares.some((x) => x.pos > 1)
+            const podeSubir = lugares.some((x) => x.pos > 1)
             const desce = lugares.some((x) => x.pos < x.total)
             return (
               <m.li key={`${g.tipo}-${g.t}-${g.p}-${g.slot.slotId}-${g.de}`} className="pointer-events-none" layout="position" transition={agil}>
@@ -479,7 +479,7 @@ function TrocasEAdicoes({ meso, registros, onAtualizar }: { meso: Meso; registro
                     <span className="block text-slate-400">{semanas}{nums.length > 0 && ` · ${ordem}`}</span>
                   </span>
                   <span className="flex gap-2">
-                    <Botao className="min-w-11 px-0" aria-label={`Subir ${g.slot.nome}`} title="Subir" disabled={!sobe} onClick={() => onAtualizar(moverEditado(meso, g, -1))}>
+                    <Botao className="min-w-11 px-0" aria-label={`Subir ${g.slot.nome}`} title="Subir" disabled={!podeSubir} onClick={() => onAtualizar(moverEditado(meso, g, -1))}>
                       <IcSubir className="mx-auto size-5" />
                     </Botao>
                     <Botao className="min-w-11 px-0" aria-label={`Descer ${g.slot.nome}`} title="Descer" disabled={!desce} onClick={() => onAtualizar(moverEditado(meso, g, 1))}>

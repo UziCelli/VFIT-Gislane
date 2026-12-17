@@ -861,7 +861,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   className="-my-3 flex min-h-11 shrink-0 items-center rounded-lg px-1 disabled:opacity-50"
                 >
                   <span className="relative grid grid-cols-2 gap-1 rounded-md bg-slate-950 p-0.5 ring-1 ring-slate-700">
-                    <PilulaSeletora indice={unidade === 'kg' ? 0 : 1} />
+                    <PilulaSeletora indice={unidade === 'kg' ? 0 : 1} raio="rounded" />
                     {(['kg', 'lb'] as const).map((x) => (
                       <span key={x} className={`relative px-1 py-0.5 text-center ${unidade === x ? 'text-white' : 'text-slate-400'}`}>{x}</span>
                     ))}

@@ -92,10 +92,6 @@ body {
   button:enabled:active > .icone-voltar { translate: -4px 0; }
   button:enabled:active > .icone-avancar { translate: 4px 0; }
   button[aria-expanded] > svg.transition-transform { transition: rotate 0.45s var(--mola-agil); }
-  /* A resposta de seleção acompanha o estado, inclusive pelo teclado. */
-  button:where([aria-pressed='true'], [role='radio'][aria-checked='true'], [role='checkbox'][aria-checked='true']):enabled:not(:active, .segmento) {
-    translate: 0 -1px;
-  }
   input[type='checkbox']:enabled:checked:not(:active) { scale: 1.08; }
   .pilula-seletora, .chave-bolinha, .marca-serie {
     transition: transform 0.45s var(--mola-agil), opacity 0.35s var(--mola-agil);

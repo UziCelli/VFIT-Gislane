@@ -57,10 +57,17 @@ export const classesOpcao = (on: boolean, extra = '') =>
 
 // Dentro de uma grade relative de colunas iguais com gap-1. A primeira célula dá a largura real,
 // inclusive com padding no contêiner. Não mede a tela nem participa do clique.
-export const PilulaSeletora = ({ indice }: { indice: number }) => indice < 0 ? null : (
-  <span aria-hidden className="pilula-seletora pointer-events-none absolute inset-0 col-start-1 col-end-2 row-start-1 row-end-2 rounded-lg bg-marca-500"
-    style={{ transform: `translateX(calc(${indice} * (100% + 0.25rem)))` }} />
-)
+// `colunas`: só quando as opções quebram em mais de uma linha (linhas de mesma altura), para descer a pílula.
+// `raio`: o canto da pílula fica menor que o do contêiner (contêiner rounded-md com p-0.5 → `rounded`).
+export const PilulaSeletora = ({ indice, colunas, raio = 'rounded-lg' }: { indice: number; colunas?: number; raio?: string }) => {
+  if (indice < 0) return null
+  const coluna = colunas ? indice % colunas : indice
+  const linha = colunas ? Math.floor(indice / colunas) : 0
+  return (
+    <span aria-hidden className={`pilula-seletora pointer-events-none absolute inset-0 col-start-1 col-end-2 row-start-1 row-end-2 ${raio} bg-marca-500`}
+      style={{ transform: `translate(calc(${coluna} * (100% + 0.25rem)), calc(${linha} * (100% + 0.25rem)))` }} />
+  )
+}
 
 export const grupoSeletor = 'relative grid gap-1 rounded-xl border border-slate-700 bg-slate-900 p-1'
 export const segmento = 'segmento relative min-h-11 rounded-lg px-1 text-sm font-semibold text-slate-300 [overflow-wrap:anywhere] aria-checked:text-white aria-pressed:text-white aria-selected:text-white'

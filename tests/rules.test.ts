@@ -3053,8 +3053,8 @@ describe('planos', () => {
     for (const v of [99, 251, '170', null]) await assertFails(updateDoc(bia, { alturaCm: v }));
     // aluno não grava nenhum dos dois
     const eu = doc(db('bia'), 'usuarios', 'bia');
-    await assertFails(updateDoc(eu, { nascimento: '1990-06-15' }));
-    await assertFails(updateDoc(eu, { alturaCm: 168 }));
+    await assertFails(updateDoc(eu, { nascimento: '1991-01-02' }));
+    await assertFails(updateDoc(eu, { alturaCm: 169 }));
   });
 
   it('pacoteDesde e pacoteFeitas: só o coach grava, com tipo e faixa', async () => {

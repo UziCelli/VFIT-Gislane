@@ -79,8 +79,14 @@ describe('concluirLogin', () => {
     expect(await concluirLogin(t.d, await corpo(id))).toEqual({ status: 200, redirectTo: 'https://claude.ai/volta?uid=coach1' })
     expect(t.kv.m.size).toBe(0)
   })
-  it('recusa pedido cujo retorno não é o Claude por https, sem consultar nada', async () => {
-    for (const req of [{ redirectUri: 'https://evil.com/cb' }, { redirectUri: 'http://claude.ai/cb' }, { redirectUri: 'http://localhost:1/cb' }, {}, null]) {
+  it('conclui pedido cujo retorno é o endereço exato do ChatGPT', async () => {
+    const t = montar('coach', jwt())
+    t.d.completar = async (req, uid) => `${(req as { redirectUri: string }).redirectUri}?uid=${uid}`
+    const id = await criarPedido(t.kv, { req: { redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect' }, cliente: 'ChatGPT', host: 'chatgpt.com' }, AGORA)
+    expect(await concluirLogin(t.d, await corpo(id))).toEqual({ status: 200, redirectTo: 'https://chatgpt.com/connector_platform_oauth_redirect?uid=coach1' })
+  })
+  it('recusa pedido cujo retorno não é Claude nem o endereço exato do ChatGPT, sem consultar nada', async () => {
+    for (const req of [{ redirectUri: 'https://evil.com/cb' }, { redirectUri: 'http://claude.ai/cb' }, { redirectUri: 'http://localhost:1/cb' }, { redirectUri: 'https://chatgpt.com/outro' }, { redirectUri: 'https://chatgpt.com/connector_platform_oauth_redirect?x=1' }, {}, null]) {
       const t = montar('coach', jwt())
       const id = await criarPedido(t.kv, { req, cliente: 'C', host: 'claude.ai' }, AGORA)
       expect(await concluirLogin(t.d, await corpo(id))).toEqual({ status: 400, erro: 'Pedido de conexão inválido.' })

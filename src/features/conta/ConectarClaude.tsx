@@ -8,7 +8,7 @@ const BASE = import.meta.env.VITE_CONECTOR_URL as string | undefined
 
 type Quem = { cliente: string; host: string; versaoConsentimento?: number }
 
-// Só coach: aprova a conexão do Claude (claude.ai) ao app. O app manda o login do coach ao conector; o Firestore segue decidindo tudo.
+// Só coach: aprova a conexão do assistente (Claude ou ChatGPT) ao app. O app manda o login do coach ao conector; o Firestore segue decidindo tudo.
 export default function ConectarClaude({ pedido }: { pedido: string | null }) {
   const [quem, setQuem] = useState<Quem | 'invalido' | null>(null)
   const [semFator, setSemFator] = useState(false)
@@ -23,7 +23,7 @@ export default function ConectarClaude({ pedido }: { pedido: string | null }) {
     auth.currentUser?.getIdTokenResult().then((t) => setSemFator(faltaSegundoFator(t.claims))).catch(() => {})
   }, [pedido])
 
-  // Manda ao conector e segue para onde ele mandar (volta ao claude.ai).
+  // Manda ao conector e segue para onde ele mandar (volta ao assistente que pediu).
   async function enviar(rota: 'concluir' | 'cancelar') {
     setErro('')
     setOcupado(true)

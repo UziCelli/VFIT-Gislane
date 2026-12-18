@@ -2,11 +2,20 @@
 
 ## Funcionamento
 
-O mesmo endpoint `https://vfit-conector.vfitcoach-site.workers.dev/mcp` atende ChatGPT e Claude por Streamable HTTP e OAuth com PKCE S256. O conector usa o login do coach, MFA e as regras do Firestore. Não recebe credencial administrativa.
+O mesmo endpoint `https://vfit-conector.vfitcoach-site.workers.dev/mcp` atende ChatGPT e Claude por Streamable HTTP e OAuth com PKCE S256. O conector usa o login do coach, MFA e as regras do Firestore. Não recebe credencial administrativa. O retorno do ChatGPT é aceito por endereço exato; veja a seção abaixo.
 
 A IA consulta e prepara propostas; **só o botão Salvar treino no app confirma uma alteração**. Novas propostas expiram em 24 horas; propostas criadas antes da mudança conservam o prazo original. Consultar uma proposta, inclusive para recuperar uma resposta perdida, nunca confirma uma proposta ainda não aprovada.
 
 A autorização OAuth v2 existente continua válida. Concessões antigas de leitura precisam de novo consentimento para preparar. Não reconectar por rotina: `verificar_conexao` separa autorização, dependências, versão publicada e preparação habilitada. O Worker só prepara quando `EDICAO_COMPLETA=1`; desligar essa variável mantém as consultas disponíveis.
+
+
+### Compatibilidade com ChatGPT (18/12/2026)
+
+O ChatGPT abria o OAuth e recebia HTTP 400 `Pedido de conexão inválido.`, porque a PR [#306](https://github.com/UziCelli/VFIT-Gislane/pull/306) só aceitava retorno para `claude.ai` e `claude.com`. Agora `conector/src/redirect.ts` aceita também o retorno `https://chatgpt.com/connector_platform_oauth_redirect`, **só por comparação exata** (sem curinga, subdomínio, outro caminho, porta, query, fragmento ou usuário/senha). A conferência continua em `/authorize` e ao concluir o login, nas duas marcas. OAuth/PKCE, pedido de uso único, MFA, consentimento v2, App Check e regras do Firestore não mudaram; a tela de consentimento mostra o host de retorno (`chatgpt.com`).
+
+Fora por enquanto: outros assistentes (qualquer cliente MCP). Abrir para qualquer retorno HTTPS muda a segurança do login e depende de decisão do dono.
+
+**A conferir depois da publicação:** `verificar_conexao` com a versão nova, conexão real do plugin VFITCOACH no ChatGPT com uma consulta só de leitura, e o Claude sem regressão (VFIT e, quando possível, Gislane). Não alterar treinos reais para validar.
 
 ## Ferramentas e exemplos
 

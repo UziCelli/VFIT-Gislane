@@ -65,7 +65,7 @@ export async function concluirLogin(d: Deps, corpo: unknown): Promise<Resultado>
   if (!idToken || !refreshToken) return nega(400, 'Pedido incompleto.')
   const pedido = await lerPedido(d.kv, c.pedido, d.agora)
   if (!pedido) return nega(400, 'Este pedido venceu ou já foi usado. Volte ao assistente e conecte de novo.')
-  // Pedido gravado antes da regra ou forjado: o retorno só pode ir ao Claude.
+  // Pedido gravado antes da regra ou forjado: o retorno só pode ir ao Claude ou ao endereço exato do ChatGPT.
   if (!redirectPermitido((pedido.req as { redirectUri?: unknown } | null)?.redirectUri)) return nega(400, 'Pedido de conexão inválido.')
   if (pedido.versaoConsentimento === 2 && c.versaoConsentimento !== 2) return nega(400, 'Esta página está desatualizada. Atualize o app e reabra o pedido original de conexão para conferir as novas permissões.')
   const agoraS = Math.floor(d.agora / 1000)

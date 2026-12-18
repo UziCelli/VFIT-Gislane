@@ -2,11 +2,31 @@
 
 ## Funcionamento
 
-O mesmo endpoint `https://vfit-conector.vfitcoach-site.workers.dev/mcp` atende ChatGPT e Claude por Streamable HTTP e OAuth com PKCE S256. O conector usa o login do coach, MFA e as regras do Firestore. Não recebe credencial administrativa.
+O mesmo endpoint `https://vfit-conector.vfitcoach-site.workers.dev/mcp` foi previsto para ChatGPT e Claude por Streamable HTTP e OAuth com PKCE S256. O conector usa o login do coach, MFA e as regras do Firestore. Não recebe credencial administrativa. A conexão de novos clientes ChatGPT está bloqueada pela política atual de retorno OAuth; veja a pendência abaixo.
 
 A IA consulta e prepara propostas; **só o botão Salvar treino no app confirma uma alteração**. Novas propostas expiram em 24 horas; propostas criadas antes da mudança conservam o prazo original. Consultar uma proposta, inclusive para recuperar uma resposta perdida, nunca confirma uma proposta ainda não aprovada.
 
 A autorização OAuth v2 existente continua válida. Concessões antigas de leitura precisam de novo consentimento para preparar. Não reconectar por rotina: `verificar_conexao` separa autorização, dependências, versão publicada e preparação habilitada. O Worker só prepara quando `EDICAO_COMPLETA=1`; desligar essa variável mantém as consultas disponíveis.
+
+
+### Pendência — compatibilidade segura com ChatGPT (18/12/2026)
+
+**Sintoma reproduzido:** ao conectar o plugin privado VFITCOACH existente no ChatGPT, a plataforma abre o OAuth do Worker e recebe HTTP 400 com `Pedido de conexão inválido.`. O servidor MCP está acessível: a inicialização sem token retorna 401 com desafio OAuth, e os documentos de descoberta da autorização respondem. O callback efetivamente enviado pelo ChatGPT nessa tentativa foi `https://chatgpt.com/connector_platform_oauth_redirect` (sem divulgar parâmetros transitórios da solicitação).
+
+**Causa identificada no código da main:** a PR [#306](https://github.com/UziCelli/VFIT-Gislane/pull/306) restringiu intencionalmente os retornos do OAuth aos hosts `claude.ai` e `claude.com`. A função `redirectPermitido` em `conector/src/redirect.ts` é consultada em `/authorize` (`index.ts`) e novamente ao concluir a autenticação (`login.ts`). Portanto, o callback do ChatGPT é rejeitado antes de o coach poder consentir. A política compartilhada também atende à marca Gislane; não confundir isso com falha do Firebase, App Check ou indisponibilidade do Worker.
+
+**Implementação solicitada (ainda não realizada):**
+
+- Preservar integralmente as aceitações existentes do Claude e todas as recusas existentes. Acrescentar somente o URI HTTPS completo observado do ChatGPT, por comparação exata, sem liberar o host inteiro, curingas, subdomínios, outros caminhos, portas explícitas, query, fragmentos, usuário/senha, aliases ou localhost. Não desativar a conferência na conclusão do login.
+- Manter OAuth/PKCE, validação do cliente e redirect registrado, pedidos de uso único, MFA, consentimento v2, identidade/papel/isolamento por marca, App Check, regras do Firestore e aprovação explícita de alterações. Não mexer em KV/DO, concessões existentes ou permissões; não criar outro plugin e não adicionar segredos.
+- Atualizar comentários obsoletos que indiquem “só Claude” e conferir a documentação/tela de consentimento caso a identidade do cliente seja exibida incorretamente. Evitar renomeações amplas ou mudanças de UX fora do necessário.
+
+**Critérios de aceite:**
+
+- `redirect.test.ts`: aceita exatamente o novo callback e os dois casos Claude existentes; rejeita outro caminho no mesmo host, porta explícita, HTTP, usuário/senha, query/fragmento e hostname/subdomínio enganoso, preservando testes negativos.
+- Exercitar `/authorize` e `concluirLogin` com cliente válido, retorno permitido e retornos negados usando fixtures; atualizar testes em `login.test.ts` e o teste de runtime OAuth/PKCE, conforme necessário. Rodar os testes de conector afetados e typecheck; preservar CI obrigatório.
+- Não tratar o HTTP 401 sem token como defeito nem a descoberta OAuth como prova de conexão autorizada. Após integração/publicação pelo fluxo normal, confirmar a versão publicada por `verificar_conexao` e testar o plugin VFITCOACH já cadastrado com consentimento do coach e uma operação somente leitura; verificar regressão do Claude e, quando possível, da marca Gislane. Não alterar treinos reais para validar autenticação.
+- Ao concluir e verificar, remover esta pendência e atualizar o estado real da compatibilidade no parágrafo de funcionamento. Publicação e autenticação real permanecem pendentes enquanto não verificadas.
 
 ## Ferramentas e exemplos
 

@@ -99,9 +99,15 @@ export function useUsuarioAtual() {
 
 // Data de agora; renderiza de novo quando o app volta a ficar visível (PWA aberto depois da meia-noite).
 // Só depois que a tela voltou a aparecer (aoVoltar): renderizar a tela inteira no primeiro quadro atrasava o desenho.
-export function useHoje(): Date {
+// `cadaMs`: também renderiza a cada tantos ms, só com a tela visível (telas que mostram "próxima aula", "agora").
+export function useHoje(cadaMs?: number): Date {
   const [, atualizar] = useState(0)
   useEffect(() => aoVoltar(() => atualizar((n) => n + 1)), [])
+  useEffect(() => {
+    if (!cadaMs) return
+    const id = setInterval(() => { if (document.visibilityState === 'visible') atualizar((n) => n + 1) }, cadaMs)
+    return () => clearInterval(id)
+  }, [cadaMs])
   return new Date()
 }
 

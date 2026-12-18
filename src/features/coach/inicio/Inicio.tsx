@@ -167,7 +167,7 @@ export default function Inicio({ nome }: { nome: string }) {
         )
       })()}
       {escolher && <EscolherAluno titulo="Treino presencial: qual aluno?" onEscolher={(uid) => ir(`/aluno/${uid}/presencial`)} onFechar={() => setEscolher(false)} />}
-      <AgendaHoje alunos={alunos.dados}>
+      <AgendaHoje alunos={alunos.dados} carregandoAlunos={alunos.carregando} erroAlunos={!!alunos.erro}>
         <FilaAgora fila={fila} carregando={filaCarregando} erro={filaErro} acab={new Map(acabando.map((x) => [x.alunoId, x]))} prox={prox} />
       </AgendaHoje>
       {doresNovas.some((d) => nomeDe.has(d.alunoId)) && (

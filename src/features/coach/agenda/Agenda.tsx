@@ -36,6 +36,7 @@ type Passo = { id: 'acoes' } | { id: 'remarcar' } | { id: 'apagar'; texto: strin
 // Agenda do coach: mês inteiro + lista do dia (A3). Tocar num compromisso abre a folha de ações (B1 aula, B2 remarcar, B3 apagar).
 export default function Agenda() {
   const agora = useHoje().getTime()
+  const relogio = useHoje(60_000).getTime() // só para o que depende do minuto (próxima aula, anteriores); `agora` alimenta a ocupação e não deve recalcular a cada minuto
   useSincronizarOcupacao(agora)
   const horarios = useHorariosCoach()
   const fixos = useTodosFixos()
@@ -106,14 +107,14 @@ export default function Agenda() {
   const irSemana = (n: number) => escolherDia({ inicio: diaSel + n * 7 * DIA, doMes: false })
   const hojeIni = segundaSP(agora) + ((horarioDe(agora).dia + 6) % 7) * DIA
   const ehHoje = diaSel === hojeIni
-  const proxima = ehHoje ? proximaAula(doDia, agora) : undefined
+  const proxima = ehHoje ? proximaAula(doDia, relogio) : undefined
   const extraAula = (x: Compromisso): ReactNode => (
     <>
       {x.juntoCom.length > 0 && <span className="block truncate text-xs text-slate-300">Junto com {x.juntoCom.map(nomeDe).join(', ')}</span>}
       {x.mesmoHorarioQue.length > 0 && <span className="block truncate text-xs text-amber-300">Mesmo horário que {x.mesmoHorarioQue.map(nomeDe).join(', ')}</span>}
     </>
   )
-  const linhaDe = (x: Compromisso) => <li key={chaveDe(x)}><LinhaAula x={x} nome={nomeDe(x.alunoId)} agora={agora} proxima={x === proxima} extra={extraAula(x)} onAbrir={() => abrir(x)} /></li>
+  const linhaDe = (x: Compromisso) => <li key={chaveDe(x)}><LinhaAula x={x} nome={nomeDe(x.alunoId)} agora={relogio} proxima={x === proxima} extra={extraAula(x)} onAbrir={() => abrir(x)} /></li>
   const abrir = (x: Compromisso) => { setErro(''); setMsg(''); setEscolhido(null); setSalvando(false); setPasso({ id: 'acoes' }); setAberta(chaveDe(x)) }
   const fechar = () => { setAberta(null); setPasso({ id: 'acoes' }) }
 
@@ -232,11 +233,11 @@ export default function Agenda() {
             ) : (
               <Cartao className="!px-4 !py-1">
                 {/* Hoje: o que ainda vem primeiro; o que já passou fica em "Horários anteriores", sem competir com a próxima aula. */}
-                <ul className="divide-y divide-white/5">{(ehHoje ? doDia.filter((x) => x.inicio >= agora || x.riscada) : doDia).map(linhaDe)}</ul>
-                {ehHoje && doDia.some((x) => x.inicio < agora && !x.riscada) && (
+                <ul className="divide-y divide-white/5">{(ehHoje ? doDia.filter((x) => x.inicio >= relogio || x.riscada) : doDia).map(linhaDe)}</ul>
+                {ehHoje && doDia.some((x) => x.inicio < relogio && !x.riscada) && (
                   <>
                     <h3 className="border-t border-white/10 pb-1 pt-4 text-xs font-bold uppercase tracking-widest text-slate-400">Horários anteriores</h3>
-                    <ul className="divide-y divide-white/5">{doDia.filter((x) => x.inicio < agora && !x.riscada).map(linhaDe)}</ul>
+                    <ul className="divide-y divide-white/5">{doDia.filter((x) => x.inicio < relogio && !x.riscada).map(linhaDe)}</ul>
                   </>
                 )}
               </Cartao>

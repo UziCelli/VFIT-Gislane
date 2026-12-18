@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-18-conector-chatgpt', // PR #517 (ec914b0), Publicar 50383506532 + conector 50383706448: VFIT e Gislane
+    data: '2026-12-18',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Conector também no ChatGPT',
+        texto: 'O conector do app agora aceita conexão pelo ChatGPT, além do Claude. O login continua com o seu código e a verificação em duas etapas.',
+        onde: 'No ChatGPT, conecte o app e permita no VFIT ou na Gislane.',
+      },
+    ],
+  },
+  {
     id: '2026-12-18-telas-coach', // #507/#508/#509, PR #516 (e39f118), Publicar 50314717605: VFIT e Gislane
     data: '2026-12-18',
     notas: [

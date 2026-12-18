@@ -99,3 +99,8 @@ export const IcBola = svg(<><circle cx="12" cy="12" r="8.5" /><path d="M4 10c5 2
 export const IcUnilateral = svg(<><path d="M12 3v18" /><path d="M16 8h4v8h-4" /></>)
 export const IcAlternado = svg(<path d="M4 8h14m0 0-3-3m3 3-3 3M20 16H6m0 0 3-3m-3 3 3 3" />)
 export const IcExcentrico = svg(<path d="M12 3v15m0 0-4-4m4 4 4-4M7 21h10" />)
+
+export const IcChevron = svg(<path d="m9 6 6 6-6 6" />)
+export const IcAlerta = svg(<><path d="M10.3 4.2 2.9 17a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z" /><path d="M12 9.5v4M12 17h.01" /></>)
+export const IcBusca = svg(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>)
+export const IcFiltros = svg(<path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M8 14v6" />)

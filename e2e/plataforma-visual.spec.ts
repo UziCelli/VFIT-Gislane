@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { criarAluno, criarCoach, limparEmuladores } from './seed'
+import { criarAluno, criarCoach, gravarDoc, limparEmuladores } from './seed'
 
 // Visual por plataforma (iOS = vidro, Android = Material 3, desktop = plano): barra de abas, cartões e menu lateral.
 // `?plataforma=` força a plataforma. Prints: PRINTS=<pasta> grava os PNG (por padrão não grava). Dados fictícios.
@@ -13,7 +13,14 @@ test.describe.configure({ mode: 'serial' })
 test.beforeAll(async () => {
   await limparEmuladores()
   await criarCoach('Victor', email, senha)
-  for (const n of ['Ana', 'Bruno', 'Carla']) await criarAluno(n, `${n.toLowerCase()}.plataforma-e2e@teste.com`, senha)
+  await gravarDoc('planos/p-mensal', { nome: 'Mensal 3x', tipo: 'mensal', aulasSemana: 3, remarcacoesSemana: 1, ativo: true })
+  const dia = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(new Date().toLocaleDateString('en-US', { weekday: 'short', timeZone: 'America/Sao_Paulo' }))
+  const horas = ['07:00', '12:00', '23:00']
+  for (const [i, n] of ['Ana', 'Bruno', 'Carla'].entries()) {
+    const id = await criarAluno(n, `${n.toLowerCase()}.plataforma-e2e@teste.com`, senha)
+    await gravarDoc(`usuarios/${id}`, { papel: 'aluno', status: 'ativo', nome: n, email: `${n.toLowerCase()}.plataforma-e2e@teste.com`, planoId: 'p-mensal', pagoAte: new Date(Date.now() + 20 * 86_400_000) })
+    await gravarDoc(`agenda/${id}`, { fixos: [{ dia, hora: horas[i] }], atualizadoEm: new Date(Date.now() - 30 * 86_400_000) })
+  }
 })
 
 async function entrar(page: Page, plataforma: string) {

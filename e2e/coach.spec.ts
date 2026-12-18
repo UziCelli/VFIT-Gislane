@@ -52,7 +52,7 @@ test('fluxo completo do painel do coach', async ({ page }) => {
     await expect(linha.getByText('Aguardando')).toBeVisible({ timeout: 10_000 })
 
     await linha.getByRole('button', { name: 'Liberar' }).click()
-    await linha.getByRole('button', { name: 'Confirmar' }).click()
+    await page.getByRole('dialog', { name: ALUNO.nome }).getByRole('button', { name: 'Confirmar' }).click() // a liberação abre na folha do aluno
     await expect(linha.getByText('Ativo')).toBeVisible()
 
     await page.screenshot({ path: 'test-results/prints/01-alunos.png' })
@@ -146,18 +146,19 @@ test('coach arquiva, vê em Arquivados e reativa', async ({ page }) => {
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await page.getByRole('link', { name: 'Alunos', exact: true }).click()
   const linha = page.locator('tbody tr').filter({ hasText: ALUNO.nome })
+  const menu = page.getByRole('dialog', { name: ALUNO.nome }) // o menu do aluno abre numa folha, fora da lista
   await linha.getByRole('button', { name: `Configurações de ${ALUNO.nome}` }).click()
-  await linha.getByRole('button', { name: 'Treino presencial' }).click() // aluno online: Presencial fica no menu; a ação principal é Abrir ficha
+  await menu.getByRole('button', { name: 'Treino presencial' }).click() // aluno online: Presencial fica no menu; a ação principal é Abrir ficha
   await expect(page).toHaveURL(/#\/aluno\/[^/]+\/presencial$/)
   await page.goBack()
   await linha.getByRole('button', { name: `Configurações de ${ALUNO.nome}` }).click()
-  await linha.getByRole('button', { name: 'Arquivar' }).click()
-  await linha.getByRole('button', { name: 'Sim, arquivar' }).click()
+  await menu.getByRole('button', { name: 'Arquivar' }).click()
+  await menu.getByRole('button', { name: 'Sim, arquivar' }).click()
   await expect(linha).toHaveCount(0)
   await page.getByRole('button', { name: 'Arquivados (1)' }).click()
   await expect(linha.getByText('Arquivado')).toBeVisible()
   await linha.getByRole('button', { name: `Configurações de ${ALUNO.nome}` }).click()
-  await linha.getByRole('button', { name: 'Reativar' }).click()
+  await menu.getByRole('button', { name: 'Reativar' }).click()
   await expect(linha).toHaveCount(0)
   await page.getByRole('button', { name: 'Voltar aos alunos' }).click()
   await expect(linha.getByText('Ativo')).toBeVisible()

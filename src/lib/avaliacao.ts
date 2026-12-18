@@ -6,7 +6,7 @@ import { diaSP } from './acesso'
 import type { Ocorrencia } from './evolucao'
 import { cicloTerminou, fimISO, RELATORIO_DIAS, type RelatorioCiclo } from './relatorio'
 import { EQUACOES, escolherEquacao, gorduraPorEquacao, type EquacaoId } from './equacoesDobras'
-import { etm, mediaDupla, mudancaReal, pares, type Etm } from './etm'
+import { etm, mudancaReal, pares, valoresEfetivos, type Etm } from './etm'
 import { areaMuscularBraco, areaMuscularCoxa, massaMuscularLee } from './areaMuscular'
 import { cargaPorSegmento, cruzar, medidaSegmento, SEGMENTOS, type SegmentoId, type Veredito } from './segmentos'
 
@@ -65,9 +65,13 @@ export type Avaliacao = {
   idade?: number // anos na data da avaliação (nunca a data de nascimento)
   perimetros: Partial<Record<Ids<typeof PERIMETROS>, number>> // cm
   dobras: Partial<Record<Ids<typeof DOBRAS>, number>> // mm
-  // 2ª medida de cada ponto (opcional): vale a média das duas e entra no ETM (etm.ts).
+  // 2ª a 4ª medida de cada ponto (opcionais): vale a média das 2 mais próximas; a 1ª×2ª entra no ETM (etm.ts).
   perimetros2?: Partial<Record<Ids<typeof PERIMETROS>, number>>
   dobras2?: Partial<Record<Ids<typeof DOBRAS>, number>>
+  perimetros3?: Partial<Record<Ids<typeof PERIMETROS>, number>>
+  dobras3?: Partial<Record<Ids<typeof DOBRAS>, number>>
+  perimetros4?: Partial<Record<Ids<typeof PERIMETROS>, number>>
+  dobras4?: Partial<Record<Ids<typeof DOBRAS>, number>>
   // Equação de % de gordura: 'auto' (ou ausente) = escolhida pelo perfil (equacoesDobras.ts).
   equacao?: EquacaoId
   bio: Partial<Record<Ids<typeof BIO>, number>>
@@ -122,6 +126,10 @@ export function lerAvaliacao(id: string, d: unknown): Avaliacao | null {
     dobras: mapa(x.dobras, DOBRAS, () => FAIXA.dobra),
     ...opcionalMapa('perimetros2', mapa(x.perimetros2, PERIMETROS, () => FAIXA.perimetro)),
     ...opcionalMapa('dobras2', mapa(x.dobras2, DOBRAS, () => FAIXA.dobra)),
+    ...opcionalMapa('perimetros3', mapa(x.perimetros3, PERIMETROS, () => FAIXA.perimetro)),
+    ...opcionalMapa('dobras3', mapa(x.dobras3, DOBRAS, () => FAIXA.dobra)),
+    ...opcionalMapa('perimetros4', mapa(x.perimetros4, PERIMETROS, () => FAIXA.perimetro)),
+    ...opcionalMapa('dobras4', mapa(x.dobras4, DOBRAS, () => FAIXA.dobra)),
     ...(typeof x.equacao === 'string' && x.equacao in EQUACOES ? { equacao: x.equacao as EquacaoId } : {}),
     bio: mapa(x.bio, BIO, (b) => [0.1, BIO.find((y) => y.id === b.id)!.max]),
     lipedema: lip.length ? lip : undefined,
@@ -134,7 +142,7 @@ export function lerAvaliacao(id: string, d: unknown): Avaliacao | null {
 // Campos da avaliação para gravar: sem undefined e sem mapa vazio (liberado/horas entram em acoes.ts).
 export function paraDoc(f: AvaliacaoForm) {
   const mapas = Object.fromEntries(
-    (['perimetros', 'dobras', 'bio', 'perimetros2', 'dobras2'] as const)
+    (['perimetros', 'dobras', 'bio', 'perimetros2', 'dobras2', 'perimetros3', 'dobras3', 'perimetros4', 'dobras4'] as const)
       .map((k) => [k, Object.fromEntries(Object.entries(f[k] ?? {}).filter(([, v]) => v != null))] as const)
       .filter(([, m]) => Object.keys(m).length > 0),
   )
@@ -164,8 +172,12 @@ export type Resultado = {
   rcq: number | null // cintura / quadril
 }
 
-// Medidas efetivas: média das 2 medidas de cada ponto, quando houver a 2ª.
-export const efetiva = ({ perimetros2, dobras2, ...a }: Avaliacao): Avaliacao => ({ ...a, perimetros: mediaDupla(a.perimetros, perimetros2), dobras: mediaDupla(a.dobras, dobras2) })
+// Medidas efetivas: com 2 ou mais medidas num ponto, a média das 2 mais próximas (etm.ts); com 1, ela mesma.
+export const efetiva = (a: Avaliacao): Avaliacao => {
+  const { perimetros2, dobras2, perimetros3, dobras3, perimetros4, dobras4, ...base } = a
+  void [perimetros2, dobras2, perimetros3, dobras3, perimetros4, dobras4]
+  return { ...base, perimetros: valoresEfetivos(a, 'perimetros'), dobras: valoresEfetivos(a, 'dobras') }
+}
 
 // % de gordura pelas dobras, com a equação escolhida pelo coach ou pela escolha automática (equacoesDobras.ts),
 // densidade → % pela equação de Siri. Precisa de sexo e idade. Sem isso, o da bioimpedância.

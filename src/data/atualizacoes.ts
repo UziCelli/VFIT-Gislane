@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-17-medidas-3a', // #493, PR #505 (ae348fa, inclui #490), Publicar : VFIT e Gislane
+    data: '2026-12-17',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Avaliação: erro de medida avisado na hora',
+        texto: 'Com Medir 2 vezes ligado, o erro alto aparece no próprio ponto e o campo da 3ª medida abre logo abaixo (até a 4ª). As 2 medidas que valem ficam marcadas. O botão OK trava cada medida; toque de novo para editar. Nada impede salvar.',
+        onde: 'Alunos → aluno → Mais → Avaliação física → Medir 2 vezes cada ponto.',
+      },
+    ],
+  },
+  {
     id: '2026-12-17-setas-teclado-ios', // #423/#436/#469, PR #487 (c427379), Publicar 50117054840: VFIT e Gislane
     data: '2026-12-17',
     notas: [

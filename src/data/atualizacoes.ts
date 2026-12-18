@@ -6,6 +6,23 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-18-nascimento-avaliacao', // #492, PRs #491 e #504; Publicar : VFIT e Gislane
+    data: '2026-12-18',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Avaliação física pede a data de nascimento',
+        texto: 'No lugar da idade, informe a data de nascimento uma vez: o app calcula a idade na data da avaliação. Nascimento e altura ficam no perfil do aluno e já vêm preenchidos nas próximas avaliações.',
+        onde: 'Alunos → abra o aluno → Mais → Avaliação física: os dois aparecem no topo; Nova avaliação para preencher.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Política de privacidade atualizada',
+        texto: 'A política agora inclui a data de nascimento, que o seu coach pode informar na avaliação física para calcular a sua idade. Ao entrar, o app pede que você aceite a nova versão.',
+      },
+    ],
+  },
+  {
     id: '2026-12-17-medidas-3a', // #493, PR #505 (ae348fa, inclui #490), Publicar : VFIT e Gislane
     data: '2026-12-17',
     notas: [

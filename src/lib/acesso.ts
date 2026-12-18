@@ -9,6 +9,8 @@ export interface Usuario {
   pagoAte?: Timestamp
   demoAte?: Timestamp // fim da demo grátis (status 'demo'): cadastro + 30 dias; só vale com a promo aberta no cadastro
   criadoEm?: Timestamp
+  nascimento?: string // AAAA-MM-DD, fixo; só o coach grava (ao fazer a avaliação física). A idade da avaliação é calculada dele
+  alturaCm?: number // altura fixa (100..250); só o coach grava, pré-preenche a avaliação física
   pesoKg?: number // peso corporal do aluno (20..300), usado no checkbox PC
   presencial?: boolean // aluno sem app/login (o coach anota as cargas); email '' e sem pagoAte
   privacidadeEm?: Timestamp // aceite da Política de Privacidade (LGPD)

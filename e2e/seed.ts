@@ -47,6 +47,17 @@ export async function gravarDoc(caminho: string, dados: Record<string, unknown>)
   if (!r.ok) throw new Error(`gravar ${caminho} falhou: ${r.status} ${await r.text()}`)
 }
 
+// Atualiza só os campos dados (updateMask), sem apagar o resto do documento.
+export async function atualizarCampos(caminho: string, dados: Record<string, unknown>) {
+  const mascara = Object.keys(dados).map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&')
+  const r = await fetch(`${FIRESTORE}/v1/projects/${PROJETO}/databases/(default)/documents/${caminho}?${mascara}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' },
+    body: JSON.stringify({ fields: paraCampos(dados) }),
+  })
+  if (!r.ok) throw new Error(`atualizar ${caminho} falhou: ${r.status} ${await r.text()}`)
+}
+
 // Lê um documento direto via REST do Firestore emulator (Bearer owner ignora as regras).
 export async function lerDoc(caminho: string): Promise<Record<string, unknown> | null> {
   const r = await fetch(`${FIRESTORE}/v1/projects/${PROJETO}/databases/(default)/documents/${caminho}`, {

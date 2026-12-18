@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
+import { atualizarCampos, criarAluno, criarCoach, criarMeso, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
 
 const COACH = { nome: 'Victor', email: 'victor.e2e@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Aluno Teste', email: 'aluno.e2e@teste.com', senha: 'senha123' }
@@ -242,6 +242,9 @@ test('aluno presencial vira aluno com app sem perder o meso; e cria aluno com ap
   await serie1.press('Enter')
   await expect(linha.locator('[data-metrica="cargaMedia"]')).toHaveText('30', { timeout: 10_000 })
 
+  // Nascimento e altura do perfil presencial vão para o perfil novo (a avaliação só guarda a idade).
+  const idPres = urlPres.split('#/aluno/')[1].split(/[/?]/)[0]
+  await atualizarCampos(`usuarios/${idPres}`, { nascimento: '1990-05-20', alturaCm: 172 })
   await page.goto(urlPres)
   await page.getByRole('button', { name: 'Dar acesso ao app' }).click()
   await page.getByLabel('E-mail').fill('pres.e2e@teste.com')
@@ -250,6 +253,9 @@ test('aluno presencial vira aluno com app sem perder o meso; e cria aluno com ap
   await expect(page.getByRole('heading', { name: 'Mesociclos de Pres Teste' })).toBeVisible()
   await expect(page.getByText('Mesociclo 1')).toBeVisible({ timeout: 10_000 })
   await expect(page.getByText('Aluno presencial')).toHaveCount(0)
+  const novo = ((await lerDoc(`usuarios/${page.url().split('#/aluno/')[1].split(/[/?]/)[0]}`))!.fields ?? {}) as Record<string, any>
+  expect(novo.nascimento?.stringValue).toBe('1990-05-20')
+  expect(Number(novo.alturaCm?.integerValue ?? novo.alturaCm?.doubleValue)).toBe(172)
 
   // Excluir mesociclo: Cancelar mantém; "Sim, excluir" apaga o meso e as cargas dele.
   expect(await lerDoc(`registros/${mesoId}_s01_t1`)).not.toBeNull()

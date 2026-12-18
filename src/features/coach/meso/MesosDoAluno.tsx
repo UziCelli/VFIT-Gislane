@@ -115,7 +115,8 @@ export default function MesosDoAluno({ uid }: { uid: string }) {
       </Painel>
       <div className="mb-3 flex flex-wrap items-start gap-2">
         <Botao onClick={() => ir(`/aluno/${uid}/historico`)}>Histórico</Botao>
-        <Botao onClick={() => ir(`/aluno/${uid}/evolucao`)}>Evolução</Botao>
+        {/* #510: com ciclo, "Ver evolução" fica no cartão do ciclo atual, ao lado da ação principal. */}
+        {!agora && <Botao onClick={() => ir(`/aluno/${uid}/evolucao`)}>Evolução</Botao>}
         {!semMeso && (
           <MaisAcoes>
             <Botao onClick={() => setImportando((v) => !v)}>Importar da planilha</Botao>
@@ -210,11 +211,16 @@ function CartaoAgora({ doc: d, presencialAluno }: { doc: MesoSalvo & { id: strin
   }
   return (
     <Cartao>
-      <p className="text-xs font-semibold tracking-wide text-marca-300">AGORA</p>
+      {/* #510: ciclo atual em destaque, com a semana à vista. */}
+      <p className="text-xs font-semibold tracking-wide text-marca-300">{estado === 'durante' ? 'CICLO ATUAL' : 'ÚLTIMO CICLO'}</p>
       <h2 className="font-semibold">{d.nome}</h2>
-      <p className="mt-1 text-sm text-slate-400">
-        {estado === 'durante' ? `Semana ${semana} de ${meso.semanas} · termina ~${fmtData(fimISO(meso))}` : `Terminou em ${fmtData(fimISO(meso))}`}
-      </p>
+      {estado === 'durante' ? (
+        <p className="mt-1 text-sm text-slate-400">
+          <span className="text-base font-bold text-slate-100">Semana {semana} de {meso.semanas}</span> · termina ~{fmtData(fimISO(meso))}
+        </p>
+      ) : (
+        <p className="mt-1 text-sm text-slate-400">Terminou em {fmtData(fimISO(meso))}</p>
+      )}
       {Object.entries(deHoje).map(([t, s]) => (
         <p key={t} className="mt-1 text-sm text-green-400">Treino {t} de hoje: {s === 'feito' ? 'feito' : 'em andamento'}</p>
       ))}
@@ -231,6 +237,7 @@ function CartaoAgora({ doc: d, presencialAluno }: { doc: MesoSalvo & { id: strin
             {botaoPresencial(d.alunoId, 'secundario')}
           </>
         )}
+        <Botao onClick={() => ir(`/aluno/${d.alunoId}/evolucao`)}>Ver evolução</Botao>
         <Botao onClick={() => ir(`/meso/${d.id}/semana/${semana}`)}>Ver e editar a semana</Botao>
         {cicloTerminou(meso, agora) && <Botao onClick={() => ir(`/meso/${d.id}/relatorio`)}>Relatório</Botao>}
         <MaisAcoes>

@@ -6,6 +6,24 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-18-telas-coach', // #507/#508/#509, PR #516 (e39f118), Publicar 50314717605: VFIT e Gislane
+    data: '2026-12-18',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Início, Agenda e Alunos mais simples',
+        texto: 'Início mostra a próxima aula, a Agenda de hoje e a fila do que fazer. A Agenda mostra a semana, com a situação de cada aula. Em Alunos, busca, filtros e ordem ficam juntos, e o menu do aluno abre por cima da lista.',
+        onde: 'Início, Agenda e Alunos, no menu do coach.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Visual de cada aparelho',
+        texto: 'As telas do coach usam vidro no iPhone e no iPad, o estilo do Android no Android e um visual plano no computador.',
+        onde: 'Início, Agenda e Alunos.',
+      },
+    ],
+  },
+  {
     id: '2026-12-18-ficha-evolucao', // #510, PR #514 (988a7e6), Publicar 50262701476: VFIT e Gislane
     data: '2026-12-18',
     notas: [

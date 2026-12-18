@@ -79,12 +79,14 @@ function Editor({ uid, id, aluno, ficha, outras, dados }: { uid: string; id: str
   const cargas = useMemo(() => historicoExercicios(dados.mesos, dados.registros), [dados.mesos, dados.registros])
   const dores = useDores(uid)
   const base = ficha ?? outras[0] // nova: sexo vem da avaliação mais recente; nascimento e altura, do perfil do aluno
+  // Altura que o formulário abriu mostrando (a da avaliação, se for antiga): só mudá-la no campo atualiza o perfil.
+  const [alturaInicial] = useState(() => txt(ficha ? (ficha.alturaCm ?? aluno.alturaCm) : (aluno.alturaCm ?? base?.alturaCm)))
   const [v, setV] = useState<Textos>(() => ({
     data: ficha?.data ?? hoje(),
     sexo: base?.sexo ?? '',
     nascimento: aluno.nascimento ?? '',
     peso: ficha ? txt(ficha.pesoKg) : txt(aluno.pesoKg),
-    altura: txt(ficha ? (ficha.alturaCm ?? aluno.alturaCm) : (aluno.alturaCm ?? base?.alturaCm)),
+    altura: alturaInicial,
     comentario: ficha?.comentario ?? '',
     ...Object.fromEntries([
       ...PERIMETROS.map((p) => ['p_' + p.id, txt(ficha?.perimetros[p.id])]),
@@ -161,7 +163,7 @@ function Editor({ uid, id, aluno, ficha, outras, dados }: { uid: string; id: str
     // Nascimento e altura novos ou corrigidos viram o padrão do aluno nas próximas avaliações.
     const perfil = {
       ...(v.nascimento && v.nascimento !== aluno.nascimento ? { nascimento: v.nascimento } : {}),
-      ...(form.alturaCm != null && form.alturaCm !== aluno.alturaCm ? { alturaCm: form.alturaCm } : {}),
+      ...(form.alturaCm != null && (v.altura !== alturaInicial || aluno.alturaCm == null) && form.alturaCm !== aluno.alturaCm ? { alturaCm: form.alturaCm } : {}),
     }
     rodar(Promise.all([salvarAvaliacao(id, form, lib), ...(Object.keys(perfil).length ? [salvarPerfilFisico(uid, perfil)] : [])]).then(() => undefined), ok)
     setLiberado(lib)

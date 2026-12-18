@@ -267,7 +267,7 @@ export function lerPacote(perfil: { pacoteDesde?: unknown; pacoteFeitas?: unknow
 // é >= desde; a aula remarcada mantém o destino, mesmo que caia depois de outro fixo da semana (o corte não troca a aula
 // remarcada por outro fixo). Destino igual a outro fixo: fica uma aula só nesse instante, como em aulasDasSemanas.
 // Fixos vazios ou sem aulas suficientes dentro do teto de semanas devolvem menos de `restantes` instantes (nunca trava).
-export function aulasDoPacote(fixos: Horario[], remarcacoes: Remarcacao[], desde: number, restantes: number, naoContam: number[] = []): number[] {
+export function aulasDoPacote(fixos: Horario[], remarcacoes: Remarcacao[], desde: number, restantes: number, naoContam: number[] = [], substituidas: Map<number, number> = new Map()): number[] {
   if (!Number.isFinite(desde) || fixos.length === 0 || !Number.isInteger(restantes) || restantes < 1) return []
   const porDe = new Map(remarcacoes.map((r) => [r.deEm, r.paraEm]))
   const pulos = new Set(naoContam) // desmarcadas `repoe` (fase 6): saem da conta e o pacote se estende uma aula; cancelada e falta contam
@@ -278,7 +278,9 @@ export function aulasDoPacote(fixos: Horario[], remarcacoes: Remarcacao[], desde
     const originais = [...new Set(fixos.map((h) => instanteNaSemana(primeira + s * 7 * DIA, h)))].sort((x, y) => x - y)
     for (const t of originais) {
       if (r.length >= restantes) break
-      const efetivo = porDe.get(t) ?? t
+      // `substituidas`: a reposição ocupa o lugar da aula perdida (mesmo número de aulas no pacote, nunca uma a mais).
+      // Só vale para origem dentro do pacote atual: crédito de pacote anterior (origem antes de `desde`) não tira vaga do pacote novo.
+      const efetivo = (t >= desde ? substituidas.get(t) : undefined) ?? porDe.get(t) ?? t
       // `pulos` guarda o instante da aula ORIGINAL: compara com `t`, não com o destino (outra aula remarcada para esse instante conta).
       if (efetivo < desde || usados.has(efetivo) || pulos.has(t)) continue
       usados.add(efetivo)
@@ -305,9 +307,9 @@ export function situacaoPacote(aulas: number[], total: number, agora: number, an
 
 // Aulas já feitas do pacote até `agora` (com os fixos e remarcações de hoje), contando as `antes` de antes de `desde`.
 // É o que se grava em pacoteFeitas antes de trocar os fixos, para os fixos novos valerem só dali em diante.
-export function feitasDoPacote(fixos: Horario[], remarcacoes: Remarcacao[], pacote: PacoteBase, total: number, agora: number, naoContam: number[] = []): number {
+export function feitasDoPacote(fixos: Horario[], remarcacoes: Remarcacao[], pacote: PacoteBase, total: number, agora: number, naoContam: number[] = [], substituidas: Map<number, number> = new Map()): number {
   const antes = Math.min(total, pacote.feitas)
-  return situacaoPacote(aulasDoPacote(fixos, remarcacoes, pacote.desde, total - antes, naoContam), total, agora, antes).feitas
+  return situacaoPacote(aulasDoPacote(fixos, remarcacoes, pacote.desde, total - antes, naoContam, substituidas), total, agora, antes).feitas
 }
 
 // 'qua 17/12' (dia curto e data, em São Paulo).

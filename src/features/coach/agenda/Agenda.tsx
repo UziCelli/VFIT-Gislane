@@ -1,8 +1,8 @@
 import { collection, query, where } from 'firebase/firestore'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Usuario } from '../../../lib/acesso'
-import { apagarAgendamentoAvaliacao, apagarDesmarcacao, cancelarReposicao, cancelarRemarcacao, criarDesmarcacao, criarRemarcacaoCoach, salvarHorariosLivres, trocarTipoDesmarcacao } from '../../../lib/acoes'
-import { compromissosNoPeriodo, foraDaAgenda, gradeDoMes, outroMes, porDia, type Compromisso, type DadosAgenda } from '../../../lib/agendaCoach'
+import { apagarAgendamentoAvaliacao, apagarDesmarcacao, cancelarReposicao, cancelarRemarcacao, criarDesmarcacao, criarReposicao, criarRemarcacaoCoach, reporAula, salvarHorariosLivres, trocarTipoDesmarcacao } from '../../../lib/acoes'
+import { aulasParaRepor, compromissosNoPeriodo, SEMANAS_PARA_REPOR, foraDaAgenda, gradeDoMes, origem as origemDaAula, outroMes, porDia, type Compromisso, type DadosAgenda } from '../../../lib/agendaCoach'
 import { anoMesSP, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, horarioDe, instanteNaSemana, LIVRES_MAX, lerPacote, mesmoHorario, nLivreCoach, nomeMes, rotuloAula, segundaSP, semanaDe, sobrepoe, type Horario } from '../../../lib/aulas'
 import { db } from '../../../lib/firebase'
 import { useHoje, useLista, useSemInternet, TEXTO_SEM_INTERNET } from '../../../lib/hooks'
@@ -11,7 +11,7 @@ import { reposicoesDoPlano, aulasDoAluno } from '../../../lib/planos'
 import { usePlanos } from '../../../lib/usePlanos'
 import { mesDe, nomeDoMes } from '../../../lib/avaliacaoAgenda'
 import { useDesmarcacoes, useHorariosCoach, useReposicoes, useSincronizarOcupacao, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
-import { conflitosDaMudanca, SEMANAS_SIMULACAO, textoPacoteEstendido, conflitoNoHorario, nDoCoach, textoConflito, saldoReposicao, TIPOS_DESMARCACAO, usadasNoMes, type Desmarcacao, type TipoDesmarcacao } from '../../../lib/reposicoes'
+import { conflitosDaMudanca, SEMANAS_SIMULACAO, semReposicao, textoPacoteEstendido, conflitoNoHorario, nDoCoach, textoConflito, saldoReposicao, TIPOS_DESMARCACAO, usadasNoMes, type Desmarcacao, type TipoDesmarcacao } from '../../../lib/reposicoes'
 import { IcSeta } from '../../../icones'
 import { BotaoVoltar } from '../../../voltar'
 import { DIAS_SEMANA, horasDoPeriodo, PERIODOS, soCheias, type PeriodoId } from '../../../lib/painelHorarios'
@@ -30,6 +30,7 @@ const diaHora = (t: number) => `${DIAS_LONGOS[horarioDe(t).dia].slice(0, 3)} ${d
 const chaveDe = (c: Compromisso) => `${c.tipo}:${c.alunoId}:${c.inicio}`
 const SELO = 'rounded-full px-2 py-1 text-xs font-semibold'
 
+type Repor = { alunoId: string; origem?: number } // folha "Repor aula": aluno e, se já se sabe, a aula (ou o crédito) que está sendo reposta
 type Passo = { id: 'acoes' } | { id: 'remarcar' } | { id: 'apagar'; texto: string; fazer: () => Promise<unknown>} | { id: 'troca'; tipo: TipoDesmarcacao | null }
 
 // Agenda do coach: mês inteiro + lista do dia (A3). Tocar num compromisso abre a folha de ações (B1 aula, B2 remarcar, B3 apagar).
@@ -53,6 +54,13 @@ export default function Agenda() {
   const [escolhido, setEscolhido] = useState<number | null>(null) // horário escolhido na folha Remarcar
   const [salvando, setSalvando] = useState(false)
   const [msg, setMsg] = useState('')
+  const [repor, setRepor] = useState<Repor | null>(null)
+  const [rAluno, setRAluno] = useState('')
+  const [rOrigem, setROrigem] = useState('') // `${instante da aula de origem}`
+  const [rData, setRData] = useState('')
+  const [rHora, setRHora] = useState('')
+  const [rSalvando, setRSalvando] = useState(false)
+  const [rErro, setRErro] = useState('')
   const falha = (e: unknown) => {
     registrarErro('gravacao', `agenda: ${(e as { code?: string })?.code ?? e}`, e)
     setErro(GRAVAR)
@@ -101,6 +109,22 @@ export default function Agenda() {
   const abrir = (x: Compromisso) => { setErro(''); setMsg(''); setEscolhido(null); setSalvando(false); setPasso({ id: 'acoes' }); setAberta(chaveDe(x)) }
   const fechar = () => { setAberta(null); setPasso({ id: 'acoes' }) }
 
+  // `ignorarId` = a marcação antiga que a nova substitui.
+  // Estender o pacote com uma "Desmarcou" (repoe) de `origemEm` cria uma aula no fim: devolve o conflito dela com avaliação ou reposição, se houver.
+  const conflitoDePacote = (alunoId: string, origemEm: number, ignorarId?: string, novaReposicaoEm?: number) => {
+    const perfilA = ativos.find((p) => p.id === alunoId)
+    const planoA = planos.find((p) => p.id === perfilA?.planoId)
+    const baseA = perfilA ? lerPacote(perfilA) : undefined
+    const fx = fixos.dados.get(alunoId) ?? []
+    const rm = remarcacoes.dados.filter((r) => r.alunoId === alunoId)
+    // `novaReposicaoEm`: a reposição que será criada junto (não pode cair na aula que o pacote ganha no fim).
+    const rp = [...repos.dados.filter((r) => r.alunoId === alunoId), ...(novaReposicaoEm === undefined ? [] : [{ id: 'nova', alunoId, em: novaReposicaoEm }])]
+    const todos = desm.dados.filter((x) => x.alunoId === alunoId)
+    const sim = (d: Desmarcacao[]) => aulasDoAluno(planoA ?? null, fx, rm, baseA, agora, SEMANAS_SIMULACAO, d, rp).fixas
+    const nova: Desmarcacao = { id: 'simulada', alunoId, em: origemEm, tipo: 'repoe' }
+    return conflitosDaMudanca(sim(todos), sim([...todos.filter((x) => x.id !== ignorarId), nova]), rp, avaliacoes.dados.filter((v) => v.alunoId === alunoId), agora, duracaoAula)[0]
+  }
+
   // Marcar (Desmarcou/Cancelada/Faltou) ou desfazer a marca da aula `a`. Mantém as checagens de conflito de antes.
   const marcar = (a: Compromisso, tipo: TipoDesmarcacao | null) => {
     setErro('')
@@ -120,15 +144,7 @@ export default function Agenda() {
     }
     if (tipo === 'repoe' && antiga?.tipo !== 'repoe') {
       // "Desmarcou" estende o pacote em uma aula no fim: não pode cair em avaliação ou reposição existente.
-      const perfilA = ativos.find((p) => p.id === a.alunoId)
-      const planoA = planos.find((p) => p.id === perfilA?.planoId)
-      const baseA = perfilA ? lerPacote(perfilA) : undefined
-      const fx = fixos.dados.get(a.alunoId) ?? []
-      const rm = remarcacoes.dados.filter((r) => r.alunoId === a.alunoId)
-      const rp = repos.dados.filter((r) => r.alunoId === a.alunoId)
-      const sim = (d: Desmarcacao[]) => aulasDoAluno(planoA ?? null, fx, rm, baseA, agora, SEMANAS_SIMULACAO, d, rp).fixas
-      const nova: Desmarcacao = { id: 'simulada', alunoId: a.alunoId, em: origem, tipo: 'repoe' }
-      const cf = conflitosDaMudanca(sim(todos), sim([...todos.filter((x) => x.id !== antiga?.id), nova]), rp, avaliacoes.dados.filter((v) => v.alunoId === a.alunoId), agora, duracaoAula)[0]
+      const cf = conflitoDePacote(a.alunoId, origem, antiga?.id)
       if (cf) return setErro(textoPacoteEstendido(cf, 'coach'))
     }
     if (tipo === null && antiga) return void apagarDesmarcacao(antiga.id, reposDela?.id).catch(falha)
@@ -138,6 +154,12 @@ export default function Agenda() {
     if (antiga) trocarTipoDesmarcacao(antiga, tipo, n, reposDela?.id).catch(falha)
     else criarDesmarcacao(a.alunoId, n, origem, tipo, true).catch(falha)
   }
+
+  // "+ Incluir aula" e "Repor aula": uma reposição de qualquer dia e hora (não só horários livres) para uma aula perdida ou um crédito.
+  const abrirRepor = (r: Repor) => {
+    setRepor(r); setRAluno(r.alunoId); setROrigem(r.origem ? String(r.origem) : ''); setRData(''); setRHora(''); setRErro(''); setRSalvando(false)
+  }
+  const fecharRepor = () => setRepor(null)
 
   const selos = (x: Compromisso): ReactNode => (
     <>
@@ -155,10 +177,16 @@ export default function Agenda() {
     <Pagina titulo="Agenda" voltar={<BotaoVoltar para="/alunos" />}>
       {erro && !c && <div className="mb-4"><Aviso>{erro}</Aviso></div>}
       {erroLeitura && <div className="mb-4"><Aviso>{semInternet ? TEXTO_SEM_INTERNET : 'Não deu para carregar tudo. Tente de novo.'}</Aviso></div>}
+      <Botao tipo="primario" className="mb-4 min-h-11 w-full" disabled={!pronto} onClick={() => abrirRepor({ alunoId: '' })}>+ Incluir aula</Botao>
       {saldos.length > 0 && (
         <Cartao className="mb-4 space-y-1 !p-3">
           <h2 className="text-sm font-bold">Reposições para marcar</h2>
-          {saldos.map((x) => <p key={x.id} className="text-sm text-slate-300">{primeiro(x.nome)}: {x.n} {x.n === 1 ? 'reposição' : 'reposições'} para marcar{x.usadas}</p>)}
+          {saldos.map((x) => (
+            <div key={x.id} className="flex min-h-11 items-center justify-between gap-2">
+              <p className="min-w-0 text-sm text-slate-300">{primeiro(x.nome)}: {x.n} {x.n === 1 ? 'reposição' : 'reposições'} para marcar{x.usadas}</p>
+              <Botao className="min-h-11 shrink-0" disabled={!pronto} onClick={() => abrirRepor({ alunoId: x.id })}>Marcar</Botao>
+            </div>
+          ))}
         </Cartao>
       )}
       {avisos.map((a) => (
@@ -223,6 +251,7 @@ export default function Agenda() {
         </>
       )}
       {c && folhaDoCompromisso()}
+      {repor && folhaRepor()}
       <Livres livres={horarios.dados?.livres ?? []} duracaoMin={horarios.dados?.duracaoMin ?? DURACAO_PADRAO} onErro={falha} />
     </Pagina>
   )
@@ -288,6 +317,7 @@ export default function Agenda() {
         {aviso}
         <div className="space-y-2">
           {!feita && <Botao tipo="primario" className="min-h-11 w-full" disabled={!pronto} onClick={() => { setErro(''); setPasso({ id: 'remarcar' }) }}>Remarcar</Botao>}
+          {!feita && x.inicio < agora && <Botao className="min-h-11 w-full" disabled={!pronto} onClick={() => { fechar(); abrirRepor({ alunoId: x.alunoId, origem: origemDaAula(x) }) }}>Repor aula</Botao>}
           {TIPOS_DESMARCACAO.map((t) => (
             <Botao key={t.id} className="min-h-11 w-full" disabled={!pronto || x.desm?.tipo === t.id} onClick={() => (reposDela && t.id !== 'repoe' ? setPasso({ id: 'troca', tipo: t.id }) : marcar(x, t.id))}>{t.rotulo}</Botao>
           ))}
@@ -295,6 +325,88 @@ export default function Agenda() {
           {apagarRem}
           <Botao tipo="fantasma" className="min-h-11 w-full" onClick={fechar}>Fechar</Botao>
         </div>
+      </Folha>
+    )
+  }
+
+  // Reposição pelo coach. Origem: um crédito já existente (desmarcada sem reposição) ou uma aula passada sem marca (vira desmarcação `repoe` + reposição).
+  function folhaRepor() {
+    const creditos = semReposicao(desm.dados.filter((x) => x.alunoId === rAluno), repos.dados)
+    const aulasPassadas = rAluno ? aulasParaRepor(dados, rAluno, agora).filter((a) => !creditos.some((cr) => cr.em === origemDaAula(a))) : []
+    const opcoesOrigem = [
+      ...creditos.map((cr) => ({ chave: String(cr.em), texto: `Desmarcada ${diaHora(cr.em)} (crédito)`, credito: cr })),
+      ...aulasPassadas.map((a) => ({ chave: String(origemDaAula(a)), texto: `Aula de ${diaHora(origemDaAula(a))}`, credito: undefined })),
+    ]
+    const escolha = opcoesOrigem.find((o) => o.chave === rOrigem)
+    const em = rData && rHora ? Date.parse(`${rData}T${rHora}:00-03:00`) : NaN
+    const passou = !Number.isNaN(em) && em <= agora
+    // Conflitos: o próprio aluno bloqueia; outro aluno só avisa.
+    const volta = Number.isNaN(em) ? [] : compromissosNoPeriodo(dados, em - DIA, em + DIA).filter((o) => !o.riscada)
+    const proprias = volta.filter((o) => o.tipo === 'aula' && o.alunoId === rAluno).map((o) => ({ inicio: o.inicio, remarcada: false, reposicao: o.reposicao }))
+    const cf = Number.isNaN(em) || !rAluno ? null : conflitoNoHorario(em, { aulas: proprias, ags: avaliacoes.dados.filter((v) => v.alunoId === rAluno) }, duracaoAula)
+    const outros = [...new Set(volta.filter((o) => o.alunoId !== rAluno && sobrepoe(em, o.inicio, duracaoAula)).map((o) => nomeDe(o.alunoId)))]
+    const pronta = !!rAluno && !!escolha && !Number.isNaN(em) && !passou && !cf && !rSalvando && pronto
+
+    const salvar = () => {
+      if (!escolha || !pronta) return
+      const p = (() => {
+        if (escolha.credito) return criarReposicao(rAluno, escolha.credito.id, em, true)
+        const origemEm = Number(escolha.chave)
+        const todos = desm.dados.filter((x) => x.alunoId === rAluno)
+        const n = nDoCoach(todos, rAluno, mesDe(origemEm), 'repoe')
+        if (n === null) return Promise.reject(new Error('sem-n'))
+        const pacote = conflitoDePacote(rAluno, origemEm, undefined, em)
+        if (pacote) return Promise.reject(Object.assign(new Error('pacote'), { texto: pacote.em === em ? `Neste horário cairia a aula que o pacote ganha no fim (${rotuloAula(pacote.aula)}). Escolha outro horário.` : textoPacoteEstendido(pacote, 'coach') }))
+        return reporAula(rAluno, n, origemEm, em)
+      })()
+      const erro = (e: unknown) => {
+        registrarErro('gravacao', `agenda: ${(e as { code?: string })?.code ?? e}`, e)
+        setRSalvando(false)
+        const x = e as { message?: string; texto?: string }
+        setRErro(x.message === 'sem-n' ? 'Não há mais número livre para marcar esta aula este mês.' : x.message === 'pacote' && x.texto ? x.texto : GRAVAR)
+      }
+      setRErro('')
+      if (semInternet) { p.catch(erro); return fecharRepor() } // sem internet a gravação só termina ao voltar
+      setRSalvando(true)
+      p.then(fecharRepor).catch(erro)
+    }
+    const titulo = rAluno ? `Repor aula · ${nomeDe(rAluno)}` : 'Incluir aula'
+    return (
+      <Folha titulo={titulo} onFechar={fecharRepor}>
+        {rErro && <Aviso>{rErro}</Aviso>}
+        <p className="text-xs text-slate-400">Só neste dia: não muda os horários fixos do aluno.</p>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-slate-400">Aluno</span>
+          <select className={`${campoBase} min-h-11 px-2`} value={rAluno} onChange={(e) => { setRAluno(e.target.value); setROrigem('') }}>
+            <option value="">Escolha o aluno</option>
+            {ativos.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
+          </select>
+        </label>
+        {rAluno && opcoesOrigem.length === 0 && <p className="text-sm text-slate-300">{nomeDe(rAluno)} não tem aula passada nem reposição pendente nas últimas {SEMANAS_PARA_REPOR} semanas.</p>}
+        {opcoesOrigem.length > 0 && (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-slate-400">Qual aula está sendo reposta?</span>
+            <select className={`${campoBase} min-h-11 px-2`} value={rOrigem} onChange={(e) => setROrigem(e.target.value)}>
+              <option value="">Escolha a aula</option>
+              {opcoesOrigem.map((o) => <option key={o.chave} value={o.chave}>{o.texto}</option>)}
+            </select>
+          </label>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-slate-400">Dia</span>
+            <input type="date" className={`${campoBase} min-h-11 px-2`} value={rData} onChange={(e) => setRData(e.target.value)} />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-slate-400">Hora</span>
+            <input type="time" step={900} className={`${campoBase} min-h-11 px-2`} value={rHora} onChange={(e) => setRHora(e.target.value)} />
+          </label>
+        </div>
+        {passou && <Aviso>Escolha um horário que ainda não passou.</Aviso>}
+        {cf && <Aviso>{textoConflito(cf)}</Aviso>}
+        {!cf && outros.length > 0 && <p className="text-sm text-amber-300">Neste horário já tem {outros.join(', ')}.</p>}
+        <Botao tipo="primario" className="min-h-11 w-full" disabled={!pronta} carregando={rSalvando} onClick={salvar}>{Number.isNaN(em) ? 'Salvar reposição' : `Salvar ${diaHora(em)}`}</Botao>
+        <Botao tipo="fantasma" className="min-h-11 w-full" onClick={fecharRepor}>Fechar</Botao>
       </Folha>
     )
   }

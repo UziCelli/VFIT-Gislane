@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compromissosNoPeriodo, foraDaAgenda, gradeDoMes, lerAtualizadoEm, outroMes, porDia, type DadosAgenda } from './agendaCoach'
+import { aulasParaRepor, compromissosNoPeriodo, foraDaAgenda, gradeDoMes, lerAtualizadoEm, origem, outroMes, porDia, type DadosAgenda } from './agendaCoach'
 import type { Horario, Remarcacao } from './aulas'
 import type { PlanoComId } from './planos'
 
@@ -138,5 +138,24 @@ describe('porDia e foraDaAgenda', () => {
   it('lerAtualizadoEm', () => {
     expect(lerAtualizadoEm({ atualizadoEm: { toMillis: () => 5 } })).toBe(5)
     for (const d of [null, {}, { atualizadoEm: 5 }]) expect(lerAtualizadoEm(d)).toBeUndefined()
+  })
+})
+
+describe('aulasParaRepor', () => {
+  const agora = sp('2026-12-17 09:00') // quinta
+  it('lista as aulas passadas do aluno, da mais recente para a mais antiga', () => {
+    const r = aulasParaRepor(dados(), 'ana', agora, 3)
+    expect(r.map((c) => c.inicio)).toEqual([sp('2026-12-15 18:00'), sp('2026-12-08 18:00'), sp('2026-12-01 18:00')])
+    expect(aulasParaRepor(dados(), 'bia', agora)).toEqual([]) // sem horário fixo
+  })
+  it('ignora a aula já desmarcada, cancelada ou com falta, e as futuras', () => {
+    const desm = [{ id: 'ana_2026-12_1', alunoId: 'ana', em: sp('2026-12-08 18:00'), tipo: 'repoe' as const }, { id: 'ana_2026-12_50', alunoId: 'ana', em: sp('2026-12-15 18:00'), tipo: 'falta' as const }]
+    expect(aulasParaRepor(dados({ desmarcacoes: desm }), 'ana', agora, 2).map((c) => c.inicio)).toEqual([])
+    expect(aulasParaRepor(dados({ desmarcacoes: desm }), 'ana', agora, 3).map((c) => c.inicio)).toEqual([sp('2026-12-01 18:00')])
+  })
+  it('aula remarcada: a origem para a desmarcação é o horário fixo original', () => {
+    const rem: Remarcacao = { id: 'ana_2026-12-14_5', alunoId: 'ana', deEm: sp('2026-12-15 18:00'), paraEm: sp('2026-12-16 07:00'), semana: '2026-12-14' }
+    const r = aulasParaRepor(dados({ remarcacoes: [rem] }), 'ana', agora, 1)
+    expect(r.map((c) => [c.inicio, origem(c)])).toEqual([[sp('2026-12-16 07:00'), sp('2026-12-15 18:00')]])
   })
 })

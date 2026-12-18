@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import type { Meso } from '../engine'
 import {
-  avaliacoesParaFazer,
+  avaliacoesPendentes,
   BIO,
   cicloDaAvaliacao,
   corteAvaliacoes,
@@ -14,6 +14,7 @@ import {
   PERIMETROS,
   relatorioAvaliacao,
   resultado,
+  situacaoAvaliacao,
   type Avaliacao,
 } from './avaliacao'
 import type { RelatorioCiclo } from './relatorio'
@@ -190,20 +191,62 @@ describe('ciclo e lembrete', () => {
     expect(cicloDaAvaliacao([m1], '2027-03-01')).toBeNull() // ciclo antigo demais
   })
 
-  it('avaliacoesParaFazer: ciclo terminado há até 30 dias sem avaliação nova', () => {
-    const agora = sp('2026-11-09T08:00')
-    expect(avaliacoesParaFazer([m1, m2], [], agora)).toEqual([{ alunoId: 'ana', mesoId: 'm2', nome: 'M2' }])
-    expect(avaliacoesParaFazer([m1, m2], [{ alunoId: 'ana', data: '2026-10-26' }], agora)).toEqual([]) // 6 dias antes do fim
-    expect(avaliacoesParaFazer([m1, m2], [{ alunoId: 'ana', data: '2026-10-20' }], agora)).toHaveLength(1) // velha demais
-    expect(avaliacoesParaFazer([m1, m2], [{ alunoId: 'bia', data: '2026-11-05' }], agora)).toHaveLength(1) // de outra aluna
-    expect(avaliacoesParaFazer([m1], [], agora)).toEqual([]) // terminou há 36 dias
-    expect(avaliacoesParaFazer([m2], [], sp('2026-10-30T08:00'))).toEqual([]) // ainda em andamento
-  })
+  describe('situacaoAvaliacao (agenda × ciclos)', () => {
+    const sit = (mesos: Meso[], avs: string[], ags: number[], agora: Date) =>
+      situacaoAvaliacao('ana', mesos, avs.map((data) => ({ data })), ags.map((em) => ({ em })), agora)
+    const m4 = meso('2026-08-03', 4) // 03/08 a 30/08
+    const m12 = meso('2026-08-31', 12) // 31/08 a 22/11
 
-  it('um lembrete por aluno, o ciclo que terminou por último primeiro', () => {
-    const b = { id: 'b1', alunoId: 'bia', meso: meso('2026-10-12'), nome: 'B1' } // termina 08/11
-    const r = avaliacoesParaFazer([{ ...m1, meso: meso('2026-09-21') }, m2, b], [], sp('2026-11-09T08:00'))
-    expect(r.map((x) => x.mesoId)).toEqual(['b1', 'm2'])
+    it('sem ciclo: nada a avaliar', () => {
+      expect(sit([], [], [], sp('2026-11-09T08:00'))).toBeNull()
+    })
+    it('caso do Celli: 4 + 12 semanas sem avaliar é urgente e continua alertando depois de 30 dias', () => {
+      const r = sit([m4, m12], [], [], sp('2026-12-17T08:00'))!
+      expect(r.nivel).toBe('urgente')
+      expect(r.ciclosSemAvaliar).toBe(2)
+      expect(r.ultima).toBeNull()
+      expect(r.alvo).toBe('2026-12-17')
+    })
+    it('1 ciclo terminado sem avaliação: atrasada', () => {
+      const r = sit([m4], ['2026-07-01'], [], sp('2026-09-14T08:00'))!
+      expect(r.nivel).toBe('atrasada')
+      expect(r.ciclosSemAvaliar).toBe(1)
+    })
+    it('12 semanas sem avaliar é urgente mesmo com o ciclo ainda rodando', () => {
+      const r = sit([meso('2026-08-31', 16)], ['2026-08-31'], [], sp('2026-11-30T08:00'))!
+      expect(r.nivel).toBe('urgente')
+      expect(r.semanasSemAvaliar).toBe(13)
+    })
+    it('avaliação até 7 dias antes do fim cobre o ciclo', () => {
+      expect(sit([m4], ['2026-08-25'], [], sp('2026-09-14T08:00'))!.nivel).toBe('ok')
+    })
+    it('próxima: ciclo atual termina em até 14 dias sem avaliação', () => {
+      const r = sit([m4], ['2026-07-01'], [], sp('2026-08-20T08:00'))!
+      expect(r.nivel).toBe('proxima')
+      expect(r.alvo).toBe('2026-08-31') // dia seguinte ao fim
+      expect(sit([m4], ['2026-07-01'], [], sp('2026-08-10T08:00'))!.nivel).toBe('ok') // falta mais de 14 dias
+    })
+    it('já agendada: não alerta se a data cobre o alvo; agenda distante mantém o alerta', () => {
+      const agora = sp('2026-12-17T08:00')
+      const perto = Date.parse('2026-12-22T10:00:00-03:00')
+      const longe = Date.parse('2027-02-10T10:00:00-03:00')
+      expect(sit([m4, m12], [], [perto], agora)!.nivel).toBe('ok')
+      expect(sit([m4, m12], [], [perto], agora)!.agendada).toBe(perto)
+      expect(sit([m4, m12], [], [longe], agora)!.nivel).toBe('urgente')
+      expect(sit([m4, m12], [], [Date.parse('2026-12-10T10:00:00-03:00')], agora)!.agendada).toBeNull() // já passou
+    })
+    it('intervalo médio: mediana de semanas entre as avaliações', () => {
+      const r = sit([m4], ['2026-05-04', '2026-06-01', '2026-07-13'], [], sp('2026-07-14T08:00'))!
+      expect(r.intervaloMedioSem).toBe(5) // 4 e 6 semanas
+      expect(sit([m4], ['2026-07-13'], [], sp('2026-07-14T08:00'))!.intervaloMedioSem).toBeNull()
+    })
+    it('avaliacoesPendentes: ordena por gravidade e ignora quem está em dia', () => {
+      const bia = { id: 'b1', alunoId: 'bia', meso: m4, nome: 'B1' }
+      const ana = { id: 'a1', alunoId: 'ana', meso: m12, nome: 'A1' }
+      const cris = { id: 'c1', alunoId: 'cris', meso: m4, nome: 'C1' }
+      const r = avaliacoesPendentes([bia, ana, cris], [{ alunoId: 'cris', data: '2026-12-01' }], [], sp('2026-12-17T08:00'))
+      expect(r.map((x) => [x.alunoId, x.nivel])).toEqual([['bia', 'urgente'], ['ana', 'urgente']]) // bia: mais semanas sem avaliar; cris avaliada há 2 semanas
+    })
   })
 
   it('corteAvaliacoes: 37 dias atrás (30 do lembrete + 7 de folga)', () => {

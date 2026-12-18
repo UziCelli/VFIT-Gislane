@@ -4,7 +4,7 @@
 import type { Meso } from '../engine'
 import { diaSP } from './acesso'
 import type { Ocorrencia } from './evolucao'
-import { cicloTerminou, diasDesdeFim, fimISO, RELATORIO_DIAS, type RelatorioCiclo } from './relatorio'
+import { cicloTerminou, fimISO, RELATORIO_DIAS, type RelatorioCiclo } from './relatorio'
 import { EQUACOES, escolherEquacao, gorduraPorEquacao, type EquacaoId } from './equacoesDobras'
 import { etm, mudancaReal, pares, valoresEfetivos, type Etm } from './etm'
 import { areaMuscularBraco, areaMuscularCoxa, massaMuscularLee } from './areaMuscular'
@@ -531,21 +531,74 @@ export function cicloDaAvaliacao(mesos: { id: string; meso: Meso }[], data: stri
   return mesos.find((m) => m.meso.inicio.slice(0, 10) <= data && fim(m) >= data)?.id ?? null
 }
 
-// Lembrete do coach, a cada mesociclo: ciclo terminado há até 30 dias e nenhuma avaliação do aluno a
-// partir de 7 dias antes do fim. Um por aluno (o ciclo que terminou por último), o mais recente primeiro.
-// Aluno arquivado: filtrar antes. `avs`: basta as avaliações desde corteAvaliacoes(agora).
-export function avaliacoesParaFazer(mesos: MesoDoAluno[], avs: { alunoId: string; data: string }[], agora: Date) {
-  const ultimo = new Map<string, MesoDoAluno>()
-  for (const m of mesos) {
-    if (!cicloTerminou(m.meso, agora) || diasDesdeFim(m.meso, agora) > RELATORIO_DIAS) continue
-    const u = ultimo.get(m.alunoId)
-    if (!u || fimISO(m.meso) > fimISO(u.meso)) ultimo.set(m.alunoId, m)
-  }
-  return [...ultimo.values()]
-    .filter((m) => !avs.some((a) => a.alunoId === m.alunoId && a.data >= somarDias(fimISO(m.meso), -7)))
-    .sort((a, b) => fimISO(b.meso).localeCompare(fimISO(a.meso)))
-    .map((m) => ({ alunoId: m.alunoId, mesoId: m.id, nome: m.nome ?? '' }))
+// ---------- Avaliação em dia? (agenda × ciclos) ----------
+// Substitui o lembrete antigo (que sumia 30 dias depois do fim do ciclo e olhava só um ciclo). Função pura, sem dado novo.
+// Pontos de corte (ajustáveis): 1 ciclo terminado sem avaliação = atrasada; 2 ciclos ou 12 semanas = urgente.
+export const SEMANAS_URGENTE = 12
+export const CICLOS_URGENTE = 2
+export const DIAS_PROXIMA = 14 // ciclo atual termina em até 14 dias e ainda não há avaliação para ele
+export type NivelPendente = 'proxima' | 'atrasada' | 'urgente'
+export type NivelAvaliacao = 'ok' | NivelPendente
+export interface SituacaoAvaliacao {
+  alunoId: string
+  nivel: NivelAvaliacao
+  semanasSemAvaliar: number
+  ciclosSemAvaliar: number
+  ultima: string | null // AAAA-MM-DD da última avaliação (null = nunca avaliado)
+  agendada: number | null // próxima avaliação marcada (ms), se houver
+  alvo: string // AAAA-MM-DD sugerido para avaliar (hoje se atrasada/urgente; dia seguinte ao fim do ciclo se próxima)
+  intervaloMedioSem: number | null // mediana de semanas entre as avaliações já feitas
 }
+const NIVEL_ORDEM: Record<NivelAvaliacao, number> = { urgente: 0, atrasada: 1, proxima: 2, ok: 3 }
+
+// `mesos` e `avs`: os do aluno (avaliações de qualquer idade, rascunhos incluídos); `ags`: avaliações agendadas dele (em ms).
+// Sem nenhum ciclo = null (nada a avaliar). Avaliação até 7 dias antes do fim de um ciclo conta para ele (como no relatório).
+export function situacaoAvaliacao(alunoId: string, mesos: Meso[], avs: { data: string }[], ags: { em: number }[], agora: Date): SituacaoAvaliacao | null {
+  if (mesos.length === 0) return null
+  const hoje = new Date(diaSP(agora.getTime()) * DIA).toISOString().slice(0, 10)
+  const datas = avs.map((a) => a.data.slice(0, 10)).filter((d) => d <= hoje).sort()
+  const ultima = datas[datas.length - 1] ?? null
+  const primeiroInicio = mesos.map((m) => m.inicio.slice(0, 10)).sort()[0]
+  const ref = ultima ?? primeiroInicio
+  const dias = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00Z`) - Date.parse(`${a}T12:00Z`)) / DIA)
+  const semanasSemAvaliar = Math.max(0, Math.floor(dias(ref, hoje) / 7))
+  const descobertos = (m: Meso) => ultima === null || ultima < somarDias(fimISO(m), -7)
+  const ciclosSemAvaliar = mesos.filter((m) => cicloTerminou(m, agora) && descobertos(m)).length
+  const emAndamento = mesos.filter((m) => !cicloTerminou(m, agora) && m.inicio.slice(0, 10) <= hoje).sort((a, b) => fimISO(a).localeCompare(fimISO(b)))[0]
+  const proximaDoCiclo = emAndamento && descobertos(emAndamento) && dias(hoje, fimISO(emAndamento)) <= DIAS_PROXIMA ? emAndamento : null
+  let nivel: NivelAvaliacao = 'ok'
+  if (ciclosSemAvaliar >= CICLOS_URGENTE || semanasSemAvaliar >= SEMANAS_URGENTE) nivel = 'urgente'
+  else if (ciclosSemAvaliar >= 1) nivel = 'atrasada'
+  else if (proximaDoCiclo) nivel = 'proxima'
+  const alvo = nivel === 'proxima' ? somarDias(fimISO(proximaDoCiclo!), 1) : hoje
+  const futuras = ags.map((a) => a.em).filter((t) => t >= agora.getTime()).sort((a, b) => a - b)
+  const agendada = futuras[0] ?? null
+  // Já agendada: não alerta se a data cobre o alvo (atrasada/urgente: em até 14 dias; próxima: até 7 dias depois do fim do ciclo).
+  if (agendada !== null && nivel !== 'ok') {
+    const limite = nivel === 'proxima' ? Date.parse(`${somarDias(alvo, 7)}T23:59:59-03:00`) : agora.getTime() + 14 * DIA
+    if (agendada <= limite) nivel = 'ok'
+  }
+  const lacunas = datas.slice(1).map((d, i) => dias(datas[i], d) / 7).sort((a, b) => a - b)
+  const meio = Math.floor(lacunas.length / 2)
+  const intervaloMedioSem = lacunas.length ? Math.round(lacunas.length % 2 ? lacunas[meio] : (lacunas[meio - 1] + lacunas[meio]) / 2) : null
+  return { alunoId, nivel, semanasSemAvaliar, ciclosSemAvaliar, ultima, agendada, alvo, intervaloMedioSem }
+}
+
+// Alunos com avaliação a fazer (nível ≠ ok), do mais urgente ao menos; empate: mais semanas sem avaliar primeiro.
+// Aluno arquivado: filtrar antes. Passe todas as avaliações (qualquer idade) e todos os agendamentos.
+export function avaliacoesPendentes(
+  mesos: MesoDoAluno[], avs: { alunoId: string; data: string }[], ags: { alunoId: string; em: number }[], agora: Date,
+): (SituacaoAvaliacao & { nivel: NivelPendente })[] {
+  const ids = [...new Set(mesos.map((m) => m.alunoId))]
+  return ids
+    .flatMap((id) => {
+      const s = situacaoAvaliacao(id, mesos.filter((m) => m.alunoId === id).map((m) => m.meso), avs.filter((a) => a.alunoId === id), ags.filter((a) => a.alunoId === id), agora)
+      return s && s.nivel !== 'ok' ? [s as SituacaoAvaliacao & { nivel: NivelPendente }] : []
+    })
+    .sort((a, b) => NIVEL_ORDEM[a.nivel] - NIVEL_ORDEM[b.nivel] || b.semanasSemAvaliar - a.semanasSemAvaliar)
+}
+export const textoSituacaoAvaliacao = (s: Pick<SituacaoAvaliacao, 'nivel' | 'semanasSemAvaliar' | 'ultima'>) =>
+  s.nivel === 'proxima' ? 'ciclo acabando' : s.ultima === null ? 'nunca avaliado' : `${s.semanasSemAvaliar} ${s.semanasSemAvaliar === 1 ? 'semana' : 'semanas'} sem avaliar`
 
 // Dia (AAAA-MM-DD, São Paulo) a partir do qual o Início do coach precisa ler avaliações para o lembrete.
 export const corteAvaliacoes = (agora: Date) => new Date((diaSP(agora.getTime()) - (RELATORIO_DIAS + 7)) * DIA).toISOString().slice(0, 10)

@@ -1,7 +1,7 @@
 // Planos dos alunos presenciais com app (docs/plano-demo-planos-agenda.md, fase 2). Funções puras; a gravação fica em acoes.ts.
 // planos/{id} = { nome, valor? (legado: o preço agora é por aluno, na mensalidade do perfil), tipo?, aulasSemana, remarcacoesSemana, aulasPacote?, avaliacoesMes?, reposicoesMes?, ativo, criadoEm } (campos por tipo, ver fase 5a em docs/plano-demo-planos-agenda.md). A cobrança segue pelo Pix atual (mensalidade do perfil).
 import type { Timestamp } from 'firebase/firestore'
-import { aplicarDesmarcacoes, aulasDeReposicao, instantesQueNaoContam, type Desmarcacao, type Reposicao } from './reposicoes'
+import { aplicarDesmarcacoes, aulasDeReposicao, instantesQueNaoContam, reposicoesQueSubstituem, type Desmarcacao, type Reposicao } from './reposicoes'
 import { aulasDasSemanas, aulasDoPacote, proximas, situacaoPacote, type Aula, type Horario, type PacoteBase, type Remarcacao, type SituacaoPacote } from './aulas'
 
 // tipo ausente = 'mensal' (planos gravados antes da fase 5a continuam valendo, sem migração).
@@ -145,7 +145,7 @@ export function aulasDoAluno(
 ): { todas: Aula[]; doPlano: Aula[]; fixas: Aula[]; futuras: Aula[]; pacote: SituacaoPacote | null } {
   // todas = fixos + remarcações das semanas (para conferir conflitos); doPlano = só as aulas que o plano cobre (agenda do coach).
   // Fase 6: desmarcadas `repoe`/`cancelada` saem da lista (`falta` fica marcada) e as reposições marcadas entram como aulas
-  // `reposicao: true` (não gastam aula do plano; no pacote, a desmarcada `repoe` não conta e a reposição também não).
+  // `reposicao: true` (não gastam aula do plano; no pacote, a reposição ocupa o lugar da aula perdida e conta uma vez; desmarcações antigas, anteriores à política de 17/12/2026, ainda estendem o pacote).
   const repos = aulasDeReposicao(reposicoes)
   // Sem aulas no plano (online, híbrida): não há aulas fixas, mas reposição já marcada continua existindo (lista e conflitos).
   if (plano && !temAulas(plano.tipo)) return { todas: repos, doPlano: repos, fixas: [], futuras: proximas(repos, agora), pacote: null }
@@ -159,7 +159,7 @@ export function aulasDoAluno(
   const todas = comRepos(dasSemanas)
   if (plano?.tipo === 'pacote' && plano.aulasPacote && base) {
     const antes = Math.min(plano.aulasPacote, base.feitas)
-    const inst = aulasDoPacote(fixos, remarcacoes, base.desde, plano.aulasPacote - antes, instantesQueNaoContam(desmarcacoes))
+    const inst = aulasDoPacote(fixos, remarcacoes, base.desde, plano.aulasPacote - antes, instantesQueNaoContam(desmarcacoes), reposicoesQueSubstituem(desmarcacoes, reposicoes))
     const pacote = situacaoPacote(inst, plano.aulasPacote, agora, antes)
     const dele = new Set(inst)
     const fixas = dasSemanas.filter((a) => dele.has(a.inicio))

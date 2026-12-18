@@ -2,7 +2,10 @@ import { useMemo, useRef, useState } from 'react'
 import { collection, query, where } from 'firebase/firestore'
 import { docParaMesoSeguro } from '../../../lib/conversores'
 import { relatoriosParaRevisar } from '../../../lib/relatorio'
-import { avaliacoesParaFazer, corteAvaliacoes } from '../../../lib/avaliacao'
+import { avaliacoesPendentes, corteAvaliacoes, textoSituacaoAvaliacao, type NivelPendente } from '../../../lib/avaliacao'
+import { lerPacote } from '../../../lib/aulas'
+import { useTodosAgendamentos } from '../../../lib/useAgenda'
+import AgendarAvaliacao from '../../agenda/AgendarAvaliacao'
 import type { Usuario } from '../../../lib/acesso'
 import { CICLO_MUDOU, consultaRegistrosRecentes, salvarProximoMeso } from '../../../lib/acoes'
 import { hojeMaisDias } from '../../../lib/acesso'
@@ -14,7 +17,7 @@ import { inicioJanela, resumoCoach, type AlunoComId } from '../../../lib/resumo'
 import { ir } from '../../../rota'
 import { m } from 'motion/react'
 import { calcularAlertas, useArquivados, type Reg } from '../alertas/Alertas'
-import { Botao, Cartao, classesBotao, classesOpcao, cascata, Contar, item, Pagina } from '../../../ui'
+import { Botao, Cartao, classesBotao, classesOpcao, cascata, Contar, Folha, item, Pagina } from '../../../ui'
 import { PIX } from '../../aluno/PagarPix'
 import { mediaTexto, useFeedbacks } from '../feedbacks/Feedbacks'
 import { resumoNotas } from '../../../lib/feedback'
@@ -38,6 +41,12 @@ const saudacao = (d: Date) => {
   return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'
 }
 
+const SELO_AVALIACAO: Record<NivelPendente, { texto: string; classe: string }> = {
+  urgente: { texto: 'Urgente', classe: 'bg-red-500/20 text-red-300' },
+  atrasada: { texto: 'Atrasada', classe: 'bg-amber-500/20 text-amber-300' },
+  proxima: { texto: 'Em breve', classe: 'bg-white/10 text-slate-200' },
+}
+
 export default function Inicio({ nome }: { nome: string }) {
   const [escolher, setEscolher] = useState(false)
   const [qr, setQr] = useState(false)
@@ -54,7 +63,12 @@ export default function Inicio({ nome }: { nome: string }) {
   const arquivados = useArquivados()
   const liberados = useLista<{ id: string }>(useMemo(() => query(collection(db, 'relatorios'), where('liberado', '==', true)), []))
   const corte = corteAvaliacoes(agora)
-  const avaliacoes = useLista<{ alunoId: string; data: string }>(useMemo(() => query(collection(db, 'avaliacoes'), where('data', '>=', corte)), [corte]))
+  // Uma leitura só, de qualquer idade: o alerta de atraso olha a última avaliação, por velha que seja; as prioridades usam só as recentes.
+  const avaliacoesTodas = useLista<{ alunoId: string; data: string }>(useMemo(() => query(collection(db, 'avaliacoes')), []))
+  const avaliacoes = { ...avaliacoesTodas, dados: avaliacoesTodas.dados.filter((a) => a.data >= corte) }
+  const agendamentos = useTodosAgendamentos()
+  const [agendando, setAgendando] = useState<string | null>(null)
+  const [verTodasAval, setVerTodasAval] = useState(false)
   const fb = useFeedbacks()
   const sinaisFisio = useOrientacoes(null, true)
   const doresNovas = useDores(null, true).dados.filter((d) => !d.vistoEm && !d.resposta)
@@ -84,7 +98,8 @@ export default function Inicio({ nome }: { nome: string }) {
   const acabando = mesos.carregando ? [] : mesosAcabando(alunos.dados, mesosAtivos, agora)
   const prioridadesCarregando = alunos.carregando || mesos.carregando || avaliacoes.carregando || registros.carregando || arquivados.carregando
   const prioridadesErro = alunos.erro || mesos.erro || avaliacoes.erro || registros.erro || arquivados.erro
-  const paraAvaliar = avaliacoesParaFazer(mesosAtivos, avaliacoes.dados, agora)
+  const avaliacoesCarregando = mesos.carregando || avaliacoesTodas.carregando || agendamentos.carregando
+  const paraAvaliar = avaliacoesCarregando || avaliacoesTodas.erro ? [] : avaliacoesPendentes(mesosAtivos, avaliacoesTodas.dados, agendamentos.dados, agora)
   const docsAnam = anamneses.dados.map((d) => lerAnamnese(d.id, d)).filter((a): a is Anamnese => !!a && nomeDe.has(a.alunoId))
   const novasAnam = anamnesesNovas(docsAnam) // uma por aluno
   const pausados = alunos.dados.filter((a) => nomeDe.has(a.id) && pausadoSaude(docsAnam.filter((d) => d.alunoId === a.id)))
@@ -254,17 +269,29 @@ export default function Inicio({ nome }: { nome: string }) {
           <h2 className="font-semibold">
             Avaliações a fazer <span className="font-display text-lg font-bold text-marca-300">{paraAvaliar.length}</span>
           </h2>
-          <ul className="flex flex-wrap gap-2">
-            {paraAvaliar.map((x) => (
-              <li key={x.mesoId} className="max-w-full min-w-0">
-                <a href={`#/aluno/${x.alunoId}/avaliacoes`} className="block min-h-11 min-w-0 max-w-full truncate vidro-leve rounded-full px-4 py-2.5 text-sm">
-                  {nomeDe.get(x.alunoId)} · {x.nome}
+          <ul className="space-y-2">
+            {paraAvaliar.slice(0, 3).concat(verTodasAval ? paraAvaliar.slice(3) : []).map((x) => (
+              <li key={x.alunoId} className="flex min-h-11 items-center justify-between gap-2">
+                <a href={`#/aluno/${x.alunoId}/avaliacoes`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                  <span className="max-w-full truncate font-semibold">{nomeDe.get(x.alunoId)}</span>
+                  <span className={`rounded-full px-2 py-1 text-xs font-semibold ${SELO_AVALIACAO[x.nivel].classe}`}>{SELO_AVALIACAO[x.nivel].texto}</span>
+                  <span className="text-slate-300">{textoSituacaoAvaliacao(x)}</span>
                 </a>
+                <Botao className="min-h-11 shrink-0" onClick={() => setAgendando(x.alunoId)}>Agendar</Botao>
               </li>
             ))}
           </ul>
+          {paraAvaliar.length > 3 && <Botao tipo="fantasma" className="min-h-11 w-full" onClick={() => setVerTodasAval(!verTodasAval)}>{verTodasAval ? 'Ver menos' : `Ver todas (${paraAvaliar.length})`}</Botao>}
         </section>
       )}
+      {agendando && (() => {
+        const a = alunos.dados.find((x) => x.id === agendando)
+        return a ? (
+          <Folha titulo={`Agendar avaliação · ${a.nome.trim().split(/\s+/)[0]}`} onFechar={() => setAgendando(null)}>
+            <AgendarAvaliacao alunoId={a.id} plano={planos.dados.find((p) => p.id === a.planoId)} base={lerPacote(a)} porCoach onFechar={() => setAgendando(null)} />
+          </Folha>
+        ) : null
+      })()}
       {alertas.total > 0 && (
         <a href="#/alertas" className="mb-3 flex items-center justify-between gap-3 rounded-3xl border border-rose-500/60 bg-rose-950/70 p-4 text-rose-100">
           <span className="font-semibold">

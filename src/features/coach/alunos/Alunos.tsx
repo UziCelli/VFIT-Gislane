@@ -319,6 +319,7 @@ export default function Alunos() {
 
   function abrir(id: string | null) {
     setAberto(id)
+    setErro('') // erro antigo não aparece na folha do próximo aluno; erros que chegam depois de fechar entram depois e seguem na página
     setEditando(null)
     setConfirmando(null)
     setAvisando((v) => (v === 'todos' ? v : null))
@@ -603,7 +604,7 @@ export default function Alunos() {
       )}
       {aberto && (() => {
         const a = alunos.find((x) => x.id === aberto)
-        return a ? <Folha titulo={a.nome} onFechar={() => abrir(null)}>{painel(a)}</Folha> : null
+        return a ? <Folha titulo={a.nome} onFechar={() => abrir(null)}>{erro && <Aviso>{erro}</Aviso>}{painel(a)}</Folha> : null // o erro também vale aqui: a folha cobre o aviso do topo da página
       })()}
     </Pagina>
   )

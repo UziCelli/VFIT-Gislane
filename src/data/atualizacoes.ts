@@ -6,6 +6,36 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-18-ficha-evolucao', // #510, PR #514 (988a7e6), Publicar 50262701476: VFIT e Gislane
+    data: '2026-12-18',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Ficha do aluno: ciclo atual em destaque',
+        texto: 'O cartão do ciclo mostra CICLO ATUAL e a semana em destaque. O botão Ver evolução fica ao lado da ação principal; de lá, Editar treino abre o ciclo atual do aluno.',
+        onde: 'Alunos → abra o aluno → cartão do ciclo atual → Ver evolução.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-18-agenda-repor-aula', // #497/#500, PR #512 (f04004a), Publicar 50261471452: VFIT e Gislane
+    data: '2026-12-18',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Agenda: incluir e repor aula em qualquer horário',
+        texto: 'Use + Incluir aula ou Repor aula para marcar uma aula só daquela vez, em qualquer dia e hora, sem mudar os horários fixos. O app avisa se outro aluno está no horário. Em pacote, a reposição substitui a aula perdida.',
+        onde: 'Agenda → + Incluir aula; ou toque numa aula passada → Repor aula.',
+      },
+      {
+        publico: ['coach'],
+        titulo: 'Início avisa avaliação física atrasada',
+        texto: 'Alunos com avaliação atrasada aparecem com selo e quantas semanas estão sem avaliar, com o botão Agendar.',
+        onde: 'Início → Avaliações a fazer → Agendar.',
+      },
+    ],
+  },
+  {
     id: '2026-12-18-nascimento-avaliacao', // #492, PRs #491 e #504; Publicar : VFIT e Gislane
     data: '2026-12-18',
     notas: [

@@ -473,8 +473,8 @@ export default function Alunos() {
           </div>
         )}
         {alunos.length > 0 && (
-          <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-3">
-            <h2 className="text-lg font-bold">{filtrados.length} {filtrados.length === 1 ? 'aluno' : 'alunos'}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-white/10 pt-3">
+            <p className="text-lg font-bold" aria-live="polite">{filtrados.length} {filtrados.length === 1 ? 'aluno' : 'alunos'}</p>
             <label className="flex items-center gap-2 text-sm text-slate-300">
               Ordenar por
               <select value={ordenar} onChange={(e) => setOrdenar(e.target.value as Ordem)} className={`${campoBase} min-h-11 px-2 font-semibold text-marca-300`}>

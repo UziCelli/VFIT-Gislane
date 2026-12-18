@@ -24,8 +24,8 @@ import EnviarAviso from './EnviarAviso'
 import EscolherAcademia from './AcademiaAluno'
 import EditorFixos from '../agenda/EditorFixos'
 import AgendarAvaliacao from '../../agenda/AgendarAvaliacao'
-import { IcEngrenagem, IcPlay } from '../../../icones'
-import { Aviso, Botao, Campo, campoBase, Cartao, classesOpcao, Msg, Pagina, sobe, mexe } from '../../../ui'
+import { IcEngrenagem, IcFiltros, IcPlay } from '../../../icones'
+import { Aviso, Botao, Campo, campoBase, Cartao, classesOpcao, Folha, Msg, Pagina, sobe, mexe } from '../../../ui'
 
 type Aluno = Usuario & { id: string }
 
@@ -119,6 +119,7 @@ export default function Alunos() {
   const [filtro, setFiltro] = useState<Pendencia | null>(null)
   const [modalidade, setModalidade] = useState<ModalidadeAluno | 'todos'>('todos')
   const [ordenar, setOrdenar] = useState<Ordem>('vencimento')
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false)
   const [gerenciar, setGerenciar] = useState(false)
   const semInternet = useSemInternet()
   const planos = usePlanos().dados
@@ -241,6 +242,7 @@ export default function Alunos() {
   for (const a of alunos) if (a.status !== 'arquivado') { contagemModalidade.todos++; contagemModalidade[modalidadeDe(a)]++ }
   const filtroAtivo = !arquivados && !(mesos.carregando && filtro && ehMeso(filtro)) ? filtro : null
   const modalidadeAtiva = arquivados ? 'todos' : modalidade
+  const nFiltros = (filtroAtivo ? 1 : 0) + (modalidadeAtiva !== 'todos' ? 1 : 0)
   const filtrados = alunos
     .filter((a) => (a.status === 'arquivado') === arquivados)
     .filter((a) => modalidadeAtiva === 'todos' || modalidadeDe(a) === modalidadeAtiva)
@@ -317,6 +319,7 @@ export default function Alunos() {
 
   function abrir(id: string | null) {
     setAberto(id)
+    setErro('') // erro antigo não aparece na folha do próximo aluno; erros que chegam depois de fechar entram depois e seguem na página
     setEditando(null)
     setConfirmando(null)
     setAvisando((v) => (v === 'todos' ? v : null))
@@ -327,12 +330,12 @@ export default function Alunos() {
 
   const ativosApp = alunos.filter((a) => a.status === 'ativo' && !a.presencial).map((a) => a.id)
   const linhaAcao = 'flex h-11 w-full items-center text-left text-sm font-semibold'
-  const acoes = (a: Aluno) => {
+  // Lista de ações do menu (folha) do aluno.
+  const menuDe = (a: Aluno) => {
     const arq = a.status === 'arquivado'
-    // Uma ação principal por linha: a específica (Liberar, Confirmar pagamento) ou, na falta dela, Abrir Presencial / Abrir ficha.
     const especifica = (a.status === 'aguardando' && !a.presencial) || !!(PIX && a.pagamentoInformadoEm && a.status === 'ativo' && !a.presencial)
     const presencialPrincipal = !arq && !especifica && modalidadeDe(a) === 'presencial'
-    const lista = arq ? (
+    return arq ? (
       <>
         <button className={linhaAcao} onClick={() => reativar(a.id)}>Reativar</button>
         <button className={`${linhaAcao} text-red-400`} onClick={() => setConfirmando({ id: a.id, tipo: 'apagar' })}>Apagar de vez</button>
@@ -354,6 +357,12 @@ export default function Alunos() {
         <button className={`${linhaAcao} text-red-400`} onClick={() => setConfirmando({ id: a.id, tipo: 'arquivar' })}>Arquivar</button>
       </>
     )
+  }
+  const acoes = (a: Aluno) => {
+    const arq = a.status === 'arquivado'
+    // Uma ação principal por linha: a específica (Liberar, Confirmar pagamento) ou, na falta dela, Abrir Presencial / Abrir ficha.
+    const especifica = (a.status === 'aguardando' && !a.presencial) || !!(PIX && a.pagamentoInformadoEm && a.status === 'ativo' && !a.presencial)
+    const presencialPrincipal = !arq && !especifica && modalidadeDe(a) === 'presencial'
     return (
       <div className="w-full">
         <div className="flex flex-wrap items-center gap-2">
@@ -379,9 +388,14 @@ export default function Alunos() {
             </m.span>
           </button>
         </div>
-        {aberto === a.id && (
-          <m.div className="pt-2" initial={{ opacity: 0, ...mexe('translateY(-8px)') }} animate={sobe} transition={suave}>
-            {confirmando?.id === a.id ? (
+      </div>
+    )
+  }
+
+  // Menu do aluno: painel separado (folha) com o nome dele. Antes abria dentro da lista e empurrava os outros alunos para baixo.
+  const painel = (a: Aluno) => (
+    <>
+      {confirmando?.id === a.id ? (
               <ConfirmarAluno id={a.id} nome={a.nome} tipo={confirmando.tipo} onFechar={() => abrir(null)} onBloquear={() => bloquear(a)} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />
             ) : avisando === a.id ? (
               <EnviarAviso ids={[a.id]} para={a.nome} onFechar={() => setAvisando(null)} />
@@ -402,16 +416,13 @@ export default function Alunos() {
                 <FormularioData padrao={dataPadrao(a)} onConfirmar={(v) => liberar(a.id, v)} onCancelar={() => setEditando(null)} />
                 {a.status === 'ativo' && !a.presencial && <EscolherPlano a={a} planos={planos} onErro={() => setErro('Não deu para gravar. Tente de novo.')} bloqueio={(p) => bloqueioPlano(a, p, 'trocar o plano')} onBloqueio={setErro} />}
                 <EscolherAcademia a={a} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />
-                {PIX && <Mensalidade key={a.mensalidade ?? 'sem'} a={a} onSalvo={() => setEditando(null)} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />}
+                {PIX && <Mensalidade key={a.mensalidade ?? 'sem'} a={a} onSalvo={() => abrir(null)} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />}
               </div>
             ) : (
-              <div className="divide-y divide-white/5">{lista}</div>
+              <div className="divide-y divide-white/5">{menuDe(a)}</div>
             )}
-          </m.div>
-        )}
-      </div>
-    )
-  }
+    </>
+  )
 
   return (
     <Pagina titulo="Alunos" acoes={<><Botao onClick={() => ir('/agenda')}>Agenda</Botao><Botao aria-expanded={gerenciar} onClick={() => setGerenciar((v) => !v)}>Gerenciar</Botao><Botao tipo="primario" onClick={() => ir('/alunos/novo')}>Novo aluno</Botao></>}>
@@ -422,48 +433,57 @@ export default function Alunos() {
           {!arquivados && ativosApp.length > 0 && <Botao onClick={() => { setAvisando('todos'); setGerenciar(false) }}>Aviso para todos</Botao>}
         </Cartao>
       )}
-      <div className="mb-4">
-        <Campo rotulo="Buscar" placeholder="Nome ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)} />
-      </div>
-      {!arquivados && alunos.length > 0 && (
-        <div className="mb-4 space-y-3">
-          <div>
-            <p className="mb-1 text-xs text-slate-400">Modalidade</p>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por modalidade">
-              {MODALIDADES.map(([k, rotulo]) => (
-                <button key={k} type="button" aria-pressed={modalidade === k} onClick={() => setModalidade(k)} className={classesOpcao(modalidade === k, 'min-h-11 rounded-full px-4 text-sm')}>
-                  {rotulo} <span className="font-display">({contagemModalidade[k]})</span>
-                </button>
-              ))}
-            </div>
+      {/* Busca, filtros e ordem juntos, acima dos resultados. Os filtros ficam recolhidos; o número no botão mostra quantos estão ligados. */}
+      <Cartao className="mb-4 space-y-3 !p-3">
+        <div className="flex items-end gap-2">
+          <div className="min-w-0 flex-1">
+            <Campo rotulo="Buscar" placeholder="Nome ou e-mail" value={busca} onChange={(e) => setBusca(e.target.value)} />
           </div>
-          <div>
-            <p className="mb-1 text-xs text-slate-400">Pendência</p>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por pendência">
-              {PENDENCIAS.map(([f, rotulo]) => {
-                const espera = ehMeso(f) && mesos.carregando
-                return (
-                  <button key={f} type="button" aria-pressed={filtro === f} disabled={espera} onClick={() => setFiltro((v) => (v === f ? null : f))} className={classesOpcao(filtro === f, 'min-h-11 rounded-full px-4 text-sm disabled:opacity-50')}>
-                    {rotulo} {!espera && <span className="font-display">({contagem[f]})</span>}
+          {!arquivados && alunos.length > 0 && (
+            <Botao className="inline-flex min-h-12 shrink-0 items-center gap-2" aria-expanded={filtrosAbertos} onClick={() => setFiltrosAbertos((v) => !v)}>
+              <IcFiltros className="size-5" /> Filtros{nFiltros > 0 && <span className="rounded-full bg-marca-500 px-1.5 text-xs text-white">{nFiltros}</span>}
+            </Botao>
+          )}
+        </div>
+        {!arquivados && alunos.length > 0 && filtrosAbertos && (
+          <div className="space-y-3">
+            <div>
+              <p className="mb-1 text-xs text-slate-400">Modalidade</p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por modalidade">
+                {MODALIDADES.map(([k, rotulo]) => (
+                  <button key={k} type="button" aria-pressed={modalidade === k} onClick={() => setModalidade(k)} className={classesOpcao(modalidade === k, 'min-h-11 rounded-full px-4 text-sm')}>
+                    {rotulo} <span className="font-display">({contagemModalidade[k]})</span>
                   </button>
-                )
-              })}
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="mb-1 text-xs text-slate-400">Pendência</p>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por pendência">
+                {PENDENCIAS.map(([f, rotulo]) => {
+                  const espera = ehMeso(f) && mesos.carregando
+                  return (
+                    <button key={f} type="button" aria-pressed={filtro === f} disabled={espera} onClick={() => setFiltro((v) => (v === f ? null : f))} className={classesOpcao(filtro === f, 'min-h-11 rounded-full px-4 text-sm disabled:opacity-50')}>
+                      {rotulo} {!espera && <span className="font-display">({contagem[f]})</span>}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
           </div>
-        </div>
-      )}
-      {alunos.length > 0 && (
-        <div className="mb-4">
-          <p className="mb-1 text-xs text-slate-400">Ordenar por</p>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Ordenar a lista">
-            {ORDENS.map(([k, rotulo]) => (
-              <button key={k} type="button" aria-pressed={ordenar === k} disabled={k === 'meso' && mesos.carregando} onClick={() => setOrdenar(k)} className={classesOpcao(ordenar === k, 'min-h-11 rounded-full px-4 text-sm disabled:opacity-50')}>
-                {rotulo}
-              </button>
-            ))}
+        )}
+        {alunos.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-white/10 pt-3">
+            <p className="text-lg font-bold" aria-live="polite">{filtrados.length} {filtrados.length === 1 ? 'aluno' : 'alunos'}</p>
+            <label className="flex items-center gap-2 text-sm text-slate-300">
+              Ordenar por
+              <select value={ordenar} onChange={(e) => setOrdenar(e.target.value as Ordem)} className={`${campoBase} min-h-11 px-2 font-semibold text-marca-300`}>
+                {ORDENS.map(([k, rotulo]) => <option key={k} value={k} disabled={k === 'meso' && mesos.carregando}>{rotulo}</option>)}
+              </select>
+            </label>
           </div>
-        </div>
-      )}
+        )}
+      </Cartao>
       {(nArquivados > 0 || arquivados) && (
         <div className="mb-4">
           <Botao onClick={() => setArquivados((v) => !v)}>{arquivados ? 'Voltar aos alunos' : `Arquivados (${nArquivados})`}</Botao>
@@ -582,6 +602,10 @@ export default function Alunos() {
         </Cartao>
         </>
       )}
+      {aberto && (() => {
+        const a = alunos.find((x) => x.id === aberto)
+        return a ? <Folha titulo={a.nome} onFechar={() => abrir(null)}>{erro && <Aviso>{erro}</Aviso>}{painel(a)}</Folha> : null // o erro também vale aqui: a folha cobre o aviso do topo da página
+      })()}
     </Pagina>
   )
 }

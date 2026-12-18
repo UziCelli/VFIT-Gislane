@@ -14,6 +14,12 @@
   font-display: swap;
 }
 
+/* Variantes por plataforma (src/plataforma.ts põe <html data-plataforma>): `android:rounded-none`, `desktop:hidden`.
+   iOS é o padrão (vidro): classe sem prefixo. */
+@custom-variant ios (html[data-plataforma='ios'] &);
+@custom-variant android (html[data-plataforma='android'] &);
+@custom-variant desktop (html[data-plataforma='desktop'] &);
+
 @theme {
   --font-sans: 'Inter', system-ui, sans-serif;
   --font-display: 'Montserrat', 'Arial Black', sans-serif;
@@ -160,6 +166,64 @@ button:not(:disabled), select, summary, input[type='checkbox'] { cursor: pointer
   }
 }
 
+/* Visual por plataforma. iOS = vidro (acima). Android = Material 3: superfícies tonais da cor da marca, sem borda de vidro,
+   sombra só onde sobe (barra de abas). Desktop = plano: cor chapada e borda fina, sem brilho nem sombra.
+   Mesmas classes (.vidro*, .lente), então toda tela muda junto. Seletor mais específico que o das regras acima. */
+@layer components {
+  html[data-plataforma='android'] {
+    --m3-superficie: color-mix(in srgb, var(--color-slate-900) 94%, var(--color-marca-400));
+    --m3-alta: color-mix(in srgb, var(--color-slate-800) 90%, var(--color-marca-400));
+    --m3-secundaria: color-mix(in srgb, var(--color-slate-900) 55%, var(--color-marca-500));
+  }
+  html[data-plataforma='android'] .vidro {
+    background: color-mix(in srgb, var(--color-slate-900) 90%, var(--color-marca-400)); /* superfície nível 2 */
+    border: 0;
+    box-shadow: 0 -1px 3px rgb(0 0 0 / 0.3), 0 -4px 8px 3px rgb(0 0 0 / 0.15);
+    isolation: isolate; /* a pílula da aba (z -10) fica sobre este fundo, que agora é opaco */
+  }
+  html[data-plataforma='android'] .vidro-escuro {
+    background: var(--m3-superficie); /* cartão preenchido */
+    border: 0;
+    box-shadow: none;
+  }
+  html[data-plataforma='android'] .vidro-leve {
+    background: var(--m3-alta);
+    border: 0;
+  }
+  html[data-plataforma='android'] .vidro-tenue {
+    background: transparent;
+    border: 1px solid var(--color-slate-600); /* contorno (chip de filtro) */
+  }
+  html[data-plataforma='android'] .lente {
+    background: var(--m3-secundaria); /* indicador da aba ativa */
+    box-shadow: none;
+  }
+  html[data-plataforma='android'] .toque:active { scale: 1; } /* Material não encolhe ao tocar */
+
+  html[data-plataforma='desktop'] .vidro,
+  html[data-plataforma='desktop'] .vidro-escuro {
+    background: var(--color-slate-900);
+    border: 1px solid var(--color-slate-800);
+    box-shadow: none;
+  }
+  html[data-plataforma='desktop'] .vidro-leve {
+    background: var(--color-slate-800);
+    border: 1px solid var(--color-slate-700);
+  }
+  html[data-plataforma='desktop'] .vidro-tenue {
+    background: transparent;
+    border: 1px solid var(--color-slate-700);
+  }
+  html[data-plataforma='desktop'] .lente {
+    background: var(--color-slate-800);
+    box-shadow: none;
+  }
+  html[data-plataforma='desktop'] .toque:active { scale: 1; }
+  /* Fundo com brilho é do vidro: Android e desktop ficam com o fundo liso. */
+  html[data-plataforma='android'] .brilho-fundo,
+  html[data-plataforma='desktop'] .brilho-fundo { display: none; }
+}
+
 /* Seta que balança (dica de instalar no iPhone). Só `translate`: a GPU anima sozinha, sem JS por quadro. */
 @keyframes pulo {
   50% { translate: 0 10px; }
@@ -259,3 +323,21 @@ input[type='date']::-webkit-calendar-picker-indicator {
   width: 1.5rem;
   height: 1.5rem;
 }
+
+/* Android: o indicador da aba ativa é uma pílula 64×32 atrás do ícone (Material 3). Fora de @layer para vencer o `inset-0` do Tailwind. */
+html[data-plataforma='android'] .bolha-aba {
+  inset: auto;
+  left: 50%;
+  top: 8px;
+  width: 64px;
+  height: 32px;
+  translate: -50% 0;
+}
+
+/* Folha (sheet): iOS = vidro escuro; Android = bottom sheet do Material (superfície tonal); desktop = janela plana. Fora de @layer para vencer bg-slate-900. */
+html[data-plataforma='ios'] .folha {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.04)), color-mix(in srgb, var(--color-slate-900) 94%, transparent);
+  border-top: 1px solid rgb(255 255 255 / 0.18);
+}
+html[data-plataforma='android'] .folha { background: color-mix(in srgb, var(--color-slate-900) 92%, var(--color-marca-400)); }
+html[data-plataforma='desktop'] .folha { border: 1px solid var(--color-slate-800); }

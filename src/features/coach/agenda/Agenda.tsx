@@ -2,7 +2,7 @@ import { collection, query, where } from 'firebase/firestore'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Usuario } from '../../../lib/acesso'
 import { apagarAgendamentoAvaliacao, apagarDesmarcacao, cancelarReposicao, cancelarRemarcacao, criarDesmarcacao, criarReposicao, criarRemarcacaoCoach, reporAula, salvarHorariosLivres, trocarTipoDesmarcacao } from '../../../lib/acoes'
-import { aulasParaRepor, compromissosNoPeriodo, SEMANAS_PARA_REPOR, foraDaAgenda, gradeDoMes, origem as origemDaAula, outroMes, porDia, type Compromisso, type DadosAgenda } from '../../../lib/agendaCoach'
+import { aulasParaRepor, compromissosNoPeriodo, SEMANAS_PARA_REPOR, foraDaAgenda, gradeDoMes, origem as origemDaAula, porDia, type Compromisso, type DadosAgenda } from '../../../lib/agendaCoach'
 import { anoMesSP, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, horarioDe, instanteNaSemana, LIVRES_MAX, lerPacote, mesmoHorario, nLivreCoach, nomeMes, rotuloAula, segundaSP, semanaDe, sobrepoe, type Horario } from '../../../lib/aulas'
 import { db } from '../../../lib/firebase'
 import { useHoje, useLista, useSemInternet, TEXTO_SEM_INTERNET } from '../../../lib/hooks'
@@ -12,11 +12,12 @@ import { usePlanos } from '../../../lib/usePlanos'
 import { mesDe, nomeDoMes } from '../../../lib/avaliacaoAgenda'
 import { useDesmarcacoes, useHorariosCoach, useReposicoes, useSincronizarOcupacao, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
 import { conflitosDaMudanca, SEMANAS_SIMULACAO, semReposicao, textoPacoteEstendido, conflitoNoHorario, nDoCoach, textoConflito, saldoReposicao, TIPOS_DESMARCACAO, usadasNoMes, type Desmarcacao, type TipoDesmarcacao } from '../../../lib/reposicoes'
-import { IcSeta } from '../../../icones'
+import { IcChevron } from '../../../icones'
 import { BotaoVoltar } from '../../../voltar'
 import { DIAS_SEMANA, horasDoPeriodo, PERIODOS, soCheias, type PeriodoId } from '../../../lib/painelHorarios'
 import { Aviso, Botao, campoBase, Cartao, classesOpcao, Folha, Pagina } from '../../../ui'
 import PainelHorarios from '../../agenda/PainelHorarios'
+import { LinhaAula, proximaAula } from './LinhaAula'
 import SeletorDiaHora from '../../agenda/SeletorDiaHora'
 
 const DIA = 24 * 3600_000
@@ -28,7 +29,6 @@ const dataCurta = (t: number) => fmt(t, { day: '2-digit', month: '2-digit' })
 const diaRotulo = (t: number) => `${cap(DIAS_LONGOS[horarioDe(t).dia])} ${dataCurta(t)}`
 const diaHora = (t: number) => `${DIAS_LONGOS[horarioDe(t).dia].slice(0, 3)} ${dataCurta(t)} · ${horarioDe(t).hora}`
 const chaveDe = (c: Compromisso) => `${c.tipo}:${c.alunoId}:${c.inicio}`
-const SELO = 'rounded-full px-2 py-1 text-xs font-semibold'
 
 type Repor = { alunoId: string; origem?: number } // folha "Repor aula": aluno e, se já se sabe, a aula (ou o crédito) que está sendo reposta
 type Passo = { id: 'acoes' } | { id: 'remarcar' } | { id: 'apagar'; texto: string; fazer: () => Promise<unknown>} | { id: 'troca'; tipo: TipoDesmarcacao | null }
@@ -36,6 +36,7 @@ type Passo = { id: 'acoes' } | { id: 'remarcar' } | { id: 'apagar'; texto: strin
 // Agenda do coach: mês inteiro + lista do dia (A3). Tocar num compromisso abre a folha de ações (B1 aula, B2 remarcar, B3 apagar).
 export default function Agenda() {
   const agora = useHoje().getTime()
+  const relogio = useHoje(60_000).getTime() // só para o que depende do minuto (próxima aula, anteriores); `agora` alimenta a ocupação e não deve recalcular a cada minuto
   useSincronizarOcupacao(agora)
   const horarios = useHorariosCoach()
   const fixos = useTodosFixos()
@@ -96,16 +97,24 @@ export default function Agenda() {
   const carregando = (fixos.carregando || alunos.carregando) && fixos.dados.size === 0
   const erroLeitura = fixos.erro || alunos.erro || remarcacoes.erro || avaliacoes.erro || desm.erro || repos.erro
 
-  const irMes = (n: number) => {
-    const m = outroMes(mes.ano, mes.mes, n)
-    const hoje = anoMesSP(agora)
-    setMes(m)
-    setDiaSel(gradeDoMes(m.ano, m.mes).semanas.flat().find((d) => d.doMes && (m.ano === hoje.ano && m.mes === hoje.mes ? agora >= d.inicio && agora < d.inicio + DIA : d.dia === 1))?.inicio ?? diaSel)
-  }
   const escolherDia = (d: { inicio: number; doMes: boolean }) => {
     setDiaSel(d.inicio)
     if (!d.doMes) setMes(anoMesSP(d.inicio))
   }
+  // Semana visível (segunda a domingo) em vez do mês inteiro: a grade do mês já traz as semanas inteiras, então a lista cobre a semana.
+  const semanaIni = segundaSP(diaSel)
+  const diasSemana = Array.from({ length: 7 }, (_, i) => semanaIni + i * DIA)
+  const irSemana = (n: number) => escolherDia({ inicio: diaSel + n * 7 * DIA, doMes: false })
+  const hojeIni = segundaSP(agora) + ((horarioDe(agora).dia + 6) % 7) * DIA
+  const ehHoje = diaSel === hojeIni
+  const proxima = ehHoje ? proximaAula(doDia, relogio) : undefined
+  const extraAula = (x: Compromisso): ReactNode => (
+    <>
+      {x.juntoCom.length > 0 && <span className="block truncate text-xs text-slate-300">Junto com {x.juntoCom.map(nomeDe).join(', ')}</span>}
+      {x.mesmoHorarioQue.length > 0 && <span className="block truncate text-xs text-amber-300">Mesmo horário que {x.mesmoHorarioQue.map(nomeDe).join(', ')}</span>}
+    </>
+  )
+  const linhaDe = (x: Compromisso) => <li key={chaveDe(x)}><LinhaAula x={x} nome={nomeDe(x.alunoId)} agora={relogio} proxima={x === proxima} extra={extraAula(x)} onAbrir={() => abrir(x)} /></li>
   const abrir = (x: Compromisso) => { setErro(''); setMsg(''); setEscolhido(null); setSalvando(false); setPasso({ id: 'acoes' }); setAberta(chaveDe(x)) }
   const fechar = () => { setAberta(null); setPasso({ id: 'acoes' }) }
 
@@ -161,26 +170,13 @@ export default function Agenda() {
   }
   const fecharRepor = () => setRepor(null)
 
-  const selos = (x: Compromisso): ReactNode => (
-    <>
-      {x.tipo === 'avaliacao' && <span className={`${SELO} bg-emerald-500/20 text-emerald-300`}>Avaliação</span>}
-      {x.reposicao && <span className={`${SELO} bg-sky-500/20 text-sky-300`}>Reposição</span>}
-      {x.remarcada && !x.riscada && <span className={`${SELO} bg-amber-500/20 text-amber-300`}>Remarcada</span>}
-      {x.desm?.tipo === 'falta' && <span className={`${SELO} bg-red-500/20 text-red-300`}>Faltou</span>}
-      {x.riscada && <span className={`${SELO} bg-white/10 text-slate-300`}>{x.desm?.tipo === 'cancelada' ? 'Cancelada' : 'Desmarcou'}</span>}
-      {x.juntoCom.length > 0 && <span className={`${SELO} bg-white/10 text-slate-200`}>Junto com {x.juntoCom.map(nomeDe).join(', ')}</span>}
-      {x.mesmoHorarioQue.length > 0 && <span className={`${SELO} bg-amber-500/20 text-amber-300`}>Mesmo horário que {x.mesmoHorarioQue.map(nomeDe).join(', ')}</span>}
-    </>
-  )
-
   return (
-    <Pagina titulo="Agenda" voltar={<BotaoVoltar para="/alunos" />}>
+    <Pagina titulo="Agenda" voltar={<BotaoVoltar para="/alunos" />} acoes={<Botao tipo="primario" className="min-h-11" disabled={!pronto} onClick={() => abrirRepor({ alunoId: '' })}>+ Incluir aula</Botao>}>
       {erro && !c && <div className="mb-4"><Aviso>{erro}</Aviso></div>}
       {erroLeitura && <div className="mb-4"><Aviso>{semInternet ? TEXTO_SEM_INTERNET : 'Não deu para carregar tudo. Tente de novo.'}</Aviso></div>}
-      <Botao tipo="primario" className="mb-4 min-h-11 w-full" disabled={!pronto} onClick={() => abrirRepor({ alunoId: '' })}>+ Incluir aula</Botao>
       {saldos.length > 0 && (
         <Cartao className="mb-4 space-y-1 !p-3">
-          <h2 className="text-sm font-bold">Reposições para marcar</h2>
+          <h2 className="text-base font-bold">Reposições a marcar <span className="ml-1 rounded-lg bg-marca-500/20 px-2 py-0.5 text-sm text-marca-300">{saldos.length}</span></h2>
           {saldos.map((x) => (
             <div key={x.id} className="flex min-h-11 items-center justify-between gap-2">
               <p className="min-w-0 text-sm text-slate-300">{primeiro(x.nome)}: {x.n} {x.n === 1 ? 'reposição' : 'reposições'} para marcar{x.usadas}</p>
@@ -198,53 +194,52 @@ export default function Agenda() {
         <p className="mb-4 text-slate-400">Carregando…</p>
       ) : (
         <>
-          <Cartao className="mb-4 space-y-3 !px-0.5 !py-3">
-            <div className="flex items-center gap-2 px-2">
-              <button type="button" aria-label="Mês anterior" onClick={() => irMes(-1)} className="grid size-11 place-items-center rounded-full bg-slate-800"><IcSeta className="size-5 rotate-180" /></button>
-              <h2 className="flex-1 text-center text-base font-bold">{nomeMes(mes.mes)} {mes.ano}</h2>
-              <button type="button" aria-label="Próximo mês" onClick={() => irMes(1)} className="grid size-11 place-items-center rounded-full bg-slate-800"><IcSeta className="size-5" /></button>
+          <Cartao className="mb-4 space-y-3 !px-2 !py-3">
+            <div className="flex items-center gap-2 px-1">
+              <button type="button" aria-label="Semana anterior" onClick={() => irSemana(-1)} className="grid size-11 place-items-center rounded-full bg-white/5"><IcChevron className="size-5 rotate-180" /></button>
+              <h2 className="flex-1 text-center text-base font-bold">{nomeMes(anoMesSP(diaSel).mes)} {anoMesSP(diaSel).ano}</h2>
+              <button type="button" aria-label="Próxima semana" onClick={() => irSemana(1)} className="grid size-11 place-items-center rounded-full bg-white/5"><IcChevron className="size-5" /></button>
             </div>
-            <div className="grid grid-cols-7 gap-0.5 text-center text-xs text-slate-400" aria-hidden>
-              {['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map((d) => <span key={d}>{d}</span>)}
-            </div>
-            <div className="grid grid-cols-7 gap-0.5">
-              {grade.semanas.flat().map((d) => {
-                const n = dias.get(d.inicio)?.length ?? 0
-                const hoje = agora >= d.inicio && agora < d.inicio + DIA
+            <div className="grid grid-cols-7 gap-1">
+              {diasSemana.map((inicio) => {
+                const n = dias.get(inicio)?.length ?? 0
+                const hoje = inicio === hojeIni
+                const dia = horarioDe(inicio).dia // 0 = domingo
                 return (
                   <button
-                    key={d.inicio}
+                    key={inicio}
                     type="button"
-                    aria-pressed={d.inicio === diaSel}
-                    aria-label={`${diaRotulo(d.inicio)}${hoje ? ', hoje' : ''}${n ? `, ${n} ${n === 1 ? 'compromisso' : 'compromissos'}` : ''}`}
-                    onClick={() => escolherDia(d)}
-                    className={classesOpcao(d.inicio === diaSel, `flex min-h-12 flex-col items-center justify-center rounded-xl text-sm tabular-nums ${d.doMes ? '' : 'opacity-40'} ${hoje && d.inicio !== diaSel ? 'border-marca-300' : ''}`)}
+                    aria-pressed={inicio === diaSel}
+                    aria-label={`${diaRotulo(inicio)}${hoje ? ', hoje' : ''}${n ? `, ${n} ${n === 1 ? 'compromisso' : 'compromissos'}` : ''}`}
+                    onClick={() => escolherDia({ inicio, doMes: false })}
+                    className={classesOpcao(inicio === diaSel, `flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-xl tabular-nums ${hoje && inicio !== diaSel ? 'border-marca-300' : ''}`)}
                   >
-                    <span className={hoje ? 'font-bold underline underline-offset-4' : ''}>{d.dia}</span>
-                    <span className="text-xs font-normal">{n > 0 ? `● ${n}` : ' '}</span>
+                    <span className="text-xs font-normal">{['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][dia]}</span>
+                    <span className={`text-base font-bold ${hoje ? 'underline underline-offset-4' : ''}`}>{new Date(inicio + 12 * 3600_000).toLocaleDateString('pt-BR', { day: 'numeric', timeZone: 'America/Sao_Paulo' })}</span>
+                    <span aria-hidden className={`size-1.5 rounded-full ${n > 0 ? 'bg-current' : ''}`} />
                   </button>
                 )
               })}
             </div>
+            {!ehHoje && <button type="button" onClick={() => escolherDia({ inicio: hojeIni, doMes: false })} className="mx-auto flex min-h-11 items-center px-3 text-sm font-semibold text-marca-300">Voltar para hoje</button>}
           </Cartao>
           <section className="mb-5 space-y-2">
-            <h2 className="text-base font-bold">{diaRotulo(diaSel)}</h2>
+            <h2 className="flex items-center gap-2 text-lg font-bold">
+              {ehHoje ? 'Hoje' : diaRotulo(diaSel)}
+              {doDia.length > 0 && <span className="rounded-lg bg-marca-500/20 px-2 py-0.5 text-sm font-semibold text-marca-300">{doDia.length} {doDia.length === 1 ? 'aula' : 'aulas'}</span>}
+            </h2>
             {doDia.length === 0 ? (
               <p className="text-sm text-slate-400">{fixos.dados.size === 0 && avaliacoes.dados.length === 0 ? (semInternet ? TEXTO_SEM_INTERNET : 'Nenhum aluno com horário fixo ainda. Em Alunos, abra a engrenagem de um aluno com plano e toque em Horários das aulas.') : 'Sem aulas neste dia'}</p>
             ) : (
-              <Cartao className="!p-3">
-                <ul className="divide-y divide-white/5">
-                  {doDia.map((x) => (
-                    <li key={chaveDe(x)}>
-                      <button type="button" onClick={() => abrir(x)} className="flex min-h-11 w-full flex-wrap items-center gap-2 py-1 text-left text-sm">
-                        <span className={`font-semibold tabular-nums ${x.riscada ? 'line-through opacity-60' : ''}`}>{horarioDe(x.inicio).hora}</span>
-                        <span className="text-slate-400">·</span>
-                        <span className="min-w-0 truncate">{nomeDe(x.alunoId)}</span>
-                        {selos(x)}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+              <Cartao className="!px-4 !py-1">
+                {/* Hoje: o que ainda vem primeiro; o que já passou fica em "Horários anteriores", sem competir com a próxima aula. */}
+                <ul className="divide-y divide-white/5">{(ehHoje ? doDia.filter((x) => x.inicio >= relogio || x.riscada) : doDia).map(linhaDe)}</ul>
+                {ehHoje && doDia.some((x) => x.inicio < relogio && !x.riscada) && (
+                  <>
+                    <h3 className="border-t border-white/10 pb-1 pt-4 text-xs font-bold uppercase tracking-widest text-slate-400">Horários anteriores</h3>
+                    <ul className="divide-y divide-white/5">{doDia.filter((x) => x.inicio < relogio && !x.riscada).map(linhaDe)}</ul>
+                  </>
+                )}
               </Cartao>
             )}
           </section>

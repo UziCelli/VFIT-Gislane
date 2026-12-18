@@ -117,6 +117,7 @@ test('Início avisa o meso acabando e "Montar próximo" abre o novo ciclo; Aluno
 
   await page.goto('/#/alunos')
   await expect(page.getByText('Meso termina em 13 dias').first()).toBeVisible()
+  await page.getByRole('button', { name: /^Filtros/ }).click() // os filtros ficam recolhidos atrás de "Filtros"
   await page.getByRole('button', { name: 'Meso vencido (0)' }).click()
   await expect(page.getByText('Nenhum aluno encontrado.')).toBeVisible()
   await page.getByRole('button', { name: 'Meso vencendo (1)' }).click()

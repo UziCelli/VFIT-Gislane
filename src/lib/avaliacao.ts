@@ -62,7 +62,7 @@ export type Avaliacao = {
   pesoKg: number
   alturaCm?: number
   sexo?: Sexo
-  idade?: number // anos na data da avaliação (nunca a data de nascimento)
+  idade?: number // anos na data da avaliação: calculada de usuarios/{uid}.nascimento ao salvar (a data de nascimento não vai no documento)
   perimetros: Partial<Record<Ids<typeof PERIMETROS>, number>> // cm
   dobras: Partial<Record<Ids<typeof DOBRAS>, number>> // mm
   // 2ª a 4ª medida de cada ponto (opcionais): vale a média das 2 mais próximas; a 1ª×2ª entra no ETM (etm.ts).
@@ -86,6 +86,22 @@ export type AvaliacaoForm = Omit<Avaliacao, 'id' | 'liberado' | 'liberadoEmMs'>
 export const FAIXA = { peso: [20, 300], altura: [100, 250], idade: [10, 100], perimetro: [1, 300], dobra: [0.5, 150] } as const
 
 const DIA = 86400_000
+
+// Idade completa em anos na data da avaliação (AAAA-MM-DD, sem fuso: só comparamos dia e mês).
+// undefined se alguma data for inválida, se o nascimento for depois da avaliação ou se a idade sair da faixa aceita.
+export function idadeNaData(nascimento: string | undefined, data: string): number | undefined {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(nascimento ?? '')
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(data)
+  if (!m || !d) return undefined
+  const real = (r: RegExpExecArray) => {
+    const t = new Date(Date.UTC(+r[1], +r[2] - 1, +r[3]))
+    return t.getUTCFullYear() === +r[1] && t.getUTCMonth() === +r[2] - 1 && t.getUTCDate() === +r[3]
+  }
+  if (!real(m) || !real(d)) return undefined
+  let anos = +d[1] - +m[1]
+  if (+d[2] < +m[2] || (+d[2] === +m[2] && +d[3] < +m[3])) anos--
+  return anos >= FAIXA.idade[0] && anos <= FAIXA.idade[1] ? anos : undefined
+}
 const r1 = (x: number) => Math.round(x * 10) / 10
 const r2 = (x: number) => Math.round(x * 100) / 100
 export const somarDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00Z`) + n * DIA).toISOString().slice(0, 10)

@@ -1,10 +1,10 @@
 import { doc } from 'firebase/firestore'
 import { useId, useMemo, useState } from 'react'
 import { diaSP, type Usuario } from '../../lib/acesso'
-import { apagarAvaliacao, novaAvaliacaoId, recolherAvaliacao, salvarAvaliacao } from '../../lib/acoes'
+import { apagarAvaliacao, novaAvaliacaoId, recolherAvaliacao, salvarAvaliacao, salvarPerfilFisico } from '../../lib/acoes'
 import {
   BIO, cicloDaAvaliacao, DOBRAS, FAIXA, lerAvaliacao, LIPEDEMA, PERIMETROS, relatorioAvaliacao,
-  efetiva, etmDoAluno, resultado, type Avaliacao as Av, type AvaliacaoForm, type Lipedema,
+  efetiva, etmDoAluno, idadeNaData, resultado, type Avaliacao as Av, type AvaliacaoForm, type Lipedema,
 } from '../../lib/avaliacao'
 import { linkEmail, linkWhatsApp, primeiroNome } from '../../lib/contato'
 import { db } from '../../lib/firebase'
@@ -110,13 +110,13 @@ export default function AvaliacaoCoach({ uid, id: idRota }: { uid: string; id: s
 function Editor({ uid, id, aluno, ficha, outras, dados }: { uid: string; id: string; aluno: Usuario; ficha: Av | null; outras: Av[]; dados: ReturnType<typeof useDadosAluno> }) {
   const cargas = useMemo(() => historicoExercicios(dados.mesos, dados.registros), [dados.mesos, dados.registros])
   const dores = useDores(uid)
-  const base = ficha ?? outras[0] // nova: sexo, idade e altura vêm da avaliação mais recente
-  const [v, setV] = useState<Textos>(() => ({
+  const base = ficha ?? outras[0] // nova: sexo vem da avaliação mais recente; nascimento e altura, do perfil do aluno
+  const [inicial] = useState<Textos>(() => ({
     data: ficha?.data ?? hoje(),
     sexo: base?.sexo ?? '',
-    idade: txt(base?.idade),
+    nascimento: aluno.nascimento ?? '',
     peso: ficha ? txt(ficha.pesoKg) : txt(aluno.pesoKg),
-    altura: txt(base?.alturaCm),
+    altura: txt(ficha ? (ficha.alturaCm ?? aluno.alturaCm) : (aluno.alturaCm ?? base?.alturaCm)),
     comentario: ficha?.comentario ?? '',
     ...Object.fromEntries([
       ...PERIMETROS.map((p) => ['p_' + p.id, txt(ficha?.perimetros[p.id])]),
@@ -128,6 +128,7 @@ function Editor({ uid, id, aluno, ficha, outras, dados }: { uid: string; id: str
       ...BIO.map((b) => ['b_' + b.id, txt(ficha?.bio[b.id])]),
     ]),
   }))
+  const [v, setV] = useState<Textos>(inicial)
   const [lipedema, setLipedema] = useState<Lipedema[]>(base?.lipedema ?? [])
   // Medidas repetidas (2ª a 4ª): ligada se a avaliação já tem alguma, ou se a anterior usou (sem isso, salvar apagaria a 3ª/4ª).
   const [duplo, setDuplo] = useState(() => !!(base?.dobras2 || base?.perimetros2 || base?.dobras3 || base?.perimetros3 || base?.dobras4 || base?.perimetros4))
@@ -146,7 +147,7 @@ function Editor({ uid, id, aluno, ficha, outras, dados }: { uid: string; id: str
   const set = (k: string) => (s: string) => setV((x) => ({ ...x, [k]: s }))
 
   const faixas: [string, Faixa][] = [
-    ['peso', FAIXA.peso], ['altura', FAIXA.altura], ['idade', FAIXA.idade],
+    ['peso', FAIXA.peso], ['altura', FAIXA.altura],
     ...PERIMETROS.map((p): [string, Faixa] => ['p_' + p.id, FAIXA.perimetro]),
     ...DOBRAS.map((d): [string, Faixa] => ['d_' + d.id, FAIXA.dobra]),
     ...PERIMETROS.map((p): [string, Faixa] => ['p2_' + p.id, FAIXA.perimetro]),
@@ -157,11 +158,14 @@ function Editor({ uid, id, aluno, ficha, outras, dados }: { uid: string; id: str
   ]
   const ruim = (k: string) => {
     const f = faixas.find(([n]) => n === k)
-    return !!f && (fora(v[k], f[1]) || (k === 'idade' && num(v.idade) != null && !Number.isInteger(num(v.idade))))
+    if (k === 'nascimento') return v.nascimento !== '' && idadeNaData(v.nascimento, v.data) == null
+    return !!f && fora(v[k], f[1])
   }
+  // Idade na data da avaliação: calculada do nascimento. Sem nascimento, avaliação antiga mantém a idade que já tinha.
+  const idade = v.nascimento ? idadeNaData(v.nascimento, v.data) : ficha?.idade
   const pega = <T extends readonly { id: string }[]>(pre: string, defs: T) =>
     Object.fromEntries(defs.flatMap((d) => (num(v[pre + d.id]) == null ? [] : [[d.id, num(v[pre + d.id])!]])))
-  const valido = /^\d{4}-\d{2}-\d{2}$/.test(v.data) && num(v.peso) != null && !faixas.some(([k]) => ruim(k))
+  const valido = /^\d{4}-\d{2}-\d{2}$/.test(v.data) && num(v.peso) != null && !ruim('nascimento') && !faixas.some(([k]) => ruim(k))
   const form: AvaliacaoForm | null = valido
     ? {
         alunoId: uid,
@@ -169,7 +173,7 @@ function Editor({ uid, id, aluno, ficha, outras, dados }: { uid: string; id: str
         pesoKg: num(v.peso)!,
         alturaCm: num(v.altura),
         sexo: v.sexo === 'M' || v.sexo === 'F' ? v.sexo : undefined,
-        idade: num(v.idade),
+        idade,
         perimetros: pega('p_', PERIMETROS),
         dobras: pega('d_', DOBRAS),
         ...(duplo && Object.keys(pega('p2_', PERIMETROS)).length ? { perimetros2: pega('p2_', PERIMETROS) } : {}),
@@ -197,7 +201,14 @@ function Editor({ uid, id, aluno, ficha, outras, dados }: { uid: string; id: str
   }
   const gravar = (lib: boolean, ok: string) => {
     if (!form) return
-    rodar(salvarAvaliacao(id, form, lib), ok)
+    // Nascimento e altura novos ou corrigidos viram o padrão do aluno nas próximas avaliações.
+    const perfil = {
+      ...(v.nascimento && v.nascimento !== aluno.nascimento ? { nascimento: v.nascimento } : {}),
+      // Altura: só se o coach mudou o campo (ou o perfil ainda não tem). Reabrir uma avaliação antiga traz a altura daquela
+      // data; salvar só o comentário não pode trocar o padrão do aluno pela altura histórica.
+      ...(form.alturaCm != null && form.alturaCm !== aluno.alturaCm && (aluno.alturaCm == null || v.altura !== inicial.altura) ? { alturaCm: form.alturaCm } : {}),
+    }
+    rodar(Promise.all([salvarAvaliacao(id, form, lib), ...(Object.keys(perfil).length ? [salvarPerfilFisico(uid, perfil)] : [])]).then(() => undefined), ok)
     setLiberado(lib)
     if (!existe) {
       setExiste(true)
@@ -289,7 +300,19 @@ function Editor({ uid, id, aluno, ficha, outras, dados }: { uid: string; id: str
             <span className="text-slate-400">Data</span>
             <input type="date" value={v.data} onChange={(e) => set('data')(e.target.value)} className={`${campoBase} min-h-11 w-full min-w-0 max-w-full px-3 py-2 outline-none focus:border-marca-500`} />
           </label>
-          <label className="flex min-w-0 flex-col gap-1 text-sm">
+          {/* Nascimento logo abaixo da data: a idade mostrada depende das duas. Linha inteira pelo seletor nativo do iOS. */}
+          <div className="col-span-2 flex min-w-0 flex-col gap-1 text-sm">
+            <label className="flex min-w-0 flex-col gap-1">
+              <span className="text-slate-400">Data de nascimento</span>
+              <input type="date" value={v.nascimento} max={v.data} aria-invalid={ruim('nascimento')} aria-describedby="idade-avaliacao" onChange={(e) => set('nascimento')(e.target.value)} className={`${ruim('nascimento') ? 'rounded-lg border border-red-500 bg-slate-950 text-base text-slate-100' : campoBase} min-h-11 w-full min-w-0 max-w-full px-3 py-2 outline-none focus:border-marca-500`} />
+            </label>
+            <span id="idade-avaliacao" aria-live="polite" className={`text-xs ${ruim('nascimento') ? 'text-red-300' : 'text-slate-400'}`}>
+              {ruim('nascimento') ? 'Data fora do aceito (10 a 100 anos na data da avaliação).'
+                : idade != null ? <>Idade na avaliação: <b className="font-semibold text-slate-100">{idade} anos</b>{v.nascimento === aluno.nascimento ? ' · do perfil do aluno' : ''}</>
+                : 'Informe uma vez: fica salva no perfil do aluno.'}
+            </span>
+          </div>
+          <label className="col-span-2 flex min-w-0 flex-col gap-1 text-sm">
             <span className="text-slate-400">Sexo</span>
             <select value={v.sexo} onChange={(e) => set('sexo')(e.target.value)} className={`${campoBase} min-h-11 w-full min-w-0 px-3 py-2 outline-none focus:border-marca-500`}>
               <option value="">Não informado</option>
@@ -297,7 +320,6 @@ function Editor({ uid, id, aluno, ficha, outras, dados }: { uid: string; id: str
               <option value="F">Feminino</option>
             </select>
           </label>
-          <Num rotulo="Idade" v={v.idade} onChange={set('idade')} ruim={ruim('idade')} />
           <Num rotulo="Peso (kg)" v={v.peso} onChange={set('peso')} ruim={ruim('peso')} />
           <Num rotulo="Altura (cm)" v={v.altura} onChange={set('altura')} ruim={ruim('altura')} />
         </div>

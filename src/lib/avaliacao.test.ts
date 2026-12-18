@@ -7,6 +7,7 @@ import {
   cicloDaAvaliacao,
   corteAvaliacoes,
   DOBRAS,
+  idadeNaData,
   lerAvaliacao,
   lerSegmento,
   paraDoc,
@@ -426,5 +427,19 @@ describe('lipedema no documento', () => {
   it('lê a hora da liberação (Timestamp ou número) para o selo "novo"', () => {
     expect(lerAvaliacao('x', { ...doc, liberadoEm: { toMillis: () => 1234 } })!.liberadoEmMs).toBe(1234)
     expect(lerAvaliacao('x', { ...doc, liberadoEm: null })!.liberadoEmMs).toBeUndefined()
+  })
+})
+
+describe('idadeNaData', () => {
+  it('conta anos completos: antes e no dia do aniversário', () => {
+    expect(idadeNaData('1990-06-15', '2026-06-14')).toBe(35)
+    expect(idadeNaData('1990-06-15', '2026-06-15')).toBe(36)
+  })
+  it('29/02 faz aniversário em 01/03 nos anos comuns', () => {
+    expect(idadeNaData('2000-02-29', '2026-02-28')).toBe(25)
+    expect(idadeNaData('2000-02-29', '2026-03-01')).toBe(26)
+  })
+  it('recusa data inexistente, formato ruim, futuro e fora de 10 a 100 anos', () => {
+    for (const n of ['1990-02-30', '90-01-01', '', undefined, '2026-12-01', '2020-01-01', '1900-01-01']) expect(idadeNaData(n, '2026-11-09')).toBeUndefined()
   })
 })

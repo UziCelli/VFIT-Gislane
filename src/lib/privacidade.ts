@@ -14,7 +14,8 @@
 // 2026-12-14b: convites para dar opinião (Cloudflare guarda as datas dos convites e o "Não me convide").
 // 2026-12-16: vídeos de execução e orientações do coach (Cloudflare guarda por 60 dias; #275).
 // 2026-12-17: depois de um pedido de exclusão, a Cloudflare ainda guarda uma cópia de recuperação dos vídeos por até 30 dias.
-export const VERSAO_PRIVACIDADE = '2026-12-17'
+// 2026-12-17b: a avaliação física passa a guardar a data de nascimento (e a altura) no perfil; a idade é calculada dela.
+export const VERSAO_PRIVACIDADE = '2026-12-17b'
 
 export const aceitouPrivacidade = (p: { privacidadeVersao?: string }) => p.privacidadeVersao === VERSAO_PRIVACIDADE
 

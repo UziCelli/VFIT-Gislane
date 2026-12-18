@@ -10,7 +10,7 @@ Vale para as duas marcas (mesmo código). Escolhas do Victor:
 
 Decisões do arquiteto:
 - O texto do relatório é montado por regras, no aparelho. **Sem IA:** dado de saúde não sai do Firebase.
-- Guardamos a **idade**, nunca a data de nascimento (a Política promete não pedir).
+- **17/12/2026:** a data de nascimento e a altura ficam fixas em `usuarios/{uid}` (`nascimento`, `alturaCm`; só o coach grava) e pré-preenchem toda avaliação. A `idade` da avaliação continua gravada no documento (inteiro), calculada do nascimento na data da avaliação (`idadeNaData`). Política 2026-12-17b. (Antes: só a idade, nunca o nascimento.)
 - Só as medidas são gravadas. IMC, % de gordura, massa magra e o texto são **calculados na hora**.
 
 ## Modelo de dados

@@ -1,7 +1,7 @@
 import { collection, doc, query, where } from 'firebase/firestore'
 import { useMemo } from 'react'
-import type { Usuario } from '../../lib/acesso'
-import { dataBR, fmtNum, lerAvaliacao, resultado, type Avaliacao } from '../../lib/avaliacao'
+import { diaSP, type Usuario } from '../../lib/acesso'
+import { dataBR, fmtNum, idadeNaData, lerAvaliacao, resultado, type Avaliacao } from '../../lib/avaliacao'
 import { db } from '../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet } from '../../lib/hooks'
 import { Botao, Centro } from '../../ui'
@@ -18,6 +18,28 @@ export function useAvaliacoesDoAluno(uid: string) {
   return { dados, carregando: l.carregando }
 }
 
+// Nascimento e altura ficam no perfil do aluno: o coach confere aqui antes de abrir uma nova avaliação.
+function PerfilFisico({ aluno, ultima }: { aluno: Usuario; ultima?: Avaliacao }) {
+  const hoje = new Date(diaSP(Date.now()) * 86_400_000).toISOString().slice(0, 10)
+  const idade = idadeNaData(aluno.nascimento, hoje)
+  const altura = aluno.alturaCm ?? ultima?.alturaCm
+  const item = 'min-w-0 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2'
+  return (
+    <dl aria-label="Perfil físico" className="mb-4 grid grid-cols-2 gap-2 text-sm">
+      <div className={item}>
+        <dt className="text-xs text-slate-400">Nascimento</dt>
+        <dd className="wrap-anywhere font-semibold">{aluno.nascimento ? dataBR(aluno.nascimento) : '—'}</dd>
+        <dd className="text-xs text-slate-400">{idade != null ? `${idade} anos` : 'Informe na avaliação'}</dd>
+      </div>
+      <div className={item}>
+        <dt className="text-xs text-slate-400">Altura</dt>
+        <dd className="wrap-anywhere font-semibold">{altura != null ? `${fmtNum(altura)} cm` : '—'}</dd>
+        <dd className="text-xs text-slate-400">{aluno.alturaCm != null ? 'Do perfil' : altura != null ? 'Da última avaliação' : 'Informe na avaliação'}</dd>
+      </div>
+    </dl>
+  )
+}
+
 export default function AvaliacoesCoach({ uid }: { uid: string }) {
   const aluno = useDoc<Usuario>(useMemo(() => doc(db, 'usuarios', uid), [uid]))
   const avs = useAvaliacoesDoAluno(uid)
@@ -26,6 +48,7 @@ export default function AvaliacoesCoach({ uid }: { uid: string }) {
     <main className="mx-auto max-w-md px-4 py-4 lg:max-w-3xl">
       <BotaoVoltar para={`/aluno/${uid}`} />
       <h1 className="mb-4 break-words text-2xl">Avaliação física de {aluno.dados?.nome ?? '…'}</h1>
+      {aluno.dados && !avs.carregando && <PerfilFisico aluno={aluno.dados} ultima={avs.dados[0]} />}
       <Botao tipo="primario" className="mb-4 w-full" onClick={() => ir(`/aluno/${uid}/avaliacao/nova`)}>Nova avaliação</Botao>
       {avs.carregando ? (
         <Centro>Carregando…</Centro>

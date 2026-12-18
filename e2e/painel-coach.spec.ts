@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { ANAMNESE_MINIMA, criarAnamnese, criarCoach, criarMeso, gravarDoc, hojeSaoPaulo, limparEmuladores } from './seed'
 
-// Aceite da #378 (Início + Alunos), só com dados fictícios: Treino presencial e Agenda de hoje na primeira dobra,
+// Aceite da #378 (Início + Alunos), só com dados fictícios: Treino presencial na primeira dobra e a agenda de hoje no Início,
 // cada aluno uma vez na fila (sem perder a segunda pendência), filtro de modalidade pelo tipo do plano, achar aluno
 // sem passar por Gerenciar, uma ação principal por linha e nada vazando na largura em 320 e 390 px.
 const senha = 'senha123'
@@ -54,11 +54,10 @@ for (const largura of [320, 390]) {
     const page = await ctx.newPage()
     await entrar(page)
     const presencial = page.getByRole('button', { name: 'Treino presencial' })
-    const agenda = page.getByRole('link', { name: 'Agenda de hoje' })
-    for (const alvo of [presencial, agenda]) {
-      await expect(alvo).toBeInViewport({ ratio: 1 })
-      expect((await alvo.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-    }
+    await expect(presencial).toBeInViewport({ ratio: 1 })
+    expect((await presencial.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await expect(page.getByRole('heading', { name: 'Agenda de hoje' })).toBeVisible()
+    await expect(page.getByRole('link', { name: /Ver agenda/ })).toBeVisible()
 
     const fila = page.getByRole('region', { name: /O que fazer agora/ })
     await expect(fila.getByRole('heading', { name: 'O que fazer agora 4' })).toBeVisible()
@@ -77,7 +76,7 @@ for (const largura of [320, 390]) {
     await print(page, `inicio-${largura}`)
 
     const so = async (filtro: string, nomes: string[]) => {
-      await fila.getByRole('button', { name: filtro, exact: true }).click()
+      await fila.getByRole('combobox', { name: 'Filtrar por tipo de aluno' }).selectOption({ label: filtro })
       await expect(linhas).toHaveCount(nomes.length)
       for (const n of nomes) await expect(linhas.filter({ hasText: n })).toHaveCount(1)
     }
@@ -104,6 +103,7 @@ for (const largura of [320, 390]) {
     await expect(cartoes.first().getByRole('button', { name: 'Abrir Presencial' })).toHaveCount(0)
     await page.getByLabel('Buscar').fill('')
 
+    await page.getByRole('button', { name: /^Filtros/ }).click() // busca, filtros e ordem ficam juntos; os filtros abrem aqui
     const modalidade = page.getByRole('group', { name: 'Filtrar por modalidade' })
     await modalidade.getByRole('button', { name: /^Presencial/ }).click()
     await expect(cartoes).toHaveCount(2)
@@ -116,7 +116,9 @@ for (const largura of [320, 390]) {
     await print(page, `alunos-${largura}`)
     // Treino presencial segue acessível na engrenagem de quem é online.
     await page.locator('[data-aluno="caio-online"]:visible').getByRole('button', { name: 'Configurações de Caio Online' }).click()
-    await expect(page.locator('[data-aluno="caio-online"]:visible').getByRole('button', { name: 'Treino presencial' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Caio Online' }).getByRole('button', { name: 'Treino presencial' })).toBeVisible() // o menu abre numa folha, sem empurrar a lista
+    await page.keyboard.press('Escape')
+    await page.mouse.click(5, 5)
 
     await page.getByRole('button', { name: 'Gerenciar' }).click()
     for (const n of ['Planos', /Leads/, 'Aviso para todos']) await expect(page.getByRole('button', { name: n })).toBeVisible()

@@ -27,8 +27,9 @@ export const Pagina = ({ titulo, acoes, voltar, children }: { titulo: ReactNode;
   </main>
 )
 
+// Segue a plataforma (index.css): vidro no iPhone, tonal no Android, plano no PC. Raio maior no vidro.
 export const Cartao = ({ children, className = '' }: { children: ReactNode; className?: string }) => (
-  <div className={`rounded-xl border border-slate-800 bg-slate-900 p-4 ${className}`}>{children}</div>
+  <div className={`vidro-escuro rounded-2xl p-4 ios:rounded-3xl desktop:rounded-xl ${className}`}>{children}</div>
 )
 
 const estilos = {
@@ -482,8 +483,8 @@ export const Contar = ({ n }: { n: number }) => <>{n}</>
 // No <body> (Fixo) e acima da barra de navegação (z-40): sem isso a barra cobre o fim da folha e o `fixed` fica preso à Camada.
 export function Folha({ titulo, onFechar, children }: { titulo: string; onFechar: () => void; children: ReactNode }) {
   return (
-    <Fixo><m.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={agil} className="fixed inset-0 z-50 flex items-end bg-black/60" onClick={onFechar}>
-      <m.div initial={mexe('translateY(56px)')} animate={sobe} transition={suave} role="dialog" aria-modal="true" aria-label={titulo} className="mx-auto max-h-[80dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl bg-slate-900 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
+    <Fixo><m.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={agil} className="fixed inset-0 z-50 flex items-end bg-black/60 desktop:items-center desktop:p-4" onClick={onFechar}>
+      <m.div initial={mexe('translateY(56px)')} animate={sobe} transition={suave} role="dialog" aria-modal="true" aria-label={titulo} className="folha mx-auto max-h-[80dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl bg-slate-900 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] android:rounded-t-[28px] desktop:rounded-xl" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-base font-bold">{titulo}</h2>
         {children}
       </m.div>

@@ -5,6 +5,9 @@ import App from './App';
 import './index.css';
 import { iniciarLog } from './lib/log';
 import { vigiarAtualizacoes } from './lib/atualizar';
+import { aplicarPlataforma } from './plataforma';
+
+aplicarPlataforma(); // antes de montar: o visual (vidro, Material, plano) depende de <html data-plataforma>
 
 iniciarLog();
 vigiarAtualizacoes();

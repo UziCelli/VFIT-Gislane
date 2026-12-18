@@ -68,9 +68,10 @@ test('coach tem os avisos dos alunos na conta e escreve aviso para todos e para 
   // Tela larga: a lista visível é a tabela (os cartões do celular ficam escondidos).
   const tabela = page.getByRole('table')
   await tabela.getByRole('button', { name: `Configurações de ${ALUNO.nome}` }).click()
-  await tabela.getByRole('button', { name: 'Enviar aviso' }).click()
-  await tabela.getByLabel(`Aviso para ${ALUNO.nome}`).fill('Seu horário mudou para as 8h.')
-  await tabela.getByRole('button', { name: 'Enviar aviso' }).click()
-  await expect(tabela.getByText('Aviso enviado.')).toBeVisible()
+  const menu = page.getByRole('dialog', { name: ALUNO.nome }) // o menu do aluno abre numa folha, fora da tabela
+  await menu.getByRole('button', { name: 'Enviar aviso' }).click()
+  await menu.getByLabel(`Aviso para ${ALUNO.nome}`).fill('Seu horário mudou para as 8h.')
+  await menu.getByRole('button', { name: 'Enviar aviso' }).click()
+  await expect(menu.getByText('Aviso enviado.')).toBeVisible()
   expect(recados[1]).toEqual({ alunoIds: [alunoId], texto: 'Seu horário mudou para as 8h.' })
 })

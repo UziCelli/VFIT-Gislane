@@ -17,15 +17,16 @@ import { inicioJanela, resumoCoach, type AlunoComId } from '../../../lib/resumo'
 import { ir } from '../../../rota'
 import { m } from 'motion/react'
 import { calcularAlertas, useArquivados, type Reg } from '../alertas/Alertas'
-import { Botao, Cartao, classesBotao, classesOpcao, cascata, Contar, Folha, item, Pagina } from '../../../ui'
+import { Botao, campoBase, Cartao, classesBotao, classesOpcao, cascata, Contar, Folha, item, Pagina } from '../../../ui'
 import { PIX } from '../../aluno/PagarPix'
 import { mediaTexto, useFeedbacks } from '../feedbacks/Feedbacks'
 import { resumoNotas } from '../../../lib/feedback'
-import { IcBalao, IcCamera, IcMais, IcPlay, IcQr } from '../../../icones'
+import { IcAlerta, IcBalao, IcCamera, IcChevron, IcMais, IcPlay, IcQr } from '../../../icones'
 import QrCadastro from '../alunos/QrCadastro'
 import { EscolherAluno } from '../presencial/Presencial'
 import { anamnesesNovas, anamnesesPendentes, lerAnamnese, pausadoSaude, sinaisAtencao, type Anamnese } from '../../../lib/anamnese'
 import { Quadro } from '../../../vidro'
+import AgendaHoje from './AgendaHoje'
 import { usePlanos } from '../../../lib/usePlanos'
 import { MODALIDADES } from '../../../lib/modalidade'
 import { useDores } from '../../fisio/useDores'
@@ -143,15 +144,32 @@ export default function Inicio({ nome }: { nome: string }) {
   ]
   return (
     <Pagina titulo={<><span className="sr-only">Início</span><span className="block text-[15px] font-normal text-slate-300">{agora.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' })}</span>{saudacao(agora)}, {nome.split(' ')[0]}</>}>
-      <div className="mb-3 grid grid-cols-2 gap-3 lg:max-w-md">
-        {/* Atalho do dia a dia: escolher o aluno e cair no treino de hoje (2 toques). */}
-        <Botao tipo="destaque" tamanho="lg" className="flex min-w-0 items-center justify-center gap-2 leading-tight" onClick={() => setEscolher(true)}>
+      {/* Atalho do dia a dia: escolher o aluno e cair no treino de hoje (2 toques). */}
+      <div className="mb-3 lg:max-w-xs">
+        <Botao tipo="destaque" tamanho="lg" className="flex w-full min-w-0 items-center justify-center gap-2 leading-tight" onClick={() => setEscolher(true)}>
           <IcPlay className="size-5 shrink-0" /> Treino presencial
         </Botao>
-        <a href="#/agenda" className={classesBotao('vidro', 'lg', 'grid min-w-0 place-items-center text-center leading-tight')}>Agenda de hoje</a>
       </div>
+      {/* Alerta do treino: a faixa inteira abre os alertas e já diz quem e qual exercício (nada de link pequeno). */}
+      {alertas.total > 0 && (() => {
+        const a = alertas.abaixo[0]
+        const detalhe = a ? `${a.aluno} · ${a.alerta.exercicios[0]?.nome ?? 'treino'}` : `${alertas.total} ${alertas.total === 1 ? 'alerta de treino' : 'alertas de treino'}`
+        return (
+          <a href="#/alertas" className="mb-3 flex min-h-14 items-center gap-3 rounded-2xl border border-rose-500/50 bg-rose-950/70 p-3 text-rose-100 desktop:rounded-xl">
+            <IcAlerta className="size-6 shrink-0 text-rose-300" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-rose-200">{alertas.total === 1 ? '1 alerta relatado no treino' : `${alertas.total} alertas relatados no treino`}</span>
+              <span className="block truncate text-sm text-white">{detalhe}</span>
+            </span>
+            <span className="hidden text-sm font-semibold sm:inline">Ver alertas</span>
+            <IcChevron className="size-5 shrink-0" />
+          </a>
+        )
+      })()}
       {escolher && <EscolherAluno titulo="Treino presencial: qual aluno?" onEscolher={(uid) => ir(`/aluno/${uid}/presencial`)} onFechar={() => setEscolher(false)} />}
-      <FilaAgora fila={fila} carregando={filaCarregando} erro={filaErro} acab={new Map(acabando.map((x) => [x.alunoId, x]))} prox={prox} />
+      <AgendaHoje alunos={alunos.dados} carregandoAlunos={alunos.carregando} erroAlunos={!!alunos.erro}>
+        <FilaAgora fila={fila} carregando={filaCarregando} erro={filaErro} acab={new Map(acabando.map((x) => [x.alunoId, x]))} prox={prox} />
+      </AgendaHoje>
       {doresNovas.some((d) => nomeDe.has(d.alunoId)) && (
         <section className="mb-3 space-y-2 rounded-3xl border border-amber-600 bg-amber-950/50 p-4">
           <h2 className="font-semibold">Físio · relatos de dor novos</h2>
@@ -292,14 +310,6 @@ export default function Inicio({ nome }: { nome: string }) {
           </Folha>
         ) : null
       })()}
-      {alertas.total > 0 && (
-        <a href="#/alertas" className="mb-3 flex items-center justify-between gap-3 rounded-3xl border border-rose-500/60 bg-rose-950/70 p-4 text-rose-100">
-          <span className="font-semibold">
-            <span className="font-display text-3xl font-bold text-rose-300">{alertas.total}</span> {alertas.total === 1 ? 'alerta de treino' : 'alertas de treino'}
-          </span>
-          <span className="font-semibold underline">Ver alertas</span>
-        </a>
-      )}
       <m.div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" variants={cascata} initial="hidden" animate="show">
         {blocos.map(([titulo, lista, vazio, dosRegistros]) => {
           const esperando = alunos.carregando || (!!dosRegistros && registros.carregando)
@@ -465,10 +475,12 @@ function FilaAgora({ fila, carregando, erro, acab, prox }: { fila: LinhaFila[]; 
         : erro ? <p className="text-sm text-amber-200">Não foi possível carregar a fila. Tente de novo quando houver conexão.</p>
         : fila.length === 0 ? <p className="text-sm text-slate-300">Tudo em dia. Nenhuma ação pendente.</p>
         : <>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por tipo de aluno">
-            {MODALIDADES.map(([k, t]) => <button key={k} type="button" aria-pressed={modo === k} onClick={() => { setModo(k); setTodas(false) }}
-              className={classesOpcao(modo === k, 'min-h-11 rounded-full px-4 text-sm')}>{t}</button>)}
-          </div>
+          <label className="flex items-center gap-2 text-sm text-slate-300">
+            Mostrar
+            <select aria-label="Filtrar por tipo de aluno" value={modo} onChange={(e) => { setModo(e.target.value as Modalidade); setTodas(false) }} className={`${campoBase} min-h-11 flex-1 px-3 font-semibold text-white lg:max-w-56`}>
+              {MODALIDADES.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+            </select>
+          </label>
           {lista.length === 0 ? <p className="text-sm text-slate-300">Nada pendente neste filtro.</p>
             : <>{prox.erro && visiveis.some((l) => l.acoes[0].rotulo === 'Montar próximo') && <p role="alert" className="text-sm text-red-300">{prox.erro}</p>}
               <ol className="space-y-2">

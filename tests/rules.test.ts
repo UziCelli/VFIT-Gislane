@@ -1949,6 +1949,11 @@ describe('avaliacoes', () => {
       for (const eq of ['jp7', 'jp3', 'dw', 'slaughter']) await assertSucceeds(setDoc(av('coach'), valida({ equacao: eq })));
       await assertFails(setDoc(av('coach'), valida({ equacao: 'petroski' })));
       await assertFails(setDoc(av('coach'), valida({ dobras2: [10] })));
+      // 3ª e 4ª medida (mesmas chaves); a 5ª não existe.
+      await assertSucceeds(setDoc(av('coach'), valida({ dobras: { triceps: 10 }, dobras2: { triceps: 12 }, dobras3: { triceps: 10.2 }, dobras4: { triceps: 10.1 }, perimetros3: { cintura: 87 }, perimetros4: { cintura: 87.1 } })));
+      await assertFails(setDoc(av('coach'), valida({ dobras3: { peito: 8 } })));
+      await assertFails(setDoc(av('coach'), valida({ perimetros4: { pescoco: 40 } })));
+      await assertFails(setDoc(av('coach'), valida({ dobras5: { triceps: 10 } })));
     });
 
     it('lipedema: só braços e/ou pernas, em lista de até 2', async () => {

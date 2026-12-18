@@ -6,8 +6,8 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
-    id: '2026-12-17-nascimento-avaliacao', // #492, PRs #491 e desta; entra no ar com o Publicar (conferir data na publicação)
-    data: '2026-12-17',
+    id: '2026-12-18-nascimento-avaliacao', // #492, PRs #491 e #504; Publicar : VFIT e Gislane
+    data: '2026-12-18',
     notas: [
       {
         publico: ['coach'],
@@ -19,6 +19,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
         publico: ['aluno'],
         titulo: 'Política de privacidade atualizada',
         texto: 'A política agora inclui a data de nascimento, que o seu coach pode informar na avaliação física para calcular a sua idade. Ao entrar, o app pede que você aceite a nova versão.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-17-medidas-3a', // #493, PR #505 (ae348fa, inclui #490), Publicar : VFIT e Gislane
+    data: '2026-12-17',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Avaliação: erro de medida avisado na hora',
+        texto: 'Com Medir 2 vezes ligado, o erro alto aparece no próprio ponto e o campo da 3ª medida abre logo abaixo (até a 4ª). As 2 medidas que valem ficam marcadas. O botão OK trava cada medida; toque de novo para editar. Nada impede salvar.',
+        onde: 'Alunos → aluno → Mais → Avaliação física → Medir 2 vezes cada ponto.',
       },
     ],
   },

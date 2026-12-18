@@ -50,8 +50,24 @@ async function conferirCamposEstreitos(page: Page) {
   await dupla.check()
   const perimetros = page.getByRole('group', { name: 'Perímetros (cm)' })
   const primeira = (await perimetros.getByLabel('Ombro (1ª)', { exact: true }).boundingBox())!
-  const segunda = (await perimetros.getByLabel('2ª medida', { exact: true }).first().boundingBox())!
+  const segunda = (await perimetros.getByLabel('Ombro, 2ª medida', { exact: true }).boundingBox())!
   expect(primeira.x + primeira.width + 4).toBeLessThanOrEqual(segunda.x)
+  // Erro alto entre 1ª e 2ª: o alerta fica no ponto e a 3ª medida abre logo abaixo, sem bloquear nada.
+  const terceira = perimetros.getByLabel('Ombro, 3ª medida', { exact: true })
+  await expect(terceira).toHaveCount(0)
+  await perimetros.getByLabel('Ombro (1ª)', { exact: true }).fill('100')
+  await perimetros.getByLabel('Ombro, 2ª medida', { exact: true }).fill('110')
+  await expect(perimetros.getByText('Erro alto: 9,5% (até 1%). Meça a 3ª.')).toBeVisible()
+  await terceira.fill('100,4')
+  await expect(perimetros.getByText('Vale 100,2 cm: média da 1ª e 3ª.')).toBeVisible()
+  await expect(perimetros.getByLabel('Ombro, 4ª medida', { exact: true })).toHaveCount(0)
+  // "OK" trava o campo (só na tela) e reabre.
+  await perimetros.getByRole('button', { name: 'Confirmar Ombro, 3ª medida' }).click()
+  await expect(terceira).toHaveAttribute('readonly', '')
+  expect(await cabeNaTela(page)).toBe(true)
+  await perimetros.getByRole('button', { name: 'Reabrir Ombro, 3ª medida' }).click()
+  await expect(terceira).not.toHaveAttribute('readonly', '')
+  for (const r of ['Ombro (1ª)', 'Ombro, 2ª medida', 'Ombro, 3ª medida']) await perimetros.getByLabel(r, { exact: true }).fill('')
   await dupla.uncheck()
   expect(await cabeNaTela(page)).toBe(true)
   await page.setViewportSize({ width: 390, height: 844 })

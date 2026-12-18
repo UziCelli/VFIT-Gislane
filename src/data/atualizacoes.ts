@@ -31,7 +31,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
         publico: ['coach'],
         titulo: 'Início avisa avaliação física atrasada',
         texto: 'Alunos com avaliação atrasada aparecem com selo e quantas semanas estão sem avaliar, com o botão Agendar.',
-        onde: 'Início → avaliações → Agendar.',
+        onde: 'Início → Avaliações a fazer → Agendar.',
       },
     ],
   },

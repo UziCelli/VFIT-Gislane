@@ -158,7 +158,7 @@ export default function Inicio({ nome }: { nome: string }) {
           <a href="#/alertas" className="mb-3 flex min-h-14 items-center gap-3 rounded-2xl border border-rose-500/50 bg-rose-950/70 p-3 text-rose-100 desktop:rounded-xl">
             <IcAlerta className="size-6 shrink-0 text-rose-300" />
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold text-rose-200">{alertas.total === 1 ? 'Alerta relatado no treino' : `${alertas.total} alertas de treino`}</span>
+              <span className="block text-sm font-semibold text-rose-200">{alertas.total === 1 ? '1 alerta relatado no treino' : `${alertas.total} alertas relatados no treino`}</span>
               <span className="block truncate text-sm text-white">{detalhe}</span>
             </span>
             <span className="hidden text-sm font-semibold sm:inline">Ver alertas</span>

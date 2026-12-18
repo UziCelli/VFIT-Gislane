@@ -216,8 +216,8 @@ test('ficha: atalhos à vista, ação principal pela modalidade e exclusão reco
   const destaque = async (nome: string) => (await page.getByRole('button', { name: nome, exact: true }).first().getAttribute('class')) ?? ''
   await page.goto('/#/aluno/ana-mensal')
   await expect(page.getByRole('button', { name: 'Histórico', exact: true })).toBeVisible()
-  await expect(page.getByText('CICLO ATUAL')).toBeVisible() // #510: ciclo atual em destaque, com a semana
-  await expect(page.getByText('Semana 1/6')).toBeVisible()
+  await expect(page.getByText('CICLO ATUAL', { exact: true })).toBeVisible() // #510: ciclo atual em destaque, com a semana
+  await expect(page.getByText('Semana 1 de 6', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Ver evolução', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Evolução', exact: true })).toHaveCount(0) // saiu do topo: está no cartão
   await expect(page.getByRole('button', { name: 'Ver e editar a semana' })).toBeVisible()
@@ -235,8 +235,8 @@ test('ficha: atalhos à vista, ação principal pela modalidade e exclusão reco
   await page.goto(urlFicha)
   await page.getByRole('button', { name: 'Ver evolução', exact: true }).click()
   await expect(page).toHaveURL(/#\/aluno\/ana-mensal\/evolucao$/)
-  await expect(page.getByRole('heading', { name: 'Evolução' })).toBeVisible()
-  await page.getByRole('link', { name: 'Editar treino' }).click()
+  await expect(page.getByRole('heading', { name: 'Evolução', exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Editar treino', exact: true }).click()
   await expect(page).toHaveURL(urlEditor)
   await page.goto('/#/aluno/caio-online')
   await expect(page.getByRole('button', { name: 'Editar treino' })).toBeVisible()

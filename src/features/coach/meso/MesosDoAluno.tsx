@@ -216,7 +216,7 @@ function CartaoAgora({ doc: d, presencialAluno }: { doc: MesoSalvo & { id: strin
       <h2 className="font-semibold">{d.nome}</h2>
       {estado === 'durante' ? (
         <p className="mt-1 text-sm text-slate-400">
-          <span className="text-base font-bold text-slate-100">Semana {semana}/{meso.semanas}</span> · termina ~{fmtData(fimISO(meso))}
+          <span className="text-base font-bold text-slate-100">Semana {semana} de {meso.semanas}</span> · termina ~{fmtData(fimISO(meso))}
         </p>
       ) : (
         <p className="mt-1 text-sm text-slate-400">Terminou em {fmtData(fimISO(meso))}</p>

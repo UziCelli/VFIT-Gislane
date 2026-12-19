@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-19-link-conector', // #520, PR #521 (d52727f), Publicar 50491896137 + conector 50492010509: VFIT e Gislane
+    data: '2026-12-19',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Link do conector na Conta',
+        texto: 'Copie o link do conector para ligar o app ao Claude ou ao ChatGPT.',
+        onde: 'Conta → Conectar ao Claude ou ChatGPT → Copiar link.',
+      },
+    ],
+  },
+  {
     id: '2026-12-18-conector-chatgpt', // PR #517 (ec914b0), Publicar 50383506532 + conector 50383706448: VFIT e Gislane
     data: '2026-12-18',
     notas: [

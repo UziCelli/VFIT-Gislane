@@ -473,7 +473,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 
 ## Conector MCP VFIT
 
-O Worker separado, OAuth e ferramentas estão em `conector/src/`, com tela em `src/features/conta/ConectarClaude.tsx`. O contrato ativo, o roteiro de configuração e os limites estão em `docs/conector-prescricao.md`. Histórico de revisão não comprova a versão publicada; consultar `verificar_conexao`.
+O Worker separado, OAuth e ferramentas estão em `conector/src/`, com tela em `src/features/conta/ConectarClaude.tsx`. O coach copia o link `/mcp` da marca em Conta (`src/features/conta/LinkConector.tsx`, a partir de `VITE_CONECTOR_URL`; #520). O contrato ativo, o roteiro de configuração e os limites estão em `docs/conector-prescricao.md`. Histórico de revisão não comprova a versão publicada; consultar `verificar_conexao`.
 
 ## Pontos sensíveis (leia antes de auditar ou mexer)
 

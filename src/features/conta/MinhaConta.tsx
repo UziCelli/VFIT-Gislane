@@ -14,6 +14,7 @@ import ChavesAvisos from './ChavesAvisos'
 import ChaveEstimativaRm from './ChaveEstimativaRm'
 import ChaveCargasLb from './ChaveCargasLb'
 import SobreApp from './SobreApp'
+import LinkConector from './LinkConector'
 import { permissao } from '../aluno/AvisoNotificacoes'
 import { AVISOS_COACH, AVISOS_VIDEO_COACH, inscreverAvisos } from '../../lib/push'
 import { VIDEOS_PRIVADOS } from '../../lib/midias'
@@ -259,6 +260,7 @@ export default function MinhaConta({ uid, email, abrirTutorial }: { uid: string;
         )}
         {perfil?.papel === 'coach' && !carregando && <NotificacoesCoach />}
         {perfil?.papel === 'coach' && !carregando && <DuasEtapas />}
+        {perfil?.papel === 'coach' && !carregando && <LinkConector />}
         {perfil?.papel === 'coach' && !carregando && (
           <a href="#/uso-telas" className="flex min-h-11 items-center justify-between rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 hover:border-slate-700">
             <span>

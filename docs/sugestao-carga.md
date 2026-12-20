@@ -1,7 +1,7 @@
 # Sugestão de carga do coach (#424)
 
 Parte do mecanismo de carga (#421), Fase 2. Código: `src/engine/sugestaoCarga.ts` (regra) e `src/lib/sugestaoCarga.ts`
-(quais check-ins contam). A carga continua sendo do aluno: a sugestão só aparece para o coach, que aceita ou ajusta (#425).
+(quais check-ins contam). A carga continua sendo do aluno: o coach pode dar sua dica ou aplicar as sugestões do algoritmo para uma semana.
 
 ## Regra, em ordem
 
@@ -70,6 +70,20 @@ Código: `src/lib/sugestaoCarga.ts` (`ultimoTreinoDoExercicio`, `sugestaoDoExerc
 - **Série vazia no meio** do último treino (ex.: 100, vazio, 60): sem sugestão, porque a dica trocaria as séries de lugar.
 - **Aluno**: vê "Coach sugeriu X kg" (ou "S1 X · S2 Y kg"; "em cada lado" em 2 lados) acima da linha "Cargas em cinza".
   **O campo de carga continua em branco** e o registro só guarda o que o aluno digitou ou escolheu.
+
+## Do histórico à progressão
+
+Em **Aluno → Evolução → Volume de carga**, filtre o gráfico semanal por grupo, exercício e aparelho. O mesmo gráfico aparece em **Editar treino → Progressão**. A aba **Reps** compara o prescrito com o feito. **Vol. (kg)** soma carga × reps, inclusive as séries anotadas em treinos parciais. Sem reps anotadas vale a meta. Níveis e isometrias ficam fora dos kg.
+
+As últimas 2, 4 ou 8 semanas de treino terminam na última semana com registro do aluno. Podem atravessar mesos. A variação só aparece com carga em todas as semanas dos dois períodos. Uma semana em andamento pode baixar o total. **Todas** inclui o planejamento futuro. O grupo é o principal do catálogo. Exercícios livres sem cadastro aparecem em **Sem grupo**.
+
+- **Notas do coach** guarda o recorte, o total e a decisão, visíveis só ao coach com segundo fator. A nota acompanha o aluno.
+- **Ajustar no meso** abre a prévia de Progressão no meso atual. **Usar no ajuste** faz o mesmo dentro do editor. O alvo são os exercícios correspondentes da divisão. Revise as semanas, aplique e salve o meso.
+- **Priorizar carga na semana** na Evolução mostra a prévia para os treinos que ainda não começaram. Aplicar salva um foco por semana do meso. Outro foco substitui o anterior após confirmação. O coach pode retirar as sugestões.
+
+O foco usa o maior degrau dentro da faixa de cada série, até 2,5% ou 5% conforme a recuperação. Usa a maior meta de reps entre o treino anterior e o planejado. Exige treino concluído com séries completas, mesma quantidade de séries e mesma escala. Bloqueia degrau grande, semana de volta e dor persistente informada no último check-in. Mantém as demais proteções da sugestão comum.
+
+A sugestão é calculada ao aplicar. Para considerar dados novos, refaça a prévia. Mudança de exercício, máquina, lados, meta ou método invalida a indicação. **Algoritmo sugeriu** só aparece sem dica manual. Ao gravar uma dica manual, o app remove a automática daquele exercício na mesma gravação. Nenhuma das duas preenche a carga.
 
 ## Calculadora de carga do aluno (#426, Fase 3)
 

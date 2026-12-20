@@ -4,7 +4,7 @@ import type { Timestamp } from 'firebase/firestore'
 import { nomeAtualizado } from '../data/catalogo'
 import { comPrescricoesRegistradas } from './prescricaoRegistrada'
 import { aparelhoDoTreino, maquinaUsada } from './maquinas'
-import { isometrico, metricasExercicio, prescreverSessao, repsParaVolume, type Meso, type Registros } from '../engine'
+import { isometrico, metricasExercicio, prescreverSessao, repsParaVolume, type Meso, type Slot, type Registros } from '../engine'
 import { diaSP } from './acesso'
 import { docsParaRegistros, docsParaRegistrosReps, type RegistroDoc } from './conversores'
 
@@ -367,7 +367,8 @@ export function rankingAlunos(
 // Treino concluído conta inteiro (reps anotadas, ou as prescritas onde não houve anotação). Registro parcial
 // (sem Concluir) conta só as séries com carga ou reps anotadas. Isometria fica de fora (é segundo, não rep).
 // Semana sem registro não aparece (o gráfico mostra falha, não zero).
-export function realizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvolucao[]): Map<string, { reps: number; kg: number }> {
+export type FiltroSemana = (slot: Slot, meso: Meso, semana: number, treino: number, id: string) => boolean
+export function realizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvolucao[], incluir?: FiltroSemana): Map<string, { reps: number; kg: number }> {
   const out = new Map<string, { reps: number; kg: number }>()
   const feitos = coletar(mesos, registros)
   const lidos = new Map<string, { cargas: Registros; reps: Registros; meso: Meso }>()
@@ -380,17 +381,21 @@ export function realizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvo
       lidos.set(mesoId, l)
     }
     const k = `${semana}-${treino}`
-    let reps = 0, kg = 0
+    let reps = 0, kg = 0, temSerie = false
     for (const e of prescreverSessao(l.meso, semana, treino)?.exercicios ?? []) {
-      if (isometrico(e.slot)) continue
+      if (isometrico(e.slot) || (incluir && !incluir(e.slot, l.meso, semana, treino, mesoId))) continue
       const anotadas = l.reps[k]?.[e.slot.slotId] ?? []
       const cargas = l.cargas[k]?.[e.slot.slotId] ?? []
       const efetivas = repsParaVolume(e.reps, anotadas)
       const series = efetivas.map((_, i) => i).filter((i) => conta || (cargas[i] ?? 0) > 0 || (anotadas[i] ?? 0) > 0)
       const m = metricasExercicio(series.map((i) => efetivas[i]), series.map((i) => cargas[i] ?? null))
       reps += m.movimentos
-      kg += m.volume ?? 0
+      if (series.length) temSerie = true
+      const u = maquinaUsada(l.meso, semana, treino, e.slot.slotId)
+      const maquina = u === 'legado' ? e.slot.maquina : u.maquina
+      if (maquina?.unidade !== 'nivel') kg += m.volume ?? 0
     }
+    if (!temSerie) continue
     const chave = `${mesoId}-${semana}`
     const v = out.get(chave) ?? { reps: 0, kg: 0 }
     out.set(chave, { reps: v.reps + reps, kg: v.kg + kg })

@@ -16,6 +16,7 @@ import CampoLados, { BotaoLadosDiferentes } from './CampoLados'
 import SeloEstado from './EstadoTreino'
 import type { EstadoTreino } from './resumoSemana'
 import { doisLados, ladosDiferentes, lerCelula, type CelulaLados } from '../../../lib/lados'
+import { dicaAutomatica, type FocoCarga } from '../../../lib/focoCarga'
 import { alvoDaDica, dicaValeParaSlot } from '../../../lib/dicaCarga'
 import { IcLixeira, IcRelogio } from '../../../icones'
 
@@ -100,6 +101,7 @@ export default function SessaoCard({
   maquinaOculta = false,
   soLeitura = false,
   sugestoes,
+  foco = null,
   dicas = {},
   unidade: unidadeTela = 'kg',
 }: {
@@ -122,6 +124,7 @@ export default function SessaoCard({
   soLeitura?: boolean // semana passada (#422): carga do aluno só para ler, sem campos nem "Feito"
   // Sugestão de carga por posição do exercício (#425); sem o campo, a sugestão não aparece (semana passada, treino feito).
   sugestoes?: Record<number, SugestaoDoExercicio | null>
+  foco?: FocoCarga | null
   dicas?: Record<string, DicaCarga> // dicas já gravadas deste treino, por slotId
 }) {
   const [edAberto, setEdAberto] = useState<Record<string, boolean>>({}) // "lados diferentes" aberto, por exercício
@@ -243,6 +246,7 @@ export default function SessaoCard({
                 <SugestaoCarga
                   nome={nome}
                   resultado={sugestoes[e.pos] ?? null}
+                  automatica={maquinaOculta || (pc[id] ?? 0) > 0 ? null : dicaAutomatica(foco, sessao.treino, e)}
                   dica={dicaValeParaSlot(dicas[id], e.slot)}
                   n={e.n}
                   dois={dois}

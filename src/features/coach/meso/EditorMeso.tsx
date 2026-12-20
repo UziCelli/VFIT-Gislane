@@ -25,6 +25,7 @@ import { LinhaAcima, treinosAcima } from './SugestaoTempo'
 import TabDivisao from './TabDivisao'
 import TabMetodos from './TabMetodos'
 import TabProgressao from './TabProgressao'
+import { receberAjuste } from './filtrosVolume'
 import { lerProposta } from '../../fisio/propostaEditor'
 import { limitarPlanejamento, redimensionar } from './util'
 import { mesoSchema } from '../../../lib/prescricaoSchema'
@@ -61,7 +62,8 @@ export default function EditorMeso({ id }: { id: string }) {
   const [salvando, setSalvando] = useState(false)
   // Proposta Físio (A1): chega de Alertas/ficha pelo sessionStorage; abre a aba Progressão com o polimento montado.
   const [proposta] = useState(() => lerProposta(id))
-  const [aba, setAba] = useState<Aba>(proposta ? 'progressao' : 'config')
+  const [filtroVolume] = useState(() => receberAjuste(id))
+  const [aba, setAba] = useState<Aba>(proposta || filtroVolume ? 'progressao' : 'config')
   const [semana, setSemana] = useState(1)
   const [treinoPrevia, setTreinoPrevia] = useState(1)
   const [erro, setErro] = useState<string | null>(null)
@@ -75,7 +77,7 @@ export default function EditorMeso({ id }: { id: string }) {
     const d = mesoDoc.dados
     if (!d) return
     // dicasCarga (#425): o editor nunca grava (mesoParaDoc não leva); uma dica salva na semana não é conflito.
-    const { atualizadoEm: _a, criadoEm: _c, adaptadoEm: _d, dicasCarga: _dc, ...resto } = d as MesoSalvo & { atualizadoEm?: unknown; criadoEm?: unknown }
+    const { atualizadoEm: _a, criadoEm: _c, adaptadoEm: _d, dicasCarga: _dc, focosCarga: _fc, ...resto } = d as MesoSalvo & { atualizadoEm?: unknown; criadoEm?: unknown }
     const json = estavel(resto)
     if (json === base.current) {
       setConflito(false)
@@ -362,7 +364,7 @@ export default function EditorMeso({ id }: { id: string }) {
       )}
 
       {aba === 'divisao' && <TabDivisao meso={meso} registros={registros} onAtualizar={atualizar} academiaId={alunoDoc?.academiaId} />}
-      {aba === 'progressao' && <TabProgressao mesoId={id} alunoId={alunoId} meso={meso} onAtualizar={atualizar} proposta={proposta} registros={registrosDocs.dados} historicoPronto={!registrosDocs.carregando && !registrosDocs.erro && !registrosDocs.cache} />}
+      {aba === 'progressao' && <TabProgressao filtroInicial={filtroVolume} mesoId={id} alunoId={alunoId} meso={meso} onAtualizar={atualizar} proposta={proposta} registros={registrosDocs.dados} historicoPronto={!registrosDocs.carregando && !registrosDocs.erro && !registrosDocs.cache} />}
       {aba === 'metodos' && <TabMetodos meso={meso} registros={registrosDocs.dados} onAtualizar={atualizar} />}
         </m.div>
       </AnimatePresence>

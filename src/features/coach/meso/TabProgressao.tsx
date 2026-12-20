@@ -1,5 +1,6 @@
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import type { PropostaFisio } from '../../fisio/propostaEditor'
+import { semanaAtual } from '../../../lib/treino'
 import { acimaDoLimite, fmtMin } from '../../../lib/tempo'
 import { alvoDosTreinos, isometrico, LIMITE_ISOMETRIA_S, linhaIsometrica, OPCOES_ISOMETRIA_S, progressaoIsometrica, analisarProgressao, personalizadosIgnorados, prescreverSessao, preencherSemanas, aplicarNaBase, mesosIguais, removerDaReceita, cortesDeTempo, linhasDaTrava } from '../../../engine'
 import type { AlvoVolume, CortesDeTempo, Meso, OpReceita, TipoPolimento } from '../../../engine'
@@ -16,12 +17,14 @@ import { useLista } from '../../../lib/hooks'
 import { docParaMesoSeguro, type MesoSalvo } from '../../../lib/conversores'
 import type { RegistroEvolucao } from '../../../lib/evolucao'
 import GraficoVolume from './GraficoVolume'
-import GraficoVolumeHistorico from './GraficoVolumeHistorico'
+import AnaliseVolume from './AnaliseVolume'
+import { alvosVolume, type FiltroVolume } from './filtrosVolume'
 import { blocosHistorico, escopoAjuste, mudancasPrevia, nomeTreinos, resumo, tambemMuda } from './resumoVolume'
 import { Botao, campoBase, Cartao, CampoNumero } from '../../../ui'
 import { gravarPropria, linhasDoPadrao } from './progressaoPropria'
 import { Chave } from '../../conta/ChavesAvisos'
 
+type Onde = 'todos' | 'treinos' | 'exercicio' | 'fisio' | 'filtro'
 type Modo = 'prog' | 'red' | 'pol'
 
 const fmt = (n: number) => n.toFixed(1).replace('.', ',')
@@ -33,7 +36,14 @@ const TIPOS_POL: Record<TipoPolimento, [string, string]> = {
   linear: ['Linear', 'Cai o mesmo tanto a cada semana até chegar ao total.'],
 }
 
-export default function TabProgressao({ mesoId, alunoId, meso, onAtualizar, proposta = null, registros, historicoPronto }: { mesoId: string; alunoId: string; meso: Meso; onAtualizar: (patch: Partial<Meso>) => void; proposta?: PropostaFisio | null; registros: RegistroDoc[]; historicoPronto: boolean }) {
+export default function TabProgressao({ filtroInicial, mesoId, alunoId, meso, onAtualizar, proposta = null, registros, historicoPronto }: { filtroInicial?: FiltroVolume | null; mesoId: string; alunoId: string; meso: Meso; onAtualizar: (patch: Partial<Meso>) => void; proposta?: PropostaFisio | null; registros: RegistroDoc[]; historicoPronto: boolean }) {
+  const [filtro, setFiltro] = useState(filtroInicial)
+  const [onde, setOnde] = useState<Onde>(proposta ? 'fisio' : filtro ? 'filtro' : 'todos')
+  const ajustar = (f: FiltroVolume) => {
+    setFiltro(f)
+    setOnde('filtro')
+    document.getElementById('ajuste-volume')?.scrollIntoView({ block: 'start' })
+  }
   const padrao = meso.progressao.padrao ?? meso.progressao.auxiliares
   const proprias = meso.progressaoExercicio ?? {}
   const setPadrao = (l: (number | null)[][]) => onAtualizar({ progressao: { ...meso.progressao, padrao: l } })
@@ -60,8 +70,10 @@ export default function TabProgressao({ mesoId, alunoId, meso, onAtualizar, prop
 
   return (
     <div className="space-y-4">
-      <AjustarVolume meso={meso} onAtualizar={onAtualizar} proposta={proposta} registros={registros} historicoPronto={historicoPronto} />
-      <HistoricoDoAluno mesoId={mesoId} alunoId={alunoId} meso={meso} />
+      <div id="ajuste-volume" className="scroll-mt-16">
+        <AjustarVolume filtro={filtro} onde={onde} setOnde={setOnde} meso={meso} onAtualizar={onAtualizar} proposta={proposta} registros={registros} historicoPronto={historicoPronto} />
+      </div>
+      <HistoricoDoAluno filtroInicial={filtro} ajustar={ajustar} mesoId={mesoId} alunoId={alunoId} meso={meso} />
       <TabelaProgressao
         titulo="Progressão padrão"
         linhas={padrao}
@@ -123,7 +135,7 @@ export default function TabProgressao({ mesoId, alunoId, meso, onAtualizar, prop
   )
 }
 
-function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto }: { meso: Meso; onAtualizar: (patch: Partial<Meso>) => void; proposta: PropostaFisio | null; registros: RegistroDoc[]; historicoPronto: boolean }) {
+function AjustarVolume({ filtro, onde, setOnde, meso, onAtualizar, proposta, registros, historicoPronto }: { filtro?: FiltroVolume | null; onde: Onde; setOnde: (v: Onde) => void; meso: Meso; onAtualizar: (patch: Partial<Meso>) => void; proposta: PropostaFisio | null; registros: RegistroDoc[]; historicoPronto: boolean }) {
   const [modo, setModo] = useState<Modo>(proposta ? 'pol' : 'prog')
   const [reducao, setReducao] = useState('5')
   const [reducaoPol, setReducaoPol] = useState('40')
@@ -135,10 +147,15 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
   const [minReps, setMinReps] = useState<number | undefined>(undefined)
   const [pctManual, setPctManual] = useState<Record<number, number>>({})
   const [tipoPol, setTipoPol] = useState<TipoPolimento>('degrau')
-  const [de, setDe] = useState('2')
+  const [de, setDe] = useState(() => {
+    const atual = semanaAtual(meso, new Date())
+    return onde === 'filtro' && atual.estado === 'durante' ? String(Math.max(2, Math.min(meso.semanas, atual.semana + 1))) : '2'
+  })
   const [ate, setAte] = useState(String(meso.semanas))
   const [retorno, setRetorno] = useState('2')
-  const [onde, setOnde] = useState<'todos' | 'treinos' | 'exercicio' | 'fisio'>(proposta ? 'fisio' : 'todos')
+  const selecionados = useMemo(() => filtro ? alvosVolume(meso, filtro) : [], [meso, filtro])
+  const rotuloFiltro = filtro?.exercicio || filtro?.grupo
+  const semAlvo = onde === 'filtro' && !selecionados.length
   const [treinosSel, setTreinosSel] = useState<number[]>([1])
   const [treino, setTreino] = useState('1')
   const [slotSel, setSlotSel] = useState('')
@@ -174,7 +191,9 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
 
   // Prévia sempre atual: recalcula quando o meso ou algum parâmetro muda.
   const previa = useMemo(() => {
-    const alvo: AlvoVolume | null = onde === 'fisio' && proposta ? { tipo: 'exercicios', slotIds: proposta.slotIds } : onde === 'todos' ? { tipo: 'todos' } : onde === 'treinos' ? alvoDosTreinos(treinosMarcados) : { tipo: 'exercicio', slotId }
+    const alvo: AlvoVolume | null = onde === 'filtro'
+      ? selecionados.length ? { tipo: 'exercicios', slotIds: selecionados.map(s => s.slotId) } : null
+      : onde === 'fisio' && proposta ? { tipo: 'exercicios', slotIds: proposta.slotIds } : onde === 'todos' ? { tipo: 'todos' } : onde === 'treinos' ? alvoDosTreinos(treinosMarcados) : { tipo: 'exercicio', slotId }
     if (!alvo) {
       // Seleção de treinos vazia: nada a aplicar (a prévia mostra o meso como está).
       const atual = resumo(meso)
@@ -196,7 +215,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
     const fonte = modo === 'pol' && historicoPronto ? historico.meso : undefined
     const depois = resumo(novo, fonte)
     return { antes: resumo(meso, fonte), depois, novo, ignorados: modo === 'pol' ? 0 : personalizadosIgnorados(meso, alvo, linhasDaTrava(meso)), pol: pol?.linhas ?? [], igual: mesosIguais(novo, meso), polSai: modo === 'pol' ? 0 : Object.keys(meso.polimentos ?? {}).length - Object.keys(novo.polimentos ?? {}).length, analise: analisarProgressao(depois.map((x) => x.mov)), mudam: mudancasPrevia(meso, novo), cortes }
-  }, [meso, modo, limiteTrava, pctSemana, reducao, reducaoPol, pausas, semPol, tipoPol, de, ate, retorno, onde, treinosMarcados, slotId, proposta, degraus, folga, historico, historicoPronto, hoje, pctManual, minSeries, minReps])
+  }, [meso, selecionados, modo, limiteTrava, pctSemana, reducao, reducaoPol, pausas, semPol, tipoPol, de, ate, retorno, onde, treinosMarcados, slotId, proposta, degraus, folga, historico, historicoPronto, hoje, pctManual, minSeries, minReps])
 
   // Chips de semana (como o seletor de séries do drop set): um clique liga/desliga.
   const alternar = (lista: number[], w: number) => (lista.includes(w) ? lista.filter((x) => x !== w) : [...lista, w].sort((a, b) => a - b))
@@ -223,12 +242,14 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
   }
 
   // Uma linha antes de aplicar: quais semanas, onde e a partir de qual semana.
-  const ondeAlvo = onde === 'fisio' && proposta
+  const ondeAlvo = onde === 'filtro' ? `${rotuloFiltro} · ${selecionados.length} na divisão`
+    : onde === 'fisio' && proposta
     ? `${proposta.slotIds.length} ${proposta.slotIds.length === 1 ? 'exercício' : 'exercícios'} da proposta Físio`
     : onde === 'todos' ? 'todos os treinos' : onde === 'treinos' ? `só ${treinosMarcados.length === 1 ? 'o ' : ''}${nomeTreinos(treinosMarcados)}` : `só ${slots.find((x) => x.slotId === slotId)?.nome ?? 'o exercício'} (T${treino})`
   // Substituir a receita pode devolver ao normal exercícios fora do alvo (polimento de outros): a linha diz quais.
   const tambem = onde === 'todos' ? '' : tambemMuda(previa.mudam.exercicios, (e) =>
-    onde === 'fisio' && proposta ? proposta.slotIds.includes(e.slotId) : onde === 'treinos' ? treinosMarcados.includes(e.treino) : e.slotId === slotId)
+    onde === 'filtro' ? selecionados.some(s => s.slotId === e.slotId)
+    : onde === 'fisio' && proposta ? proposta.slotIds.includes(e.slotId) : onde === 'treinos' ? treinosMarcados.includes(e.treino) : e.slotId === slotId)
   const ondeTexto = tambem ? `${ondeAlvo} · ${tambem}` : ondeAlvo
   // Semanas da linha = as que a prévia de fato muda (inclui o ajuste anterior que sai ao substituir a receita).
   const escopo = escopoAjuste(
@@ -248,7 +269,10 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
   return (
     <Cartao>
       <h3 className="mb-2 font-semibold">Ajustar volume</h3>
-      {proposta && <p className="mb-3 rounded-xl border border-violet-500 bg-violet-950 p-3 text-sm text-violet-100">Proposta Físio: {proposta.motivo} Exercícios: {proposta.nomes.join(', ')}. Revise a prévia e toque em Aplicar alterações. Nada muda sem você aplicar.</p>}
+      {onde === 'filtro' && <p className="mb-3 text-sm text-marca-300" role="status">
+        <strong>{rotuloFiltro}</strong> · {selecionados.length ? filtro?.exercicio ? `${selecionados.length} na divisão` : selecionados.map(s => s.nome).join(' · ') : 'Sem exercício na divisão.'}
+      </p>}
+      {proposta && onde === 'fisio' && <p className="mb-3 rounded-xl border border-violet-500 bg-violet-950 p-3 text-sm text-violet-100">Proposta Físio: {proposta.motivo} Exercícios: {proposta.nomes.join(', ')}. Revise a prévia e toque em Aplicar alterações. Nada muda sem você aplicar.</p>}
       <div className="grid grid-cols-2 gap-3">
         <label className={`${rot} col-span-2`}>
           Modo
@@ -362,6 +386,7 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
             <option value="todos">Todos os exercícios</option>
             <option value="treinos">Escolher treinos</option>
             <option value="exercicio">Um exercício</option>
+            {filtro && <option value="filtro">Do gráfico · {rotuloFiltro}</option>}
             {proposta && <option value="fisio">Exercícios da proposta Físio</option>}
           </select>
         </label>
@@ -449,10 +474,10 @@ function AjustarVolume({ meso, onAtualizar, proposta, registros, historicoPronto
       {previa.cortes && limiteTrava != null && <CortesTempo cortes={previa.cortes} limite={limiteTrava} />}
       {previa.ignorados > 0 && <p className="mt-3 text-xs text-slate-400">{previa.ignorados} {previa.ignorados === 1 ? 'exercício personalizado não foi alterado' : 'exercícios personalizados não foram alterados'}.</p>}
       <p className={`mt-3 text-sm ${semTreino ? 'text-amber-200' : previa.igual ? 'text-slate-400' : ''}`} data-testid="escopo-ajuste" aria-live="polite">
-        {semTreino ? 'Marque ao menos um treino para aplicar.' : previa.igual ? 'Nada muda com essas opções.' : escopo}
+        {semAlvo ? 'Selecione outro alvo no gráfico.' : semTreino ? 'Marque ao menos um treino para aplicar.' : previa.igual ? 'Nada muda com essas opções.' : escopo}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Botao tipo="primario" disabled={semTreino || previa.igual || (modo !== 'pol' && !historicoPronto && Object.keys(meso.polimentos ?? {}).length > 0)} onClick={aplicar}>
+        <Botao tipo="primario" disabled={semAlvo || semTreino || previa.igual || (modo !== 'pol' && !historicoPronto && Object.keys(meso.polimentos ?? {}).length > 0)} onClick={aplicar}>
           Aplicar alterações
         </Botao>
         {modo !== 'pol' && (meso.receita?.ops.length ?? 0) > 0 && (
@@ -660,11 +685,16 @@ function PreencherRapido({ semanas, iso, onAplicar }: { semanas: number; iso?: b
 }
 
 // Mesos anteriores do aluno + o rascunho deste (tracejado), para ver de onde a progressão parte.
-function HistoricoDoAluno({ mesoId, alunoId, meso }: { mesoId: string; alunoId: string; meso: Meso }) {
+function HistoricoDoAluno({ filtroInicial, ajustar, mesoId, alunoId, meso }: { filtroInicial?: FiltroVolume | null; ajustar: (f: FiltroVolume) => void; mesoId: string; alunoId: string; meso: Meso }) {
   const mesosL = useLista<MesoSalvo & { id: string }>(useMemo(() => query(collection(db, 'mesos'), where('alunoId', '==', alunoId || '-')), [alunoId]))
   const regsL = useLista<RegistroEvolucao>(useMemo(() => query(collection(db, 'registros'), where('alunoId', '==', alunoId || '-')), [alunoId]))
   const mesos = useMemo(() => mesosL.dados.flatMap((d) => { const m = docParaMesoSeguro(d); return m ? [{ id: d.id, meso: m, nome: d.nome }] : [] }), [mesosL.dados])
   const blocos = useMemo(() => blocosHistorico(mesos, regsL.dados, { id: mesoId, meso }), [mesos, regsL.dados, mesoId, meso])
-  if (!alunoId || blocos.length < 2) return null
-  return <Cartao><GraficoVolumeHistorico blocos={blocos} /></Cartao>
+  const rascunho = useMemo(() => ({ id: mesoId, meso }), [mesoId, meso])
+  if (!alunoId) return null
+  if (mesosL.erro || regsL.erro) return <p role="alert">Não foi possível carregar o histórico.</p>
+  if (mesosL.carregando || regsL.carregando) return <p>Carregando histórico…</p>
+  if (!blocos.length) return null
+  return <AnaliseVolume uid={alunoId} mesos={mesos} registros={regsL.dados} blocos={blocos} alvo={rascunho}
+    rascunho={rascunho} filtroInicial={filtroInicial} ajustar={ajustar} />
 }

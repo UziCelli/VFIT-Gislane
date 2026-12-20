@@ -17,6 +17,7 @@ export default function SugestaoCarga({
   nome,
   resultado,
   dica,
+  automatica,
   n,
   dois,
   alvo,
@@ -27,6 +28,7 @@ export default function SugestaoCarga({
   unidade?: Unidade // #450: a dica é gravada em kg; o coach vê e digita em lb se escolheu
   nome: string
   resultado: SugestaoDoExercicio | null // null: sem treino anotado para comparar (ou exercício sem sugestão)
+  automatica: DicaCarga | null
   dica: DicaCarga | null // já gravada para o aluno
   n: number // séries do exercício nesta semana
   dois: boolean // kg em cada lado
@@ -36,7 +38,7 @@ export default function SugestaoCarga({
 }) {
   const [ajustando, setAjustando] = useState(false)
   const sugerida = resultado ? dicaDaSugestao(resultado.sugestao, resultado.base, n, alvo) : null
-  if (!sugerida && !dica) return null
+  if (!sugerida && !dica && !automatica) return null
   const s = resultado?.sugestao
   const texto = s ? (s.tipo === 'subir' ? s.texto : `Manter · ${s.texto}`) : null
   // Campos do ajuste: partem da dica gravada; sem ela, da sugestão. Cada mudança grava a dica inteira.
@@ -50,6 +52,9 @@ export default function SugestaoCarga({
 
   return (
     <div data-sugestao-carga className="mt-2 rounded-lg bg-slate-950/40 p-2">
+      {automatica && !dica && <p className="mb-1 text-sm font-semibold text-marca-300">
+        Algoritmo sugeriu {kgDaDica(automatica.kg, dois, unidade)}. Sua dica substitui esta.
+      </p>}
       {texto && (
         <p className="text-xs text-slate-300">
           <span className="font-semibold text-slate-100">Sugestão: </span>

@@ -66,6 +66,7 @@ for (const pedido of (await db.collection('exclusoes').get()).docs) {
     ...(await refsDe('registros', 'alunoId', uid)),
     ...(await refsDe('relatorios', 'alunoId', uid)),
     ...(await refsDe('mesos', 'alunoId', uid)),
+    ...(await refsDe('notasVolume', 'alunoId', uid)),
     ...(await refsDe('cardios', 'alunoId', uid)),
     ...(await refsDe('feedbacks', 'alunoId', uid)),
     ...(await refsDe('reports', 'autorId', uid)), // reports do beta (prints da tela do aluno)

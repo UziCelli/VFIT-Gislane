@@ -47,6 +47,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore'
+import type { FocoCarga } from './focoCarga'
 import { continuarDoPico, type DicaCarga, type Meso, type SessaoEditada } from '../engine'
 import { temAulas, type DadosPlano, type TipoPlano } from './planos'
 import { DIAS_COROA, fimDoDiaSaoPaulo, hojeMaisDias, proximoVencimento, type Usuario } from './acesso'
@@ -350,7 +351,7 @@ export async function darAcessoAoApp(idPresencial: string, a: { email: string; p
     ...(p.alturaCm != null ? { alturaCm: p.alturaCm } : {}),
     criadoEm: p.criadoEm ?? serverTimestamp(),
   })
-  for (const col of ['mesos', 'registros', 'relatorios', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'midias']) {
+  for (const col of ['mesos', 'registros', 'relatorios', 'notasVolume', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'midias']) {
     // Do servidor (nunca do cache): offline dá erro antes de apagar o perfil antigo.
     const docs = (await getDocsFromServer(query(collection(db, col), where('alunoId', '==', idPresencial)))).docs
     // As regras do relatório, da avaliação e da anamnese exigem atualizadoEm da hora do servidor; registros não (atualizadoEm deles é a janela de 14 dias).
@@ -453,11 +454,21 @@ export const salvarSessaoEditada = (mesoId: string, s: SessaoEditada) =>
 export const voltarAoPlanejado = (mesoId: string, semana: number, treino: number) =>
   updateDoc(doc(db, 'mesos', mesoId), new FieldPath('sessoes', `${semana}-${treino}`), deleteField(), new FieldPath('prescricoesRegistradas', `${semana}-${treino}`), null)
 
+// Diário privado da decisão. Cada nota guarda o recorte visto, inclusive quando o meso mudar.
+export const anotarVolume = (alunoId: string, recorte: string, texto: string) =>
+  addDoc(collection(db, 'notasVolume'), { alunoId, recorte, texto, em: serverTimestamp() })
+export const apagarNotaVolume = (id: string) => deleteDoc(doc(db, 'notasVolume', id))
+
+export const salvarFocoCarga = (id: string, semana: number, foco: FocoCarga | null) =>
+  updateDoc(doc(db, 'mesos', id), new FieldPath('focosCarga', `w${semana}`), foco ?? deleteField())
+
 // Dica de carga do coach para o aluno (#425): só o campo dicasCarga.<semana-treino>.<slotId>, nunca o meso inteiro
 // (offline fica na fila; o editor do meso e o conector não o apagam, ver mesoParaDoc). null tira a dica.
 // Nunca grava registro: a carga é do aluno (o campo dele continua em branco).
 export const salvarDicaCarga = (mesoId: string, semana: number, treino: number, slotId: string, dica: DicaCarga | null) =>
-  updateDoc(doc(db, 'mesos', mesoId), new FieldPath('dicasCarga', `${semana}-${treino}`, slotId), dica ? { kg: dica.kg, aceitou: dica.aceitou, exercicio: dica.exercicio, maquina: dica.maquina, doisLados: dica.doisLados } : deleteField())
+  updateDoc(doc(db, 'mesos', mesoId), new FieldPath('dicasCarga', `${semana}-${treino}`, slotId), dica ? { kg: dica.kg, aceitou: dica.aceitou, exercicio: dica.exercicio, maquina: dica.maquina, doisLados: dica.doisLados } : deleteField(),
+    // Tirar uma dica manual depois não ressuscita a sugestão automática anterior.
+    new FieldPath('focosCarga', `w${semana}`, 'treinos', `t${treino}`, slotId), deleteField())
     .catch((e) => {
       registrarErro('gravacao', `dicaCarga: ${e?.code ?? e}`, e)
       throw e
@@ -487,7 +498,7 @@ export async function excluirMeso(mesoId: string) {
 export async function apagarAluno(uid: string) {
   await getDocFromServer(doc(db, 'usuarios', uid)) // offline: erro na hora (senão o pedido ficaria na fila e a tela esperando)
   await setDoc(doc(db, 'exclusoes', uid), { em: serverTimestamp() })
-  for (const col of ['registros', 'relatorios', 'mesos', 'cardios', 'feedbacks', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'remarcacoes', 'agendamentosAvaliacao', 'desmarcacoes', 'reposicoes']) {
+  for (const col of ['registros', 'relatorios', 'mesos', 'cardios', 'notasVolume', 'feedbacks', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'remarcacoes', 'agendamentosAvaliacao', 'desmarcacoes', 'reposicoes']) {
     const docs = (await getDocsFromServer(query(collection(db, col), where('alunoId', '==', uid)))).docs
     for (let i = 0; i < docs.length; i += 400) {
       const b = writeBatch(db)

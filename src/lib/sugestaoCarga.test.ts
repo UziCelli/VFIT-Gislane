@@ -101,3 +101,17 @@ describe('sugestaoDoExercicio', () => {
     expect(r?.sugestao).toMatchObject({ tipo: 'manter', motivo: 'passoGrande' })
   })
 })
+
+describe('prioridade do coach no algoritmo', () => {
+  const carga = { '2-1': { a: [100, 100, 100] } }
+  const reps = { '2-1': { a: [12, 12, 12] } }
+  const consulta = { semana: 3, treino: 1, pos: 1, mesoId: 'm1', checkins: tres, foco: true }
+  it('reserva a folga para uma meta maior e exige séries completas', () => {
+    const linhas = [prog[0], prog[1], [12, 12, 12], prog[3]]
+    const m = mesoBase([supino], { progressao: { principais: linhas, auxiliares: linhas } })
+    const atual = fonte(m, carga, reps)
+    expect(sugestaoDoExercicio({ ...consulta, atual })?.sugestao.tipo).toBe('manter')
+    expect(sugestaoDoExercicio({ ...consulta, atual, foco: false })?.sugestao.tipo).toBe('subir')
+    expect(sugestaoDoExercicio({ ...consulta, atual: fonte(m, { '2-1': { a: [100] } }, reps) })).toBeNull()
+  })
+})

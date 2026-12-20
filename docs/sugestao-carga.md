@@ -71,14 +71,15 @@ Código: `src/lib/sugestaoCarga.ts` (`ultimoTreinoDoExercicio`, `sugestaoDoExerc
 - **Aluno**: vê "Coach sugeriu X kg" (ou "S1 X · S2 Y kg"; "em cada lado" em 2 lados) acima da linha "Cargas em cinza".
   **O campo de carga continua em branco** e o registro só guarda o que o aluno digitou ou escolheu.
 
-## Calculadora de carga do aluno (#426, Fase 3)
+## Calculadora de carga (#426, Fase 3)
 
-Botão **Calcular carga** no cartão do exercício (treino do aluno e presencial), na linha do "Senti dor", com o mesmo estilo e área de toque (#441). **Só
-estimativa**: não grava, não preenche o campo de carga nem a dica. Código: `src/lib/calculadoraCarga.ts`,
+O botão **Calcular carga** fica temporariamente só no presencial do coach, ao lado de "Senti dor".
+A prévia acompanha a tela do aluno. Simular não grava nada. "Usar essa carga" preenche a próxima série livre.
+Código: `src/lib/calculadoraCarga.ts`,
 `src/engine/anilhas.ts`, `src/data/fatoresImplemento.ts`, tela `src/features/aluno/CalculadoraCarga.tsx`.
 
 - **Referência**: abre com a 1ª série já anotada hoje (reps feitas, ou as prescritas); sem isso, vazio. A carga cinza
-  não entra: `estimada` vale para o exercício inteiro e a S1 pode ter ficado com as reps de outro dia. O aluno muda à vontade (fica só na janela).
+  não entra: `estimada` vale para o exercício inteiro e a S1 pode ter ficado com as reps de outro dia. O coach muda à vontade (fica só na janela).
 - **Outras reps**: tabela de RM (`cargaEquivalente`): base até 15 reps, alvo até 20; fora disso, "fora da faixa".
   Resultado no degrau das setas ▲▼ do exercício.
 - **Trocar implemento**: outras variações do mesmo `movimento` do catálogo. Só a tabela validada pelo Celli

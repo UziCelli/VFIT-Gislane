@@ -2,13 +2,12 @@ import '../../aluno/treino.css'
 import { Fragment } from 'react'
 import { isometrico, mecanicasDoExercicio, metodosDaSessao, prescreverSessao, type Meso, type Metodo } from '../../../engine'
 import { COR_METODO, metodoDoRotulo } from '../../../data/metodos'
-import { IcCalculadora, IcCheck, IcFisio, IcInfo, IcPlay, IcSino, IcVoltar } from '../../../icones'
+import { IcCheck, IcFisio, IcInfo, IcPlay, IcSino, IcVoltar } from '../../../icones'
 import { acimaDoLimite, fmtMin } from '../../../lib/tempo'
 import { ordemExibicao } from '../../../lib/exibicaoTreino'
 import { seriesDoRotulo } from '../../../lib/metodoSeries'
 import { doisLados } from '../../../lib/lados'
 import { corpoEhCarga } from '../../../lib/pesoCorporal'
-import { calculadoraCabe } from '../../../lib/calculadoraCarga'
 import { Chave } from '../../conta/ChavesAvisos'
 import { classesBotao } from '../../../ui'
 import { fmtData } from '../semana/format'
@@ -137,7 +136,6 @@ export default function PreviaAluno({ meso, semana, treino }: { meso: Meso; sema
                     )}
                     <div className="ml-auto flex shrink-0 items-center gap-1.5">
                       <button type="button" tabIndex={-1} aria-label="Senti dor" className={classesBotao('fantasma', 'md', 'inline-flex min-w-11 items-center justify-center !border !border-amber-400 !px-0 !text-amber-300')}><IcFisio className="size-5" /></button>
-                      {calculadoraCabe(e.slot, { isometrico: iso, corpo: corpoEhCarga(e.slot.nome) ? 1 : 0 }) && <button type="button" tabIndex={-1} aria-label="Calcular carga" className={classesBotao('primario', 'md', 'inline-flex min-w-11 items-center justify-center !px-0')}><IcCalculadora className="size-5" /></button>}
                       <button type="button" tabIndex={-1} aria-label="Som do cronômetro" className={classesBotao('secundario', 'md', 'inline-flex min-w-11 items-center justify-center')}><IcSino className="size-5" /></button>
                     </div>
                   </div>

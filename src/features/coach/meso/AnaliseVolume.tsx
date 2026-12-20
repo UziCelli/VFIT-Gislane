@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { versaoProprios } from '../../../lib/catalogoProprio'
 import type { MesoEvolucao, RegistroEvolucao } from '../../../lib/evolucao'
 import { Botao, campoBase, Cartao, classesOpcao } from '../../../ui'
-import { alvosVolume, filtroDaSemana, inicial, opcoesVolume, periodosVolume, type FiltroVolume } from './filtrosVolume'
+import { alvosVolume, filtroDaSemana, inicial, opcoesVolume, periodosVolume, periodosPersonalizados, type FiltroVolume } from './filtrosVolume'
 import GraficoVolumeHistorico from './GraficoVolumeHistorico'
 import NotasVolume from './NotasVolume'
 import { blocosHistorico, type BlocoHistorico } from './resumoVolume'
@@ -24,6 +24,9 @@ export default function AnaliseVolume({ uid, mesos, registros, blocos, alvo, ras
   carga?: (f: FiltroVolume) => ReactNode
 }) {
   const [f, setFiltro] = useState(filtroInicial ?? inicial)
+  const [personalizado, setPersonalizado] = useState(!!filtroInicial?.personalizado)
+  const [inicio, setInicio] = useState(filtroInicial?.personalizado?.inicio ?? '')
+  const [dataFim, setDataFim] = useState(filtroInicial?.personalizado?.fim ?? '')
   const [notas, setNotas] = useState(false)
   const versao = versaoProprios()
   const { opcoes, gravados } = useMemo(() => opcoesVolume(mesos.map(m => m.id === rascunho?.id ? rascunho : m), registros), [mesos, registros, rascunho, versao])
@@ -38,7 +41,10 @@ export default function AnaliseVolume({ uid, mesos, registros, blocos, alvo, ras
   }, [blocos, mesos, registros, rascunho, gravados, f.grupo, f.exercicio, f.aparelho])
   const semanas = blocos.flatMap(b => b.feito)
   const fim = semanas.map(v => v != null).lastIndexOf(true) + 1
-  const { atual, anterior, pct, grafico } = periodosVolume(filtrados, fim ? f.semanas : 0, fim)
+  const recorteDatas = useMemo(() => personalizado ? periodosPersonalizados(mesos, registros, rascunho, filtroDaSemana(f, gravados), inicio, dataFim) : null, [personalizado, mesos, registros, rascunho, gravados, f.grupo, f.exercicio, f.aparelho, inicio, dataFim])
+  const { atual, anterior, pct, grafico: graficoOriginal } = recorteDatas ?? periodosVolume(filtrados, fim ? f.semanas : 0, fim)
+  const grafico = recorteDatas ? graficoOriginal.map(b => ({ ...b, rotulo: blocos[Number(b.rotulo.slice(1)) - 1]?.rotulo ?? b.rotulo })) : graficoOriginal
+  const filtroAtual = personalizado && recorteDatas ? { ...f, personalizado: { inicio, fim: dataFim } } : { ...f, personalizado: undefined }
   const nome = f.exercicio || f.grupo || 'Todos os grupos'
   const aparelho = opcoes.get(f.exercicio)?.aparelhos.get(f.aparelho)
   const recorte = [nome, aparelho, atual.periodo, atual.n ? kg(atual.total) : 'Sem carga'].filter(Boolean).join(' · ')
@@ -72,36 +78,48 @@ export default function AnaliseVolume({ uid, mesos, registros, blocos, alvo, ras
           </select>
         </label>}
       </div>
-      <div role="group" aria-label="Semanas no gráfico" className="grid grid-cols-4 gap-1">
+      <div role="group" aria-label="Semanas no gráfico" className="grid grid-cols-2 gap-1 sm:grid-cols-5">
         {[2, 4, 8, 0].map(n => (
-          <button key={n} type="button" aria-pressed={f.semanas === n} className={classesOpcao(f.semanas === n, 'min-h-11 rounded-lg text-sm')}
-            onClick={() => setFiltro({ ...f, semanas: n })}>{n ? `${n} sem.` : 'Todas'}</button>
+          <button key={n} type="button" aria-pressed={!personalizado && f.semanas === n} className={classesOpcao(!personalizado && f.semanas === n, 'min-h-11 rounded-lg text-sm')}
+            onClick={() => { setPersonalizado(false); setFiltro({ ...f, semanas: n, personalizado: undefined }) }}>{n ? `${n} sem.` : 'Todas'}</button>
         ))}
+        <button type="button" aria-pressed={personalizado} className={classesOpcao(personalizado, 'min-h-11 rounded-lg text-sm')}
+          onClick={() => setPersonalizado(true)}>Personalizado</button>
       </div>
-      <div aria-live="polite">
+      {personalizado && <div className="grid grid-cols-2 gap-2">
+        <label className={apoio}>Data inicial
+          <input type="date" className={campo} value={inicio} onChange={e => setInicio(e.target.value)} />
+        </label>
+        <label className={apoio}>Data final
+          <input type="date" className={campo} value={dataFim} onChange={e => setDataFim(e.target.value)} />
+        </label>
+        {!recorteDatas && <p className="col-span-2 text-xs text-amber-300" role="alert">Informe as duas datas e confira se a data final é igual ou posterior à inicial.</p>}
+      </div>}
+      {(!personalizado || recorteDatas) && <div aria-live="polite">
         <div className="grid grid-cols-2 gap-2">
           <div>
             <p className={apoio}>{atual.periodo}</p>
             <strong className="text-lg">{atual.n ? kg(atual.total) : 'Sem carga'}</strong>
             {pct != null && <span className="ml-2 text-sm font-semibold text-marca-300">{pct > 0 ? '+' : ''}{pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%</span>}
           </div>
-          {f.semanas > 0 && fim > 0 && <div>
+          {(personalizado || (f.semanas > 0 && fim > 0)) && <div>
             <p className={apoio}>{anterior.periodo ? `Antes · ${anterior.periodo}` : 'Período anterior'}</p>
             <p className="text-base font-semibold text-slate-300">{anterior.n ? kg(anterior.total) : 'Sem histórico'}</p>
           </div>}
         </div>
-        <p className={apoio}>{atual.n} de {atual.tamanho} semanas com carga{f.semanas > 0 && fim > 0 && ' · até o último registro'}</p>
-        {f.semanas > 0 && pct == null && <p className={apoio}>Variação disponível com carga nas {2 * f.semanas} semanas.</p>}
-      </div>
-      <GraficoVolumeHistorico blocos={grafico} carga />
+        <p className={apoio}>{personalizado ? `${atual.n} semanas com carga` : `${atual.n} de ${atual.tamanho} semanas com carga`}{!personalizado && f.semanas > 0 && fim > 0 && ' · até o último registro'}</p>
+        {!personalizado && f.semanas > 0 && pct == null && <p className={apoio}>Variação disponível com carga nas {2 * f.semanas} semanas.</p>}
+      </div>}
+      {(!personalizado || recorteDatas) && <GraficoVolumeHistorico blocos={grafico} carga />}
+      {personalizado && recorteDatas && <p className={apoio}>Na aba Reps, a prescrição considera a semana inteira.</p>}
       <p className={apoio}>Inclui séries parciais. Sem reps anotadas, vale a meta. Níveis e isometrias ficam fora dos kg.</p>
       <div className="flex flex-wrap gap-2">
-        {selecionado && <Botao tipo="primario" disabled={!podeAjustar} onClick={() => ajustar(f)}>{rascunho ? 'Usar no ajuste' : 'Ajustar no meso'}</Botao>}
-        <Botao aria-expanded={notas} onClick={() => setNotas(!notas)}>Notas do coach</Botao>
+        {selecionado && <Botao tipo="primario" disabled={!podeAjustar || (personalizado && !recorteDatas)} onClick={() => ajustar(filtroAtual)}>{rascunho ? 'Usar no ajuste' : 'Ajustar no meso'}</Botao>}
+        <Botao disabled={personalizado && !recorteDatas} aria-expanded={notas} onClick={() => setNotas(!notas)}>Notas do coach</Botao>
       </div>
       {selecionado && <p className={apoio}>{podeAjustar ? `Abre a prévia · ${alvo.nome || 'Meso atual'}` : 'Sem exercício correspondente na divisão deste meso.'}</p>}
-      {notas && <NotasVolume key={uid} uid={uid} recorte={recorte.slice(0, 500)} />}
-      {carga?.(f)}
+      {notas && <div hidden={personalizado && !recorteDatas}><NotasVolume key={uid} uid={uid} recorte={recorte.slice(0, 500)} /></div>}
+      {(!personalizado || recorteDatas) && carga?.(filtroAtual)}
     </Cartao>
   )
 }

@@ -1,3 +1,5 @@
+import { diaSP } from '../../../lib/acesso'
+import { blocosHistorico } from './resumoVolume'
 import { nomeAtualizado, resolverExercicio } from '../../../data/catalogo'
 import { isometrico, prescreverSessao, type Meso, type Slot } from '../../../engine'
 import { proprioPorNome } from '../../../lib/catalogoProprio'
@@ -6,7 +8,7 @@ import { aparelhoDoTreino, chaveMaquina } from '../../../lib/maquinas'
 import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
 import type { BlocoHistorico } from './resumoVolume'
 
-export type FiltroVolume = { grupo: string; exercicio: string; aparelho: string; semanas: number }
+export type FiltroVolume = { grupo: string; exercicio: string; aparelho: string; semanas: number; personalizado?: { inicio: string; fim: string } }
 export const inicial: FiltroVolume = { grupo: '', exercicio: '', aparelho: '', semanas: 4 }
 export const grupoMuscular = (nome: string) => resolverExercicio(nome)?.grupo ?? proprioPorNome(nome)?.grupo ?? 'Sem grupo'
 const maquina = (s: Slot) => s.maquina ? chaveMaquina(s.maquina) : ''
@@ -69,6 +71,44 @@ export function periodosVolume(blocos: BlocoHistorico[], semanas: number, fim: n
     const de = Math.max(0, inicio - pos), ate = Math.min(b.kg.length, fimJanela - pos)
     pos += b.kg.length
     return de >= ate ? [] : [{ ...b, primeira: de + 1, kg: b.kg.slice(de, ate), feito: b.feito.slice(de, ate), prescrito: b.prescrito.slice(de, ate) }]
+  })
+  return { atual, anterior, pct, grafico }
+}
+
+// O recorte usa o dia real do registro; não atribui uma data planejada aos registros sem data.
+export function periodosPersonalizados(mesos: MesoEvolucao[], registros: RegistroEvolucao[], rascunho: MesoEvolucao | undefined, incluir: FiltroSemana | undefined, inicio: string, fim: string) {
+  const dia = (s: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null
+    const ms = Date.parse(`${s}T00:00:00Z`)
+    return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === s ? ms / 86400000 : null
+  }
+  const de = dia(inicio), ate = dia(fim)
+  if (de == null || ate == null || de > ate) return null
+  const duracao = ate - de + 1
+  const selecionar = (a: number, b: number) => registros.filter(r => {
+    const t = r.realizadoEm ?? r.inicioEm ?? r.atualizadoEm
+    if (!t) return false
+    const d = diaSP(t.toMillis())
+    return d >= a && d <= b
+  })
+  const formatar = (d: number) => new Date(d * 86400000).toISOString().slice(0, 10).split('-').reverse().join('/')
+  const resumir = (a: number, b: number) => {
+    const regs = selecionar(a, b)
+    const blocos = blocosHistorico(mesos, regs, rascunho, incluir)
+    const semanas = blocos.flatMap(bloco => bloco.kg)
+    const valores = semanas.filter((v): v is number => v != null)
+    return { blocos, total: valores.reduce((s, v) => s + v, 0), n: valores.length, tamanho: semanas.length, periodo: `${formatar(a)} – ${formatar(b)}` }
+  }
+  const atual = resumir(de, ate), anterior = resumir(de - duracao, de - 1)
+  const pct = atual.n && anterior.n && anterior.total > 0 ? (atual.total / anterior.total - 1) * 100 : null
+  // Mostrar somente semanas com registros no intervalo, mantendo semanas intermediárias sem carga.
+  const indices = atual.blocos.flatMap(b => b.feito.map(v => v != null))
+  const primeiro = indices.indexOf(true), ultimo = indices.lastIndexOf(true)
+  let pos = 0
+  const grafico = atual.blocos.flatMap(b => {
+    const a = Math.max(0, primeiro - pos), z = Math.min(b.kg.length, ultimo + 1 - pos)
+    pos += b.kg.length
+    return primeiro < 0 || a >= z ? [] : [{ ...b, primeira: a + 1, kg: b.kg.slice(a, z), feito: b.feito.slice(a, z), prescrito: b.prescrito.slice(a, z) }]
   })
   return { atual, anterior, pct, grafico }
 }

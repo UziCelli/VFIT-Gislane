@@ -6,6 +6,23 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: '2026-12-21-evolucao-volume', // PR #538 (7ef9ade), Publicar 50890439630: VFIT e Gislane
+    data: '2026-12-21',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Volume de carga com filtros e notas',
+        texto: 'Filtre por grupo muscular, exercício ou aparelho e registre notas privadas. Use Ajustar no meso para abrir a prévia. Na sugestão de carga da semana, sua indicação manual tem prioridade.',
+        onde: 'Alunos → abra o aluno → Evolução → Volume de carga.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Sugestão de carga no treino',
+        texto: 'Quando houver uma sugestão do app, ela aparece no treino. A orientação do seu coach tem prioridade. Você continua registrando a carga que realmente usou.',
+      },
+    ],
+  },
+  {
     id: '2026-12-19-link-conector', // #520, PR #521 (d52727f), Publicar 50491896137 + conector 50492010509: VFIT e Gislane
     data: '2026-12-19',
     notas: [

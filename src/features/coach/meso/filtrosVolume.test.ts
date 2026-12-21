@@ -1,7 +1,8 @@
 import type { RegistroEvolucao } from '../../../lib/evolucao'
 import { describe, expect, it } from 'vitest'
+import { Timestamp } from 'firebase/firestore'
 import { aplicarNaBase, prescreverSessao, type Meso } from '../../../engine'
-import { alvosVolume, filtroDaSemana, inicial, opcoesVolume, periodosVolume } from './filtrosVolume'
+import { alvosVolume, filtroDaSemana, inicial, opcoesVolume, periodosPersonalizados, periodosVolume } from './filtrosVolume'
 import { blocosHistorico, prepararHistoricoVolume, prepararPlanoVolume } from './resumoVolume'
 
 const principal = [[10, 10], [10, 10]]
@@ -59,6 +60,35 @@ describe('volume no mesmo gráfico da Evolução e do editor', () => {
       const [a, b] = prescreverSessao(novo, 2, t)!.exercicios
       expect(a.reps.reduce((s, x) => s + x, 0)).toBe(22)
       expect(b.reps).toEqual([10, 10])
+    }
+  })
+})
+
+
+describe('período personalizado do volume', () => {
+  const ciclo = { ...meso, semanas: 4, progressao: { principais: [...principal, ...principal], auxiliares: [...principal, ...principal] } }
+  const ciclos = [{ id: 'm', meso: ciclo }]
+  const registro = (semana: number, treino: number, instante: string, kg: number): RegistroEvolucao => ({
+    mesoId: 'm', semana, treino, realizado: true,
+    realizadoEm: Timestamp.fromDate(new Date(instante)),
+    cargas: { [treino === 1 ? 'a' : 'c']: { s1: kg } },
+  })
+  it('inclui os dois dias inteiros em São Paulo e compara os dias anteriores de igual duração', () => {
+    const dados = [
+      registro(1, 1, '2026-10-08T03:00:00Z', 10), // início do intervalo anterior
+      registro(1, 2, '2026-10-10T02:59:59Z', 10), // fim do intervalo anterior
+      registro(2, 1, '2026-10-10T03:00:00Z', 20), // início do dia 10 em São Paulo
+      registro(2, 2, '2026-10-12T02:59:59Z', 20), // fim do dia 11 em São Paulo
+      registro(3, 1, '2026-10-12T03:00:00Z', 100), // já é dia 12
+    ]
+    const resultado = periodosPersonalizados(prepararHistoricoVolume(ciclos, dados).planos, dados, undefined, undefined, '2026-10-10', '2026-10-11')!
+    expect(resultado.atual.total).toBe(400)
+    expect(resultado.anterior.total).toBe(200)
+    expect(resultado.pct).toBe(100)
+  })
+  it('rejeita datas ausentes, impossíveis ou invertidas', () => {
+    for (const [inicio, fim] of [['', '2026-10-11'], ['2026-02-30', '2026-03-01'], ['2026-10-12', '2026-10-11']]) {
+      expect(periodosPersonalizados(prepararHistoricoVolume(ciclos, []).planos, [], undefined, undefined, inicio, fim)).toBeNull()
     }
   })
 })

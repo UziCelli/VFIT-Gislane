@@ -3829,3 +3829,20 @@ describe('agenda', () => {
     });
   });
 });
+
+it('notas de volume exigem coach com segundo fator, inclusive para ler', async () => {
+  const ref = doc(db('coach'), 'notasVolume/n');
+  const dados = { alunoId: 'ana', texto: 'Reavaliar', recorte: 'M1 S2', em: serverTimestamp() };
+  await assertSucceeds(setDoc(ref, dados));
+  await assertSucceeds(getDoc(ref));
+  for (const conta of [db('ana'), db('bia'), db(), contexto('coach', SEM_FATOR).firestore() as unknown as Firestore]) {
+    const nota = doc(conta, 'notasVolume/n');
+    await assertFails(getDoc(nota));
+    await assertFails(setDoc(doc(conta, 'notasVolume/outra'), dados));
+    await assertFails(deleteDoc(nota));
+  }
+  await assertFails(setDoc(doc(db('coach'), 'notasVolume/l'), { ...dados, texto: 'a'.repeat(501) }));
+  await assertSucceeds(updateDoc(ref, { alunoId: 'bia' }));
+  await assertFails(updateDoc(ref, { texto: 'outro' }));
+  await assertSucceeds(deleteDoc(ref));
+});

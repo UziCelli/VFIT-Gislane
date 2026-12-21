@@ -20,12 +20,15 @@ import { pontosRm, rirMedio, tendenciaRm } from '../../lib/rmEvolucao'
 import { aparelhoDoTreino, slotsDoExercicio } from '../../lib/maquinas'
 import BotaoCompartilhar from './BotaoCompartilhar'
 import MesoSemTreinos from './MesoSemTreinos'
+import AnaliseVolume from '../coach/meso/AnaliseVolume'
+import { prepararAjuste } from '../coach/meso/filtrosVolume'
 import GraficoVolumeHistorico from '../coach/meso/GraficoVolumeHistorico'
-import { blocosHistorico } from '../coach/meso/resumoVolume'
+import { blocosHistorico, prepararHistoricoVolume } from '../coach/meso/resumoVolume'
 import { IcLapis, IcMedalha } from '../../icones'
 import { atalhoEditor } from '../../lib/atalhoEditor'
 import { useCheckins } from '../fisio/useCheckins'
 import { sinaisEvolucao } from '../../lib/sinaisEvolucao'
+import FocoSemana from './FocoSemana'
 import SinaisCoach from './SinaisCoach'
 
 
@@ -69,10 +72,9 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
   const checkins = useCheckins(coach ? uid : null) // só o coach: o aluno não vê os sinais
 
   const mesos = useMemo(() => mesosL.dados.flatMap((d) => { const meso = docParaMesoSeguro(d); return meso ? [{ id: d.id, meso: comPrescricoesRegistradas(meso, regsL.dados.filter((r) => r.mesoId === d.id)), nome: d.nome }] : [] }), [mesosL.dados, regsL.dados])
-  const atual = useMemo(() => mesoAtual(mesosL.dados), [mesosL.dados])
+  const hoje = diaSP(Date.now())
+  const atual = useMemo(() => mesoAtual(mesosL.dados), [mesosL.dados, hoje])
   const mesoId = soMeso ? atual?.doc.id : undefined
-  const agora = new Date()
-  const hoje = diaSP(agora.getTime())
   // Cálculos pesados só quando os dados mudam: antes rodavam a cada render (cada lista que chegava,
   // cada toque) e travavam a entrada da tela no iPhone.
   // `hoje` nas dependências: recalcula quando vira o dia.
@@ -82,11 +84,12 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
   const nomeSel = nomes.includes(exercicio) ? exercicio : (nomes[0] ?? '')
   // Rótulo M1, M2… pela ordem de início de todos os mesos (o mesmo do gráfico "Histórico por semana"), também em "Este meso".
   const ordemMeso = useMemo(() => new Map([...mesos].sort((a, b) => a.meso.inicio.localeCompare(b.meso.inicio)).map((x, i) => [x.id, i])), [mesos])
-  const blocos = useMemo(() => {
-    const todos = blocosHistorico(mesos, regsL.dados)
-    const i = mesoId ? ordemMeso.get(mesoId) : undefined
-    return i == null ? todos : todos.slice(i, i + 1)
-  }, [mesos, regsL.dados, mesoId, ordemMeso])
+  const historicoVolume = useMemo(() => prepararHistoricoVolume(mesos, regsL.dados), [mesos, regsL.dados])
+  const recorteVolume = useMemo(() => mesoId ? { ...historicoVolume, planos: historicoVolume.planos.filter(p => p.id === mesoId) }
+    : historicoVolume, [historicoVolume, mesoId])
+  const rotuloVolume = (mesoId ? ordemMeso.get(mesoId) ?? 0 : 0) + 1
+  const blocosAluno = useMemo(() => coach ? [] : blocosHistorico(recorteVolume).map((b, i) =>
+    ({ ...b, rotulo: `M${i + rotuloVolume}` })), [coach, recorteVolume, rotuloVolume])
   const pontosTodos = useMemo(
     () =>
       (mesoId ? mesos.filter((x) => x.id === mesoId) : [...mesos]) // cópia: o sort não mexe na lista memorizada
@@ -185,6 +188,8 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
       }}
     />
   )
+  if (mesosL.erro || regsL.erro)
+    return <main className={base}>{cabeca(false)}<Centro>Não foi possível carregar a evolução.</Centro></main>
   if (mesosL.carregando || regsL.carregando)
     return (
       <main className={base}>
@@ -378,10 +383,19 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
       {barras}
     </Cartao>
   )
-  const volume = mesos.length > 0 && blocos.length > 0 && (
+  const volume = recorteVolume.planos.length > 0 && (coach ?
+    <AnaliseVolume key={uid + (mesoId ?? '')} uid={uid} historico={recorteVolume} registros={regsL.dados} rotuloInicial={rotuloVolume}
+      alvo={mesos.find(m => m.id === atual?.doc.id)}
+      carga={f => atual && atual.estado.estado !== 'depois' && <FocoSemana key={atual.doc.id} doc={atual.doc} filtro={f}
+        atual={atual.estado.semana} mesos={mesosL.dados} registros={regsL.dados} checkins={checkins.todos}
+        pronto={![mesosL, regsL, checkins].some(l => l.carregando || l.erro || l.cache || l.pendente)} />}
+      ajustar={f => {
+        if (!atual) return
+        prepararAjuste(atual.doc.id, f)
+        ir('/meso/' + atual.doc.id)
+      }} /> :
     <Cartao>
-      {coach && <p className="mb-1 text-xs text-slate-400">{soMeso ? 'Só este meso' : 'Todos os mesos'} · prescrito × feito</p>}
-      <GraficoVolumeHistorico blocos={blocos} />
+      <GraficoVolumeHistorico blocos={blocosAluno} />
     </Cartao>
   )
   const constante = (
@@ -535,10 +549,10 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
         {coach ? (
           <>
             {/* #395: primeiro o que muda a escolha de exercícios e a progressão; números de motivação no fim. */}
+            {it('vol', volume)}
             {it('sinais', sinaisBloco)}
             {it('freq', frequenciaCoach, 'ev-frequencia')}
             {it('ex', porExercicio, 'ev-exercicio')}
-            {it('vol', volume)}
             {it('evo', maioresEvolucoes)}
             {it('const', constante)}
             {it('num', numerosCoach)}

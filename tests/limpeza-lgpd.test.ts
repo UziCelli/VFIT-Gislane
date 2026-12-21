@@ -21,7 +21,7 @@ const rodar = () =>
     stdio: ['ignore', 'pipe', 'pipe'],
   })
 
-const COLECOES = ['usuarios', 'mesos', 'registros', 'relatorios', 'notas', 'fotos', 'ranking', 'cardios', 'feedbacks', 'reports', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'midias', 'logs', 'exclusoes', 'mcpOperacoes', 'agenda', 'remarcacoes', 'pausasParq']
+const COLECOES = ['usuarios', 'mesos', 'registros', 'relatorios', 'notas', 'notasVolume', 'fotos', 'ranking', 'cardios', 'feedbacks', 'reports', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'midias', 'logs', 'exclusoes', 'mcpOperacoes', 'agenda', 'remarcacoes', 'pausasParq']
 const existe = async (p: string) => (await db.doc(p).get()).exists
 const login = async (uid: string) => {
   try { await auth.getUser(uid); return true } catch { return false }
@@ -33,6 +33,7 @@ async function semear(uid: string, papel: string, pedido: boolean) {
   await db.doc(`mesos/m-${uid}`).set({ alunoId: uid, nome: 'Meso' })
   await db.doc(`registros/r-${uid}`).set({ alunoId: uid, cargas: { x: { s1: 10 } } })
   await db.doc(`relatorios/m-${uid}`).set({ alunoId: uid, mesoId: `m-${uid}`, comentario: 'c', liberado: true })
+  await db.doc(`notasVolume/nv-${uid}`).set({ alunoId: uid })
   await db.doc(`notas/${uid}`).set({ texto: 'n' })
   await db.doc(`fotos/${uid}`).set({ img: 'data:image/jpeg;base64,AAAA', atualizadoEm: Timestamp.now() })
   await db.doc(`ranking/${uid}`).set({ nome: uid, xp4: 10 })
@@ -55,7 +56,7 @@ async function semear(uid: string, papel: string, pedido: boolean) {
   if (pedido) await db.doc(`exclusoes/${uid}`).set({ em: Timestamp.now() })
 }
 const tudoDe = async (uid: string) =>
-  [`usuarios/${uid}`, `mesos/m-${uid}`, `registros/r-${uid}`, `relatorios/m-${uid}`, `notas/${uid}`, `fotos/${uid}`, `ranking/${uid}`, `logs/l-${uid}`,
+  [`usuarios/${uid}`, `mesos/m-${uid}`, `registros/r-${uid}`, `relatorios/m-${uid}`, `notas/${uid}`, `notasVolume/nv-${uid}`, `fotos/${uid}`, `ranking/${uid}`, `logs/l-${uid}`,
    `cardios/${uid}_2026-10-01`, `cardios/${uid}_2026-10-02`, `feedbacks/f-${uid}`, `reports/rp-${uid}`, `avaliacoes/av-${uid}`, `avaliacoes/av2-${uid}`, `anamneses/an-${uid}`, `fisioOrientacoes/fi-${uid}`, `fisioDores/fd-${uid}`, `fisioCheckins/fc-${uid}`, `midias/md-${uid}`, `agenda/${uid}`, `remarcacoes/${uid}_2026-12-07_1`, `pausasParq/${uid}`]
 
 beforeEach(async () => {

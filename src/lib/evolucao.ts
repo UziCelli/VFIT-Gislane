@@ -4,7 +4,7 @@ import type { Timestamp } from 'firebase/firestore'
 import { nomeAtualizado } from '../data/catalogo'
 import { comPrescricoesRegistradas } from './prescricaoRegistrada'
 import { aparelhoDoTreino, maquinaUsada } from './maquinas'
-import { isometrico, metricasExercicio, prescreverSessao, repsParaVolume, type Meso, type Registros } from '../engine'
+import { isometrico, metricasExercicio, prescreverSessao, repsParaVolume, type Meso, type Slot, type Registros } from '../engine'
 import { diaSP } from './acesso'
 import { docsParaRegistros, docsParaRegistrosReps, type RegistroDoc } from './conversores'
 
@@ -367,33 +367,58 @@ export function rankingAlunos(
 // Treino concluído conta inteiro (reps anotadas, ou as prescritas onde não houve anotação). Registro parcial
 // (sem Concluir) conta só as séries com carga ou reps anotadas. Isometria fica de fora (é segundo, não rep).
 // Semana sem registro não aparece (o gráfico mostra falha, não zero).
-export function realizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvolucao[]): Map<string, { reps: number; kg: number }> {
-  const out = new Map<string, { reps: number; kg: number }>()
+export type FiltroSemana = (slot: Slot, meso: Meso, semana: number, treino: number, id: string) => boolean
+export function realizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvolucao[], incluir?: FiltroSemana) {
+  return prepararRealizadoPorSemana(mesos, registros)(incluir)
+}
+
+// A leitura da prescrição e das séries é a mesma para qualquer filtro de Volume.
+export function prepararRealizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvolucao[]) {
   const feitos = coletar(mesos, registros)
-  const lidos = new Map<string, { cargas: Registros; reps: Registros; meso: Meso }>()
-  for (const { mesoId, semana, treino, conta } of feitos) {
-    let l = lidos.get(mesoId)
-    if (!l) {
-      const docs = feitos.filter((f) => f.mesoId === mesoId).map((f) => f.doc)
-      const meso = comPrescricoesRegistradas(mesos.find((m) => m.id === mesoId)!.meso, docs)
-      l = { meso, cargas: docsParaRegistros(docs, meso), reps: docsParaRegistrosReps(docs) }
-      lidos.set(mesoId, l)
-    }
-    const k = `${semana}-${treino}`
-    let reps = 0, kg = 0
-    for (const e of prescreverSessao(l.meso, semana, treino)?.exercicios ?? []) {
-      if (isometrico(e.slot)) continue
-      const anotadas = l.reps[k]?.[e.slot.slotId] ?? []
-      const cargas = l.cargas[k]?.[e.slot.slotId] ?? []
-      const efetivas = repsParaVolume(e.reps, anotadas)
-      const series = efetivas.map((_, i) => i).filter((i) => conta || (cargas[i] ?? 0) > 0 || (anotadas[i] ?? 0) > 0)
-      const m = metricasExercicio(series.map((i) => efetivas[i]), series.map((i) => cargas[i] ?? null))
-      reps += m.movimentos
-      kg += m.volume ?? 0
-    }
-    const chave = `${mesoId}-${semana}`
-    const v = out.get(chave) ?? { reps: 0, kg: 0 }
-    out.set(chave, { reps: v.reps + reps, kg: v.kg + kg })
+  const porMeso = new Map<string, RegistroDoc[]>()
+  for (const { mesoId, doc } of feitos) {
+    const docs = porMeso.get(mesoId) ?? []
+    if (!porMeso.has(mesoId)) porMeso.set(mesoId, docs)
+    docs.push(doc)
   }
-  return out
+  const lidos = new Map(mesos.flatMap(({ id, meso: original }) => {
+    const docs = porMeso.get(id)
+    if (!docs) return []
+    const meso = comPrescricoesRegistradas(original, docs)
+    return [[id, { meso, cargas: docsParaRegistros(docs, meso), reps: docsParaRegistrosReps(docs) }] as const]
+  }))
+  const linhas = feitos.map(({ mesoId, semana, treino, conta }) => {
+    const { meso, cargas, reps } = lidos.get(mesoId)!
+    const k = `${semana}-${treino}`
+    const series = (prescreverSessao(meso, semana, treino)?.exercicios ?? []).flatMap(e => {
+      if (isometrico(e.slot)) return []
+      const anotadas = reps[k]?.[e.slot.slotId] ?? []
+      const carga = cargas[k]?.[e.slot.slotId] ?? []
+      const efetivas = repsParaVolume(e.reps, anotadas)
+      const cols = efetivas.map((_, i) => i).filter(i => conta || (carga[i] ?? 0) > 0 || (anotadas[i] ?? 0) > 0)
+      if (!cols.length) return []
+      const m = metricasExercicio(cols.map(i => efetivas[i]), cols.map(i => carga[i] ?? null))
+      const u = maquinaUsada(meso, semana, treino, e.slot.slotId)
+      const maquina = u === 'legado' ? e.slot.maquina : u.maquina
+      return [{ slot: e.slot, reps: m.movimentos, kg: maquina?.unidade === 'nivel' ? 0 : m.volume ?? 0 }]
+    })
+    return { mesoId, meso, semana, treino, series, chave: `${mesoId}-${semana}` }
+  })
+  return (incluir?: FiltroSemana) => {
+    const out = new Map<string, { reps: number; kg: number }>()
+    for (const { mesoId, meso, semana, treino, series, chave } of linhas) {
+      let reps = 0, kg = 0, temSerie = false
+      for (const linha of series) {
+        if (incluir && !incluir(linha.slot, meso, semana, treino, mesoId)) continue
+        temSerie = true
+        reps += linha.reps
+        kg += linha.kg
+      }
+      // Sem filtro, uma semana registrada só com isometria continua presente, com zero reps e kg.
+      if (incluir && !temSerie) continue
+      const v = out.get(chave) ?? { reps: 0, kg: 0 }
+      out.set(chave, { reps: v.reps + reps, kg: v.kg + kg })
+    }
+    return out
+  }
 }

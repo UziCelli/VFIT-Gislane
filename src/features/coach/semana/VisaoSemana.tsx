@@ -6,7 +6,7 @@ import { docParaMeso, docsParaLados, docsParaRegistros, docsParaRegistrosReps, l
 import { diaSP } from '../../../lib/acesso'
 import { msSessao } from '../../../lib/resumo'
 import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
-import { comVolta, diasDaSemana, semanaAbreEm } from '../../../lib/agenda'
+import { comVolta, diasDaSemana, semanaAbreEm, semanaDeVolta } from '../../../lib/agenda'
 import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet, useUsuarioAtual } from '../../../lib/hooks'
 import { ir, trocarRota } from '../../../rota'
@@ -21,6 +21,7 @@ import { maquinaDesconhecida } from '../../../lib/maquinas'
 import { useCheckins } from '../../fisio/useCheckins'
 import { anteriorDe, mesoAnterior } from '../../../lib/fonteAnterior'
 import { sugestaoDoExercicio, type SugestaoDoExercicio } from '../../../lib/sugestaoCarga'
+import { lerFoco } from '../../../lib/focoCarga'
 import { lerDicasCarga } from '../../../lib/dicaCarga'
 
 // Semana do aluno, visão do coach (redesenho de 14/12/2026, regras de hierarquia visual do CODE_STYLE).
@@ -99,6 +100,7 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
 
   const tempos = Object.fromEntries(docsRegistros.map((d) => [`${d.semana}-${d.treino}`, d]))
   const semanaAtual = Math.min(Math.max(1, semana), meso.semanas)
+  const foco = semanaDeVolta(meso, docsRegistros, agora, semanaAtual) ? null : lerFoco(dados.focosCarga, semanaAtual)
   const sessoes = Array.from({ length: meso.frequencia }, (_, i) => prescreverSessao(meso, semanaAtual, i + 1))
     .filter((sessao) => sessao != null)
   const dias = diasDaSemana(meso, semanaAtual)
@@ -184,6 +186,7 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
                   soLeitura={soLeitura}
                   maquinaOculta={maquinaDesconhecida(meso, semanaAtual, treino, tempos[chave])}
                   sugestoes={sugestoes?.[treino]}
+                  foco={foco}
                   dicas={dicas[chave]}
                   unidade={lb ? 'lb' : 'kg'}
                   onRealizado={(v) => marcarRealizado(id, dados.alunoId, semanaAtual, treino, v, !!tempos[chave]?.realizadoEm)}

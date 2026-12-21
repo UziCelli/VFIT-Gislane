@@ -19,7 +19,7 @@ import type { RegistroEvolucao } from '../../../lib/evolucao'
 import GraficoVolume from './GraficoVolume'
 import AnaliseVolume from './AnaliseVolume'
 import { alvosVolume, type FiltroVolume } from './filtrosVolume'
-import { blocosHistorico, escopoAjuste, mudancasPrevia, nomeTreinos, resumo, tambemMuda } from './resumoVolume'
+import { escopoAjuste, prepararHistoricoVolume, prepararPlanoVolume, mudancasPrevia, nomeTreinos, resumo, tambemMuda } from './resumoVolume'
 import { Botao, campoBase, Cartao, CampoNumero } from '../../../ui'
 import { gravarPropria, linhasDoPadrao } from './progressaoPropria'
 import { Chave } from '../../conta/ChavesAvisos'
@@ -689,12 +689,23 @@ function HistoricoDoAluno({ filtroInicial, ajustar, mesoId, alunoId, meso }: { f
   const mesosL = useLista<MesoSalvo & { id: string }>(useMemo(() => query(collection(db, 'mesos'), where('alunoId', '==', alunoId || '-')), [alunoId]))
   const regsL = useLista<RegistroEvolucao>(useMemo(() => query(collection(db, 'registros'), where('alunoId', '==', alunoId || '-')), [alunoId]))
   const mesos = useMemo(() => mesosL.dados.flatMap((d) => { const m = docParaMesoSeguro(d); return m ? [{ id: d.id, meso: m, nome: d.nome }] : [] }), [mesosL.dados])
-  const blocos = useMemo(() => blocosHistorico(mesos, regsL.dados, { id: mesoId, meso }), [mesos, regsL.dados, mesoId, meso])
-  const rascunho = useMemo(() => ({ id: mesoId, meso }), [mesoId, meso])
+  const salvo = useMemo(() => prepararHistoricoVolume(mesos, regsL.dados), [mesos, regsL.dados])
+  const regsMeso = useMemo(() => regsL.dados.filter(r => r.mesoId === mesoId), [regsL.dados, mesoId])
+  // Agenda e receita não entram na leitura de exercícios e séries. Pausas/teto podem alterar métodos no polimento.
+  const plano = useMemo(() => prepararPlanoVolume({ id: mesoId, meso }, regsMeso), [
+    mesoId, regsMeso, meso.inicio, meso.semanas, meso.frequencia, meso.divisao, meso.trocas, meso.adicoes,
+    meso.ordens, meso.sessoes, meso.prescricoesRegistradas, meso.prescricoesAnteriores, meso.progressao,
+    meso.progressaoExercicio, meso.polimentos, meso.metodos, meso.pausaS, meso.pausaPrincipaisS, meso.tempoLimiteMin,
+  ])
+  const historico = useMemo(() => ({
+    ...salvo,
+    planos: salvo.planos.map(p => p.id === mesoId ? plano : p)
+      .sort((a, b) => a.plano.inicio.localeCompare(b.plano.inicio)),
+  }), [salvo, mesoId, plano])
   if (!alunoId) return null
   if (mesosL.erro || regsL.erro) return <p role="alert">Não foi possível carregar o histórico.</p>
   if (mesosL.carregando || regsL.carregando) return <p>Carregando histórico…</p>
-  if (!blocos.length) return null
-  return <AnaliseVolume uid={alunoId} mesos={mesos} registros={regsL.dados} blocos={blocos} alvo={rascunho}
-    rascunho={rascunho} filtroInicial={filtroInicial} ajustar={ajustar} />
+  if (!historico.planos.length) return null
+  return <AnaliseVolume uid={alunoId} historico={historico} registros={regsL.dados} alvo={{ id: mesoId, meso }}
+    rascunho={mesoId} filtroInicial={filtroInicial} ajustar={ajustar} />
 }

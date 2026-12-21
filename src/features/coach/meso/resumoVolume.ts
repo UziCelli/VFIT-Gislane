@@ -1,15 +1,15 @@
 import { isometrico, prescreverSessao, tempoPorSemana } from '../../../engine'
-import type { Meso } from '../../../engine'
-import { realizadoPorSemana, type FiltroSemana, type MesoEvolucao, type RegistroEvolucao } from '../../../lib/evolucao'
+import type { Meso, Slot } from '../../../engine'
+import { prepararRealizadoPorSemana, type FiltroSemana, type MesoEvolucao, type RegistroEvolucao } from '../../../lib/evolucao'
 import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
 
 export type Previa = { mov: number; tempo: number }[]
 
-function movimentosSemana(meso: Meso, semana: number, id = '', incluir?: FiltroSemana) {
+function movimentosSemana(meso: Meso, semana: number) {
   let soma = 0
   for (let t = 1; t <= meso.frequencia; t++)
     for (const e of prescreverSessao(meso, semana, t)?.exercicios ?? [])
-      if (!isometrico(e.slot) && (!incluir || incluir(e.slot, meso, semana, t, id))) soma += e.reps.reduce((a, b) => a + b, 0)
+      if (!isometrico(e.slot)) soma += e.reps.reduce((a, b) => a + b, 0)
   return soma
 }
 
@@ -22,25 +22,48 @@ export function resumo(meso: Meso, historico?: Meso): Previa {
 
 export type BlocoHistorico = { rotulo: string; primeira?: number; prescrito: number[]; feito: (number | null)[]; kg: (number | null)[]; atual?: boolean }
 
-// Um bloco por meso, em ordem de início: reps prescritas (com polimento) e o que foi feito, semana a semana.
-// `atual` troca o meso salvo pelo rascunho do editor (a linha dele sai tracejada).
-export function blocosHistorico(mesos: MesoEvolucao[], registros: RegistroEvolucao[], atual?: { id: string; meso: Meso }, incluir?: FiltroSemana): BlocoHistorico[] {
-  const lista = atual ? mesos.map((m) => (m.id === atual.id ? { ...m, meso: atual.meso } : m)) : mesos
-  const feito = realizadoPorSemana(mesos, registros, incluir)
-  return [...lista]
-    .sort((a, b) => a.meso.inicio.localeCompare(b.meso.inicio))
-    .map((m, i) => {
-      const semanas = Array.from({ length: m.meso.semanas }, (_, w) => feito.get(`${m.id}-${w + 1}`))
-      const plano = comPrescricoesRegistradas(m.meso, registros.filter((r) => r.mesoId === m.id))
-      return {
-        rotulo: `M${i + 1}`,
-        // Sessões já registradas usam a prescrição congelada (a mesma base do "feito"), também no rascunho.
-        prescrito: semanas.map((_, w) => movimentosSemana(plano, w + 1, m.id, incluir)),
-        feito: semanas.map((x) => (x ? x.reps : null)),
-        kg: semanas.map((x) => (x && x.kg > 0 ? x.kg : null)),
-        ...(atual?.id === m.id && { atual: true }),
-      }
-    })
+export function prepararPlanoVolume({ id, meso }: MesoEvolucao, registros: RegistroEvolucao[]) {
+  const plano = comPrescricoesRegistradas(meso, registros)
+  const semanas: { treino: number; slot: Slot; reps: number }[][] = Array.from({ length: plano.semanas }, (_, i) => {
+    const linhas = []
+    for (let treino = 1; treino <= plano.frequencia; treino++)
+      for (const { slot, reps } of prescreverSessao(plano, i + 1, treino)?.exercicios ?? [])
+        if (!isometrico(slot)) linhas.push({ treino, slot, reps: reps.reduce((a, b) => a + b, 0) })
+    return linhas
+  })
+  return { id, plano, semanas }
+}
+
+export type PlanoVolume = ReturnType<typeof prepararPlanoVolume>
+
+export function prepararHistoricoVolume(mesos: MesoEvolucao[], registros: RegistroEvolucao[]) {
+  const porMeso = new Map<string, RegistroEvolucao[]>()
+  for (const r of registros) {
+    const docs = porMeso.get(r.mesoId) ?? []
+    if (!porMeso.has(r.mesoId)) porMeso.set(r.mesoId, docs)
+    docs.push(r)
+  }
+  const planos = mesos.map(m => prepararPlanoVolume(m, porMeso.get(m.id) ?? []))
+    .sort((a, b) => a.plano.inicio.localeCompare(b.plano.inicio))
+  return { planos, realizado: prepararRealizadoPorSemana(mesos, registros) }
+}
+
+// Um bloco por meso, em ordem de início. Filtrar só percorre os valores já calculados.
+export type HistoricoVolume = ReturnType<typeof prepararHistoricoVolume>
+
+export function blocosHistorico({ planos, realizado }: HistoricoVolume, incluir?: FiltroSemana, atual?: string): BlocoHistorico[] {
+  const feito = realizado(incluir)
+  return planos.map(({ id, plano, semanas }, i) => {
+    const valores = semanas.map((_, w) => feito.get(`${id}-${w + 1}`))
+    return {
+      rotulo: `M${i + 1}`,
+      prescrito: semanas.map((linhas, w) => linhas.reduce((s, x) =>
+        s + (!incluir || incluir(x.slot, plano, w + 1, x.treino, id) ? x.reps : 0), 0)),
+      feito: valores.map(x => x?.reps ?? null),
+      kg: valores.map(x => x && x.kg > 0 ? x.kg : null),
+      ...(atual === id && { atual: true }),
+    }
+  })
 }
 
 // Semanas em faixas curtas: [3, 4, 5, 8] -> "S3–S5, S8".

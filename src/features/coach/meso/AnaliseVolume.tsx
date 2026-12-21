@@ -5,20 +5,20 @@ import { Botao, campoBase, Cartao, classesOpcao } from '../../../ui'
 import { alvosVolume, filtroDaSemana, inicial, opcoesVolume, periodosVolume, type FiltroVolume } from './filtrosVolume'
 import GraficoVolumeHistorico from './GraficoVolumeHistorico'
 import NotasVolume from './NotasVolume'
-import { blocosHistorico, type BlocoHistorico } from './resumoVolume'
+import { blocosHistorico, type HistoricoVolume } from './resumoVolume'
 
 const kg = (v: number) => `${Math.round(v).toLocaleString('pt-BR')} kg`
 const campo = `${campoBase} min-h-11 w-full min-w-0 px-2`
 const apoio = 'text-xs text-slate-400'
 const ordenado = (xs: string[]) => xs.sort((a, b) => a.localeCompare(b, 'pt-BR'))
 
-export default function AnaliseVolume({ uid, mesos, registros, blocos, alvo, rascunho, filtroInicial, ajustar, carga }: {
+export default function AnaliseVolume({ uid, historico, registros, alvo, rascunho, rotuloInicial = 1, filtroInicial, ajustar, carga }: {
   uid: string
-  mesos: MesoEvolucao[]
+  historico: HistoricoVolume
   registros: RegistroEvolucao[]
-  blocos: BlocoHistorico[]
   alvo?: MesoEvolucao
-  rascunho?: MesoEvolucao
+  rascunho?: string
+  rotuloInicial?: number
   filtroInicial?: FiltroVolume | null
   ajustar: (f: FiltroVolume) => void
   carga?: (f: FiltroVolume) => ReactNode
@@ -26,16 +26,18 @@ export default function AnaliseVolume({ uid, mesos, registros, blocos, alvo, ras
   const [f, setFiltro] = useState(filtroInicial ?? inicial)
   const [notas, setNotas] = useState(false)
   const versao = versaoProprios()
-  const { opcoes, gravados } = useMemo(() => opcoesVolume(mesos.map(m => m.id === rascunho?.id ? rascunho : m), registros), [mesos, registros, rascunho, versao])
+  const { opcoes, gravados } = useMemo(() => opcoesVolume(historico.planos, registros), [historico.planos, registros, versao])
   const grupos = ordenado([...new Set([...opcoes.values()].map(o => o.grupo))])
   const nomes = ordenado([...opcoes.keys()].filter(n => !f.grupo || opcoes.get(n)?.grupo === f.grupo))
   const maquinas = [...(opcoes.get(f.exercicio)?.aparelhos ?? [])]
+  const { grupo, exercicio, aparelho: ref } = f
+  const blocos = useMemo(() => blocosHistorico(historico, undefined, rascunho)
+    .map((b, i) => ({ ...b, rotulo: `M${i + rotuloInicial}` })), [historico, rascunho, rotuloInicial])
   const filtrados = useMemo(() => {
-    const incluir = filtroDaSemana(f, gravados)
+    const incluir = filtroDaSemana({ grupo, exercicio, aparelho: ref, semanas: 0 }, gravados)
     if (!incluir) return blocos
-    const recorte = blocosHistorico(mesos, registros, rascunho, incluir)
-    return recorte.map((b, i) => ({ ...b, rotulo: blocos[i].rotulo }))
-  }, [blocos, mesos, registros, rascunho, gravados, f.grupo, f.exercicio, f.aparelho])
+    return blocosHistorico(historico, incluir, rascunho).map((b, i) => ({ ...b, rotulo: blocos[i].rotulo }))
+  }, [blocos, historico, rascunho, gravados, grupo, exercicio, ref, versao])
   const semanas = blocos.flatMap(b => b.feito)
   const fim = semanas.map(v => v != null).lastIndexOf(true) + 1
   const { atual, anterior, pct, grafico } = periodosVolume(filtrados, fim ? f.semanas : 0, fim)

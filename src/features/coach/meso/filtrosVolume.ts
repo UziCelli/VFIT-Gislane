@@ -1,10 +1,9 @@
 import { nomeAtualizado, resolverExercicio } from '../../../data/catalogo'
-import { isometrico, prescreverSessao, type Meso, type Slot } from '../../../engine'
+import { isometrico, type Meso, type Slot } from '../../../engine'
 import { proprioPorNome } from '../../../lib/catalogoProprio'
-import type { FiltroSemana, MesoEvolucao, RegistroEvolucao } from '../../../lib/evolucao'
+import type { FiltroSemana, RegistroEvolucao } from '../../../lib/evolucao'
 import { aparelhoDoTreino, chaveMaquina } from '../../../lib/maquinas'
-import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
-import type { BlocoHistorico } from './resumoVolume'
+import type { BlocoHistorico, PlanoVolume } from './resumoVolume'
 
 export type FiltroVolume = { grupo: string; exercicio: string; aparelho: string; semanas: number }
 export const inicial: FiltroVolume = { grupo: '', exercicio: '', aparelho: '', semanas: 4 }
@@ -14,21 +13,19 @@ const aparelho = (slot: Slot, m: Meso, w: number, t: number, gravado: boolean) =
   gravado ? aparelhoDoTreino(m, w, t, slot).aparelho ?? '' : maquina(slot)
 
 // A escala da máquina faz parte da identidade. Uma sessão antiga sem cópia fica separada do plano.
-export function opcoesVolume(mesos: MesoEvolucao[], registros: RegistroEvolucao[]) {
+export function opcoesVolume(planos: PlanoVolume[], registros: RegistroEvolucao[]) {
   const opcoes = new Map<string, { grupo: string; aparelhos: Map<string, string> }>()
   const gravados = new Set(registros.filter(r => r.realizado || r.inicioEm || r.reps || r.cargas).map(r => `${r.mesoId}-${r.semana}-${r.treino}`))
-  for (const { id, meso } of [...mesos].sort((a, b) => a.meso.inicio.localeCompare(b.meso.inicio))) {
-    const m = comPrescricoesRegistradas(meso, registros.filter(r => r.mesoId === id))
-    for (let w = 1; w <= m.semanas; w++) for (let t = 1; t <= m.frequencia; t++) {
-      const gravado = gravados.has(`${id}-${w}-${t}`)
-      for (const { slot } of prescreverSessao(m, w, t)?.exercicios ?? []) {
-        if (isometrico(slot)) continue
+  for (const { id, plano, semanas } of planos) {
+    semanas.forEach((linhas, i) => {
+      for (const { slot, treino } of linhas) {
         const nome = nomeAtualizado(slot.nome)
         if (!opcoes.has(nome)) opcoes.set(nome, { grupo: grupoMuscular(nome), aparelhos: new Map() })
-        const ref = aparelho(slot, m, w, t, gravado)
-        opcoes.get(nome)!.aparelhos.set(ref, (gravado && aparelhoDoTreino(m, w, t, slot).aparelhoNome) || slot.maquina?.nome || 'Sem aparelho definido')
+        const usado = gravados.has(`${id}-${i + 1}-${treino}`) ? aparelhoDoTreino(plano, i + 1, treino, slot) : null
+        const ref = usado ? usado.aparelho ?? '' : maquina(slot)
+        opcoes.get(nome)!.aparelhos.set(ref, usado?.aparelhoNome || slot.maquina?.nome || 'Sem aparelho definido')
       }
-    }
+    })
   }
   return { opcoes, gravados }
 }
@@ -41,7 +38,10 @@ export function corresponde(s: Slot, filtro: FiltroVolume, ref = maquina(s)) {
 
 export function filtroDaSemana(f: FiltroVolume, gravados: Set<string>): FiltroSemana | undefined {
   if (!f.grupo && !f.exercicio) return undefined
-  return (slot, m, w, t, id) => corresponde(slot, f, aparelho(slot, m, w, t, gravados.has(`${id}-${w}-${t}`)))
+  // As séries de Volume já excluem isometria. Só um exercício selecionado precisa resolver aparelho.
+  if (!f.exercicio) return slot => grupoMuscular(slot.nome) === f.grupo
+  return (slot, m, w, t, id) => nomeAtualizado(slot.nome) === f.exercicio &&
+    aparelho(slot, m, w, t, gravados.has(`${id}-${w}-${t}`)) === f.aparelho
 }
 
 export function alvosVolume(m: Meso, f: FiltroVolume) {

@@ -519,6 +519,17 @@ describe('rankingAlunos', () => {
 })
 
 describe('realizadoPorSemana', () => {
+  it('mantém treino só isométrico como treino, sem converter segundos em reps ou kg', () => {
+    const iso = { id: 'iso', alunoId: 'a', meso: meso({ frequencia: 1, divisao: [[slot('p', 'Prancha Frontal Isométrica (cotovelos)')]] }) }
+    const regs: RegistroEvolucao[] = [{ mesoId: 'iso', semana: 12, treino: 1, realizado: true,
+      realizadoEm: ts('2026-10-05T08:00'), reps: { p: { s1: 75 } } }]
+    expect(realizadoPorSemana([iso], regs).get('iso-12')).toEqual({ reps: 0, kg: 0 })
+    expect(realizadoPorSemana([iso], regs, () => true).has('iso-12')).toBe(false)
+    const hist = historicoExercicios([iso], regs)
+    expect(resumoTreino(hist, regs[0])).toMatchObject({ volumeKg: 0, tempoSobTensaoS: 135 })
+    expect(rankingAlunos([{ id: 'a', nome: 'A' }], [iso], regs, agora)[0].feitos4s).toBe(1)
+  })
+
   it('treino concluído conta inteiro; parcial conta só as séries anotadas', () => {
     const r = realizadoPorSemana([m1], [
       feito('m1', 1, 1, '2026-07-21T10:00', carga('A', 50)), // concluído: A e B, 2×10 cada = 40 reps; kg só de A

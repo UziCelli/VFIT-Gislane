@@ -2,7 +2,7 @@ import type { RegistroEvolucao } from '../../../lib/evolucao'
 import { describe, expect, it } from 'vitest'
 import { aplicarNaBase, prescreverSessao, type Meso } from '../../../engine'
 import { alvosVolume, filtroDaSemana, inicial, opcoesVolume, periodosVolume } from './filtrosVolume'
-import { blocosHistorico } from './resumoVolume'
+import { blocosHistorico, prepararHistoricoVolume, prepararPlanoVolume } from './resumoVolume'
 
 const principal = [[10, 10], [10, 10]]
 const meso: Meso = {
@@ -21,12 +21,26 @@ const peito = { ...inicial, grupo: 'Peitorais' }
 
 describe('volume no mesmo gráfico da Evolução e do editor', () => {
   it('filtra também a prescrição, preserva treinos parciais e não soma níveis como kg', () => {
-    const { gravados } = opcoesVolume(mesos, registros)
-    const recorte = (f: typeof inicial) => blocosHistorico(mesos, registros, undefined, filtroDaSemana(f, gravados))[0]
+    const historico = prepararHistoricoVolume(mesos, registros)
+    const { gravados } = opcoesVolume(historico.planos, registros)
+    const recorte = (f: typeof inicial) => blocosHistorico(historico, filtroDaSemana(f, gravados))[0]
     expect(recorte(inicial).kg).toEqual([960, null])
     expect(recorte(peito)).toMatchObject({ prescrito: [40, 40], feito: [32, null], kg: [860, null] })
     expect(recorte({ ...peito, exercicio: 'Supino Reto Barra' }).kg).toEqual([460, null])
     expect(recorte({ ...peito, exercicio: 'Supino Reto Barra', aparelho: 'outra' }).kg).toEqual([null, null])
+  })
+  it('atualiza exercício e aparelho do rascunho mantendo as séries realizadas do plano salvo', () => {
+    const historico = prepararHistoricoVolume(mesos, registros)
+    const maquina = { nome: 'Novo aparelho', ref: 'novo', unidade: 'nivel', tipo: 'maquina', niveis: 10 } as const
+    const rascunho: Meso = { ...meso, adicoes: { '2-1': [{ slotId: 'e', nome: 'Peck Deck', maquina }] } }
+    const planos = [prepararPlanoVolume({ id: 'm', meso: rascunho }, registros)]
+    const { opcoes, gravados } = opcoesVolume(planos, registros)
+    const entrada = opcoes.get('Peck Deck')!
+    expect(entrada.grupo).toBe('Peitorais')
+    expect([...entrada.aparelhos.values()]).toEqual(['Novo aparelho'])
+    const filtro = { ...peito, exercicio: 'Peck Deck', aparelho: [...entrada.aparelhos.keys()][0] }
+    expect(blocosHistorico({ ...historico, planos }, filtroDaSemana(filtro, gravados), 'm')[0])
+      .toMatchObject({ prescrito: [0, 20], feito: [null, null], kg: [null, null], atual: true })
   })
   it('mantém a numeração e compara intervalos adjacentes sem inventar zeros', () => {
     const bloco = (rotulo: string, kg: (number | null)[]) => ({ rotulo, kg, feito: kg, prescrito: kg.map(() => 10) })

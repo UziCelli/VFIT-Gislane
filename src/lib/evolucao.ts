@@ -6,7 +6,7 @@ import { comPrescricoesRegistradas } from './prescricaoRegistrada'
 import { aparelhoDoTreino, chaveMaquina, maquinaUsada } from './maquinas'
 import { volumeNoAparelho } from '../engine/aparelho'
 import { doisLados, lerCelula } from './lados'
-import { isometrico, metricasExercicio, prescreverSessao, repsParaVolume, type Meso, type Slot, type Registros } from '../engine'
+import { isometrico, metodosDaSessao, metricasExercicio, partesDoExercicio, prescreverSessao, repsParaVolume, type Meso, type Slot, type Registros } from '../engine'
 import { diaSP } from './acesso'
 import { docsParaLados, docsParaRegistros, docsParaRegistrosReps, lerPc, type RegistroDoc } from './conversores'
 
@@ -448,6 +448,8 @@ export function realizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvo
 // `todos`: histórico inteiro quando `registros` é um recorte; diz quais exercícios costumam ter carga anotada.
 export function prepararRealizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvolucao[], todos: RegistroEvolucao[] = registros) {
   const comCarga = new Set(todos.flatMap((r) => Object.entries(r.cargas ?? {}).flatMap(([slot, cols]) => (Object.values(cols).some((v) => (v ?? 0) > 0) ? [`${r.mesoId}|${slot}`] : []))))
+  // Colunas com carga e reps anotadas em algum registro: diz se a mini do Rest-pause costuma ser preenchida.
+  const colunasUsadas = new Set(todos.flatMap((r) => Object.entries(r.cargas ?? {}).flatMap(([slot, cols]) => Object.entries(cols).flatMap(([col, v]) => ((v ?? 0) > 0 && (r.reps?.[slot]?.[col] ?? 0) > 0 ? [`${r.mesoId}|${slot}|${col}`] : [])))))
   const feitos = coletar(mesos, registros)
   const porMeso = new Map<string, RegistroDoc[]>()
   for (const { mesoId, doc } of feitos) {
@@ -473,10 +475,14 @@ export function prepararRealizadoPorSemana(mesos: MesoEvolucao[], registros: Reg
       if (!cols.length) return []
       const movimentos = soma(cols.map(i => efetivas[i]))
       const v = volumeDaExecucao(meso, semana, treino, e.slot, cols.map(i => efetivas[i]), cols.map(i => carga[i] ?? null), cols.map(i => lados[k]?.[e.slot.slotId]?.[i] ?? null), lerPc(doc.pc)[e.slot.slotId])
-      // Série prevista sem carga: registro pela metade, ou exercício que em outros dias tem carga anotada.
-      const anotadasComCarga = carga.slice(0, e.n).filter((c) => (c ?? 0) > 0).length
-      const incompleta = anotadasComCarga < e.n && (anotadasComCarga > 0 || comCarga.has(`${mesoId}|${e.slot.slotId}`))
-      const lacuna = !conta ? `${nomeAtualizado(e.slot.nome)} aberto` : incompleta ? `${nomeAtualizado(e.slot.nome)} ${anotadasComCarga}/${e.n}` : null
+      // Etapa prevista sem carga (série ou drop, todas em e.reps): registro pela metade, ou exercício que em outros dias
+      // tem carga anotada. A mini do Rest-pause (coluna própria, sem meta) só é cobrada se já foi preenchida antes.
+      const minis = partesDoExercicio(metodosDaSessao(meso, semana, treino), e.pos, e.n, false, e.reps, e.drops.length)
+        .flatMap((p) => p.passos.flatMap((x) => (x.tipo === 'esforco' && x.coluna != null && colunasUsadas.has(`${mesoId}|${e.slot.slotId}|s${x.coluna + 1}`) ? [x.coluna] : [])))
+      const previstas = e.reps.length + minis.length
+      const anotadasComCarga = carga.slice(0, e.reps.length).filter((c) => (c ?? 0) > 0).length + minis.filter((i) => (carga[i] ?? 0) > 0 && (anotadas[i] ?? 0) > 0).length
+      const incompleta = anotadasComCarga < previstas && (anotadasComCarga > 0 || comCarga.has(`${mesoId}|${e.slot.slotId}`))
+      const lacuna = !conta ? `${nomeAtualizado(e.slot.nome)} aberto` : incompleta ? `${nomeAtualizado(e.slot.nome)} ${anotadasComCarga}/${previstas}` : null
       return [{ slot: e.slot, reps: movimentos, v, lacuna }]
     })
     return { mesoId, meso, semana, treino, conta, series, chave: `${mesoId}-${semana}` }

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Timestamp } from 'firebase/firestore'
-import { metodosDaSessao, prescreverSessao, type MaquinaTreino, type Meso } from '../../../engine'
+import { metodosDaSessao, prescreverSessao, type AplicacaoMetodo, type MaquinaTreino, type Meso } from '../../../engine'
 import { notaVolume, textoVolume, type RegistroEvolucao } from '../../../lib/evolucao'
 import { relatorioCiclo } from '../../../lib/relatorio'
 import { dadosCartaoRelatorio, textosRelatorio } from '../../relatorio/cartaoRelatorio'
@@ -131,5 +131,59 @@ describe('gate de comparação', () => {
     expect(janelas(regs).pct).toBeCloseTo(25)
     expect(comparar(regs).pct).toBeCloseTo(25)
     expect(linha(regs)).toContain('L')
+  })
+})
+
+// Codex P2 na #550: a cobertura vale para toda etapa prescrita com carga, não só as séries-base.
+describe('etapas dos métodos na cobertura', () => {
+  const com = (...metodos: Partial<AplicacaoMetodo>[]): Meso => ({
+    ...meso(), metodos: [1, 2, 3].flatMap((semana) => metodos.map((m) => ({ ativo: true, semana, treino: 1, exercicio: 1, escopo: 'Série específica', serie: 2, ...m }) as AplicacaoMetodo)),
+  })
+  // Sem isto os casos abaixo passariam sem método nenhum.
+  const prescrito = (m: Meso) => prescreverSessao(m, 1, 1)!.exercicios[0]
+  const janelas = (regs: RegistroEvolucao[], m: Meso) =>
+    periodosPersonalizados(historico(regs, m).planos, regs, undefined, undefined, '2026-11-09', '2026-11-15', Date.parse('2026-12-22T00:00Z') / 86_400_000)!
+  const resultado = (a: number[], b: number[], m: Meso) => {
+    const regs = [reg(1, a, undefined, {}, m), reg(2, b, undefined, {}, m)]
+    return { semanal: comparar(regs, m), datas: janelas(regs, m), liga: linha(regs, m).includes('L') }
+  }
+
+  it('drop sem carga mantém o volume, mas não vira queda', () => {
+    expect(prescrito(com({ metodo: 'Dropset', etapas: 1 })).reps).toEqual([10, 10, 10])
+    const r = resultado([20, 20, 10], [20, 20], com({ metodo: 'Dropset', etapas: 1 }))
+    for (const x of [r.semanal, r.datas]) {
+      expect([x.anterior.total, x.atual.total]).toEqual([500, 400])
+      expect(x.atual.parcial).toBe(true)
+      expect(x.pct).toBeNull()
+    }
+    expect(r.liga).toBe(false)
+  })
+  it('controle: drop completo nas duas semanas compara', () => {
+    const r = resultado([20, 20, 10], [25, 25, 12.5], com({ metodo: 'Dropset', etapas: 1 }))
+    expect(r.semanal.pct).toBeCloseTo(25)
+    expect(r.datas.pct).toBeCloseTo(25)
+    expect(r.liga).toBe(true)
+  })
+  it('cluster e método de grupo não criam etapa que não existe', () => {
+    for (const m of [com({ metodo: 'Clusterset', blocos: 3, repsPorBloco: 4 }), com({ metodo: 'Circuito' })]) {
+      expect(prescrito(m).rotulo).not.toBe('')
+      expect(prescrito(m).reps).toHaveLength(2)
+      const r = resultado([20, 20], [25, 25], m)
+      expect(r.semanal.pct).toBeCloseTo(25)
+      expect(r.liga).toBe(true)
+    }
+  })
+  it('mini do rest-pause nunca anotada não é lacuna', () => {
+    const r = resultado([20, 20], [25, 25], com({ metodo: 'Rest-pause', blocos: 3 }))
+    expect(r.semanal.pct).toBeCloseTo(25)
+    expect(r.datas.pct).toBeCloseTo(25)
+  })
+  it('mini anotada em uma semana e faltando na outra é lacuna; completa nas duas compara', () => {
+    const m = com({ metodo: 'Rest-pause', blocos: 2, repsPorBloco: 3 }) // 2 séries + 1 mini (coluna s3)
+    const mini = (w: number, kg: number) => reg(w, [kg, kg, kg], undefined, { reps: { a: { s3: 3 } } }, m)
+    const falta = [mini(1, 20), reg(2, [20, 20], undefined, {}, m)]
+    expect(comparar(falta, m).pct).toBeNull()
+    expect(janelas(falta, m).pct).toBeNull()
+    expect(comparar([mini(1, 20), mini(2, 25)], m).pct).toBeCloseTo(25)
   })
 })

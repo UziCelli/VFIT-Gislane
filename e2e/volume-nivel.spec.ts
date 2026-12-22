@@ -150,3 +150,37 @@ test('presencial → fim de treino: nível vira ≈ e não soma como medido', as
   await expect(page.getByText('0 kg medidos + ≈ 400 kg estimados', { exact: false }).first()).toBeVisible()
   await page.screenshot({ path: `${PRINTS}/volume-nivel-fim.png` })
 })
+
+test('drop: faltar a carga do drop tira % e linha; drop completo compara', async ({ page }) => {
+  await limparEmuladores()
+  await criarCoach(COACH.nome, COACH.email, COACH.senha)
+  const duas = [10, 10, null, null, null, null]
+  const cenarios = { falta: [[20, 20, 10], [20, 20]], completo: [[20, 20, 10], [25, 25, 12.5]] }
+  const ids: Record<string, string> = {}
+  for (const [nome, semanas] of Object.entries(cenarios)) {
+    const alunoId = ids[nome] = await criarAluno(`Drop ${nome}`, `drop-${nome}.vol-e2e@teste.com`, 'senha123')
+    const mesoId = await criarMeso({
+      alunoId, nome: `Meso ${nome}`, frequencia: 1, semanas: 2, inicio: diaISO(21), pausaS: 60,
+      divisao: { t1: [{ slotId: 'a', nome: 'Supino Reto Barra' }] }, progressao: { principais: { w1: duas, w2: duas }, auxiliares: { w1: duas, w2: duas } },
+      metodos: [1, 2].map((semana) => ({ ativo: true, semana, treino: 1, exercicio: 1, metodo: 'Dropset', escopo: 'Série específica', serie: 2, etapas: 1 })),
+    })
+    for (const [i, cargas] of semanas.entries()) {
+      await criarRegistro(mesoId, alunoId, i + 1, 1, { realizado: true, realizadoEm: diasAtras(20 - 7 * i), cargas: { a: series(cargas) } })
+    }
+  }
+  await entrar(page)
+  for (const nome of Object.keys(cenarios)) {
+    await page.goto(`/#/aluno/${ids[nome]}/evolucao`)
+    await expect(page.getByRole('img', { name: 'Volume em kg feito por semana' })).toBeVisible()
+    const d = await page.locator('path[stroke="var(--color-marca-400)"]').first().getAttribute('d')
+    expect(d!.includes('L'), `linha em ${nome}`).toBe(nome === 'completo')
+    await page.getByRole('button', { name: 'Personalizado', exact: true }).click()
+    await page.getByLabel('Data inicial').fill(diaISO(16))
+    await page.getByLabel('Data final').fill(diaISO(10))
+    await expect(page.getByText(nome === 'falta' ? '400 kg' : '625 kg', { exact: true })).toBeVisible()
+    await expect(page.getByText('+25%', { exact: true })).toHaveCount(nome === 'completo' ? 1 : 0)
+    await expect(page.getByText('−20%')).toHaveCount(0)
+    await expect(page.getByText('-20%')).toHaveCount(0)
+    await expect(page.getByText('Cobertura parcial ou em andamento', { exact: false })).toHaveCount(nome === 'falta' ? 1 : 0)
+  }
+})

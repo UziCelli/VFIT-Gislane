@@ -24,6 +24,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: 'editor-semana-atual', // #549 (PR1): VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Editor do meso na semana atual',
+        texto: 'O editor do meso abre na semana atual. Nele, semanas encerradas e treinos já iniciados não mudam, mesmo sem execução; uma mudança que não dá para aplicar só daqui em diante é recusada com o motivo. Trocas e adições começam na próxima ocorrência editável, a aba Métodos mostra o exercício que vale em cada semana e o app pergunta antes de tirar um método.',
+        onde: 'Alunos → abra o aluno → Editar treino → Visualizando ‹ S ›.',
+      },
+    ],
+  },
+  {
     id: 'video-privado-abre', // #543: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-22',
     notas: [

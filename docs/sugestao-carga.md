@@ -77,6 +77,8 @@ Em **Aluno → Evolução → Volume de carga**, filtre o gráfico semanal por g
 
 As últimas 2, 4 ou 8 semanas de treino terminam na última semana com registro do aluno. Podem atravessar mesos. A variação só aparece com carga em todas as semanas dos dois períodos. Uma semana em andamento pode baixar o total. **Todas** inclui o planejamento futuro. O grupo é o principal do catálogo. Exercícios livres sem cadastro aparecem em **Sem grupo**.
 
+No período personalizado, as datas inicial e final são inclusivas no fuso de São Paulo. A data do registro é `realizadoEm`, ou `inicioEm` e, na falta dele, `atualizadoEm`. Registros sem timestamp ficam fora do gráfico. A comparação usa o intervalo imediatamente anterior com o mesmo número de dias.
+
 - **Notas do coach** guarda o recorte, o total e a decisão, visíveis só ao coach com segundo fator. A nota acompanha o aluno.
 - **Ajustar no meso** abre a prévia de Progressão no meso atual. **Usar no ajuste** faz o mesmo dentro do editor. O alvo são os exercícios correspondentes da divisão. Revise as semanas, aplique e salve o meso.
 - **Priorizar carga na semana** na Evolução mostra a prévia para os treinos que ainda não começaram. Aplicar salva um foco por semana do meso. Outro foco substitui o anterior após confirmação. O coach pode retirar as sugestões.

@@ -125,10 +125,12 @@ describe('nível catalogado entra no volume como estimativa separada', () => {
   it('não mostra variação quando a cobertura ou a escala estimada difere', () => {
     const pct = (a: RegistroEvolucao, b: RegistroEvolucao) =>
       periodosVolume(blocosHistorico(prepararHistoricoVolume(plano(), [a, b])).map((x) => ({ ...x, kg: x.kg.slice(0, 2), feito: x.feito.slice(0, 2), prescrito: x.prescrito.slice(0, 2) })), 1, 2).pct
-    expect(pct(registro(1, [4], A), registro(2, [5], A))).toBeCloseTo(20)
-    expect(pct(registro(1, [4], A), registro(2, [4], OUTRA_ESCALA))).toBeNull()
-    expect(pct(registro(1, [20], null), registro(2, [5], A))).toBeNull()
-    expect(pct(registro(1, [4, 9], A), registro(2, [5], A))).toBeNull()
-    expect(pct(registro(1, [20], null), registro(2, [25], null))).toBeCloseTo(25)
+    const q = (v: number) => [v, v, v, v] // todas as séries: sem lacuna
+    expect(pct(registro(1, q(4), A), registro(2, q(5), A))).toBeCloseTo(20)
+    expect(pct(registro(1, q(4), A), registro(2, q(4), OUTRA_ESCALA))).toBeNull()
+    expect(pct(registro(1, q(20), null), registro(2, q(5), A))).toBeNull()
+    expect(pct(registro(1, [4, 4, 4, 9], A), registro(2, q(5), A))).toBeNull()
+    expect(pct(registro(1, q(20), null), registro(2, q(25), null))).toBeCloseTo(25)
+    expect(pct(registro(1, [4], A), registro(2, [5], A))).toBeNull()
   })
 })

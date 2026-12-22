@@ -7,6 +7,7 @@ import { notaVolume, textoVolume, type RegistroEvolucao } from '../../../lib/evo
 import { relatorioCiclo } from '../../../lib/relatorio'
 import { dadosCartaoRelatorio, textosRelatorio } from '../../relatorio/cartaoRelatorio'
 import AnaliseVolume from './AnaliseVolume'
+import GraficoVolumeHistorico from './GraficoVolumeHistorico'
 import { periodosPersonalizados, periodosVolume } from './filtrosVolume'
 import { blocosHistorico, prepararHistoricoVolume } from './resumoVolume'
 
@@ -88,5 +89,47 @@ describe('cobertura de semana e de intervalo', () => {
     const andamento = intervalo([reg(1, [20, 20]), reg(2, [25, 25])], '2026-11-15', '2026-11-12')
     expect(andamento.pct).toBeNull()
     expect(andamento.atual.parcial).toBe(true)
+  })
+})
+
+// Caminho da linha principal do gráfico de kg: "L" = dois pontos ligados (tendência).
+const linha = (regs: RegistroEvolucao[], m = meso()) =>
+  renderToStaticMarkup(<GraficoVolumeHistorico blocos={blocosHistorico(historico(regs, m))} carga />)
+    .match(/<path d="([^"]*)" fill="none" stroke="var\(--color-marca-400\)"/)![1]
+
+describe('gate de comparação', () => {
+  const janelas = (regs: RegistroEvolucao[], m = meso()) =>
+    periodosPersonalizados(historico(regs, m).planos, regs, undefined, undefined, '2026-11-09', '2026-11-15', Date.parse('2026-12-22T00:00Z') / 86_400_000)!
+
+  it('duas janelas encerradas sem treino concluído não têm variação, classificação nem linha', () => {
+    const regs = [reg(1, [20, 20], undefined, { realizado: false }), reg(2, [25, 25], undefined, { realizado: false })]
+    expect(janelas(regs).pct).toBeNull()
+    expect(janelas(regs).atual.total).toBeGreaterThan(0) // o volume continua visível
+    expect(comparar(regs).pct).toBeNull()
+    expect(linha(regs)).not.toContain('L')
+  })
+  it('mesma quantidade de lacunas em séries diferentes não prova a mesma cobertura', () => {
+    const s2 = reg(2, [], undefined, { cargas: { a: { s2: 25 } } })
+    const regs = [reg(1, [20]), s2]
+    for (const r of [janelas(regs), comparar(regs)]) {
+      expect(r.pct).toBeNull()
+      expect(r.atual.parcial).toBe(true)
+      expect(r.atual.total).toBe(250)
+    }
+    expect(linha(regs)).not.toContain('L')
+  })
+  it('treino previsto que ficou pendente no intervalo tira a variação', () => {
+    const dois = meso(undefined, 2)
+    const t = (w: number, treino: number) => reg(w, [20, 20], undefined, { treino }, dois)
+    const regs = [t(1, 1), t(2, 1)] // o treino 2 nunca foi feito, nas duas semanas
+    expect(janelas(regs, dois).pct).toBeNull()
+    expect(janelas(regs, dois).atual.parcial).toBe(true)
+    expect(linha(regs, dois)).not.toContain('L')
+  })
+  it('controle: períodos completos comparam e a linha liga', () => {
+    const regs = [reg(1, [20, 20]), reg(2, [25, 25])]
+    expect(janelas(regs).pct).toBeCloseTo(25)
+    expect(comparar(regs).pct).toBeCloseTo(25)
+    expect(linha(regs)).toContain('L')
   })
 })

@@ -3,7 +3,7 @@ import { blocosHistorico } from './resumoVolume'
 import { nomeAtualizado, resolverExercicio } from '../../../data/catalogo'
 import { isometrico, type Meso, type Slot } from '../../../engine'
 import { proprioPorNome } from '../../../lib/catalogoProprio'
-import { prepararRealizadoPorSemana, type FiltroSemana, type RegistroEvolucao } from '../../../lib/evolucao'
+import { prepararRealizadoPorSemana, type CoberturaSemana, type FiltroSemana, type RegistroEvolucao } from '../../../lib/evolucao'
 import { aparelhoDoTreino, chaveMaquina } from '../../../lib/maquinas'
 import type { BlocoHistorico, PlanoVolume } from './resumoVolume'
 
@@ -57,13 +57,14 @@ const somar = (lista: PontoVolume[]) => {
   return { total: kg.reduce((s, v) => s + v, 0), n: kg.length,
     estimado: lista.reduce((s, p) => s + p.estimado, 0), sem: lista.reduce((s, p) => s + p.sem, 0),
     escalas: [...new Set(lista.flatMap(p => p.escalas))].sort().join(),
-    treinos: lista.reduce((s, p) => s + p.treinos, 0), lacunas: lista.flatMap(p => p.lacunas).sort().join(),
-    faltaTreino: lista.some(p => p.faltaTreino), andamento: false,
+    treinos: lista.reduce((s, p) => s + p.treinos, 0), lacunas: lista.some(p => p.lacunas.length > 0),
+    pendente: lista.some(p => p.faltaTreino), andamento: false,
     parcial: lista.some(p => p.faltaTreino || p.lacunas.length > 0) }
 }
-// #528: variação só com as mesmas lacunas, nada em andamento, sem série de fora e, se há estimativa, nas mesmas escalas.
+// #528: variação só com treino concluído nos dois períodos, nenhum pendente, sem lacuna (nomes e contagens iguais não
+// provam a mesma cobertura), nada em andamento, sem série de fora e, se há estimativa, nas mesmas escalas.
 const comparaveis = (a: ReturnType<typeof somar>, b: ReturnType<typeof somar>) =>
-  a.lacunas === b.lacunas && !a.andamento && !b.andamento && !a.sem && !b.sem && (!(a.estimado || b.estimado) || a.escalas === b.escalas)
+  [a, b].every(p => p.treinos > 0 && !p.pendente && !p.lacunas && !p.andamento && !p.sem) && (!(a.estimado || b.estimado) || a.escalas === b.escalas)
 const recortar = (b: BlocoHistorico, de: number, ate: number): BlocoHistorico => ({ ...b, primeira: de + 1, kg: b.kg.slice(de, ate), feito: b.feito.slice(de, ate), prescrito: b.prescrito.slice(de, ate),
   estimado: b.estimado?.slice(de, ate), sem: b.sem?.slice(de, ate), escalas: b.escalas?.slice(de, ate),
   treinos: b.treinos?.slice(de, ate), faltaTreino: b.faltaTreino?.slice(de, ate), lacunas: b.lacunas?.slice(de, ate) })
@@ -81,7 +82,7 @@ export function periodosVolume(blocos: BlocoHistorico[], semanas: number, fim: n
   }
   const atual = resumo(inicio, fimJanela)
   const anterior = resumo(Math.max(0, inicio - semanas), inicio)
-  const pct = semanas && atual.n === semanas && anterior.n === semanas && anterior.total > 0 && !atual.faltaTreino && !anterior.faltaTreino && comparaveis(atual, anterior)
+  const pct = semanas && atual.n === semanas && anterior.n === semanas && anterior.total > 0 && comparaveis(atual, anterior)
     ? (atual.total / anterior.total - 1) * 100 : null
   let pos = 0
   const grafico = blocos.flatMap(b => {
@@ -110,6 +111,17 @@ export function periodosPersonalizados(planos: PlanoVolume[], registros: Registr
   })
   const formatar = (d: number) => new Date(d * 86400000).toISOString().slice(0, 10).split('-').reverse().join('/')
   const mesos = planos.map(({ id, plano }) => ({ id, meso: plano }))
+  // Treino pendente olha o histórico inteiro (a semana pode cruzar a borda do intervalo).
+  const geral = new Map<string, CoberturaSemana>()
+  prepararRealizadoPorSemana(mesos, registros)(incluir, geral)
+  const pendenteEm = (a: number, b: number, noIntervalo: Set<string>) => planos.some(({ id, plano, semanas }) => semanas.some((linhas, i) => {
+    const chave = `${id}-${i + 1}`
+    const comeco = dia(plano.inicio.slice(0, 10))! + 7 * i
+    // Semana com registro no intervalo, ou inteira dentro dele (mesmo sem nenhum registro).
+    if (!noIntervalo.has(chave) && !(comeco >= a && comeco + 6 <= b)) return false
+    if (!linhas.some(x => !incluir || incluir(x.slot, plano, i + 1, x.treino, id))) return false
+    return geral.get(chave)?.faltaTreino ?? true
+  }))
   const resumir = (a: number, b: number) => {
     const regs = selecionar(a, b)
     const blocos = blocosHistorico({ planos, realizado: prepararRealizadoPorSemana(mesos, regs, registros) }, incluir, rascunho)
@@ -117,7 +129,9 @@ export function periodosPersonalizados(planos: PlanoVolume[], registros: Registr
     const soma = somar(semanas)
     // Intervalo cruza semanas: vale a lacuna, o dia ainda em curso e o nº de treinos (abaixo), não a semana inteira.
     const andamento = b >= hoje
-    return { blocos, ...soma, andamento, parcial: andamento || soma.lacunas !== '', tamanho: semanas.length, periodo: `${formatar(a)} – ${formatar(b)}` }
+    const noIntervalo = new Set(planos.flatMap(({ id }, i) => blocos[i].feito.flatMap((v, w) => v == null ? [] : [`${id}-${w + 1}`])))
+    const pendente = pendenteEm(a, b, noIntervalo)
+    return { blocos, ...soma, andamento, pendente, parcial: andamento || pendente || soma.lacunas, tamanho: semanas.length, periodo: `${formatar(a)} – ${formatar(b)}` }
   }
   const atual = resumir(de, ate), anterior = resumir(de - duracao, de - 1)
   const pct = atual.n && anterior.n && anterior.total > 0 && atual.treinos === anterior.treinos && comparaveis(atual, anterior) ? (atual.total / anterior.total - 1) * 100 : null

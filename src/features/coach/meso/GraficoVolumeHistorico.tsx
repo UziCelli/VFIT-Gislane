@@ -42,8 +42,8 @@ export default function GraficoVolumeHistorico({ blocos, carga = false }: { bloc
   const kg: Ponto[] = blocos.flatMap((b, bi) => b.kg.map((v) => ({ v, bloco: bi })))
   const principal = aba === 'reps' ? feito : kg
   // #528: em kg, a linha só liga semanas comparáveis (completas, sem série de fora e na mesma escala).
-  const cobertura = blocos.flatMap(b => b.kg.map((_, w) => ({ parcial: !!(b.faltaTreino?.[w] || b.lacunas?.[w]?.length || b.sem?.[w]), aberta: !!(b.faltaTreino?.[w] || b.sem?.[w]), lacunas: [...(b.lacunas?.[w] ?? [])].sort().join(), estimado: b.estimado?.[w] ?? 0, escalas: [...(b.escalas?.[w] ?? [])].sort().join() })))
-  const liga = (i: number) => aba === 'reps' || (!!cobertura[i - 1] && !cobertura[i].aberta && !cobertura[i - 1].aberta && cobertura[i].lacunas === cobertura[i - 1].lacunas &&
+  const cobertura = blocos.flatMap(b => b.kg.map((_, w) => ({ parcial: !!(b.faltaTreino?.[w] || b.lacunas?.[w]?.length || b.sem?.[w]), semTreino: !b.treinos?.[w], estimado: b.estimado?.[w] ?? 0, escalas: [...(b.escalas?.[w] ?? [])].sort().join() })))
+  const liga = (i: number) => aba === 'reps' || (!!cobertura[i - 1] && [cobertura[i - 1], cobertura[i]].every(c => !c.parcial && !c.semTreino) &&
     (!(cobertura[i].estimado || cobertura[i - 1].estimado) || cobertura[i].escalas === cobertura[i - 1].escalas))
   const todos = [...principal, ...(aba === 'reps' ? prescrito : [])].flatMap((p) => (p.v == null ? [] : [p.v]))
   const max = Math.max(1, ...todos)

@@ -84,3 +84,69 @@ test('nível vira estimativa com a escala do dia; sem escala é desconhecido, n�
   await expect(page.getByText(/^— · \d+ movimentos/)).toHaveCount(1) // semana 1: desconhecido
   await page.screenshot({ path: `${PRINTS}/volume-nivel-relatorio.png`, fullPage: true })
 })
+
+// Intervalo "Personalizado": dois meses de dados sintéticos com o mesmo formato, variando só o que o gate olha.
+test('datas: sem treino concluído ou com lacuna não há %; períodos completos têm', async ({ page }) => {
+  await limparEmuladores()
+  await criarCoach(COACH.nome, COACH.email, COACH.senha)
+  const cenarios = { zero: { realizado: false, v: [20, 20] }, lacuna: { realizado: true, v: [20] }, completo: { realizado: true, v: [20, 20] } }
+  const ids: Record<string, string> = {}
+  for (const [nome, c] of Object.entries(cenarios)) {
+    const alunoId = ids[nome] = await criarAluno(`Aluno ${nome}`, `${nome}.vol-e2e@teste.com`, 'senha123')
+    const duas = [10, 10, null, null, null, null]
+    const mesoId = await criarMeso({
+      alunoId, nome: `Meso ${nome}`, frequencia: 1, semanas: 3, inicio: diaISO(21), pausaS: 60,
+      divisao: { t1: [{ slotId: 'a', nome: 'Supino Reto Barra' }] }, progressao: { principais: { w1: duas, w2: duas, w3: duas }, auxiliares: { w1: duas, w2: duas, w3: duas } },
+    })
+    // Fora das duas janelas: só para o cartão de volume existir em quem não concluiu nada nelas.
+    if (!c.realizado) await criarRegistro(mesoId, alunoId, 3, 1, { realizado: true, realizadoEm: diasAtras(40), cargas: { a: series([20, 20]) } })
+    for (const [semana, atras, kg] of [[1, 20, 1], [2, 13, 1.25]]) {
+      await criarRegistro(mesoId, alunoId, semana, 1, {
+        realizado: c.realizado, realizadoEm: diasAtras(atras), cargas: { a: series(c.v.map((x) => x * kg)) },
+      })
+    }
+  }
+  await entrar(page)
+  for (const nome of Object.keys(cenarios)) {
+    await page.goto(`/#/aluno/${ids[nome]}/evolucao`)
+    // Visão por semanas: a linha de kg só liga semanas completas.
+    await expect(page.getByRole('img', { name: 'Volume em kg feito por semana' })).toBeVisible()
+    const d = await page.locator('path[stroke="var(--color-marca-400)"]').first().getAttribute('d')
+    expect(d!.includes('L'), `linha em ${nome}`).toBe(nome === 'completo')
+    await page.getByRole('button', { name: 'Personalizado', exact: true }).click()
+    await page.getByLabel('Data inicial').fill(diaISO(16))
+    await page.getByLabel('Data final').fill(diaISO(10))
+    await expect(page.getByText(nome === 'lacuna' ? '250 kg' : '500 kg', { exact: true })).toBeVisible()
+    await expect(page.getByText('+25%', { exact: true })).toHaveCount(nome === 'completo' ? 1 : 0)
+    await expect(page.getByText('Cobertura parcial ou em andamento', { exact: false })).toHaveCount(nome === 'completo' ? 0 : 1)
+  }
+})
+
+test('presencial → fim de treino: nível vira ≈ e não soma como medido', async ({ page }) => {
+  await limparEmuladores()
+  await criarCoach(COACH.nome, COACH.email, COACH.senha)
+  const alunoId = await criarAluno('Ana Sintetica', 'ana.vol-e2e@teste.com', 'senha123')
+  const oito = [8, 8, null, null, null, null]
+  const divisao = { t1: [{ slotId: 'a', nome: 'Supino Reto Máquina', maquina: maquina(ESCALA_DO_DIA) }] }
+  const mesoId = await criarMeso({
+    alunoId, nome: 'Meso Nivel', frequencia: 1, semanas: 2, inicio: diaISO(0), pausaS: 60,
+    divisao,
+    progressao: { principais: { w1: oito, w2: oito }, auxiliares: { w1: oito, w2: oito } },
+  })
+  await entrar(page)
+  await page.goto(`/#/aluno/${alunoId}/presencial/treino/${mesoId}/1/1`)
+  const tela = page.getByRole('region', { name: 'Treino de Ana Sintetica' })
+  await tela.getByRole('button', { name: 'Iniciar treino' }).click()
+  const campos = tela.locator('.rounded-xl.border').filter({ hasText: 'Supino Reto Máquina' }).locator('input[inputmode="decimal"]')
+  // nível e reps das duas séries: (25 + 25 kg) × 8 = 400
+  for (const [i, v] of ['4', '8', '4', '8'].entries()) {
+    await campos.nth(i).fill(v)
+    await campos.nth(i).blur()
+  }
+  await page.getByRole('button', { name: 'Concluir treino' }).click()
+  await page.getByRole('button', { name: 'Sim, concluir' }).click()
+  await expect(page.getByRole('heading', { name: /Treino concluído/ })).toBeVisible()
+  await expect(page.getByText('≈ 400 kg', { exact: true })).toBeVisible()
+  await expect(page.getByText('0 kg medidos + ≈ 400 kg estimados', { exact: false }).first()).toBeVisible()
+  await page.screenshot({ path: `${PRINTS}/volume-nivel-fim.png` })
+})

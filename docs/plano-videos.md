@@ -29,6 +29,39 @@ Chave dos links: fica na instância `__chave`, que assina e confere lá dentro (
 
 Cancelar x concluir: a instância `Midia` decide. Depois de `completo`, o cancelamento do autor responde 409 e o app termina a confirmação; depois do cancelamento, `concluir` responde 404.
 
+## Prazos e publicação pelo Worker (#275, etapa 2): só em emulador
+Em produção `VIDEOS = "1"` e o app estão ligados (desde 16–17/12). Este caminho só existe com `TECNICO_EMULADOR = "1"`, definido apenas nos testes (`tests/workerd/`), **nunca** no `wrangler.toml`. Sem ele, o comportamento é o anterior.
+
+**Prazos** (`push/src/prazos.ts`; exclusivos):
+| Arquivo | Fica até |
+|---|---|
+| Envio incompleto | 24 h da abertura |
+| Vídeo do aluno sem resposta | 60 dias da publicação |
+| Vídeo do aluno respondido antes do corte | 168 h da primeira orientação |
+| Orientação | 23:59:59 do último dia do ciclo em São Paulo (sem identidade técnica: 60 dias) |
+
+Registro anterior a esta etapa (sem `prontoEm`) segue o alarme já gravado. Não há `expiraEm`: o prazo sai dos horários do servidor e do ciclo oficial.
+
+**Publicação:** `/midia/concluir` da orientação exige 2º fator, sela as partes e grava, em um único `:commit`, `pronto` e (se for a primeira) `primeiraRespostaId`/`primeiraRespostaEm` na execução. Responde `{ ok, vinculada? }`; **422** ciclo sem data válida ou de outro aluno; **409** ciclo encerrado (nos dois, nada é publicado); 503 sem resposta do Firestore.
+
+**Ciclo alterado:** o link relê o meso e vale até `min(10 min, prazo)`. O alarme relê antes de apagar; só vale edição gravada (`updateTime`) antes do prazo, então reabrir não ressuscita. Resposta ambígua: tenta de novo por até 7 dias e apaga.
+
+**Privilégio mínimo:** identidade `servico-midia` (claim `servicoMidia`, um token por marca): `get` de um documento de `midias`/`mesos` e as duas atualizações acima (`firestore.rules`). Sem listar, criar, apagar ou ler perfis. Rotas leem com o token de quem chama. No emulador o token é sem assinatura; produção o recusaria. Identidade real (conta de serviço, secret, IAM) depende de decisão do Victor.
+
+**Provado só em emulador** (Miniflare e Firestore emulado, dados fictícios, relógio controlado): prazos, corte, extensão, reabertura, concorrência, repetição, limpeza, reconciliação, isolamento das duas marcas. **Falta:** aparelho real (Safari no iPhone, Chrome no Android), ambiente de ensaio hospedado com App Check, medição de custo e a interface (avisos de prazo, esconder o original vencido).
+
+**Resíduos aceitos até decisão:** ciclo encurtado sem novo pedido de link ainda toca pelo link antigo por até 10 min; o coach ainda publica direto no Firestore sem a checagem do ciclo (sai no PR de ativação); fuso fixo em UTC−3.
+
+### Rascunho da Política (não publicado)
+Não altera `Politica.tsx` nem pede novo aceite.
+- "Vídeo da sua execução: fica no app por 7 dias depois da primeira orientação do coach sobre ele. Sem resposta, sai do app 60 dias depois do envio. Envio interrompido: 24 horas."
+- "Orientação do coach: fica nos treinos daquele ciclo até o fim do último dia planejado (horário de Brasília). No ciclo seguinte não aparece."
+- "Quando o prazo acaba: (1) some do app: o vídeo para de tocar na hora, mesmo com o app aberto; o trecho que o aparelho já tinha carregado pode terminar de passar. (2) Apagado do armazenamento ativo: a limpeza automática apaga o arquivo logo depois; se falhar, tenta de novo, mas o vídeo não volta a tocar. (3) Cópia de recuperação: a Cloudflare mantém uma cópia interna por até 30 dias, que não usamos e que depois some sozinha. O registro do envio, as marcações e o texto continuam no seu histórico."
+- Aviso do aluno: "Fica no app por 7 dias depois da resposta do coach (60 dias sem resposta)."
+- Aviso do coach: "O aluno poderá assistir até [dia/hora do fim do ciclo]."
+
+Antes de publicar, decidir: orientação em ciclo longo passa dos 60 dias prometidos hoje (limitar ou publicar a Política nova com aceite).
+
 ## Privacidade
 - Nada privado vai para link público ou "não listado". O link de tocar é assinado, curto (10 min) e só sai depois de o Firestore confirmar que quem pede pode ler o registro.
 - Isolamento entre marcas: cada marca tem o próprio Firebase; no Worker o nome da instância leva o projeto e o link assinado também.

@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'orientacao-video-tentar-de-novo', // PR #545: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Tentar de novo na orientação em vídeo',
+        texto: 'Se a orientação em vídeo não abrir ou não tocar, o cartão do exercício continua aberto, avisa e permite tentar de novo quando for possível.',
+        onde: 'Treino presencial → cartão do exercício → Orientação do coach.',
+      },
+    ],
+  },
+  {
     id: '2026-12-21-evolucao-volume', // PR #538 (7ef9ade), Publicar 50890439630: VFIT e Gislane
     data: '2026-12-21',
     notas: [

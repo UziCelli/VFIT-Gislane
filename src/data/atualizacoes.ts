@@ -19,6 +19,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: 'video-privado-abre', // #543: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Correção ao abrir vídeos do treino',
+        texto: 'Corrigimos uma falha que impedia abrir os vídeos do treino e mostrava "Não deu para abrir o vídeo".',
+        onde: 'Treino presencial → cartão do exercício → Orientação do coach.',
+      },
+    ],
+  },
+  {
     id: 'orientacao-video-tentar-de-novo', // PR #545: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-22',
     notas: [

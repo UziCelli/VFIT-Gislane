@@ -44,7 +44,7 @@ describe('volume no mesmo gráfico da Evolução e do editor', () => {
       .toMatchObject({ prescrito: [0, 20], feito: [null, null], kg: [null, null], atual: true })
   })
   it('mantém a numeração e compara intervalos adjacentes sem inventar zeros', () => {
-    const bloco = (rotulo: string, kg: (number | null)[]) => ({ rotulo, kg, feito: kg, prescrito: kg.map(() => 10) })
+    const bloco = (rotulo: string, kg: (number | null)[]) => ({ rotulo, kg, feito: kg, prescrito: kg.map(() => 10), treinos: kg.map(v => v == null ? 0 : 1) })
     const p = periodosVolume([bloco('M1', [20, 10, 10, 12]), bloco('M2', [10, null])], 2, 5)
     expect(p.atual.periodo).toBe('M1 S4 – M2 S1')
     expect(p.anterior.total).toBe(20)
@@ -71,7 +71,7 @@ describe('período personalizado do volume', () => {
   const registro = (semana: number, treino: number, instante: string, kg: number): RegistroEvolucao => ({
     mesoId: 'm', semana, treino, realizado: true,
     realizadoEm: Timestamp.fromDate(new Date(instante)),
-    cargas: { [treino === 1 ? 'a' : 'c']: { s1: kg } },
+    cargas: { [treino === 1 ? 'a' : 'c']: { s1: kg, s2: kg } }, // todas as séries: sem lacuna
   })
   it('inclui os dois dias inteiros em São Paulo e compara os dias anteriores de igual duração', () => {
     const dados = [
@@ -82,8 +82,8 @@ describe('período personalizado do volume', () => {
       registro(3, 1, '2026-10-12T03:00:00Z', 100), // já é dia 12
     ]
     const resultado = periodosPersonalizados(prepararHistoricoVolume(ciclos, dados).planos, dados, undefined, undefined, '2026-10-10', '2026-10-11')!
-    expect(resultado.atual.total).toBe(400)
-    expect(resultado.anterior.total).toBe(200)
+    expect(resultado.atual.total).toBe(800)
+    expect(resultado.anterior.total).toBe(400)
     expect(resultado.pct).toBe(100)
   })
   it('rejeita datas ausentes, impossíveis ou invertidas', () => {

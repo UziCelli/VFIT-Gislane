@@ -7,6 +7,23 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'volume-com-niveis', // #528: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Níveis de máquina entram no volume',
+        texto: 'Quando a máquina do dia tem os kg cadastrados, o nível vira kg estimado (≈) no volume. O que não dá para converter fica de fora e aparece como parcial. Treinos antigos sem a máquina registrada não são convertidos.',
+        onde: 'Alunos → abra o aluno → Evolução → Volume de carga.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Volume com máquinas de nível',
+        texto: 'Você continua anotando o nível. Quando o app sabe o peso aproximado, o volume aparece com ≈.',
+      },
+    ],
+  },
+  {
     id: 'editor-semana-atual', // #549 (PR1): VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-22',
     notas: [

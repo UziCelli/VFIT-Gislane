@@ -5,7 +5,8 @@ import { fmt } from '../coach/semana/format'
 import { IcTrofeu } from '../../icones'
 import BotaoCompartilhar from '../evolucao/BotaoCompartilhar'
 import { gerarPdfRelatorio } from './pdfRelatorio'
-import { dadosCartaoRelatorio, gerarCartaoRelatorio, periodoTexto, volumeTexto } from './cartaoRelatorio'
+import { dadosCartaoRelatorio, gerarCartaoRelatorio, periodoTexto, volumeTotal } from './cartaoRelatorio'
+import { notaVolume } from '../../lib/evolucao'
 
 const Bloco = ({ titulo, children }: { titulo: string; children: ReactNode }) => (
   <section className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
@@ -62,11 +63,13 @@ export default function Relatorio({ r, aluno, comentario, compartilhar = false }
       </Bloco>
 
       <div className="grid grid-cols-3 gap-2">
-        <Numero valor={volumeTexto(r.volumeKg)} rotulo="volume total" />
+        <Numero valor={volumeTotal(r)} rotulo="volume total" />
         <Numero valor={String(r.movimentos)} rotulo="movimentos" />
         {(r.tempoSobTensaoS ?? 0) > 0 && <Numero valor={`${r.tempoSobTensaoS} s`} rotulo="tempo sob tensão" />}
         <Numero valor={r.tempoMedioMin == null ? '—' : `${r.tempoMedioMin} min`} rotulo="tempo médio" />
       </div>
+
+      {notaVolume(r.volumeEstimadoKg, r.semEquivalencia, r.volumeKg) && <p className="text-xs text-slate-400">Volume: {notaVolume(r.volumeEstimadoKg, r.semEquivalencia, r.volumeKg)}.</p>}
 
       {r.porSemana.length > 0 && (
         <Bloco titulo="Semana a semana">
@@ -81,7 +84,7 @@ export default function Relatorio({ r, aluno, comentario, compartilhar = false }
                 </p>
                 <Faixa frac={s.previstos ? s.feitos / s.previstos : 0} />
                 <p className="mt-1 text-xs text-slate-400">
-                  {volumeTexto(s.volumeKg)} · {s.movimentos} movimentos{(s.tempoSobTensaoS ?? 0) > 0 ? ` · ${s.tempoSobTensaoS} s de isometria` : ''}
+                  {volumeTotal(s)} · {s.movimentos} movimentos{(s.tempoSobTensaoS ?? 0) > 0 ? ` · ${s.tempoSobTensaoS} s de isometria` : ''}
                 </p>
               </li>
             ))}

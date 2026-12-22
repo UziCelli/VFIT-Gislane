@@ -6,6 +6,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'agenda-avaliacao-horarios-livres', // PR #542: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-23',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Avaliar em horário livre',
+        texto: 'Avaliar sugere até 3 horários livres, sem outro aluno. A fila e a Agenda mostram a avaliação pendente, e a Agenda marca aulas passadas com "Repor?".',
+        onde: 'Início → O que fazer agora → Avaliar; e Agenda.',
+      },
+    ],
+  },
+  {
     id: '2026-12-21-evolucao-volume', // PR #538 (7ef9ade), Publicar 50890439630: VFIT e Gislane
     data: '2026-12-21',
     notas: [

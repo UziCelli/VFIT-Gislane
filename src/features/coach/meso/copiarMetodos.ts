@@ -203,6 +203,9 @@ export function planejarCopia(meso: Meso, origens: OrigemCopia[], destinos: (Des
   let metodos = meso.metodos
   const itens: (ItemCopia & { posicoes?: number[] })[] = []
   const feitos = new Set<string>() // o mesmo grupo chega uma vez por membro na cópia do treino
+  // O que este lote já pôs (ou achou igual) em cada exercício. Dois destinos marcados não podem dividir um membro:
+  // o segundo apagaria o que o primeiro acabou de criar, e "substituir" só vale para o que já existia.
+  const reservados: { semana: number; treino: number; pos: number; metodo: Metodo }[] = []
   for (const origem of origens) {
     const fonte = plano(meso, semana, origem.treino)[origem.pos - 1]
     const ident = fonte && identidade(fonte)
@@ -239,6 +242,9 @@ export function planejarCopia(meso: Meso, origens: OrigemCopia[], destinos: (Des
           const chave = `${w}|${origem.treino}|${membros}|${u.metodo}|${t}|${[...posicoes].sort()}`
           if (feitos.has(chave)) continue
           feitos.add(chave)
+          const doLote = reservados.find((r) => r.semana === w && r.treino === t && posicoes.includes(r.pos) && (r.metodo === u.metodo || (emGrupo(r.metodo) && emGrupo(u.metodo))))
+          if (doLote) { pular(`${alvos[doLote.pos - 1].nome} já entra no ${doLote.metodo} de outro destino marcado`, nome, alvo); continue }
+          const reservar = () => reservados.push(...posicoes.map((pos) => ({ semana: w, treino: t, pos, metodo: u.metodo })))
           const invalida = mapa.map((m) => seriesIncompativeis(meso, w, t, m.pos, m.entradas)).find(Boolean)
           if (invalida) { pular(invalida, nome, alvo); continue }
 
@@ -253,6 +259,7 @@ export function planejarCopia(meso: Meso, origens: OrigemCopia[], destinos: (Des
             const mesmosMembros = new Set(atingidos.map((m) => m.exercicio)).size === posicoes.length && (!emGrupo(u.metodo) || (gruposAtuais.size === 1 && !gruposAtuais.has(undefined)))
             if (mesmosMembros && mapa.every((m) => assinatura(atuais.filter((x) => x.exercicio === m.pos)) === assinatura(m.entradas))) {
               itens.push({ ...item, situacao: 'jaTem', posicoes })
+              reservar()
               continue
             }
             const afetados = [...new Set(atingidos.map((m) => m.exercicio))]
@@ -264,6 +271,7 @@ export function planejarCopia(meso: Meso, origens: OrigemCopia[], destinos: (Des
             itens.push({ ...item, situacao: 'substitui', afetados, posicoes })
           } else itens.push({ ...item, situacao: 'aplica', posicoes })
 
+          reservar()
           const grupo = emGrupo(u.metodo)
             ? Math.max(0, ...metodos.filter((m) => m.treino === t && m.semana === w && m.metodo === u.metodo).map((m) => m.grupo ?? 0)) + 1
             : undefined

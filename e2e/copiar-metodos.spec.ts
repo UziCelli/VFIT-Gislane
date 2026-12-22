@@ -181,3 +181,36 @@ test('virada entre copiar e Salvar: a semana que acabou não é gravada', async 
   // Índice de armazenamento 3 = o adicionado; a S2 (que acabou) volta ao salvo.
   await expect.poll(() => metodosSalvos(id, 2), { timeout: 10_000 }).toEqual(['S3 P3 Clusterset 4', 'S4 P3 Clusterset 4'])
 })
+
+// Codex P2: dois supinos marcados dividem a mesma remada — um grupo só, e o salvo bate com a prévia.
+for (const tela of TELAS) {
+  test(`Biset com dois destinos sobre a mesma remada (${tela.nome})`, async ({ page }) => {
+    await page.setViewportSize(tela)
+    const alunoId = await criarAluno(`Sobre ${tela.nome}`, `sobre.${tela.nome}@teste.com`, 'senha123')
+    const linha = Object.fromEntries(porSemana((w) => [`w${w}`, [10, 10, 10, null, null, null]]))
+    const slots = (p: string, nomes: string[]) => nomes.map((nome, i) => ({ slotId: `${p}${i + 1}`, nome }))
+    const id = await criarMeso({
+      alunoId, nome: 'Meso Sobre', frequencia: 2, semanas: 4, inicio: hojeSaoPaulo(), pausaS: 60,
+      divisao: {
+        t1: slots('a', ['Supino Reto Máquina', 'Remada Curvada com Barra']),
+        t2: slots('b', ['Supino Reto Máquina', 'Supino Reto Máquina', 'Remada Curvada com Barra']),
+      },
+      progressao: { principais: linha, auxiliares: linha },
+      metodos: [...porSemana((w) => biset(w, 1, 1)), ...porSemana((w) => biset(w, 1, 2))],
+    })
+    await abrirMetodos(page, id)
+    await page.getByRole('button', { name: 'Copiar Biset de Supino Reto Máquina' }).click()
+    const folha = page.getByRole('dialog')
+    await folha.getByRole('checkbox', { name: /posição 1 · todas as semanas/ }).check()
+    await folha.getByRole('checkbox', { name: /posição 2 · todas as semanas/ }).check()
+    await expect(folha.getByRole('status')).toHaveText('4 aplicações · 4 puladas')
+    await expect(folha.getByText('Remada Curvada com Barra já entra no Biset de outro destino marcado')).toBeVisible()
+    await expect(folha.getByRole('checkbox', { name: /Substituir/ })).toHaveCount(0) // nada preexistente para trocar
+    if (PRINTS) { await page.waitForTimeout(700); await page.screenshot({ path: `${PRINTS}/copiar-sobreposto-${tela.nome}.png` }) }
+    await folha.getByRole('button', { name: 'Copiar', exact: true }).click()
+    await expect(page.getByText('4 aplicações copiadas. Falta salvar.')).toBeVisible()
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click()
+    await expect.poll(() => metodosSalvos(id, 2), { timeout: 10_000 })
+      .toEqual(porSemana((w) => [`S${w} P1 Biset`, `S${w} P3 Biset`]).flat().sort())
+  })
+}

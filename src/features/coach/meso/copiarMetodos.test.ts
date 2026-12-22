@@ -261,3 +261,58 @@ describe('revisão: cópia do treino e conflitos parciais', () => {
     expect(r.metodos.filter((x) => x.treino === 2 && x.semana === 5)).toEqual([par(5, 2, 2, { repsPadrao: 9 }), par(5, 2, 4, { repsPadrao: 9 })])
   })
 })
+
+describe('Codex P2: destinos marcados que dividem membros no mesmo lote', () => {
+  const REMADA = 'Remada Curvada com Barra'
+  const par = (w: number, t: number, p: number, extra: Partial<AplicacaoMetodo> = {}): AplicacaoMetodo =>
+    ({ ativo: true, semana: w, treino: t, exercicio: p, metodo: 'Biset', escopo: 'Todas as séries', grupo: 1, ...extra })
+  const divisao = [[s('a1', SUPINO), s('a2', REMADA)], [s('s1', SUPINO), s('s2', SUPINO), s('r', REMADA)]]
+  const fonte = [par(5, 1, 1), par(5, 1, 2)]
+  const o = origem({ metodo: 'Biset', semanas: [5] })
+  const ambos = [{ treino: 2, slotId: 's1' }, { treino: 2, slotId: 's2' }]
+  const noT2 = (ms: AplicacaoMetodo[]) => doT(ms, 2).map((x) => `${x.exercicio} ${x.metodo} g${x.grupo ?? '-'}`)
+  const resumo = (itens: { situacao: string; motivo?: string }[]) => itens.map((i) => [i.situacao, i.motivo])
+  const sobreposto = `${REMADA} já entra no Biset de outro destino marcado`
+
+  it.each([false, true])('2 supinos + 1 remada (substituir %s): um grupo, o outro pulado, e o resultado bate com a prévia', (substituir) => {
+    const m = meso({ metodos: fonte, divisao })
+    const r = planejarCopia(m, [o], ambos, livre, 5, substituir)
+    expect(resumo(r.itens)).toEqual([['aplica', undefined], ['pulada', sobreposto]])
+    expect(noT2(r.metodos)).toEqual(['1 Biset g1', '3 Biset g1'])
+    expect(valido({ ...m, metodos: r.metodos })).toBe(true)
+    const de_novo = planejarCopia({ ...m, metodos: r.metodos }, [o], ambos, livre, 5, substituir)
+    expect(resumo(de_novo.itens)).toEqual([['jaTem', undefined], ['pulada', sobreposto]])
+    expect(de_novo.metodos).toEqual(r.metodos)
+  })
+
+  it('grupo que já existia continua sendo conflito real: mantém, ou substitui uma vez só', () => {
+    const antigo = [par(5, 2, 2, { repsPadrao: 9 }), par(5, 2, 3, { repsPadrao: 9 })]
+    const m = meso({ metodos: [...fonte, ...antigo], divisao })
+    const mantem = planejarCopia(m, [o], ambos, livre, 5, false)
+    expect(mantem.itens.map((i) => i.situacao)).toEqual(['conflito', 'conflito'])
+    expect(mantem.metodos).toEqual(m.metodos)
+    const troca = planejarCopia(m, [o], ambos, livre, 5, true)
+    expect(resumo(troca.itens)).toEqual([['substitui', undefined], ['pulada', sobreposto]])
+    expect(troca.itens[0].afetados).toEqual([`2. ${SUPINO}`, `3. ${REMADA}`])
+    expect(noT2(troca.metodos)).toEqual(['1 Biset g1', '3 Biset g1'])
+  })
+
+  it('conflito real só no primeiro par: com mantém, o segundo marcado pode entrar', () => {
+    // supino 1 já tem um Biset antigo com um terceiro exercício
+    const d = [divisao[0], [...divisao[1], s('x', 'Rosca Direta Barra')]]
+    const antigo = [par(5, 2, 1, { grupo: 4 }), par(5, 2, 4, { grupo: 4 })]
+    const m = meso({ metodos: [...fonte, ...antigo], divisao: d })
+    const r = planejarCopia(m, [o], ambos, livre, 5, false)
+    expect(r.itens.map((i) => i.situacao)).toEqual(['conflito', 'aplica'])
+    expect(noT2(r.metodos)).toEqual(['1 Biset g4', '4 Biset g4', '2 Biset g5', '3 Biset g5'])
+  })
+
+  it('grupo e individual no mesmo membro são tipos diferentes: os dois entram, sem apagar nada', () => {
+    const drop: AplicacaoMetodo = { ativo: true, semana: 5, treino: 2, exercicio: 1, metodo: 'Dropset', escopo: 'Última série' }
+    const m = meso({ metodos: [...fonte, cluster(5, 1, 1), drop], divisao: [divisao[0], [s('s1', SUPINO), s('r', REMADA)]] })
+    const origens = origensDoTreino(m, 1, 5)
+    const r = planejarCopia(m, origens, parearTreino(m, origens, 2, 5).destinos, livre, 5, true)
+    expect(doT(r.metodos, 2).map((x) => `${x.exercicio} ${x.metodo}`).sort()).toEqual(['1 Biset', '1 Clusterset', '1 Dropset', '2 Biset'])
+    expect(r.itens.map((i) => i.situacao)).toEqual(['aplica', 'aplica'])
+  })
+})

@@ -49,11 +49,12 @@ export default function FolhaCopiar({ meso, semana, copiar, protegidoAgora, onFe
   const destinos = linha ? candidatos.filter((c) => marcados.has(chaveDestino(c))) : (par?.destinos ?? [])
   const planejar = (trocar: boolean) => planejarCopia(meso, origens, destinos, protegidoAgora(), semana, trocar)
   const plano = planejar(substituir)
-  const conflitos = substituir ? planejar(false).itens.filter((i) => i.situacao === 'conflito') : plano.itens.filter((i) => i.situacao === 'conflito')
+  // Quem perde método se marcar "substituir": só o que o plano substituiria de fato (sobreposição do lote não conta).
+  const trocas = (substituir ? plano : planejar(true)).itens.filter((i) => i.situacao === 'substitui')
   const vao = plano.itens.filter(aplica)
   const jaTem = plano.itens.filter((i) => i.situacao === 'jaTem')
   const fora = plano.itens.filter((i) => i.situacao === 'pulada' || i.situacao === 'conflito')
-  const afetados = [...new Set(conflitos.flatMap((i) => (i.afetados ?? []).map((a) => `Treino ${i.treino} · ${a}`)))]
+  const afetados = [...new Set(trocas.flatMap((i) => (i.afetados ?? []).map((a) => `Treino ${i.treino} · ${a}`)))]
 
   function confirmar() {
     const agora = planejar(substituir)

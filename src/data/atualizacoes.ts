@@ -1,7 +1,8 @@
 import type { Atualizacao } from '../lib/atualizacoes'
 
 // Histórico de atualizações do app (Conta → Sobre o app). Mais recente no topo.
-// Só publicações confirmadas (Publicar com sucesso nas marcas indicadas); merge sem publicação não entra.
+// Toda PR com mudança visível traz a própria nota no mesmo diff; ela só chega ao ar junto com o Publicar.
+// `data`: dia previsto da publicação (São Paulo), conferido antes de integrar. Depois, validar o deploy.
 // `versao` só com o __VERSAO__ confirmado da build; sem evidência, deixe sem.
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
@@ -14,6 +15,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
         titulo: 'Avaliar em horário livre',
         texto: 'Avaliar sugere até 3 horários livres, sem outro aluno. A fila e a Agenda mostram a avaliação pendente, e a Agenda marca aulas passadas com "Repor?".',
         onde: 'Início → O que fazer agora → Avaliar; e Agenda.',
+      },
+    ],
+  },
+  {
+    id: 'volume-intervalo-personalizado', // PR #540: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-21',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Volume de carga por intervalo de datas',
+        texto: 'Agora dá para escolher datas no volume de carga e comparar com o período anterior de mesma duração.',
+        onde: 'Alunos → abra o aluno → Evolução → Volume de carga → Personalizado.',
       },
     ],
   },

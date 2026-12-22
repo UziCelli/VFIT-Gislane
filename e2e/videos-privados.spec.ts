@@ -91,10 +91,11 @@ const midiasDe = async (tipo: string) => {
 }
 
 let mesoId = ''
+let alunoId = ''
 test.beforeAll(async () => {
   await limparEmuladores()
   await criarCoach(COACH.nome, COACH.email, COACH.senha)
-  const alunoId = await criarAluno(ANA.nome, ANA.email, ANA.senha, 70)
+  alunoId = await criarAluno(ANA.nome, ANA.email, ANA.senha, 70)
   const w = { w1: [10, 10, 9, 9] }
   mesoId = await criarMeso({
     alunoId, nome: 'Meso vídeo', frequencia: 2, semanas: 1, inicio: hojeSaoPaulo(), pausaS: 90,
@@ -232,6 +233,53 @@ test('coach vê a fila, marca o quadro e grava a orientação falada', async ({ 
   expect(arquivos.get(orient.id)!.mime).toMatch(/^video\//)
   await page.goto('/#/')
   await expect(page.getByRole('link', { name: /Execuções para analisar/ })).toHaveCount(0)
+})
+
+test('coach reabre a orientação e pode recuperar uma falha no link ou na mídia', async ({ page }) => {
+  await entrar(page, COACH)
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  const [orient] = await midiasDe('orientacao')
+  let pedidos = 0
+  let falharMidia = true
+  await page.route(`${WORKER}/midia/link`, (r) => {
+    if (r.request().postDataJSON().id !== orient.id) return r.fallback()
+    pedidos++
+    if (pedidos === 1) return r.abort('connectionreset')
+    if (pedidos === 5) return r.fulfill({ status: 404, json: { erro: 'indisponível' } })
+    if (pedidos === 6) return r.fulfill({ status: 403, json: { erro: 'sem permissão' } })
+    return r.fallback()
+  })
+  await page.route(`${WORKER}/midia/ver?id=${orient.id}`, (r) => {
+    if (!falharMidia) return r.fallback()
+    falharMidia = false
+    return r.fulfill({ contentType: 'video/webm', body: 'mídia inválida de teste' })
+  })
+  await page.goto(`/#/aluno/${alunoId}/presencial/treino/${mesoId}/1/1`)
+  const cartao = page.locator('[data-treino-cartao]').filter({ hasText: 'Supino Reto Barra' })
+  const video = cartao.locator('video[title="Orientação: Supino Reto Barra"]')
+  const fechar = cartao.getByRole('button', { name: 'Fechar orientação' })
+  const tentar = cartao.getByRole('button', { name: 'Tentar de novo' })
+  await cartao.getByRole('button', { name: 'Orientação do coach' }).click()
+  await expect(cartao.getByRole('alert')).toHaveText('Não deu para abrir o vídeo.')
+  await expect(fechar).toHaveAttribute('aria-expanded', 'true')
+  await tentar.click()
+  await expect(cartao.getByRole('alert')).toHaveText('Não deu para reproduzir o vídeo.')
+  await expect(fechar).toHaveAttribute('aria-expanded', 'true')
+  await tentar.click()
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(0)
+  await expect(cartao.getByRole('alert')).toHaveCount(0)
+  await fechar.click()
+  await expect(video).toHaveCount(0)
+  await cartao.getByRole('button', { name: 'Orientação do coach' }).click()
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(0)
+  expect(pedidos).toBe(4)
+  await fechar.click()
+  await cartao.getByRole('button', { name: 'Orientação do coach' }).click()
+  await expect(cartao.getByRole('alert')).toContainText('Vídeo indisponível.')
+  await tentar.click()
+  await expect(cartao.getByRole('alert')).toHaveText('Você não tem permissão para ver este vídeo.')
+  await expect(tentar).toHaveCount(0)
+  await expect(video).toHaveCount(0)
 })
 
 test('aluno vê a orientação com "Ligue o som", as marcações e de novo no treino seguinte', async ({ page }) => {

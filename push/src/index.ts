@@ -369,7 +369,9 @@ export class Descanso extends DurableObject<Env> {
 export class Midia extends DurableObject<Env> {
   private chave?: Promise<CryptoKey>
 
-  hmac(): Promise<CryptoKey> {
+  // Só em '__chave'. CryptoKey não atravessa o RPC entre Worker e Durable Object: a chave é usada aqui dentro.
+  // Privado de verdade (#): não vira método RPC; para fora saem só a assinatura e o resultado da conferência.
+  #hmac(): Promise<CryptoKey> {
     this.chave ??= (async () => {
       let bruta = await this.ctx.storage.get<ArrayBuffer>('hmac')
       if (!bruta) {
@@ -382,6 +384,14 @@ export class Midia extends DurableObject<Env> {
       throw e
     })
     return this.chave
+  }
+
+  async assinarLink(projeto: Projeto, id: string, exp: number): Promise<string> {
+    return assinar(await this.#hmac(), projeto, id, exp)
+  }
+
+  async conferirLink(p: unknown, id: unknown, exp: unknown, sig: unknown, agora: number): Promise<Projeto | null> {
+    return conferir(await this.#hmac(), p, id, exp, sig, agora)
   }
 
   // Só em '__cota'.
@@ -755,13 +765,18 @@ async function jaPronto(projeto: Projeto, id: string, token: string, appCheck?: 
 }
 
 async function atenderMidia(req: Request, env: Env, pathname: string, token: string | undefined, agora: number, appCheck: string | undefined, json: Json, lerJson: LerJson, { aluno, coaches, midia }: Inst): Promise<Response> {
-  const chave = () => env.MIDIA.get(env.MIDIA.idFromName('__chave')).hmac()
+  const chave = () => env.MIDIA.get(env.MIDIA.idFromName('__chave'))
   const url = new URL(req.url)
 
   // <video src>: link assinado e curto, sem token (o player não manda cabeçalho). Suporta Range (avançar/voltar).
   if (req.method === 'GET' && pathname === '/midia/ver') {
     const q = url.searchParams
-    const projeto = await conferir(await chave(), q.get('p'), q.get('id'), q.get('exp'), q.get('sig'), Date.now())
+    let projeto: Projeto | null
+    try {
+      projeto = await chave().conferirLink(q.get('p'), q.get('id'), q.get('exp'), q.get('sig'), Date.now())
+    } catch {
+      return new Response('vídeo indisponível', { status: 503, headers: { 'Cache-Control': 'no-store' } })
+    }
     if (!projeto) return new Response('link expirado', { status: 403, headers: { 'Cache-Control': 'no-store' } })
     const inst = midia(projeto, q.get('id')!)
     const m = await inst.meta()
@@ -859,7 +874,13 @@ async function atenderMidia(req: Request, env: Env, pathname: string, token: str
     const m = await midia(projeto, mid).meta()
     if (d.status !== 'pronto' || !m?.completo) return json({ erro: 'vídeo indisponível' }, 404)
     const exp = Date.now() + LINK_MS
-    const sig = await assinar(await chave(), projeto, mid, exp)
+    // Falha ao assinar responde com CORS (sem isso o app vê só "falha de rede"); nada interno sai nem vai para log.
+    let sig: string
+    try {
+      sig = await chave().assinarLink(projeto, mid, exp)
+    } catch {
+      return json({ erro: 'não foi possível abrir o vídeo agora' }, 503)
+    }
     const ver = new URL('/midia/ver', req.url)
     ver.search = new URLSearchParams({ p: projeto, id: mid, exp: String(exp), sig }).toString()
     return json({ url: ver.toString(), expira: exp })

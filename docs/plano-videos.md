@@ -46,7 +46,7 @@ Registro anterior a esta etapa (sem `prontoEm`) segue o alarme já gravado. Não
 
 **Ciclo alterado:** o link relê o meso e vale até `min(10 min, prazo)`. O alarme relê antes de apagar; só vale edição gravada (`updateTime`) antes do prazo, então reabrir não ressuscita. Resposta ambígua: tenta de novo por até 7 dias e apaga.
 
-**Privilégio mínimo:** identidade `servico-midia` (claim `servicoMidia`, um token por marca): `get` de um documento de `midias`/`mesos` e as duas atualizações acima (`firestore.rules`). Sem listar, criar, apagar ou ler perfis. Rotas leem com o token de quem chama. No emulador o token é sem assinatura; produção o recusaria. Identidade real (conta de serviço, secret, IAM) depende de decisão do Victor.
+**Privilégio mínimo:** identidade `servico-midia` (claim `servicoMidia`, um token por marca): `get` de um documento de `midias`/`mesos` e as duas atualizações acima (`firestore.rules`). Sem listar, criar, apagar ou ler perfis. Rotas leem com o token de quem chama; a exceção é o meso no `/midia/link`, lido pela identidade técnica (o aluno não distingue meso apagado de acesso negado). No emulador o token é sem assinatura; produção o recusaria. Identidade real (conta de serviço, secret, IAM) depende de decisão do Victor.
 
 **Provado só em emulador** (Miniflare e Firestore emulado, dados fictícios, relógio controlado): prazos, corte, extensão, reabertura, concorrência, repetição, limpeza, reconciliação, isolamento das duas marcas. **Falta:** aparelho real (Safari no iPhone, Chrome no Android), ambiente de ensaio hospedado com App Check, medição de custo e a interface (avisos de prazo, esconder o original vencido).
 

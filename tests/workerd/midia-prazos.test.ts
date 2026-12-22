@@ -58,7 +58,8 @@ const firestore = async (r: Request) => {
   if (falha.has(chave)) return new Response('', { status: 500 })
   if (!tecnico && !p.sub.startsWith('coach') && p.sub !== DONO) return new Response('', { status: 403 })
   const d = docs.get(chave)
-  return d ? Response.json(d) : new Response('', { status: 404 })
+  // Como as regras reais: o aluno não distingue meso apagado (403); coach e identidade técnica recebem 404.
+  return d ? Response.json(d) : new Response('', { status: p.sub === DONO ? 403 : 404 })
 }
 
 let pasta = ''
@@ -251,6 +252,16 @@ describe.each(MARCAS)('prazos no workerd: $projeto', (m) => {
     const url = await urlDe(await pedirLink(m, DONO, ori))
     ciclo(m, mesoId, hojeSP(-30), 2, new Date().toISOString())
     expect(await tocar(url), 'resíduo conhecido: até 10 min').toBe(206)
+    expect((await pedirLink(m, DONO, ori)).status).toBe(404)
+    expect(await tocar(url)).toBe(404)
+  })
+
+  it('meso apagado corta no próximo link, mesmo pedido pelo aluno', async () => {
+    const mesoId = meso(m)
+    const ori = await subir(m, coach, 'orientacao', mesoId)
+    expect((await concluir(m, coach, ori)).status).toBe(200)
+    const url = await urlDe(await pedirLink(m, DONO, ori))
+    docs.delete(`${m.projeto}/mesos/${mesoId}`)
     expect((await pedirLink(m, DONO, ori)).status).toBe(404)
     expect(await tocar(url)).toBe(404)
   })

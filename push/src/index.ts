@@ -1070,7 +1070,8 @@ async function atenderMidia(req: Request, env: Env, pathname: string, token: str
     if (env.TECNICO_EMULADOR === '1') {
       if (d.primeiraRespostaEm !== undefined) await inst.responder(d.primeiraRespostaEm)
       if (m.fimCiclo !== undefined && m.mesoId) {
-        const meso = await lerMeso(projeto, m.mesoId, token, fetch, appCheck)
+        // Com a identidade técnica: o aluno recebe 403 (ambíguo) num meso apagado. Quem pode tocar já foi decidido acima.
+        const meso = await lerMeso(projeto, m.mesoId, tokenTecnicoEmulador(projeto, agora), fetch, appCheck)
         if (meso === 'inexistente') await inst.ajustarCiclo(null, Date.now(), Date.now())
         else if (meso) await inst.ajustarCiclo(meso.fim, meso.editadoEm, Date.now())
       }

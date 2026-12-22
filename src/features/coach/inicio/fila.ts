@@ -85,8 +85,13 @@ export function visiveisDaFila<L, M>(linhas: L[], marcadas: M[], todas: boolean)
 }
 
 export type EstadoFontes = 'ok' | 'carregando' | 'conferindo'
+// Lida por inteiro e confirmada pelo servidor: só assim a falta de um dado vale como falta.
+export const confirmada = (f: { carregando: boolean; erro: unknown; cache: boolean }) => !f.carregando && !f.erro && !f.cache
+// Leitura que falhou, ou cache sem nada: não dá para concluir que o que se procura não existe.
+export const semBase = (f: { dados: unknown[]; erro: unknown; cache: boolean }) => !!f.erro || (f.cache && f.dados.length === 0)
+
 // Só se afirma "nada pendente" com tudo lido e confirmado pelo servidor.
 export function estadoFontes(fontes: { carregando: boolean; erro: unknown; cache: boolean }[]): EstadoFontes {
   if (fontes.some((f) => f.carregando)) return 'carregando'
-  return fontes.some((f) => f.erro || f.cache) ? 'conferindo' : 'ok'
+  return fontes.every(confirmada) ? 'ok' : 'conferindo'
 }

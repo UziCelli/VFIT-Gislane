@@ -183,14 +183,15 @@ test('fila com erro: pausa, anamnese e fim do meso continuam acessíveis', async
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
     const page = await ctx.newPage()
     await entrar(page)
-    await expect(page.getByRole('region', { name: /O que fazer agora/ }).getByText('Não foi possível carregar a fila.', { exact: false })).toBeVisible()
-    const pausados = page.locator('section').filter({ has: page.getByRole('heading', { name: /Pausados por saúde/ }) })
-    await expect(pausados.getByRole('link', { name: 'Lia Pausa', exact: true })).toHaveAttribute('href', /lia-pausa\/anamnese$/)
-    await expect(page.getByRole('heading', { name: /^Anamneses/ })).toBeVisible() // sem fila, não são "outras"
-    await expect(page.getByRole('link', { name: /Lia Pausa · nova · Atenção/ })).toBeVisible()
-    const mesos = page.getByRole('region', { name: /Mesos acabando/ })
-    await expect(mesos.getByText('Meso termina em 13 dias')).toBeVisible()
-    await expect(mesos.getByRole('button', { name: 'Montar próximo' })).toBeVisible()
+    // A fila continua com o que não depende das avaliações, avisa que não conferiu tudo e não repete os cartões.
+    const fila = page.getByRole('region', { name: /O que fazer agora/ })
+    await expect(fila.getByText('Não foi possível conferir tudo.', { exact: false })).toBeVisible()
+    await expect(fila.getByRole('listitem').filter({ hasText: 'Lia Pausa' })).toBeVisible()
+    const mel = fila.getByRole('listitem').filter({ hasText: 'Mel Meso' })
+    await expect(mel.getByText('Meso termina em 13 dias')).toBeVisible()
+    await expect(mel.getByRole('button', { name: 'Montar próximo' })).toBeVisible()
+    await expect(fila).not.toContainText('Avaliação ·')
+    await expect(page.getByRole('heading', { name: /Pausados por saúde|^Anamneses|Mesos acabando/ })).toHaveCount(0)
     await print(page, 'fila-erro-390')
     await ctx.close()
   } finally {

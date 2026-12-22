@@ -33,7 +33,7 @@ import { MODALIDADES } from '../../../lib/modalidade'
 import { useDores } from '../../fisio/useDores'
 import { useOrientacoes } from '../../fisio/useOrientacoes'
 import { prioridadesTreino } from './prioridades'
-import { estadoFontes, filtrarFila, marcadasIsoladas, montarFila, visiveisDaFila, type EntradaFila, type LinhaFila, type Marcada, type Modalidade } from './fila'
+import { confirmada, estadoFontes, filtrarFila, marcadasIsoladas, montarFila, semBase, visiveisDaFila, type EntradaFila, type LinhaFila, type Marcada, type Modalidade } from './fila'
 import { CONECTOR_URL } from '../../../lib/propostasMcp'
 import { VIDEOS_PRIVADOS } from '../../../lib/midias'
 import { useFilaExecucoes } from '../../videos/Execucoes'
@@ -82,7 +82,7 @@ export default function Inicio({ nome }: { nome: string }) {
     return (
       <Pagina titulo="Início">
         <Cartao className="space-y-4 text-center">
-          <p className="text-slate-400">{semInternet ? TEXTO_SEM_INTERNET : 'Nenhum aluno ainda.'}</p>
+          <p className="text-slate-400">{semInternet ? TEXTO_SEM_INTERNET : alunos.erro ? 'Não foi possível carregar os alunos.' : alunos.cache ? 'Conferindo alunos…' : 'Nenhum aluno ainda.'}</p>
           <Botao tipo="primario" tamanho="lg" className="w-full" onClick={() => ir('/alunos/novo')}>
             Cadastrar primeiro aluno
           </Botao>
@@ -102,12 +102,14 @@ export default function Inicio({ nome }: { nome: string }) {
   const acabando = mesos.carregando ? [] : mesosAcabando(alunos.dados, mesosAtivos, agora)
   const prioridadesCarregando = alunos.carregando || mesos.carregando || avaliacoes.carregando || registros.carregando || arquivados.carregando
   const prioridadesErro = alunos.erro || mesos.erro || avaliacoes.erro || registros.erro || arquivados.erro
-  const avaliacoesCarregando = mesos.carregando || avaliacoesTodas.carregando || agendamentos.carregando
-  const paraAvaliar = avaliacoesCarregando || avaliacoesTodas.erro || agendamentos.erro ? [] : avaliacoesPendentes(mesosAtivos, avaliacoesTodas.dados, agendamentos.dados, agora)
+  // Nível de avaliação só com as quatro fontes dele confirmadas: cache vazio ou erro inventaria pendência.
+  const avaliacaoConfirmada = [alunos, mesos, avaliacoesTodas, agendamentos].every(confirmada)
+  const paraAvaliar = avaliacaoConfirmada ? avaliacoesPendentes(mesosAtivos, avaliacoesTodas.dados, agendamentos.dados, agora) : []
   const docsAnam = anamneses.dados.map((d) => lerAnamnese(d.id, d)).filter((a): a is Anamnese => !!a && nomeDe.has(a.alunoId))
   const novasAnam = anamnesesNovas(docsAnam) // uma por aluno
   const pausados = alunos.dados.filter((a) => nomeDe.has(a.id) && pausadoSaude(docsAnam.filter((d) => d.alunoId === a.id)))
-  const pendentesAnam = anamnesesPendentes(alunos.dados.map((a) => ({ id: a.id, nome: a.nome, status: a.status, presencial: a.presencial })), docsAnam, mesosAtivos, agora)
+  // "Falta anamnese" e "Sem treino ativo" nascem da falta de um documento: sem base para afirmar, não entram.
+  const pendentesAnam = semBase(anamneses) ? [] : anamnesesPendentes(alunos.dados.map((a) => ({ id: a.id, nome: a.nome, status: a.status, presencial: a.presencial })), docsAnam, mesosAtivos, agora)
   const avisosPix = alunos.dados.filter((a) => a.pagamentoInformadoEm && a.status === 'ativo' && !a.presencial).length
   const entradaFila: EntradaFila = {
     alunos: alunos.dados.filter((a) => nomeDe.has(a.id)),
@@ -115,7 +117,7 @@ export default function Inicio({ nome }: { nome: string }) {
     pausados: pausados.map((a) => a.id),
     anamnesesNovas: novasAnam.map((a) => ({ alunoId: a.alunoId, atencao: sinaisAtencao(a.r).length > 0 })),
     anamnesesPendentes: pendentesAnam,
-    semCiclo: prioridades.filter((p) => p.motivos.includes('Sem mesociclo cadastrado')).map((p) => p.alunoId),
+    semCiclo: semBase(mesos) ? [] : prioridades.filter((p) => p.motivos.includes('Sem mesociclo cadastrado')).map((p) => p.alunoId),
     acabando,
     pixAtivo: !!PIX,
     avaliacoes: paraAvaliar.map((x) => ({ alunoId: x.alunoId, nivel: x.nivel, tardia: x.tardia, texto: `Avaliação: ${textoSituacaoAvaliacao(x)}` })),
@@ -123,16 +125,17 @@ export default function Inicio({ nome }: { nome: string }) {
   }
   const fila = montarFila(entradaFila)
   // A fila só tem ativos; o que sobra (aguardando, bloqueado...) continua nos cartões abaixo, sem repetir quem já está na fila.
-  // Só tira dos cartões quem a fila está mostrando: com a fila carregando ou com erro, os cartões continuam completos.
+  // Só tira dos cartões quem a fila está mostrando: com a fila carregando, os cartões continuam completos.
+  // Erro numa leitura não esconde a fila: cada item dela já depende só das próprias fontes.
   const filaCarregando = prioridadesCarregando || anamneses.carregando || agendamentos.carregando
-  const filaErro = !!(prioridadesErro || anamneses.erro)
-  const naFila = new Set(filaCarregando || filaErro ? [] : fila.map((l) => l.alunoId))
+  const filaErro = !!(prioridadesErro || anamneses.erro || agendamentos.erro || planos.erro)
+  const naFila = new Set(filaCarregando ? [] : fila.map((l) => l.alunoId))
   const acabandoFora = acabando.filter((x) => !naFila.has(x.alunoId))
   const pausadosFora = pausados.filter((a) => !naFila.has(a.id))
   const novasFora = novasAnam.filter((a) => !naFila.has(a.alunoId))
   const pendentesFora = pendentesAnam.filter((x) => !naFila.has(x.alunoId))
   const avaliarFora = paraAvaliar.filter((x) => !naFila.has(x.alunoId))
-  const marcadas = filaCarregando || filaErro ? [] : marcadasIsoladas(entradaFila, fila, new Set(avaliarFora.map((x) => x.alunoId)))
+  const marcadas = filaCarregando ? [] : marcadasIsoladas(entradaFila, fila, new Set(avaliarFora.map((x) => x.alunoId)))
   const estado = estadoFontes([alunos, planos, mesos, registros, arquivados, anamneses, avaliacoesTodas, agendamentos])
   const marcadaEm = (alunoId: string) => paraAvaliar.find((x) => x.alunoId === alunoId)?.agendada
   const blocos: [string, AlunoComId[], string, boolean?][] = [
@@ -178,7 +181,7 @@ export default function Inicio({ nome }: { nome: string }) {
       })()}
       {escolher && <EscolherAluno titulo="Treino presencial: qual aluno?" onEscolher={(uid) => ir(`/aluno/${uid}/presencial`)} onFechar={() => setEscolher(false)} />}
       <AgendaHoje alunos={alunos.dados} carregandoAlunos={alunos.carregando} erroAlunos={!!alunos.erro}>
-        <FilaAgora fila={fila} marcadas={marcadas} carregando={filaCarregando} conferindo={estado !== 'ok'} erro={filaErro} acab={new Map(acabando.map((x) => [x.alunoId, x]))} prox={prox} onAvaliar={setAgendando} />
+        <FilaAgora fila={fila} marcadas={marcadas} carregando={filaCarregando} conferindo={estado !== 'ok'} erro={filaErro} prazoConferido={avaliacaoConfirmada} acab={new Map(acabando.map((x) => [x.alunoId, x]))} prox={prox} onAvaliar={setAgendando} />
       </AgendaHoje>
       {doresNovas.some((d) => nomeDe.has(d.alunoId)) && (
         <section className="mb-3 space-y-2 rounded-3xl border border-amber-600 bg-amber-950/50 p-4">
@@ -474,7 +477,7 @@ function CartaoExecucoes() {
 
 // Topo do Início: as 3 ações mais urgentes, uma linha por aluno (fila.ts decide a ordem). O resto fica em "Ver todas";
 // os avisos detalhados continuam mais abaixo. Destaque neutro: a cor fica para os avisos de origem.
-function FilaAgora({ fila, marcadas, carregando, conferindo, erro, acab, prox, onAvaliar }: { fila: LinhaFila[]; marcadas: Marcada[]; carregando: boolean; conferindo: boolean; erro: boolean; acab: Map<string, Acabando>; prox: Prox; onAvaliar: (alunoId: string) => void }) {
+function FilaAgora({ fila, marcadas, carregando, conferindo, erro, prazoConferido, acab, prox, onAvaliar }: { fila: LinhaFila[]; marcadas: Marcada[]; carregando: boolean; conferindo: boolean; erro: boolean; prazoConferido: boolean; acab: Map<string, Acabando>; prox: Prox; onAvaliar: (alunoId: string) => void }) {
   const [modo, setModo] = useState<Modalidade>('todos')
   const [todas, setTodas] = useState(false)
   const lista = filtrarFila(fila, modo)
@@ -484,11 +487,13 @@ function FilaAgora({ fila, marcadas, carregando, conferindo, erro, acab, prox, o
   const temAlgo = fila.length + marcadas.length > 0
   return (
     <section className="mb-3 min-w-0 space-y-3 rounded-3xl border border-white/15 bg-white/5 p-4" aria-labelledby="fila-agora">
-      <h2 id="fila-agora" className="text-lg font-bold">O que fazer agora {!carregando && !erro && (!conferindo || lista.length > 0) && <span className="font-display font-bold text-marca-300">{lista.length}</span>}</h2>
+      <h2 id="fila-agora" className="text-lg font-bold">O que fazer agora {!carregando && (!conferindo || lista.length > 0) && <span className="font-display font-bold text-marca-300">{lista.length}</span>}</h2>
       {carregando ? <p className="text-sm text-slate-300">Carregando…</p>
-        : erro ? <p className="text-sm text-amber-200">Não foi possível carregar a fila. Tente de novo quando houver conexão.</p>
         : <>
-          {conferindo ? <p role="status" className="text-sm text-amber-200">Conferindo pendências… A lista pode estar incompleta.</p>
+          {conferindo ? <p role="status" className="text-sm text-amber-200">
+              {erro ? 'Não foi possível conferir tudo. ' : 'Conferindo pendências… '}A lista pode estar incompleta.
+              {!prazoConferido && (marcadas.length > 0 || fila.some((l) => l.marcada)) && ' Prazo das avaliações marcadas não conferido.'}
+            </p>
             : fila.length === 0 && <p className="text-sm text-slate-300">Tudo em dia. Nenhuma ação pendente.</p>}
           {temAlgo && <>
           <label className="flex items-center gap-2 text-sm text-slate-300">

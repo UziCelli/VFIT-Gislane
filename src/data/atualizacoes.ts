@@ -19,6 +19,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: 'agenda-avaliacao-horarios-livres', // PR #542: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Avaliar em horário livre',
+        texto: 'Avaliar sugere até 3 horários livres, sem outro aluno. A fila e a Agenda mostram a avaliação pendente, e a Agenda marca aulas passadas com "Repor?".',
+        onde: 'Início → O que fazer agora → Avaliar; e Agenda.',
+      },
+    ],
+  },
+  {
     id: 'calculadora-so-coach', // Substitui a PR #523: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-22',
     notas: [

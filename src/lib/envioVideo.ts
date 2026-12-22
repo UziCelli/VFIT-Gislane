@@ -208,11 +208,20 @@ export async function envioPendentes(uid: string) {
 }
 
 // Link curto para tocar um vídeo privado (o Worker confere, pelo Firestore, se quem pede pode ver).
+export class ErroLinkVideo extends Error {
+  constructor(readonly motivo: 'indisponivel' | 'sem-permissao') {
+    super(motivo === 'indisponivel' ? 'Vídeo indisponível (expirou ou ainda está chegando).' : 'Sem permissão para ver.')
+  }
+}
+
 export async function linkVideo(id: string): Promise<string> {
   const r = await chamar('/midia/link', { json: { id } })
-  if (r.status === 404) throw new Error('Vídeo indisponível (expirou ou ainda está chegando).')
-  if (!r.ok) throw new Error(r.status === 403 ? 'Sem permissão para ver.' : 'Não deu para abrir o vídeo.')
-  return ((await r.json()) as { url: string }).url
+  if (r.status === 404) throw new ErroLinkVideo('indisponivel')
+  if (r.status === 403) throw new ErroLinkVideo('sem-permissao')
+  if (!r.ok) throw new Error('Não deu para abrir o vídeo.')
+  const { url } = (await r.json()) as { url?: unknown }
+  if (typeof url !== 'string' || !url.trim()) throw new Error('Não deu para abrir o vídeo.')
+  return url
 }
 
 // Saída segura da conta: vídeo privado não fica no aparelho de quem saiu (aparelho compartilhado).

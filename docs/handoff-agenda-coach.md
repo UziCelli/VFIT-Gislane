@@ -3,7 +3,7 @@
 Pedido do Celli: remarcar/repor aula só daquele dia (sem virar horário fixo) e avisar avaliação física atrasada. O coach nunca achava onde remarcar. Plano completo: `/mnt/project-files/agenda/plano-agenda.md` (projeto Back-end Designer). Sem schema novo, sem regra nova no Firestore.
 
 ## O que já está feito (back + tela mínima)
-- `acoes.reporAula(alunoId, n, origemEm, novoEm)`: desmarcação `repoe` + reposição, 2 passos (a regra da reposição usa `exists` do estado de antes do lote). Se o 2º falhar, sobra um crédito em "Reposições para marcar".
+- `acoes.reporAula(alunoId, n, origemEm, novoEm)`: desmarcação `repoe` + reposição num lote só (a regra da reposição usa `getAfter`/`existsAfter`). Entram as duas ou nenhuma; repetir é recusado. Créditos antigos continuam em "Reposições para marcar".
 - **Pacote (decisão do Celli, 17/12):** a reposição substitui a aula perdida e conta no total (nunca uma aula a mais). `reposicoesQueSubstituem` + `aulasDoPacote(..., substituidas)`; só para desmarcações criadas depois de `POLITICA_REPOSICAO_DESDE` (ajustar na publicação).
 - `aulasParaRepor(dados, alunoId, agora)` (`agendaCoach.ts`): aulas passadas das últimas 8 semanas sem marca.
 - `situacaoAvaliacao` / `avaliacoesPendentes` (`avaliacao.ts`): `{ nivel: proxima|atrasada|urgente, semanasSemAvaliar, ciclosSemAvaliar, ultima, agendada, alvo, intervaloMedioSem }`. Limites em constantes (`SEMANAS_URGENTE` 12, `CICLOS_URGENTE` 2, `DIAS_PROXIMA` 14).

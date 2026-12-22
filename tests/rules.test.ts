@@ -1,6 +1,6 @@
 // Testes das regras do Firestore. Rodam só com o emulador: `npm run test:rules`.
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mesoParaDoc } from '../src/lib/conversores';
 import { gerarTreinoDemo } from '../src/lib/demoTreino';
 import {
@@ -3748,6 +3748,42 @@ describe('agenda', () => {
         await assertFails(deleteDoc(refD('ana', id)));
         await assertSucceeds(deleteDoc(refD('coach', id)));
         await assertSucceeds(deleteDoc(refD('coach', idAula('ana', perto, 2))));
+      });
+    });
+
+    describe('reposição atômica (desmarcação + destino no mesmo lote)', () => {
+      const id = idAula('ana', DE);
+      const lote = (uid: string, d: object = desm(), r: object = repo()) => {
+        const f = db(uid); // o lote exige a mesma instância nas duas referências
+        const l = writeBatch(f);
+        l.set(doc(f, 'desmarcacoes', id), d);
+        l.set(doc(f, 'reposicoes', id), r);
+        return l.commit();
+      };
+      const ler = async (colecao: string) => {
+        let v: Record<string, unknown> | undefined;
+        await admin(async (a) => { v = (await getDoc(doc(a, colecao, id))).data(); });
+        return v;
+      };
+      it('coach grava as duas de uma vez', async () => {
+        await assertSucceeds(lote('coach'));
+      });
+      it('destino recusado não deixa a desmarcação sozinha', async () => {
+        await assertFails(lote('coach', desm(), repo({ alunoId: 'bia' })));
+        expect(await ler('desmarcacoes')).toBeUndefined();
+      });
+      it('repetir o lote é recusado e não muda o que já foi gravado', async () => {
+        await assertSucceeds(lote('coach'));
+        await assertFails(lote('coach', desm(), repo({}, PARA + DIA)));
+        expect((await ler('reposicoes'))!.em).toEqual(Timestamp.fromMillis(PARA));
+      });
+      it('número já usado por outra aula: conflito, sem destino gravado', async () => {
+        await semearD(id, {}, DE - 7 * DIA);
+        await assertFails(lote('coach'));
+        expect(await ler('reposicoes')).toBeUndefined();
+      });
+      it('lote que troca para cancelada não ganha reposição', async () => {
+        await assertFails(lote('coach', desm({ tipo: 'cancelada' })));
       });
     });
 

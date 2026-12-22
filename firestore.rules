@@ -875,13 +875,14 @@ service cloud.firestore {
             && resource.data.em > request.time + duration.value(24, 'h')
             && !exists(/databases/$(database)/documents/reposicoes/$(id)));
     }
+    // `getAfter`/`existsAfter`: a desmarcação pode nascer no mesmo lote da reposição (o coach repõe de uma vez, sem sobrar metade).
     function reposicaoBasica(d, id) {
-      let desm = get(/databases/$(database)/documents/desmarcacoes/$(id)).data;
+      let desm = getAfter(/databases/$(database)/documents/desmarcacoes/$(id)).data;
       return d.keys().hasOnly(['alunoId', 'em', 'criadaEm'])
         && d.keys().hasAll(['alunoId', 'em', 'criadaEm'])
         && d.alunoId is string
         && d.em is timestamp && d.em.seconds() == 0 && d.em.nanos() == 0
-        && exists(/databases/$(database)/documents/desmarcacoes/$(id))
+        && existsAfter(/databases/$(database)/documents/desmarcacoes/$(id))
         && desm.tipo == 'repoe' && desm.alunoId == d.alunoId
         && d.criadaEm == request.time;
     }

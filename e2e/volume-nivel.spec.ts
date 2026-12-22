@@ -210,3 +210,37 @@ test('datas: intervalo aberto (fim = hoje) não liga pontos; encerrado ontem lig
     await page.screenshot({ path: `${PRINTS}/volume-datas-${aberto ? 'aberto' : 'fechado'}.png` })
   }
 })
+
+test('rest-pause: coluna que foi drop não vira histórico de mini', async ({ page }) => {
+  await limparEmuladores()
+  await criarCoach(COACH.nome, COACH.email, COACH.senha)
+  const duas = [10, 10, null, null, null, null]
+  const linhas = { w1: duas, w2: duas, w3: duas }
+  const inicio = diaISO(28)
+  const slot = { slotId: 'a', nome: 'Supino Reto Barra' }
+  const alunoId = await criarAluno('Ana Sintetica', 'ana.vol-e2e@teste.com', 'senha123')
+  const metodo = (semana: number) => ({ ativo: true, semana, treino: 1, exercicio: 1, escopo: 'Série específica', serie: 2, ...(semana === 1 ? { metodo: 'Dropset', etapas: 1 } : { metodo: 'Rest-pause', blocos: 2 }) })
+  const mesoId = await criarMeso({
+    alunoId, nome: 'Meso Metodos', frequencia: 1, semanas: 3, inicio, pausaS: 60,
+    divisao: { t1: [slot] }, progressao: { principais: linhas, auxiliares: linhas }, metodos: [1, 2, 3].map(metodo),
+  })
+  // Semana 1: snapshot do dia com drop na coluna s3, preenchida.
+  const doDrop = JSON.stringify({
+    versao: 1, metodos: [metodo(1)],
+    sessao: { semana: 1, treino: 1, inicioSemana: inicio, pausaS: 60, series: 2, tempoMin: 30, exercicios: [{ pos: 1, slot, n: 2, reps: [10, 10, 10], rotulo: 'Dropset [S2]', cargaSugerida: [null, null, null], pausaS: 60, drops: [{ serie: 2, etapa: 1 }] }] },
+  })
+  for (const [semana, cargas] of [[1, [20, 20, 10]], [2, [20, 20]], [3, [25, 25]]] as [number, number[]][]) {
+    await criarRegistro(mesoId, alunoId, semana, 1, {
+      realizado: true, realizadoEm: diasAtras(28 - 7 * (semana - 1) - 1), cargas: { a: series(cargas) },
+      ...(semana === 1 && { prescricaoRegistrada: doDrop, reps: { a: { s3: 10 } } }),
+    })
+  }
+  await entrar(page)
+  await page.goto(`/#/aluno/${alunoId}/evolucao`)
+  await page.getByRole('button', { name: 'Personalizado', exact: true }).click()
+  await page.getByLabel('Data inicial').fill(diaISO(14))
+  await page.getByLabel('Data final').fill(diaISO(8))
+  await expect(page.getByText('500 kg', { exact: true })).toBeVisible()
+  await expect(page.getByText('+25%', { exact: true })).toBeVisible()
+  await expect(page.getByText('Cobertura parcial ou em andamento', { exact: false })).toHaveCount(0)
+})

@@ -2,11 +2,11 @@
 // (definições em docs/plano-evolucao.md). Cargas sempre via docsParaRegistros (peso do corpo).
 import type { Timestamp } from 'firebase/firestore'
 import { nomeAtualizado } from '../data/catalogo'
-import { comPrescricoesRegistradas } from './prescricaoRegistrada'
+import { comPrescricoesRegistradas, lerPrescricaoRegistrada } from './prescricaoRegistrada'
 import { aparelhoDoTreino, chaveMaquina, maquinaUsada } from './maquinas'
 import { volumeNoAparelho } from '../engine/aparelho'
 import { doisLados, lerCelula } from './lados'
-import { isometrico, metodosDaSessao, metricasExercicio, partesDoExercicio, prescreverSessao, repsParaVolume, type Meso, type Slot, type Registros } from '../engine'
+import { isometrico, metodosDaSessao, metricasExercicio, partesDoExercicio, prescreverSessao, repsParaVolume, type ExercicioPrescrito, type Meso, type Slot, type Registros } from '../engine'
 import { diaSP } from './acesso'
 import { docsParaLados, docsParaRegistros, docsParaRegistrosReps, lerPc, type RegistroDoc } from './conversores'
 
@@ -444,12 +444,35 @@ export function realizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvo
   return prepararRealizadoPorSemana(mesos, registros)(incluir)
 }
 
+// Minis do Rest-pause de um exercício prescrito, com a coluna de registro de cada uma (depois das séries e dos drops).
+const minisDe = (metodos: Meso['metodos'], e: ExercicioPrescrito) =>
+  partesDoExercicio(metodos, e.pos, e.n, false, e.reps, e.drops.length).filter((p) => p.metodo === 'Rest-pause')
+    .flatMap((p) => p.passos.flatMap((x) => (x.tipo === 'esforco' && x.coluna != null ? [{ serie: p.serie, rotulo: x.rotulo, coluna: x.coluna }] : [])))
+
+// Minis preenchidas (carga e reps), por exercício → "Mini k" → séries. O papel da coluna vem só do snapshot daquele
+// registro: a mesma coluna sN pode ter sido drop ou série-base noutro dia. Sem snapshot confirmado, não se deduz nada.
+function minisAnotadas(registros: RegistroEvolucao[]) {
+  const out = new Map<string, Set<number>>()
+  for (const r of registros) {
+    const p = lerPrescricaoRegistrada(r.prescricaoRegistrada)
+    if (!p || p.referenciaHistorica || p.sessao.semana !== r.semana || p.sessao.treino !== r.treino) continue
+    for (const e of p.sessao.exercicios) {
+      for (const m of minisDe(p.metodos, e)) {
+        const col = `s${m.coluna + 1}`
+        if (!((r.cargas?.[e.slot.slotId]?.[col] ?? 0) > 0 && (r.reps?.[e.slot.slotId]?.[col] ?? 0) > 0)) continue
+        const chave = `${r.mesoId}|${e.slot.slotId}|${nomeAtualizado(e.slot.nome)}|${m.rotulo}`
+        out.set(chave, (out.get(chave) ?? new Set()).add(m.serie))
+      }
+    }
+  }
+  return out
+}
+
 // A leitura da prescrição e das séries é a mesma para qualquer filtro de Volume.
 // `todos`: histórico inteiro quando `registros` é um recorte; diz quais exercícios costumam ter carga anotada.
 export function prepararRealizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvolucao[], todos: RegistroEvolucao[] = registros) {
   const comCarga = new Set(todos.flatMap((r) => Object.entries(r.cargas ?? {}).flatMap(([slot, cols]) => (Object.values(cols).some((v) => (v ?? 0) > 0) ? [`${r.mesoId}|${slot}`] : []))))
-  // Colunas com carga e reps anotadas em algum registro: diz se a mini do Rest-pause costuma ser preenchida.
-  const colunasUsadas = new Set(todos.flatMap((r) => Object.entries(r.cargas ?? {}).flatMap(([slot, cols]) => Object.entries(cols).flatMap(([col, v]) => ((v ?? 0) > 0 && (r.reps?.[slot]?.[col] ?? 0) > 0 ? [`${r.mesoId}|${slot}|${col}`] : [])))))
+  const miniAnotadas = minisAnotadas(todos)
   const feitos = coletar(mesos, registros)
   const porMeso = new Map<string, RegistroDoc[]>()
   for (const { mesoId, doc } of feitos) {
@@ -477,8 +500,12 @@ export function prepararRealizadoPorSemana(mesos: MesoEvolucao[], registros: Reg
       const v = volumeDaExecucao(meso, semana, treino, e.slot, cols.map(i => efetivas[i]), cols.map(i => carga[i] ?? null), cols.map(i => lados[k]?.[e.slot.slotId]?.[i] ?? null), lerPc(doc.pc)[e.slot.slotId])
       // Etapa prevista sem carga (série ou drop, todas em e.reps): registro pela metade, ou exercício que em outros dias
       // tem carga anotada. A mini do Rest-pause (coluna própria, sem meta) só é cobrada se já foi preenchida antes.
-      const minis = partesDoExercicio(metodosDaSessao(meso, semana, treino), e.pos, e.n, false, e.reps, e.drops.length)
-        .flatMap((p) => p.passos.flatMap((x) => (x.tipo === 'esforco' && x.coluna != null && colunasUsadas.has(`${mesoId}|${e.slot.slotId}|s${x.coluna + 1}`) ? [x.coluna] : [])))
+      // Cobrada se já foi anotada nesta série, ou numa série que hoje não tem Rest-pause (o método mudou de série).
+      const doDia = minisDe(metodosDaSessao(meso, semana, treino), e)
+      const minis = doDia.flatMap((m) => {
+        const series = miniAnotadas.get(`${mesoId}|${e.slot.slotId}|${nomeAtualizado(e.slot.nome)}|${m.rotulo}`)
+        return series && [...series].some((s) => s === m.serie || !doDia.some((d) => d.serie === s)) ? [m.coluna] : []
+      })
       const previstas = e.reps.length + minis.length
       const anotadasComCarga = carga.slice(0, e.reps.length).filter((c) => (c ?? 0) > 0).length + minis.filter((i) => (carga[i] ?? 0) > 0 && (anotadas[i] ?? 0) > 0).length
       const incompleta = anotadasComCarga < previstas && (anotadasComCarga > 0 || comCarga.has(`${mesoId}|${e.slot.slotId}`))

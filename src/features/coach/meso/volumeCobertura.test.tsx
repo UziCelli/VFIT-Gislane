@@ -217,3 +217,66 @@ describe('gráfico do intervalo em andamento', () => {
     expect(d(desenho(recorte('2026-11-16', m, r)))).not.toContain('L')
   })
 })
+
+// Codex P2 na #550: a mini do Rest-pause é identificada pelo papel no snapshot daquele registro, não pelo índice s3.
+describe('identidade da mini do rest-pause na cobertura', () => {
+  type M = Partial<AplicacaoMetodo> | null
+  const DROP: M = { metodo: 'Dropset', etapas: 1 }
+  const REST: M = { metodo: 'Rest-pause', blocos: 2, repsPorBloco: 3 }
+  // Um método (ou nenhum) e um nº de séries por semana.
+  const plano = (porSemana: M[] | M[][], series = [2, 2, 2]): Meso => {
+    const linhas = series.map((n) => Array.from({ length: n }, () => 10))
+    return {
+      ...meso(), progressao: { principais: linhas, auxiliares: linhas },
+      metodos: porSemana.flatMap((ms, i) => [ms].flat().flatMap((m) => (m ? [{ ativo: true, semana: i + 1, treino: 1, exercicio: 1, escopo: 'Série específica', serie: 2, ...m } as AplicacaoMetodo] : []))),
+    }
+  }
+  const r = (m: Meso, w: number, cargas: number[], reps?: Record<string, number>, extra: Partial<RegistroEvolucao> = {}) =>
+    reg(w, cargas, undefined, { ...(reps && { reps: { a: reps } }), ...extra }, m)
+  // Compara as semanas 2 e 3, tendo a semana 1 só como histórico: resumo por semana, por datas e a linha do gráfico.
+  const s2s3 = (m: Meso, regs: RegistroEvolucao[]) => {
+    const datas = periodosPersonalizados(historico(regs, m).planos, regs, undefined, undefined, '2026-11-16', '2026-11-22', Date.parse('2026-12-22T00:00Z') / 86_400_000)!
+    const trechos = linha(regs, m).match(/[ML]/g)!
+    return { semanal: periodosVolume(blocosHistorico(historico(regs, m)), 1, 3).pct, datas: datas.pct, liga: trechos.at(-1) === 'L' }
+  }
+  const compara = (m: Meso, regs: RegistroEvolucao[]) => {
+    const x = s2s3(m, regs)
+    expect(x.semanal).toBeCloseTo(25)
+    expect(x.datas).toBeCloseTo(25)
+    expect(x.liga).toBe(true)
+  }
+  const naoCompara = (m: Meso, regs: RegistroEvolucao[]) => expect(s2s3(m, regs)).toEqual({ semanal: null, datas: null, liga: false })
+
+  it('coluna s3 que foi drop não vira histórico de mini', () => {
+    const m = plano([DROP, REST, REST])
+    compara(m, [r(m, 1, [20, 20, 10], { s3: 10 }), r(m, 2, [20, 20]), r(m, 3, [25, 25])])
+  })
+  it('coluna s3 que foi série-base não vira histórico de mini', () => {
+    const m = plano([null, REST, REST], [3, 2, 2])
+    compara(m, [r(m, 1, [20, 20, 20], { s3: 10 }), r(m, 2, [20, 20]), r(m, 3, [25, 25])])
+  })
+  it('registro sem snapshot não ensina que a coluna era mini', () => {
+    const m = plano([REST, REST, REST])
+    compara(m, [r(m, 1, [20, 20, 10], { s3: 3 }, { prescricaoRegistrada: undefined }), r(m, 2, [20, 20]), r(m, 3, [25, 25])])
+  })
+  it('mini real: só numa janela suprime; nas duas compara', () => {
+    const m = plano([REST, REST, REST])
+    naoCompara(m, [r(m, 2, [20, 20, 20], { s3: 3 }), r(m, 3, [25, 25])])
+    compara(m, [r(m, 2, [20, 20, 20], { s3: 3 }), r(m, 3, [25, 25, 25], { s3: 3 })])
+  })
+  it('mini anotada antes continua cobrada quando o rest-pause muda de série', () => {
+    const m = plano([{ ...REST, serie: 1 }, REST, REST])
+    naoCompara(m, [r(m, 1, [20, 20, 20], { s3: 3 }), r(m, 2, [20, 20]), r(m, 3, [25, 25])])
+  })
+  it('rest-pause em duas séries, só a mini da última anotada: cobertura igual não bloqueia', () => {
+    const dois: M[] = [{ ...REST, serie: 1 }, REST]
+    const m = plano([dois, dois, dois])
+    // colunas: s3 = mini da S1 (nunca anotada), s4 = mini da S2
+    const com = (w: number, kg: number) => reg(w, [], undefined, { cargas: { a: { s1: kg, s2: kg, s4: kg } }, reps: { a: { s4: 3 } } }, m)
+    compara(m, [com(2, 20), com(3, 25)])
+  })
+  it('semana sem método não cobra mini e compara', () => {
+    const m = plano([REST, null, null])
+    compara(m, [r(m, 1, [20, 20, 20], { s3: 3 }), r(m, 2, [20, 20]), r(m, 3, [25, 25])])
+  })
+})

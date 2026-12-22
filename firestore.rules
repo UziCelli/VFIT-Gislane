@@ -336,6 +336,7 @@ service cloud.firestore {
 
     match /mesos/{mesoId} {
       allow read: if isCoach() || (own(resource.data) && liberado() && semPausaParq());
+      allow get: if servicoMidia(); // prazo da orientação (#275)
       allow write: if isCoach();
 
       // Treino da demo grátis: o próprio lead (status 'demo', dentro do prazo) cria UM meso com origem 'demo'.
@@ -948,8 +949,41 @@ service cloud.firestore {
     function marcasValidas(d) {
       return !('marcas' in d) || (d.marcas is list && d.marcas.size() <= 300);
     }
+    // Identidade técnica que publica a orientação (#275): hoje só o emulador a cria. A claim só sai pela Admin SDK (como o
+    // mfaDispensado). Só lê um documento por vez (midias/mesos) e só faz as duas atualizações abaixo.
+    function servicoMidia() {
+      return request.auth != null && request.auth.uid == 'servico-midia' && request.auth.token.get('servicoMidia', false) == true;
+    }
+    function cicloValido(m) {
+      return m.inicio is string && m.inicio.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') && m.semanas is int && m.semanas >= 1 && m.semanas <= 52;
+    }
+    // Fim do último dia planejado em São Paulo (UTC−3); mesma regra de push/src/prazos.ts.
+    function fimDoCiclo(m) {
+      let p = m.inicio.split('-');
+      return timestamp.date(int(p[0]), int(p[1]), int(p[2])) + duration.value(7 * m.semanas, 'd') + duration.value(3, 'h');
+    }
+    function cicloAberto(d) {
+      let m = get(/databases/$(database)/documents/mesos/$(d.sessao.mesoId)).data;
+      return m.alunoId == d.alunoId && cicloValido(m) && request.time < fimDoCiclo(m);
+    }
+    // A primeira resposta só entra no mesmo lote que publica a orientação (prontoEm == request.time).
+    function respostaNoLote(oid, eid, e) {
+      let o = getAfter(/databases/$(database)/documents/midias/$(oid)).data;
+      return o.tipo == 'orientacao' && o.respondeA == eid && o.status == 'pronto' && o.prontoEm == request.time
+        && o.alunoId == e.alunoId && o.exercicioId == e.exercicioId;
+    }
     match /midias/{id} {
       allow read: if isCoach() || (liberado() && resource.data.alunoId == request.auth.uid);
+      allow get: if servicoMidia();
+      allow update: if servicoMidia() && resource.data.tipo == 'orientacao' && resource.data.status == 'enviando'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'prontoEm'])
+        && request.resource.data.status == 'pronto' && request.resource.data.prontoEm == request.time
+        && cicloAberto(resource.data);
+      allow update: if servicoMidia() && resource.data.tipo == 'execucao' && resource.data.status == 'pronto'
+        && !('primeiraRespostaId' in resource.data) && request.time < resource.data.prontoEm + duration.value(60, 'd')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['primeiraRespostaId', 'primeiraRespostaEm', 'respondida'])
+        && request.resource.data.respondida == true && request.resource.data.primeiraRespostaEm == request.time
+        && respostaNoLote(request.resource.data.primeiraRespostaId, id, resource.data);
       allow create: if id.matches('[A-Za-z0-9]{20}') && (
         (request.resource.data.tipo == 'execucao' && liberado() && request.resource.data.alunoId == request.auth.uid
           && midiaNova(request.resource.data, 61) && request.resource.data.respondida == false
@@ -962,12 +996,16 @@ service cloud.firestore {
       allow update: if signedIn() && resource.data.autor == request.auth.uid && resource.data.status == 'enviando'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'prontoEm'])
         && request.resource.data.status == 'pronto' && request.resource.data.prontoEm == request.time;
-      // Coach: marcações e "respondida" na execução do aluno.
+      // Coach: marcações e "respondida" na execução do aluno. Não desmarca nem regrava a data; com a primeira resposta
+      // registrada, "respondida" não é mais dele.
       allow update: if isCoach() && resource.data.tipo == 'execucao'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['marcas', 'respondida', 'respondidaEm'])
         && marcasValidas(request.resource.data) && request.resource.data.respondida is bool
-        && (!('respondidaEm' in request.resource.data) || request.resource.data.respondidaEm == request.time
-          || request.resource.data.respondidaEm == resource.data.get('respondidaEm', null));
+        && (request.resource.data.respondida == resource.data.get('respondida', false)
+          || (request.resource.data.respondida == true && !('primeiraRespostaId' in resource.data)))
+        && (!('respondidaEm' in request.resource.data)
+          || request.resource.data.respondidaEm == resource.data.get('respondidaEm', null)
+          || (!('respondidaEm' in resource.data) && request.resource.data.respondidaEm == request.time));
       // "Dar acesso ao app" do aluno presencial: o coach troca só o alunoId para a conta nova (migradoPara do perfil antigo).
       allow update: if isCoach()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['alunoId'])

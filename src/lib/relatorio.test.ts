@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { Timestamp } from 'firebase/firestore'
 import type { Meso, Slot } from '../engine'
 import type { MesoEvolucao, RegistroEvolucao } from './evolucao'
-import { cicloTerminou, relatorioCiclo, relatoriosParaRevisar } from './relatorio'
+import { fimCiclo } from '../../push/src/prazos'
+import { cicloTerminou, fimISO, relatorioCiclo, relatoriosParaRevisar } from './relatorio'
 
 const sp = (iso: string) => new Date(`${iso}-03:00`)
 const ts = (iso: string) => Timestamp.fromDate(sp(iso))
@@ -111,5 +112,14 @@ describe('cicloTerminou e relatoriosParaRevisar', () => {
     const andamento: MesoEvolucao = { id: 'm5', meso: meso({ inicio: '2026-10-05' }) }
     expect(relatoriosParaRevisar([m0, m1, m2, m3, m4, andamento], new Set(), agora).map((m) => m.id)).toEqual(['m1', 'm3', 'm4'])
     expect(relatoriosParaRevisar([m1, m3], new Set(['m1']), agora).map((m) => m.id)).toEqual(['m3'])
+  })
+})
+
+describe('prazo da orientação no Worker', () => {
+  it('fimCiclo usa a mesma regra de datas do app (fimISO, até 23:59:59 de São Paulo)', () => {
+    for (const [inicio, semanas] of [['2026-12-07', 3], ['2026-12-14', 6], ['2026-02-23', 1], ['2028-02-21', 2], ['2026-01-05', 52]] as const) {
+      const m = meso({ inicio, semanas })
+      expect(fimCiclo(m.inicio, m.semanas), inicio).toBe(Date.parse(`${fimISO(m)}T00:00:00-03:00`) + 86400_000)
+    }
   })
 })

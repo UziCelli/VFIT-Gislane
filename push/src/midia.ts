@@ -5,17 +5,15 @@
 import { b64u, deb64u } from './b64'
 import { appCheckOk } from './acesso'
 import { PROJETOS, type Projeto } from './jwt'
+import { ORFAO_MS, RETENCAO_DIAS } from './prazos'
 import { uidOk } from './validar'
 
 export const PARTE = 1024 * 1024
 // Teto por arquivo: 90 s de orientação gravada no app (~1,2 Mbit/s) dá ~14 MB; vídeo da galeria do aluno até 50 MB.
+export { ORFAO_MS, RETENCAO_DIAS }
 export const MAX_BYTES = 50 * 1024 * 1024
 export const MIMES = ['video/mp4', 'video/webm', 'video/quicktime'] as const
 export type Mime = (typeof MIMES)[number]
-// Upload que não terminou em 24 h é apagado (órfão). Vídeo pronto fica RETENCAO_DIAS e depois é apagado; o histórico
-// (documento no Firestore, texto e marcações) continua.
-export const ORFAO_MS = 24 * 3600_000
-export const RETENCAO_DIAS = 60
 // Link assinado para o <video>: curto, só para tocar agora.
 export const LINK_MS = 10 * 60_000
 // Teto global de bytes guardados (a conta grátis tem 5 GB; sobra folga para o resto do Worker).

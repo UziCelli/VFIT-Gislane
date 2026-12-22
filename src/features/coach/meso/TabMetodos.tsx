@@ -9,17 +9,31 @@ import { COR_METODO } from '../../../data/metodos'
 import { Aviso, Botao, Campo, Folha, Painel } from '../../../ui'
 import IconeMetodo from '../../metodos/IconeMetodo'
 import { opcoesSeries } from '../presencial/EditarTreino'
+import FolhaCopiar, { contar, type Copiar } from './FolhaCopiar'
+import { treinoProtegido } from './protegerPassado'
+import { IcCopiar } from '../../../icones'
 
 const TAMANHO_GRUPO: Partial<Record<Metodo, number>> = { Biset: 2, Triset: 3, Superset: 4 }
 
 interface Rascunho { metodo: Metodo | null; semanas: number[]; modelo: AplicacaoMetodo[]; parceiros: number[]; etapasPorSemana?: Record<number, number> }
 type Aberta = { pos: number; linha?: LinhaMetodo }
 
-export default function TabMetodos({ meso, semana, protegido, registros = [], onAtualizar }: { meso: Meso; semana: number; protegido: (w: number, t: number) => boolean; registros?: RegistroDoc[]; onAtualizar: (patch: Partial<Meso>) => void }) {
+export default function TabMetodos({ meso, semana, protegido, registros = [], onAtualizar }: { meso: Meso; semana: number; protegido: (w: number, t: number) => boolean; registros?: RegistroDoc[]; onAtualizar: (patch: Partial<Meso>) => boolean | void }) {
   const metodos = meso.metodos
   const [treino, setTreino] = useState(1)
   const [aberta, setAberta] = useState<Aberta | null>(null)
+  const [copiar, setCopiar] = useState<Copiar | null>(null)
+  const [copiado, setCopiado] = useState<{ antes: AplicacaoMetodo[]; depois: string; n: number } | null>(null)
   const sel = Math.min(treino, meso.frequencia)
+  // Lido na hora (desenho e toque): semana virada ou treino iniciado não recebem cópia.
+  const protegidoAgora = () => {
+    const p = treinoProtegido(meso, registros, new Date())
+    const porTreino = new Map<number, number[]>()
+    return (w: number, t: number) => {
+      if (!porTreino.has(t)) porTreino.set(t, semanasCongeladas(meso, registros, t))
+      return p(w, t) || porTreino.get(t)!.includes(w)
+    }
+  }
   const todasSemanas = Array.from({ length: meso.semanas }, (_, i) => i + 1)
   const congeladas = [...new Set([...semanasCongeladas(meso, registros, sel), ...todasSemanas.filter((w) => protegido(w, sel))])]
   const leitura = congeladas.includes(semana)
@@ -72,6 +86,15 @@ export default function TabMetodos({ meso, semana, protegido, registros = [], on
           </Botao>
         ))}
       </div>
+      {!leitura && meso.frequencia > 1 && exercicios.some((_, i) => linhasDoExercicio(metodos, sel, i + 1).some((l) => l.semanas.includes(semana))) && (
+        <Botao className="w-full" onClick={() => setCopiar({ tipo: 'treino', treino: sel })}>Copiar métodos do treino</Botao>
+      )}
+      {copiado && copiado.depois === JSON.stringify(metodos) && (
+        <div role="status" className="flex items-center justify-between gap-2 text-sm">
+          <span>{contar(copiado.n, 'aplicação copiada', 'aplicações copiadas')}. Falta salvar.</span>
+          <Botao className="shrink-0" onClick={() => { if (onAtualizar({ metodos: copiado.antes }) !== false) setCopiado(null) }}>Desfazer</Botao>
+        </div>
+      )}
       {leitura && <p className="text-sm text-amber-300">Semana {semana}: treino encerrado ou já iniciado, só leitura.</p>}
       {exercicios.length === 0 && <p className="text-slate-500">Este treino ainda não tem exercícios. Monte na aba Divisão.</p>}
       {leitura && (
@@ -105,6 +128,9 @@ export default function TabMetodos({ meso, semana, protegido, registros = [], on
                     <IconeMetodo metodo={l.metodo} tamanho={16} />
                     <span className="min-w-0 break-words">{texto}</span>
                   </button>
+                  <Botao aria-label={`Copiar ${l.metodo} de ${nome(pos)}`} className="shrink-0" onClick={() => setCopiar({ tipo: 'linha', origem: { treino: sel, pos, metodo: l.metodo, semanas: l.semanas }, nome: nome(pos) })}>
+                    <IcCopiar className="size-5" />
+                  </Botao>
                   <Botao aria-label={`Tirar ${l.metodo} de ${nome(pos)}`} className="shrink-0" disabled={!editaveis.length} onClick={() => window.confirm(`Tirar ${l.metodo} de ${nome(pos)} (${semanasTexto(editaveis, meso.semanas)})?${emGrupo(l.metodo) ? ' O grupo inteiro sai.' : ''}`) && onAtualizar({ metodos: removerLinha(metodos, sel, pos, { ...l, semanas: editaveis }) })}>
                     ✕
                   </Botao>
@@ -114,6 +140,19 @@ export default function TabMetodos({ meso, semana, protegido, registros = [], on
           </li>
         ))}
       </ul>
+      {copiar && (
+        <FolhaCopiar
+          meso={meso}
+          semana={semana}
+          copiar={copiar}
+          protegidoAgora={protegidoAgora}
+          onFechar={() => setCopiar(null)}
+          onCopiar={(novos, n) => {
+            if (onAtualizar({ metodos: novos }) !== false) setCopiado({ antes: metodos, depois: JSON.stringify(novos), n })
+            setCopiar(null)
+          }}
+        />
+      )}
       {aberta && !leitura && exercicios[aberta.pos - 1] && (
         <FolhaMetodo
           key={`${aberta.pos}-${aberta.linha?.metodo ?? 'novo'}`}

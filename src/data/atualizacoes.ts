@@ -7,6 +7,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'copiar-metodos', // #549 (PR2): VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Copiar método para outro treino',
+        texto: 'Copie um método, ou os métodos de um treino, para o mesmo exercício em outra posição do mesociclo. O app mostra antes o que entra e o que fica de fora, só mexe em semanas ainda abertas e só substitui se você marcar.',
+        onde: 'Editar treino → Métodos → ícone de copiar no método.',
+      },
+    ],
+  },
+  {
     id: 'editor-semana-atual', // #549 (PR1): VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-22',
     notas: [

@@ -38,20 +38,15 @@ describe('tour das novidades (aluno)', () => {
     expect(desenho(2, true)).toContain('Isso! 22 kg')
   })
 
-  it('Calcular carga é a 3ª prática, com os números da calculadora de verdade', () => {
-    expect(titulos[3]).toBe('Calcular carga')
-    expect(passos[3].pratica).toBeTruthy()
-    const il = passos[3].ilustracao as (p: Pratica) => unknown
-    const feito = renderToStaticMarkup(<>{il({ feito: () => {}, pronto: true }) as never}</>)
-    expect(feito).toContain('37,5 kg')
-    expect(feito).toContain('5 + 2,5 + 1,25')
-    expect(feito).toContain('Funcionou!')
-    expect(renderToStaticMarkup(<>{il({ feito: () => {}, pronto: false }) as never}</>)).toContain('Toque no ícone azul')
+  it('não anuncia nem ensina a calculadora ao aluno', () => {
+    expect(titulos).not.toContain('Calcular carga')
+    expect(renderToStaticMarkup(<>{passos[0].ilustracao}</>)).not.toContain('Calcular carga')
+    expect(passos.filter((p) => p.pratica)).toHaveLength(2)
   })
 
-  it('Vídeos de execução, quando ligados, vêm logo depois da calculadora', () => {
+  it('Vídeos de execução, quando ligados, vêm logo depois das setinhas', () => {
     const i = titulos.indexOf('Vídeos de execução')
-    if (i >= 0) expect(i).toBe(titulos.indexOf('Calcular carga') + 1)
+    if (i >= 0) expect(i).toBe(titulos.indexOf('Use as setinhas ▲▼') + 1)
   })
 
   it('a lista das outras melhorias fica para o leitor de tela (Codex, #465)', () => {

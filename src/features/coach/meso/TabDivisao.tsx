@@ -93,7 +93,7 @@ export default function TabDivisao({
 
     // Só as semanas em que a troca vai valer: editáveis e sem troca própria nesta posição.
     const afetadas = Array.from({ length: meso.semanas }, (_, i) => i + 1).filter((w) => !protegido(w, t) && !meso.trocas?.[`${w}-${t}-${p}`])
-    const metodos = confirmarSemMetodos(meso.metodos, t, p, afetadas, meso.semanas, atual.nome)
+    const metodos = confirmarSemMetodos(meso.metodos, t, p, afetadas, meso.semanas, atual.nome, (mensagem) => window.confirm(mensagem))
     if (!metodos) return setRecusas((n) => n + 1)
     const r = trocarExercicio(meso, registros, t, p, nome)
     const { trocas, preservou, progressaoExercicio } = r
@@ -456,7 +456,7 @@ function TrocasEAdicoes({ meso, registros, onAtualizar, semana, contexto, proteg
       })
       if (escondeCarga && !confirm('Uma troca anterior nessas semanas já tem cargas registradas. Elas ficam guardadas, mas deixam de aparecer. Continuar?')) return
       const semanas = Array.from({ length: a - d + 1 }, (_, i) => d + i).filter((w) => !protegido(w, t))
-      const metodos = confirmarSemMetodos(meso.metodos, t, pos, semanas, meso.semanas, atualNaPosicao ?? 'O exercício atual')
+      const metodos = confirmarSemMetodos(meso.metodos, t, pos, semanas, meso.semanas, atualNaPosicao ?? 'O exercício atual', (mensagem) => window.confirm(mensagem))
       if (!metodos) return
       onAtualizar({ trocas: aplicarTroca(meso, t, pos, d, a, slot), metodos })
     } else onAtualizar({ adicoes: aplicarAdicao(meso, t, d, a, slot) })
@@ -467,7 +467,7 @@ function TrocasEAdicoes({ meso, registros, onAtualizar, semana, contexto, proteg
   function remover(g: GrupoTroca) {
     if (g.tipo === 'troca') {
       const semanas = Array.from({ length: g.ate - g.de + 1 }, (_, i) => g.de + i).filter((w) => !protegido(w, g.t))
-      const metodos = confirmarSemMetodos(meso.metodos, g.t, g.p, semanas, meso.semanas, g.slot.nome)
+      const metodos = confirmarSemMetodos(meso.metodos, g.t, g.p, semanas, meso.semanas, g.slot.nome, (mensagem) => window.confirm(mensagem))
       if (!metodos) return
       if (grupoTemCarga(g, registros) && !confirm('Este exercício já tem cargas registradas. Elas ficam guardadas, mas deixam de aparecer. Continuar?')) return
       return onAtualizar({ ...removerGrupo(meso, g), metodos })

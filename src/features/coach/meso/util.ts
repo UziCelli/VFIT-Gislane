@@ -233,13 +233,13 @@ export function semMetodos(metodos: Meso['metodos'], t: number, pos: number, sem
   }, metodos)
 }
 
-// Pergunta antes de tirar. Devolve a lista nova, ou null se o coach desistiu.
-export function confirmarSemMetodos(metodos: Meso['metodos'], t: number, pos: number, semanas: number[], total: number, antigo: string): Meso['metodos'] | null {
+// Pergunta antes de tirar (quem chama diz como: este arquivo também compila no conector, sem DOM). Devolve a lista nova, ou null se o coach desistiu.
+export function confirmarSemMetodos(metodos: Meso['metodos'], t: number, pos: number, semanas: number[], total: number, antigo: string, confirmar: (mensagem: string) => boolean): Meso['metodos'] | null {
   const linhas = linhasDoExercicio(metodos, t, pos).filter((l) => l.semanas.some((w) => semanas.includes(w)))
   if (!linhas.length) return metodos
   const nomes = [...new Set(linhas.map((l) => l.metodo))].join(', ')
   const ws = linhas.flatMap((l) => l.semanas).filter((w) => semanas.includes(w))
-  if (!window.confirm(`${antigo} tem ${nomes} (${semanasTexto(ws, total)}). O método não passa para outro exercício: sai dessas semanas (grupo sai inteiro). Continuar?`)) return null
+  if (!confirmar(`${antigo} tem ${nomes} (${semanasTexto(ws, total)}). O método não passa para outro exercício: sai dessas semanas (grupo sai inteiro). Continuar?`)) return null
   return semMetodos(metodos, t, pos, semanas)
 }
 

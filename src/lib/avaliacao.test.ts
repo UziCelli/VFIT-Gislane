@@ -235,6 +235,36 @@ describe('ciclo e lembrete', () => {
       expect(sit([m4, m12], [], [longe], agora)!.nivel).toBe('urgente')
       expect(sit([m4, m12], [], [Date.parse('2026-12-10T10:00:00-03:00')], agora)!.agendada).toBeNull() // já passou
     })
+    describe('marcação no limite: datas civis de São Paulo até o alvo + 14, inclusive', () => {
+      const em = (iso: string) => Date.parse(`${iso}-03:00`)
+      const hoje = sp('2026-09-14T08:00') // atrasada: alvo = hoje; alvo + 14 = 28/09
+      const atrasada = (quando: string) => sit([m4], ['2026-07-01'], [em(quando)], hoje)!
+      it('+13 e +14 às 23:59 contam como no prazo', () => {
+        expect(atrasada('2026-09-27T23:59')).toMatchObject({ nivel: 'ok', tardia: false })
+        expect(atrasada('2026-09-28T23:59')).toMatchObject({ nivel: 'ok', tardia: false })
+      })
+      it('+15 às 00:00 é tardia e a atrasada continua atrasada', () => {
+        expect(atrasada('2026-09-29T00:00')).toMatchObject({ nivel: 'atrasada', tardia: true, alvo: '2026-09-14' })
+      })
+      it('próxima tardia vira atrasada e mantém o alvo calculado antes', () => {
+        const agora = sp('2026-08-20T08:00') // alvo = 31/08; limite 14/09
+        const p = (quando: string) => sit([m4], ['2026-07-01'], [em(quando)], agora)!
+        expect(p('2026-09-14T23:59')).toMatchObject({ nivel: 'ok', tardia: false })
+        expect(p('2026-09-15T00:00')).toMatchObject({ nivel: 'atrasada', tardia: true, alvo: '2026-08-31' })
+      })
+      it('vale na virada do mês e do ano; urgente tardia continua urgente', () => {
+        const agora = sp('2026-12-25T08:00') // limite 08/01/2027
+        const u = (quando: string) => sit([m4, m12], [], [em(quando)], agora)!
+        expect(u('2027-01-08T23:59')).toMatchObject({ nivel: 'ok', tardia: false })
+        expect(u('2027-01-09T00:00')).toMatchObject({ nivel: 'urgente', tardia: true })
+      })
+      it('cancelada (documento some) volta a pendência recalculada, sem tardia', () => {
+        expect(sit([m4], ['2026-07-01'], [], hoje)!).toMatchObject({ nivel: 'atrasada', tardia: false, agendada: null })
+      })
+      it('limite conhecido: o alvo da atrasada anda com os dias e a marcação deixa de ser tardia', () => {
+        expect(sit([m4], ['2026-07-01'], [em('2026-09-29T10:00')], sp('2026-09-15T08:00'))!.nivel).toBe('ok')
+      })
+    })
     it('intervalo médio: mediana de semanas entre as avaliações', () => {
       const r = sit([m4], ['2026-05-04', '2026-06-01', '2026-07-13'], [], sp('2026-07-14T08:00'))!
       expect(r.intervaloMedioSem).toBe(5) // 4 e 6 semanas

@@ -39,7 +39,7 @@ test('fila sugere avaliar com horário realmente livre e a Agenda mostra os sina
   await foto('fila-avaliar')
   await linha.getByRole('button', { name: 'Avaliar' }).click()
 
-  const sugestao = page.getByText(/Horários livres sugeridos:/)
+  const sugestao = page.getByText(/Horários livres na agenda VFIT:/)
   await expect(sugestao).toContainText('10:00')
   await expect(sugestao).not.toContainText('09:00')
   await foto('avaliar-sugestao')

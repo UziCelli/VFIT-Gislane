@@ -1,6 +1,7 @@
 import marca from '@marca/marca.json'
 import type { RelatorioCiclo } from '../../lib/relatorio'
 import { primeiroNome } from '../../lib/contato'
+import { textoVolume } from '../../lib/evolucao'
 import { ajustar, C, caixa, fundoELogo, H, pngDe, rgba, W } from '../evolucao/cartaoStory'
 
 // Só estes dados entram na imagem (LGPD: primeiro nome e números, sem e-mail nem sobrenome).
@@ -12,6 +13,7 @@ export type DadosRelatorio = {
   feitos: number
   previstos: number
   volume: string
+  volumeRotulo?: string
   recordes: number
   destaque?: { nome: string; de: number; ate: number; pct: number }
 }
@@ -21,9 +23,14 @@ export const dataBr = (iso: string) => iso.split('-').reverse().join('/')
 export const periodoTexto = (r: RelatorioCiclo) => `${dataBr(r.inicio)} a ${dataBr(r.fim)}`
 export const volumeTexto = (kg: number) => (kg >= 1000 ? `${num(kg / 1000)} t` : `${num(kg)} kg`)
 
-// Total equivalente (medido + nível estimado, #528), marcado quando há estimativa ou série de fora.
-export const volumeTotal = (v: { volumeKg: number; volumeEstimadoKg?: number; semEquivalencia?: number }) =>
-  `${v.volumeEstimadoKg ? '≈ ' : ''}${volumeTexto(v.volumeKg + (v.volumeEstimadoKg ?? 0))}${v.semEquivalencia ? ' (parcial)' : ''}`
+// Total equivalente (medido + nível estimado, #528): "≈" com estimativa, "—" quando nada converte.
+export const volumeTotal = (v: { volumeKg: number; volumeEstimadoKg?: number; semEquivalencia?: number }) => textoVolume(v, volumeTexto)
+
+// Legenda do número no cartão: só muda quando há estimativa ou o total é desconhecido.
+const rotuloVolume = (r: RelatorioCiclo) =>
+  volumeTotal(r) === '—' ? 'volume sem equivalência em kg'
+  : r.volumeEstimadoKg ? `${volumeTexto(r.volumeKg)} medidos + ≈ ${volumeTexto(r.volumeEstimadoKg)} estimados`
+  : undefined
 
 export const dadosCartaoRelatorio = (r: RelatorioCiclo, nomeAluno: string): DadosRelatorio => {
   const top = r.evolucoes[0]
@@ -35,6 +42,7 @@ export const dadosCartaoRelatorio = (r: RelatorioCiclo, nomeAluno: string): Dado
     feitos: r.feitos,
     previstos: r.previstos,
     volume: volumeTotal(r),
+    ...(rotuloVolume(r) && { volumeRotulo: rotuloVolume(r) }),
     recordes: r.recordes.length,
     destaque: top && { nome: top.nome, de: top.de, ate: top.ate, pct: top.pct },
   }
@@ -47,7 +55,7 @@ export function textosRelatorio(d: DadosRelatorio) {
     subtitulo: [d.ciclo, d.periodo].filter(Boolean).join(' · '),
     numeros: [
       { valor: `${d.aderenciaPct}%`, rotulo: `${d.feitos} de ${d.previstos} treinos feitos` },
-      { valor: d.volume, rotulo: 'levantadas no ciclo' },
+      { valor: d.volume, rotulo: d.volumeRotulo ?? 'levantadas no ciclo' },
       { valor: String(d.recordes), rotulo: d.recordes === 1 ? 'recorde batido' : 'recordes batidos' },
     ],
     destaque: d.destaque

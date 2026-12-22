@@ -69,7 +69,7 @@ export default function Relatorio({ r, aluno, comentario, compartilhar = false }
         <Numero valor={r.tempoMedioMin == null ? '—' : `${r.tempoMedioMin} min`} rotulo="tempo médio" />
       </div>
 
-      {notaVolume(r.volumeEstimadoKg, r.semEquivalencia) && <p className="text-xs text-slate-400">Volume: {notaVolume(r.volumeEstimadoKg, r.semEquivalencia)}.</p>}
+      {notaVolume(r.volumeEstimadoKg, r.semEquivalencia, r.volumeKg) && <p className="text-xs text-slate-400">Volume: {notaVolume(r.volumeEstimadoKg, r.semEquivalencia, r.volumeKg)}.</p>}
 
       {r.porSemana.length > 0 && (
         <Bloco titulo="Semana a semana">

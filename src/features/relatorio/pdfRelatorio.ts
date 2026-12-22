@@ -31,7 +31,7 @@ export async function gerarPdfRelatorio({ r, aluno, comentario }: EntradaPdf): P
     { valor: r.tempoMedioMin == null ? '—' : `${r.tempoMedioMin} min`, rotulo: 'tempo médio' },
   ])
 
-  const nota = notaVolume(r.volumeEstimadoKg, r.semEquivalencia)
+  const nota = notaVolume(r.volumeEstimadoKg, r.semEquivalencia, r.volumeKg)
   if (nota) { f.y += 36; f.texto(`Volume: ${nota}`, M, sans(26), MUDO) }
 
   if ((r.tempoSobTensaoS ?? 0) > 0) { f.y += 36; f.texto(`Tempo sob tensão: ${r.tempoSobTensaoS} s`, M, sans(28), TEXTO) }

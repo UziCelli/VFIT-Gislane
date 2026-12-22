@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { m } from 'motion/react'
 import { confete } from '../../movimento'
 import type { ReactNode } from 'react'
-import { comparacaoToneladas, notaVolume, type resumoTreino } from '../../lib/evolucao'
+import { comparacaoToneladas, notaVolume, textoVolume, type resumoTreino } from '../../lib/evolucao'
 import { fmt } from '../coach/semana/format'
 import Logo from '@marca/Logo'
 import { Botao, cascata, item } from '../../ui'
@@ -60,12 +60,13 @@ export default function FimTreino({
 }) {
   const { recordes, subiram, volumeEstimadoKg = 0, semEquivalencia = 0 } = resumo
   const volumeKg = resumo.volumeKg + volumeEstimadoKg // medido + equivalente de nível (#528)
-  const nota = notaVolume(volumeEstimadoKg, semEquivalencia)
+  const nota = notaVolume(volumeEstimadoKg, semEquivalencia, resumo.volumeKg)
   const comp = volumeKg > 0 ? comparacaoToneladas(volumeKg) : null
   const primeiro = nome?.trim().split(/\s+/)[0] ?? ''
   const data = new Date().toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })
   const compTxt = comp ? `≈ ${comp.qtd} ${comp.qtd === 1 ? comp.objeto : comp.plural}` : undefined
-  const volTxt = volumeKg > 0 ? `${volumeEstimadoKg ? '≈ ' : ''}${fmt(Math.round(volumeKg))} kg${semEquivalencia ? ' (parcial)' : ''}` : null
+  const temVolume = volumeKg > 0 || semEquivalencia > 0 // só série sem equivalência: "—", nunca 0 kg
+  const volTxt = temVolume ? textoVolume(resumo, (kg) => `${fmt(Math.round(kg))} kg`) : null
   const recTxt = recordes.map((r) => `${r.nome}: ${fmt(r.kg)} kg (antes ${fmt(r.antes)})`)
   const subTxt = subiram.map((s) => `${s.nome}: ${fmt(s.antes)} → ${fmt(s.agora)} kg`)
   const [foto, setFoto] = useState<string>()
@@ -78,7 +79,7 @@ export default function FimTreino({
     data,
     duracao: duracaoMs != null ? dur(duracaoMs) : null,
     volume: volTxt,
-    comparacao: compTxt,
+    comparacao: [compTxt, volumeEstimadoKg ? `${fmt(Math.round(resumo.volumeKg))} kg medidos + ≈ ${fmt(Math.round(volumeEstimadoKg))} kg estimados` : volumeKg <= 0 && semEquivalencia ? 'sem equivalência em kg' : undefined].filter(Boolean).join(' · ') || undefined,
     recordes: recTxt,
     subiram: subTxt,
     semana: { feitos: feitosSemana, total: frequencia },
@@ -146,7 +147,7 @@ export default function FimTreino({
           </m.div>
         )}
         {(resumo.tempoSobTensaoS ?? 0) > 0 && <p className="text-lg font-bold text-marca-300">Tempo sob tensão: {resumo.tempoSobTensaoS} s</p>}
-        {volumeKg > 0 && (
+        {temVolume && (
           <m.div variants={item} className="rounded-2xl bg-black/30 p-3">
             <p className="text-xs font-bold uppercase tracking-widest text-slate-300">Volume</p>
             <p className="text-5xl font-black tabular-nums">{volTxt}</p>
@@ -154,7 +155,6 @@ export default function FimTreino({
             {nota && <p className="text-xs text-slate-300">{nota}</p>}
           </m.div>
         )}
-        {volumeKg <= 0 && nota && <p className="text-xs text-slate-300">{nota}</p>}
 
         <Lista titulo={<><IcTrofeu className="inline size-4 align-[-2px]" /> Recordes</>} cor="text-amber-300" itens={recTxt} />
         <Lista titulo={<><IcSubir className="inline size-4 align-[-2px]" /> Subiu a carga</>} cor="text-emerald-300" itens={subTxt} />

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { aulasDasSemanas } from './aulas'
 import {
   bateComAvaliacao, distanciaMin, estadoAvaliacao, fimJanelaAvaliacao, horariosParaAvaliacao, mesesCheios, mesesDaJanela, semanasAvaliacao, idAgendamento, lerAgendamento, mesDe, primeiroNLivre, proximaAvaliacao, recomendados, rotuloAvaliacao,
-  textoRestam, textoSugeridos, textoUsou, TEXTO_PRIMEIRA, ultimaAvaliacao, usadasNoMes, type Agendamento,
+  textoRestam, sugeridosParaAvaliacao, textoSugeridos, textoUsou, TEXTO_PRIMEIRA, ultimaAvaliacao, usadasNoMes, type Agendamento,
 } from './avaliacaoAgenda'
 
 const H = 3600_000
@@ -177,5 +177,21 @@ describe('bateComAvaliacao', () => {
     expect(bateComAvaliacao(sp('2026-12-10 06:00'), a)).toBe(false)
     expect(bateComAvaliacao(sp('2026-12-10 06:30'), a, 30)).toBe(false)
     expect(bateComAvaliacao(sp('2026-12-10 07:00'), [])).toBe(false)
+  })
+})
+
+describe('horários livres sugeridos para a avaliação', () => {
+  const livres = ['2026-12-07 18:00', '2026-12-08 07:00', '2026-12-09 18:00', '2026-12-10 07:00', '2026-12-28 07:00'].map(sp)
+  it('a partir do dia-alvo, no máximo 3, em ordem de data', () => {
+    expect(sugeridosParaAvaliacao(livres, { alvo: '2026-12-08', ultima: null })).toEqual([livres[1], livres[2], livres[3]])
+  })
+  it('prefere a hora da última avaliação, sem pular para semanas depois do alvo', () => {
+    expect(sugeridosParaAvaliacao(livres, { alvo: '2026-12-07', ultima: sp('2026-11-02 07:30') })).toEqual([livres[1], livres[3], livres[0]])
+  })
+  it('nunca sugere horário com outro aluno', () => {
+    expect(sugeridosParaAvaliacao(livres, { alvo: '2026-12-07', ultima: null, ocupado: (t) => t <= livres[2] })).toEqual([livres[3], livres[4]])
+  })
+  it('sem horário a partir do alvo, não sugere data anterior', () => {
+    expect(sugeridosParaAvaliacao(livres, { alvo: '2027-01-15', ultima: null })).toEqual([])
   })
 })

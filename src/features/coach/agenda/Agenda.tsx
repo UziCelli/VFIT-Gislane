@@ -2,9 +2,11 @@ import { collection, query, where } from 'firebase/firestore'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Usuario } from '../../../lib/acesso'
 import { apagarAgendamentoAvaliacao, apagarDesmarcacao, cancelarReposicao, cancelarRemarcacao, criarDesmarcacao, criarReposicao, criarRemarcacaoCoach, reporAula, salvarHorariosLivres, trocarTipoDesmarcacao } from '../../../lib/acoes'
-import { aulasParaRepor, compromissosNoPeriodo, SEMANAS_PARA_REPOR, foraDaAgenda, gradeDoMes, origem as origemDaAula, porDia, type Compromisso, type DadosAgenda } from '../../../lib/agendaCoach'
+import { aulasParaRepor, podeRepor, compromissosNoPeriodo, SEMANAS_PARA_REPOR, foraDaAgenda, gradeDoMes, origem as origemDaAula, porDia, type Compromisso, type DadosAgenda } from '../../../lib/agendaCoach'
 import { anoMesSP, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, horarioDe, instanteNaSemana, LIVRES_MAX, lerPacote, mesmoHorario, nLivreCoach, nomeMes, rotuloAula, segundaSP, semanaDe, sobrepoe, type Horario } from '../../../lib/aulas'
 import { db } from '../../../lib/firebase'
+import { avaliacoesPendentes } from '../../../lib/avaliacao'
+import { docParaMesoSeguro, type MesoSalvo } from '../../../lib/conversores'
 import { useHoje, useLista, useSemInternet, TEXTO_SEM_INTERNET } from '../../../lib/hooks'
 import { registrarErro } from '../../../lib/log'
 import { reposicoesDoPlano, aulasDoAluno } from '../../../lib/planos'
@@ -17,7 +19,7 @@ import { BotaoVoltar } from '../../../voltar'
 import { DIAS_SEMANA, horasDoPeriodo, PERIODOS, soCheias, type PeriodoId } from '../../../lib/painelHorarios'
 import { Aviso, Botao, campoBase, Cartao, classesOpcao, Folha, Pagina } from '../../../ui'
 import PainelHorarios from '../../agenda/PainelHorarios'
-import { LinhaAula, proximaAula } from './LinhaAula'
+import { LinhaAula, proximaAula, SELO_AULA } from './LinhaAula'
 import SeletorDiaHora from '../../agenda/SeletorDiaHora'
 
 const DIA = 24 * 3600_000
@@ -82,6 +84,16 @@ export default function Agenda() {
   const avisos = useMemo(() => foraDaAgenda(dados, agora), [dados, agora])
   const c = aberta ? lista.find((x) => chaveDe(x) === aberta) ?? null : null
 
+  // Selo "Avaliação pendente" na lista do dia: a mesma regra da fila do Início; só com tudo lido e sem erro.
+  const mesos = useLista<MesoSalvo & { id: string }>(useMemo(() => query(collection(db, 'mesos')), []))
+  const feitas = useLista<{ alunoId: string; data: string }>(useMemo(() => query(collection(db, 'avaliacoes')), []))
+  const semAvaliacao = useMemo(() => {
+    if ([mesos, feitas, avaliacoes].some((l) => l.carregando || l.erro)) return new Set<string>()
+    const ids = new Set(ativos.map((a) => a.id))
+    const doAtivo = mesos.dados.filter((d) => ids.has(d.alunoId)).flatMap((d) => { const meso = docParaMesoSeguro(d); return meso ? [{ id: d.id, alunoId: d.alunoId, meso }] : [] })
+    return new Set(avaliacoesPendentes(doAtivo, feitas.dados, avaliacoes.dados, new Date(agora)).map((x) => x.alunoId))
+  }, [ativos, mesos, feitas, avaliacoes, agora])
+
   // Reposições por aluno: saldo para marcar e o uso do mês (o coach não é bloqueado pelo limite).
   const mesAgora = mesDe(agora)
   const saldos = ativos
@@ -110,6 +122,12 @@ export default function Agenda() {
   const proxima = ehHoje ? proximaAula(doDia, relogio) : undefined
   const extraAula = (x: Compromisso): ReactNode => (
     <>
+      {(semAvaliacao.has(x.alunoId) || podeRepor(x, relogio)) && (
+        <span className="my-0.5 flex flex-wrap gap-1">
+          {podeRepor(x, relogio) && <span className={`${SELO_AULA} bg-white/10 text-slate-200`}>Repor?</span>}
+          {x.tipo === 'aula' && !x.riscada && semAvaliacao.has(x.alunoId) && <span className={`${SELO_AULA} bg-amber-500/20 text-amber-300`}>Avaliação pendente</span>}
+        </span>
+      )}
       {x.juntoCom.length > 0 && <span className="block truncate text-xs text-slate-300">Junto com {x.juntoCom.map(nomeDe).join(', ')}</span>}
       {x.mesmoHorarioQue.length > 0 && <span className="block truncate text-xs text-amber-300">Mesmo horário que {x.mesmoHorarioQue.map(nomeDe).join(', ')}</span>}
     </>
@@ -311,8 +329,8 @@ export default function Agenda() {
       <Folha titulo={titulo} onFechar={fechar}>
         {aviso}
         <div className="space-y-2">
-          {!feita && <Botao tipo="primario" className="min-h-11 w-full" disabled={!pronto} onClick={() => { setErro(''); setPasso({ id: 'remarcar' }) }}>Remarcar</Botao>}
-          {!feita && x.inicio < agora && <Botao className="min-h-11 w-full" disabled={!pronto} onClick={() => { fechar(); abrirRepor({ alunoId: x.alunoId, origem: origemDaAula(x) }) }}>Repor aula</Botao>}
+          {!feita && <Botao tipo={x.inicio < agora ? undefined : 'primario'} className="min-h-11 w-full" disabled={!pronto} onClick={() => { setErro(''); setPasso({ id: 'remarcar' }) }}>Remarcar</Botao>}
+          {!feita && x.inicio < agora && <Botao tipo="primario" className="min-h-11 w-full" disabled={!pronto} onClick={() => { fechar(); abrirRepor({ alunoId: x.alunoId, origem: origemDaAula(x) }) }}>Repor aula · só desta vez</Botao>}
           {TIPOS_DESMARCACAO.map((t) => (
             <Botao key={t.id} className="min-h-11 w-full" disabled={!pronto || x.desm?.tipo === t.id} onClick={() => (reposDela && t.id !== 'repoe' ? setPasso({ id: 'troca', tipo: t.id }) : marcar(x, t.id))}>{t.rotulo}</Botao>
           ))}

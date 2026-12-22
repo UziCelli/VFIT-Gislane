@@ -79,10 +79,18 @@ export function cobertura(os: Ocorrencia[]): { volumeEstimadoKg?: number; semEqu
   return { ...(estimado > 0 && { volumeEstimadoKg: estimado }), ...(sem > 0 && { semEquivalencia: sem }) }
 }
 
-// Frase única para as telas que mostram o total (medido + estimado). Sem estimativa e sem falta: nada a dizer.
-export function notaVolume(estimado = 0, sem = 0): string | null {
+// Total equivalente (medido + estimado) para exibição. Série de fora sem nada somado = desconhecido ("—"), nunca zero.
+export function textoVolume(v: { volumeKg: number; volumeEstimadoKg?: number; semEquivalencia?: number }, fmt: (kg: number) => string): string {
+  const total = arred(v.volumeKg + (v.volumeEstimadoKg ?? 0))
+  if (!total && v.semEquivalencia) return '—'
+  return `${v.volumeEstimadoKg ? '≈ ' : ''}${fmt(total)}${v.semEquivalencia ? ' (parcial)' : ''}`
+}
+
+// Frase única que separa o medido do estimado e diz o que ficou de fora. Sem estimativa e sem falta: nada a dizer.
+export function notaVolume(estimado = 0, sem = 0, medido = 0): string | null {
+  const n = (kg: number) => Math.round(kg).toLocaleString('pt-BR')
   const partes = [
-    estimado > 0 && `inclui ≈ ${Math.round(estimado).toLocaleString('pt-BR')} kg estimados de níveis`,
+    estimado > 0 && `${n(medido)} kg medidos + ≈ ${n(estimado)} kg estimados de níveis`,
     sem > 0 && `${sem} ${sem === 1 ? 'série sem equivalência ficou' : 'séries sem equivalência ficaram'} de fora`,
   ].filter(Boolean)
   return partes.length ? partes.join(' · ') : null
@@ -428,13 +436,18 @@ export function rankingAlunos(
 // Semana sem registro não aparece (o gráfico mostra falha, não zero).
 // kg = só medido; o total equivalente é kg + estimado.
 export type SemanaRealizada = { reps: number; kg: number; estimado?: number; semEquivalencia?: number; escalas?: string[] }
+// Cobertura da semana: treinos concluídos, treino previsto sem concluir e lacunas (série sem carga ou registro aberto).
+// Duas coberturas só são comparáveis com as mesmas lacunas.
+export type CoberturaSemana = { treinos: number; faltaTreino: boolean; lacunas: string[] }
 export type FiltroSemana = (slot: Slot, meso: Meso, semana: number, treino: number, id: string) => boolean
 export function realizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvolucao[], incluir?: FiltroSemana) {
   return prepararRealizadoPorSemana(mesos, registros)(incluir)
 }
 
 // A leitura da prescrição e das séries é a mesma para qualquer filtro de Volume.
-export function prepararRealizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvolucao[]) {
+// `todos`: histórico inteiro quando `registros` é um recorte; diz quais exercícios costumam ter carga anotada.
+export function prepararRealizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvolucao[], todos: RegistroEvolucao[] = registros) {
+  const comCarga = new Set(todos.flatMap((r) => Object.entries(r.cargas ?? {}).flatMap(([slot, cols]) => (Object.values(cols).some((v) => (v ?? 0) > 0) ? [`${r.mesoId}|${slot}`] : []))))
   const feitos = coletar(mesos, registros)
   const porMeso = new Map<string, RegistroDoc[]>()
   for (const { mesoId, doc } of feitos) {
@@ -460,18 +473,28 @@ export function prepararRealizadoPorSemana(mesos: MesoEvolucao[], registros: Reg
       if (!cols.length) return []
       const movimentos = soma(cols.map(i => efetivas[i]))
       const v = volumeDaExecucao(meso, semana, treino, e.slot, cols.map(i => efetivas[i]), cols.map(i => carga[i] ?? null), cols.map(i => lados[k]?.[e.slot.slotId]?.[i] ?? null), lerPc(doc.pc)[e.slot.slotId])
-      return [{ slot: e.slot, reps: movimentos, v }]
+      // Série prevista sem carga: registro pela metade, ou exercício que em outros dias tem carga anotada.
+      const anotadasComCarga = carga.slice(0, e.n).filter((c) => (c ?? 0) > 0).length
+      const incompleta = anotadasComCarga < e.n && (anotadasComCarga > 0 || comCarga.has(`${mesoId}|${e.slot.slotId}`))
+      const lacuna = !conta ? `${nomeAtualizado(e.slot.nome)} aberto` : incompleta ? `${nomeAtualizado(e.slot.nome)} ${anotadasComCarga}/${e.n}` : null
+      return [{ slot: e.slot, reps: movimentos, v, lacuna }]
     })
-    return { mesoId, meso, semana, treino, series, chave: `${mesoId}-${semana}` }
+    return { mesoId, meso, semana, treino, conta, series, chave: `${mesoId}-${semana}` }
   })
-  return (incluir?: FiltroSemana) => {
+  // Treinos previstos (fora isometria) de cada semana que tem registro.
+  const previstos = new Map(linhas.map(({ mesoId, meso, semana, chave }) => [chave, { mesoId, meso, semana, treinos: Array.from({ length: meso.frequencia }, (_, i) => ({ treino: i + 1, slots: (prescreverSessao(meso, semana, i + 1)?.exercicios ?? []).map((e) => e.slot).filter((s) => !isometrico(s)) })) }]))
+  return (incluir?: FiltroSemana, cobrir?: Map<string, CoberturaSemana>) => {
     const out = new Map<string, SemanaRealizada>()
-    for (const { mesoId, meso, semana, treino, series, chave } of linhas) {
+    const concluidos = new Map<string, Set<number>>()
+    const lacunas = new Map<string, string[]>()
+    for (const { mesoId, meso, semana, treino, conta, series, chave } of linhas) {
       let reps = 0, kg = 0, estimado = 0, sem = 0, temSerie = false
       const escalas: string[] = []
       for (const linha of series) {
         if (incluir && !incluir(linha.slot, meso, semana, treino, mesoId)) continue
         temSerie = true
+        if (linha.lacuna) lacunas.set(chave, [...(lacunas.get(chave) ?? []), linha.lacuna])
+        if (conta) concluidos.set(chave, (concluidos.get(chave) ?? new Set()).add(treino))
         reps += linha.reps
         kg += linha.v.medido ?? 0
         estimado += linha.v.estimado
@@ -485,6 +508,12 @@ export function prepararRealizadoPorSemana(mesos: MesoEvolucao[], registros: Reg
       sem += v?.semEquivalencia ?? 0
       escalas.push(...(v?.escalas ?? []))
       out.set(chave, { reps: (v?.reps ?? 0) + reps, kg: (v?.kg ?? 0) + kg, ...(estimado > 0 && { estimado, escalas: [...new Set(escalas)] }), ...(sem > 0 && { semEquivalencia: sem }) })
+    }
+    for (const chave of cobrir ? out.keys() : []) {
+      const { mesoId, meso, semana, treinos } = previstos.get(chave)!
+      const feitosNaSemana = concluidos.get(chave)
+      const faltaTreino = treinos.some(({ treino, slots }) => slots.some((s) => !incluir || incluir(s, meso, semana, treino, mesoId)) && !feitosNaSemana?.has(treino))
+      cobrir!.set(chave, { treinos: feitosNaSemana?.size ?? 0, faltaTreino, lacunas: lacunas.get(chave) ?? [] })
     }
     return out
   }

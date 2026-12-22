@@ -6,7 +6,7 @@ import { evolucaoExercicio } from '../../engine'
 import type { Usuario } from '../../lib/acesso'
 import { diaSP } from '../../lib/acesso'
 import { docParaMesoSeguro, docsParaRegistros, docsParaRegistrosReps, type MesoSalvo, type RegistroDoc } from '../../lib/conversores'
-import { comparacaoToneladas, historicoExercicios, notaVolume, painelEvolucao, type Conquista, type RegistroEvolucao } from '../../lib/evolucao'
+import { comparacaoToneladas, historicoExercicios, notaVolume, textoVolume, painelEvolucao, type Conquista, type RegistroEvolucao } from '../../lib/evolucao'
 import { diaNumero, type CardioDoc } from '../../lib/cardio'
 import { db } from '../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet } from '../../lib/hooks'
@@ -233,7 +233,8 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
   const totalKg = p.volumeKg + (p.volumeEstimadoKg ?? 0)
   const toneladas = totalKg / 1000
   const comp = comparacaoToneladas(totalKg)
-  const nota = notaVolume(p.volumeEstimadoKg, p.semEquivalencia)
+  const nota = notaVolume(p.volumeEstimadoKg, p.semEquivalencia, p.volumeKg)
+  const semVolume = totalKg <= 0 && !!p.semEquivalencia // desconhecido não é 0 t
   const compTexto = comp ? `≈ ${comp.qtd} ${comp.qtd === 1 ? comp.objeto : comp.plural}` : undefined
   const top = p.topEvolucao[0]
   const inicioGrade = segunda(hoje) - 77
@@ -331,8 +332,8 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
           <p className="text-xs text-slate-500">melhor: {p.melhorSequencia}</p>
         </div>
         <div>
-          <p className="text-2xl font-bold text-slate-100">{toneladas >= 10 ? <><Contar n={Math.round(toneladas)} /> t</> : `${fmt(toneladas)} t`}</p>
-          <p className="text-xs text-slate-400">levantadas</p>
+          <p className="text-2xl font-bold text-slate-100">{semVolume ? '—' : <>{p.volumeEstimadoKg ? '≈ ' : ''}{toneladas >= 10 ? <><Contar n={Math.round(toneladas)} /> t</> : `${fmt(toneladas)} t`}</>}</p>
+          <p className="text-xs text-slate-400">{semVolume ? 'sem equivalência em kg' : p.semEquivalencia ? 'levantadas (parcial)' : 'levantadas'}</p>
           {compTexto && <p className="text-xs text-slate-500">{compTexto}</p>}
         </div>
       </div>
@@ -367,7 +368,7 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
         nome: nome.split(' ')[0],
         treinos: p.totalTreinos,
         semanasSeguidas: p.semanasSeguidas,
-        toneladas: `${p.volumeEstimadoKg ? '≈ ' : ''}${fmt(toneladas)} t${p.semEquivalencia ? ' (parcial)' : ''}`,
+        toneladas: textoVolume(p, (kg) => `${fmt(kg / 1000)} t`),
         comparacao: compTexto,
         destaque: top && { nome: top.nome, de: top.de, ate: top.ate, pct: top.pct },
       }}
@@ -504,7 +505,7 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
                     </td>
                     <td className="px-1 pt-2 font-semibold">{fmt(x.cargaMax)}</td>
                     <td className="px-1 pt-2 text-slate-300">{fmt(x.cargaMedia)}</td>
-                    <td className="px-1 pt-2 text-slate-300">{x.estimado > 0 && '≈ '}{fmt(x.volume)}{x.sem > 0 && ' (parcial)'}</td>
+                    <td className="px-1 pt-2 text-slate-300">{x.volume == null && x.sem > 0 ? '— sem equivalência' : <>{x.estimado > 0 && '≈ '}{fmt(x.volume)}{x.sem > 0 && ' (parcial)'}</>}</td>
                   </tr>
                   <tr className="border-b border-slate-800 last:border-0">
                     <td colSpan={4} className="px-1 pb-2 pt-1" aria-hidden>

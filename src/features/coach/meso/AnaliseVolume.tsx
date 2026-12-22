@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { versaoProprios } from '../../../lib/catalogoProprio'
-import { notaVolume, type MesoEvolucao, type RegistroEvolucao } from '../../../lib/evolucao'
+import { notaVolume, textoVolume, type MesoEvolucao, type RegistroEvolucao } from '../../../lib/evolucao'
 import { Botao, campoBase, Cartao, classesOpcao } from '../../../ui'
 import { alvosVolume, filtroDaSemana, inicial, opcoesVolume, periodosVolume, periodosPersonalizados, type FiltroVolume } from './filtrosVolume'
 import GraficoVolumeHistorico from './GraficoVolumeHistorico'
@@ -49,8 +49,9 @@ export default function AnaliseVolume({ uid, historico, registros, alvo, rascunh
   const filtroAtual = personalizado && recorteDatas ? { ...f, personalizado: { inicio, fim: dataFim } } : { ...f, personalizado: undefined }
   const nome = f.exercicio || f.grupo || 'Todos os grupos'
   const aparelho = opcoes.get(f.exercicio)?.aparelhos.get(f.aparelho)
-  const total = (p: { total: number; estimado: number; sem: number }) => `${p.estimado ? '≈ ' : ''}${kg(p.total)}${p.sem ? ' (parcial)' : ''}`
-  const recorte = [nome, aparelho, atual.periodo, atual.n ? total(atual) : 'Sem carga'].filter(Boolean).join(' · ')
+  const total = (p: { total: number; estimado: number; sem: number }) => textoVolume({ volumeKg: p.total - p.estimado, volumeEstimadoKg: p.estimado, semEquivalencia: p.sem }, kg)
+  const nota = notaVolume(atual.estimado, atual.sem, atual.total - atual.estimado)
+  const recorte = [nome, aparelho, atual.periodo, atual.n || atual.sem ? total(atual) : 'Sem carga'].filter(Boolean).join(' · ')
   const selecionado = !!(f.exercicio || f.grupo)
   const podeAjustar = alvo && selecionado && alvosVolume(alvo.meso, f).length > 0
   return (
@@ -102,17 +103,19 @@ export default function AnaliseVolume({ uid, historico, registros, alvo, rascunh
         <div className="grid grid-cols-2 gap-2">
           <div>
             <p className={apoio}>{atual.periodo}</p>
-            <strong className="text-lg">{atual.n ? total(atual) : 'Sem carga'}</strong>
+            <strong className="text-lg">{atual.n || atual.sem ? total(atual) : 'Sem carga'}</strong>
             {pct != null && <span className="ml-2 text-sm font-semibold text-marca-300">{pct > 0 ? '+' : ''}{pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%</span>}
           </div>
           {(personalizado || (f.semanas > 0 && fim > 0)) && <div>
             <p className={apoio}>{anterior.periodo ? `Antes · ${anterior.periodo}` : 'Período anterior'}</p>
-            <p className="text-base font-semibold text-slate-300">{anterior.n ? total(anterior) : 'Sem histórico'}</p>
+            <p className="text-base font-semibold text-slate-300">{anterior.n || anterior.sem ? total(anterior) : 'Sem histórico'}</p>
           </div>}
         </div>
         <p className={apoio}>{personalizado ? `${atual.n} semanas com carga` : `${atual.n} de ${atual.tamanho} semanas com carga`}{!personalizado && f.semanas > 0 && fim > 0 && ' · até o último registro'}</p>
-        {!personalizado && f.semanas > 0 && pct == null && <p className={apoio}>Variação disponível com carga nas {2 * f.semanas} semanas, sem série de fora e na mesma escala.</p>}
-        {notaVolume(atual.estimado, atual.sem) && <p className={apoio}>No período: {notaVolume(atual.estimado, atual.sem)}.</p>}
+        {!personalizado && f.semanas > 0 && pct == null && <p className={apoio}>Variação só com {2 * f.semanas} semanas de cobertura igual, sem série de fora e na mesma escala.</p>}
+        {nota && <p className={apoio}>No período: {nota}.</p>}
+        {atual.parcial && <p className="text-xs text-amber-300">{pct == null ? 'Período parcial ou em andamento: o total não indica queda nem ganho.' : 'Há séries sem carga, iguais nos dois períodos.'}</p>}
+        {personalizado && pct == null && <p className={apoio}>Variação só entre períodos encerrados, com os mesmos treinos, cobertura igual e mesma escala.</p>}
       </div>}
       {(!personalizado || recorteDatas) && <GraficoVolumeHistorico blocos={grafico} carga />}
       {personalizado && recorteDatas && <p className={apoio}>Na aba Reps, a prescrição considera a semana inteira.</p>}

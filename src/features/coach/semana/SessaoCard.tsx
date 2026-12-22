@@ -16,7 +16,7 @@ import CampoLados, { BotaoLadosDiferentes } from './CampoLados'
 import SeloEstado from './EstadoTreino'
 import type { EstadoTreino } from './resumoSemana'
 import { doisLados, ladosDiferentes, lerCelula, type CelulaLados } from '../../../lib/lados'
-import { volumeDaExecucao } from '../../../lib/evolucao'
+import { notaVolume, textoVolume, volumeDaExecucao } from '../../../lib/evolucao'
 import { dicaAutomatica, type FocoCarga } from '../../../lib/focoCarga'
 import { alvoDaDica, dicaValeParaSlot } from '../../../lib/dicaCarga'
 import { IcLixeira, IcRelogio } from '../../../icones'
@@ -133,12 +133,14 @@ export default function SessaoCard({
   const [edAberto, setEdAberto] = useState<Record<string, boolean>>({}) // "lados diferentes" aberto, por exercício
   const m = metricasSessao(sessao, cargas, reps)
   const volumes = sessao.exercicios.map((e) => volumeDaExecucao(meso, sessao.semana, sessao.treino, e.slot, repsParaVolume(e.reps, reps[e.slot.slotId]), cargas[e.slot.slotId] ?? [], lados[e.slot.slotId], pc[e.slot.slotId]))
+  const somaVolume = (vs: typeof volumes) => ({ volumeKg: vs.reduce((s, v) => s + (v.medido ?? 0), 0), volumeEstimadoKg: vs.reduce((s, v) => s + v.estimado, 0), semEquivalencia: vs.reduce((s, v) => s + v.semEquivalencia, 0) })
   const volumeTexto = (vs: typeof volumes) => {
-    const estimado = vs.reduce((s, v) => s + v.estimado, 0)
-    const total = vs.reduce((s, v) => s + (v.medido ?? 0), estimado)
-    const sem = vs.some((v) => v.semEquivalencia > 0)
-    return `${estimado ? '≈ ' : ''}${fmt(total || null)}${sem ? ' (parcial)' : ''}`
+    const v = somaVolume(vs)
+    if (!v.volumeKg && !v.volumeEstimadoKg) return v.semEquivalencia ? '— sem equivalência' : fmt(null)
+    return textoVolume(v, fmt)
   }
+  const doTreino = somaVolume(volumes)
+  const notaTreino = notaVolume(doTreino.volumeEstimadoKg, doTreino.semEquivalencia, doTreino.volumeKg)
   const pausaPrincipais = sessao.exercicios.find((e) => e.pos <= 2 && e.slot.pausaS == null)?.pausaS // sem pausa própria do slot
   const real = realizado ? duracaoTreino(inicioEm?.toMillis(), realizadoEm?.toMillis()) : null // acima de 3 h: sem tempo falso
   const acima = acimaDoLimite(sessao.tempoMin, limite)
@@ -299,6 +301,7 @@ export default function SessaoCard({
         <Metrica rotulo="Carga média" nome="cargaMedia">{fmt(m.cargaMedia)}</Metrica>
         <Separador />
         <Metrica rotulo="Volume" nome="volume">{volumeTexto(volumes)}</Metrica>
+        {notaTreino && <span className="block">Volume: {notaTreino}.</span>}
         {m.tempoSobTensaoS > 0 && (
           <>
             <Separador />

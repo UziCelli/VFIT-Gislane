@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { semanasTexto, type AplicacaoMetodo, type Meso } from '../../../engine'
 import { Botao, Folha } from '../../../ui'
-import { destinosDoMetodo, origensDoTreino, parearTreino, planejarCopia, type ItemCopia, type OrigemCopia, type Protegido } from './copiarMetodos'
+import { destinosDoMetodo, naoEquivalentes, origensDoTreino, parearTreino, planejarCopia, type ItemCopia, type OrigemCopia, type PosicaoNaSemana, type Protegido } from './copiarMetodos'
 
 export type Copiar = { tipo: 'linha'; origem: OrigemCopia; nome: string } | { tipo: 'treino'; treino: number }
 
@@ -19,6 +19,8 @@ const chaveDestino = (d: { treino: number; slotId: string }) => `${d.treino}:${d
 const aplica = (i: ItemCopia) => i.situacao === 'aplica' || i.situacao === 'substitui'
 export const contar = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
 
+const onde = (posicoes: PosicaoNaSemana[], total: number) => posicoes.map((p) => `posição ${p.pos} · ${semanasTexto(p.semanas, total)}`).join('; ')
+
 // Junta as semanas do mesmo destino, método e motivo numa linha só.
 function agrupar(itens: ItemCopia[], total: number) {
   const grupos = new Map<string, { i: ItemCopia; semanas: number[] }>()
@@ -34,6 +36,7 @@ function agrupar(itens: ItemCopia[], total: number) {
 export default function FolhaCopiar({ meso, semana, copiar, protegidoAgora, onFechar, onCopiar }: Props) {
   const linha = copiar.tipo === 'linha' ? copiar : null
   const candidatos = linha ? destinosDoMetodo(meso, linha.origem, semana) : []
+  const outraConfig = linha ? naoEquivalentes(meso, linha.origem, semana) : []
   const origens = linha ? [linha.origem] : origensDoTreino(meso, (copiar as { treino: number }).treino, semana)
   const outros = linha ? [] : Array.from({ length: meso.frequencia }, (_, i) => i + 1).filter((t) => t !== (copiar as { treino: number }).treino)
   // Só o par inequívoco vem marcado.
@@ -90,13 +93,20 @@ export default function FolhaCopiar({ meso, semana, copiar, protegidoAgora, onFe
             <label key={chaveDestino(c)} className="flex min-h-11 items-center gap-2 text-sm">
               <input type="checkbox" checked={marcados.has(chaveDestino(c))} onChange={() => marcar(chaveDestino(c))} />
               <span className="min-w-0 break-words">
-                Treino {c.treino} · {c.pos}. {c.nome}
-                <span className="block text-slate-400">{semanasTexto(c.semanas, meso.semanas)}{c.ambiguo ? ' · repetido no treino: escolha' : ''}</span>
+                Treino {c.treino} · {c.nome}
+                <span className="block text-slate-400">{onde(c.posicoes, meso.semanas)}{c.ambiguo ? ' · repetido no treino: escolha' : ''}</span>
               </span>
             </label>
           ))}
         </fieldset>
       ))}
+      {outraConfig.length > 0 && (
+        <ul className="space-y-1 text-sm text-slate-400">
+          {outraConfig.map((c) => (
+            <li key={chaveDestino(c)} className="break-words">Não copia para Treino {c.treino} · {c.nome} ({onde(c.posicoes, meso.semanas)}): {c.motivo}.</li>
+          ))}
+        </ul>
+      )}
       {!linha && (
         <section className="space-y-2">
           <div className="text-sm font-semibold text-slate-300">Para qual treino</div>
@@ -113,6 +123,7 @@ export default function FolhaCopiar({ meso, semana, copiar, protegidoAgora, onFe
           )}
         </section>
       )}
+      {vao.length > 0 && <p className="text-sm text-slate-300">Vale para {semanasTexto(vao.map((i) => i.semana), meso.semanas)} (você está na semana {semana}).</p>}
       {lista('Vai copiar', vao, 'text-slate-100')}
       {lista('Já tem igual', jaTem, 'text-slate-400')}
       {lista('Fica de fora', fora, 'text-slate-300')}

@@ -5,12 +5,16 @@ import {
   emGrupo, isometrico, limparMetodo, linhasDoExercicio, metodosDaSessao, ordemDoTreino, planoDoDia,
   prescreverSessao, salvarLinha, serieDoDrop, totalCerto, type AplicacaoMetodo, type Meso, type Metodo, type SlotSessao,
 } from '../../../engine'
+import type { MaquinaTreino } from '../../../engine/aparelho'
 import { chaveExercicio, resolverExercicio } from '../../../data/catalogo'
 import { doisLados } from '../../../lib/lados'
 
 export interface OrigemCopia { treino: number; pos: number; metodo: Metodo; semanas: number[] }
 export interface DestinoCopia { treino: number; slotId: string }
-export interface Candidato extends DestinoCopia { nome: string; pos: number; semanas: number[]; ambiguo: boolean }
+export interface PosicaoNaSemana { pos: number; semanas: number[] }
+// `posicoes`: o lugar que o coach vê no treino, semana a semana (a gravação usa o índice de armazenamento).
+export interface Candidato extends DestinoCopia { nome: string; semanas: number[]; posicoes: PosicaoNaSemana[]; ambiguo: boolean }
+export interface NaoEquivalente extends DestinoCopia { nome: string; semanas: number[]; posicoes: PosicaoNaSemana[]; motivo: string }
 export type Situacao = 'aplica' | 'substitui' | 'jaTem' | 'conflito' | 'pulada'
 export interface ItemCopia {
   situacao: Situacao
@@ -24,19 +28,52 @@ export interface ItemCopia {
 }
 export type Protegido = (semana: number, treino: number) => boolean
 
+// Escala física da máquina, sem rótulo. Só se igualam os defaults documentados em engine/aparelho: polia 1:1,
+// carga não por lado, mínimo = um incremento, sem plaquinhas, nível sem kg anotado.
+function escala(m: MaquinaTreino | undefined) {
+  if (!m) return null
+  const comum = [m.ref, m.tipo, m.unidade, m.polia ?? '1:1', m.porLado ?? false]
+  return m.unidade === 'kg'
+    ? [...comum, m.incremento, m.minimo ?? m.incremento, m.maximo ?? null, [...(m.complementos ?? [])].sort((a, b) => a - b)]
+    : [...comum, m.niveis, Array.from({ length: m.niveis }, (_, i) => m.kgNivel?.[i] ?? null)]
+}
+
 // Identidade de execução: catálogo (já separa variante e equipamento) ou o cadastro do coach, mais modo/unidade,
 // lados e máquina. Texto livre sem cadastro não tem identidade: nome igual não basta.
-export function identidade(slot: SlotSessao): string | null {
+function partes(slot: SlotSessao) {
   const base = resolverExercicio(slot.nome)
   if (!base && !slot.resumo) return null
   const cadastro = base ? null : [slot.resumo!.equipamento, slot.resumo!.lateralidade, [...slot.resumo!.modo].sort(), slot.resumo!.unidade]
-  return JSON.stringify([chaveExercicio(slot.nome), cadastro, isometrico(slot), doisLados(slot), slot.maquina?.ref ?? null])
+  return { exercicio: chaveExercicio(slot.nome), cadastro, tempo: isometrico(slot), lados: doisLados(slot), maquina: escala(slot.maquina) }
 }
+export function identidade(slot: SlotSessao): string | null {
+  const p = partes(slot)
+  return p && JSON.stringify(p)
+}
+
+// Por que dois slots do mesmo exercício não servem um ao outro.
+function diferenca(a: SlotSessao, b: SlotSessao): string {
+  const x = partes(a)
+  const y = partes(b)
+  if (!x || !y) return 'sem identidade no catálogo ou cadastro'
+  if (x.lados !== y.lados) return 'um é por lado, o outro não'
+  if (x.tempo !== y.tempo) return 'um é por tempo, o outro por repetições'
+  if (JSON.stringify(x.maquina) !== JSON.stringify(y.maquina)) return 'máquina diferente ou com outra configuração'
+  return 'cadastro diferente'
+}
+const mesmoExercicio = (a: SlotSessao, b: SlotSessao) => chaveExercicio(a.nome) === chaveExercicio(b.nome)
 
 // Plano na ordem de armazenamento (o índice + 1 é o `exercicio` dos métodos).
 const plano = (meso: Meso, w: number, t: number) => planoDoDia({ ...meso, ordens: undefined }, w, t)
 const semanasDoMeso = (meso: Meso) => Array.from({ length: meso.semanas }, (_, i) => i + 1)
 const treinos = (meso: Meso) => Array.from({ length: meso.frequencia }, (_, i) => i + 1)
+// Lugar do exercício no treino como o coach vê (com `meso.ordens`).
+const lugar = (meso: Meso, w: number, t: number, slotId: string) => planoDoDia(meso, w, t).findIndex((s) => s.slotId === slotId) + 1
+function somar(posicoes: PosicaoNaSemana[], pos: number, semana: number) {
+  const p = posicoes.find((x) => x.pos === pos)
+  if (p) p.semanas.push(semana)
+  else posicoes.push({ pos, semanas: [semana] })
+}
 
 // Semanas da origem em que a posição tem o mesmo exercício que o coach está vendo.
 function semanasDaOrigem(meso: Meso, o: OrigemCopia, ident: string) {
@@ -54,16 +91,39 @@ export function destinosDoMetodo(meso: Meso, origem: OrigemCopia, semana: number
       const daSemana = plano(meso, w, t)
         .map((s, i) => ({ s, pos: i + 1 }))
         .filter(({ s }) => identidade(s) === ident && !(t === origem.treino && s.slotId === fonte.slotId))
-      for (const { s, pos } of daSemana) {
+      for (const { s } of daSemana) {
         const chave = `${t}:${s.slotId}`
-        const c = achados.get(chave) ?? { treino: t, slotId: s.slotId, nome: s.nome, pos, semanas: [], ambiguo: false }
+        const c = achados.get(chave) ?? { treino: t, slotId: s.slotId, nome: s.nome, semanas: [], posicoes: [], ambiguo: false }
         c.semanas.push(w)
+        somar(c.posicoes, lugar(meso, w, t, s.slotId), w)
         c.ambiguo ||= daSemana.length > 1
         achados.set(chave, c)
       }
     }
   }
-  return [...achados.values()].sort((a, b) => a.treino - b.treino || a.pos - b.pos)
+  return [...achados.values()].sort((a, b) => a.treino - b.treino || a.posicoes[0].pos - b.posicoes[0].pos)
+}
+
+// Mesmo exercício que não serve (lados, máquina, cadastro, modo): aparece na folha com o motivo.
+export function naoEquivalentes(meso: Meso, origem: OrigemCopia, semana: number): NaoEquivalente[] {
+  const fonte = plano(meso, semana, origem.treino)[origem.pos - 1]
+  if (!fonte) return []
+  const ident = identidade(fonte)
+  const achados = new Map<string, NaoEquivalente>()
+  for (const w of origem.semanas) {
+    for (const t of treinos(meso)) {
+      for (const s of plano(meso, w, t)) {
+        if (!mesmoExercicio(s, fonte) || (t === origem.treino && s.slotId === fonte.slotId)) continue
+        if (ident !== null && identidade(s) === ident) continue
+        const chave = `${t}:${s.slotId}`
+        const c = achados.get(chave) ?? { treino: t, slotId: s.slotId, nome: s.nome, semanas: [], posicoes: [], motivo: diferenca(fonte, s) }
+        c.semanas.push(w)
+        somar(c.posicoes, lugar(meso, w, t, s.slotId), w)
+        achados.set(chave, c)
+      }
+    }
+  }
+  return [...achados.values()]
 }
 
 // Texto para comparar "é o mesmo método": sem semana, treino, posição e número do grupo; vazios não contam.
@@ -106,13 +166,17 @@ function mapear(meso: Meso, w: number, o: OrigemCopia, u: Unidade, destino: Dest
     const ident = slot && identidade(slot)
     if (!ident) return `${slot?.nome ?? 'exercício'} sem identidade no catálogo ou cadastro`
     if (m.pos === o.pos) {
-      if (identidade(alvo[ancora - 1]) !== ident) return 'exercício diferente nesta semana'
+      if (identidade(alvo[ancora - 1]) !== ident) return mesmoExercicio(slot, alvo[ancora - 1]) ? `${slot.nome}: ${diferenca(slot, alvo[ancora - 1])}` : 'exercício diferente nesta semana'
       mapa.push({ de: m.pos, pos: ancora, entradas: m.entradas, nome: alvo[ancora - 1].nome })
       continue
     }
     const pares = alvo.map((s, i) => ({ s, pos: i + 1 }))
       .filter(({ s, pos }) => pos !== ancora && identidade(s) === ident && !(destino.treino === o.treino && daOrigem.has(s.slotId)))
-    if (pares.length !== 1) return pares.length ? `${slot.nome} aparece mais de uma vez no treino` : `falta ${slot.nome} no treino`
+    if (pares.length > 1) return `${slot.nome} aparece mais de uma vez no treino`
+    if (!pares.length) {
+      const parecido = alvo.find((s, i) => i + 1 !== ancora && mesmoExercicio(s, slot) && !(destino.treino === o.treino && daOrigem.has(s.slotId)))
+      return parecido ? `${slot.nome}: ${diferenca(slot, parecido)}` : `falta ${slot.nome} no treino`
+    }
     mapa.push({ de: m.pos, pos: pares[0].pos, entradas: m.entradas, nome: pares[0].s.nome })
   }
   if (new Set(mapa.map((m) => m.pos)).size !== mapa.length) return 'os membros do grupo não têm pares distintos'
@@ -144,7 +208,10 @@ export function planejarCopia(meso: Meso, origens: OrigemCopia[], destinos: (Des
     const ident = fonte && identidade(fonte)
     if (!fonte || !ident) continue
     const meus = destinos.filter((d) => !d.de || d.de === origem)
+    // Mesmo exercício na posição, mas com outra configuração: não copia calado.
+    const mudou = origem.semanas.filter((w) => { const s = plano(meso, w, origem.treino)[origem.pos - 1]; return s && mesmoExercicio(s, fonte) && identidade(s) !== ident })
     for (const t of new Set(meus.map((d) => d.treino))) {
+      for (const w of mudou) itens.push({ treino: t, nome: fonte.nome, metodo: origem.metodo, semana: w, situacao: 'pulada', motivo: 'na origem, a configuração muda nesta semana' })
       for (const w of semanasDaOrigem(meso, origem, ident)) {
         const alvos = plano(meso, w, t)
         const presentes = meus.filter((d) => d.treino === t && alvos.some((s) => s.slotId === d.slotId))
@@ -152,8 +219,8 @@ export function planejarCopia(meso: Meso, origens: OrigemCopia[], destinos: (Des
         const membros = typeof u === 'string' ? `${origem.pos}` : u.membros.map((m) => m.pos).sort().join()
         const base = { treino: t, metodo: origem.metodo, semana: w }
         // Um grupo chega uma vez por membro na cópia do treino: o mesmo motivo aparece uma vez só.
-        const pular = (motivo: string, nome: string) => {
-          const chave = `${w}|${origem.treino}|${membros}|${origem.metodo}|${t}|${motivo}`
+        const pular = (motivo: string, nome: string, alvo = '') => {
+          const chave = `${w}|${origem.treino}|${membros}|${origem.metodo}|${t}|${motivo}|${alvo}`
           if (!feitos.has(chave)) itens.push({ ...base, nome, situacao: 'pulada', motivo })
           feitos.add(chave)
         }
@@ -161,22 +228,24 @@ export function planejarCopia(meso: Meso, origens: OrigemCopia[], destinos: (Des
         if (typeof u === 'string') { pular(u, fonte.nome); continue }
         if (!presentes.length) { pular('o exercício não está no treino nesta semana', fonte.nome); continue }
         for (const destino of presentes) {
-          const nome = alvos.find((s) => s.slotId === destino.slotId)!.nome
-          const item = { ...base, nome }
+          const escolhido = alvos.find((s) => s.slotId === destino.slotId)!
+          let nome = `${lugar(meso, w, t, escolhido.slotId)}. ${escolhido.nome}`
+          const alvo = destino.de ? '' : destino.slotId // na cópia do treino, o grupo não repete o motivo
           const mapa = mapear(meso, w, origem, u, destino)
-          if (typeof mapa === 'string') { pular(mapa, nome); continue }
+          if (typeof mapa === 'string') { pular(mapa, nome, alvo); continue }
           const posicoes = mapa.map((m) => m.pos)
-          item.nome = naOrdemDoDia(meso, w, t, posicoes).map((p) => mapa.find((m) => m.pos === p)!.nome).join(' + ')
+          nome = naOrdemDoDia(meso, w, t, posicoes).map((p) => `${lugar(meso, w, t, alvos[p - 1].slotId)}. ${alvos[p - 1].nome}`).join(' + ')
+          const item = { ...base, nome }
           const chave = `${w}|${origem.treino}|${membros}|${u.metodo}|${t}|${[...posicoes].sort()}`
           if (feitos.has(chave)) continue
           feitos.add(chave)
           const invalida = mapa.map((m) => seriesIncompativeis(meso, w, t, m.pos, m.entradas)).find(Boolean)
-          if (invalida) { pular(invalida, nome); continue }
+          if (invalida) { pular(invalida, nome, alvo); continue }
 
           const doDia = metodos.filter((m) => m.semana === w && m.treino === t)
           // Um exercício fica em no máximo um método de sequência: outro tipo ali é método alheio.
           const alheio = emGrupo(u.metodo) && doDia.find((m) => posicoes.includes(m.exercicio) && emGrupo(m.metodo) && m.metodo !== u.metodo)
-          if (alheio) { pular(`já está num ${alheio.metodo}`, nome); continue }
+          if (alheio) { pular(`já está num ${alheio.metodo}`, nome, alvo); continue }
           const atuais = doDia.filter((m) => m.metodo === u.metodo && posicoes.includes(m.exercicio))
           const gruposAtuais = new Set(atuais.map((m) => m.grupo))
           const atingidos = emGrupo(u.metodo) ? doDia.filter((m) => m.metodo === u.metodo && (posicoes.includes(m.exercicio) || (m.grupo != null && gruposAtuais.has(m.grupo)))) : atuais
@@ -186,8 +255,8 @@ export function planejarCopia(meso: Meso, origens: OrigemCopia[], destinos: (Des
               itens.push({ ...item, situacao: 'jaTem', posicoes })
               continue
             }
-            const nomes = plano(meso, w, t)
-            const afetados = [...new Set(atingidos.map((m) => m.exercicio))].map((p) => nomes[p - 1]?.nome ?? `Posição ${p}`)
+            const afetados = [...new Set(atingidos.map((m) => m.exercicio))]
+              .map((p) => (alvos[p - 1] ? `${lugar(meso, w, t, alvos[p - 1].slotId)}. ${alvos[p - 1].nome}` : `Posição ${p}`))
             if (!substituir) { itens.push({ ...item, situacao: 'conflito', motivo: `já tem ${u.metodo} diferente`, afetados }); continue }
             metodos = salvarLinha(metodos, { treino: t, pos: posicoes[0], metodo: u.metodo, semanas: [], modelo: [], parceiros: posicoes.slice(1) }, [w])
             // Grupo antigo dos outros membros também sai (o de `posicoes[0]` já saiu).
@@ -217,10 +286,11 @@ export function planejarCopia(meso: Meso, origens: OrigemCopia[], destinos: (Des
   }
 }
 
-// Linhas de método de um treino que valem na semana vista (para "copiar o treino").
+// Linhas de método de um treino que valem na semana vista (para "copiar o treino"), com todas as semanas delas.
 export function origensDoTreino(meso: Meso, treino: number, semana: number): OrigemCopia[] {
   return plano(meso, semana, treino).flatMap((_, i) =>
-    linhasDoExercicio(meso.metodos, treino, i + 1).map((l) => ({ treino, pos: i + 1, metodo: l.metodo, semanas: l.semanas })))
+    linhasDoExercicio(meso.metodos, treino, i + 1).filter((l) => l.semanas.includes(semana))
+      .map((l) => ({ treino, pos: i + 1, metodo: l.metodo, semanas: l.semanas })))
 }
 
 // Copiar o treino `de` para o `para`: só exercícios com um único par; os outros aparecem com o motivo.
@@ -233,7 +303,7 @@ export function parearTreino(meso: Meso, origens: OrigemCopia[], para: number, s
     const fonte = daOrigem[o.pos - 1]
     const nome = fonte?.nome ?? `Posição ${o.pos}`
     const repetido = fonte && daOrigem.filter((s) => identidade(s) !== null && identidade(s) === identidade(fonte)).length > 1
-    if (!todos.length) semPar.push({ nome, motivo: 'sem exercício equivalente' })
+    if (!todos.length) semPar.push({ nome, motivo: naoEquivalentes(meso, o, semana).find((c) => c.treino === para)?.motivo ?? 'sem exercício equivalente' })
     else if (repetido || todos.some((c) => c.ambiguo)) semPar.push({ nome, motivo: 'mais de um equivalente: copie pela linha do método' })
     else destinos.push(...todos.map((c) => ({ treino: c.treino, slotId: c.slotId, de: o })))
   }

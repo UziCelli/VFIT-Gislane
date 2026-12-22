@@ -31,7 +31,9 @@ const alvos44 = async (page: Page, nome: RegExp) => {
   }
 }
 
-for (const tela of [{ nome: '360', width: 360, height: 800 }, { nome: 'tablet', width: 820, height: 1180 }]) {
+const TELAS = [{ nome: '360', width: 360, height: 800 }, { nome: 'tablet', width: 820, height: 1180 }]
+
+for (const tela of TELAS) {
   test(`copiar método e treino (${tela.nome})`, async ({ page }) => {
     await page.setViewportSize(tela)
     const alunoId = await criarAluno(`Copia ${tela.nome}`, `copia.${tela.nome}@teste.com`, 'senha123')
@@ -61,7 +63,7 @@ for (const tela of [{ nome: '360', width: 360, height: 800 }, { nome: 'tablet', 
     // 1. Uma linha: S1 passou, S2 já iniciada, S3 entra, S4 tem outro Clusterset (fica por padrão).
     await page.getByRole('button', { name: 'Copiar Clusterset de Supino Reto Máquina' }).click()
     const folha = page.getByRole('dialog')
-    await expect(folha.getByRole('checkbox', { name: /Treino 2 · 1\. Supino/ })).toBeChecked()
+    await expect(folha.getByRole('checkbox', { name: /Treino 2 · Supino Reto Máquina posição 1 · todas as semanas/ })).toBeChecked()
     await expect(folha.getByRole('status')).toHaveText('1 aplicação · 3 puladas')
     await expect(folha.getByText('semana encerrada ou treino iniciado')).toBeVisible()
     await expect(folha.getByText('já tem Clusterset diferente')).toBeVisible()
@@ -101,3 +103,81 @@ for (const tela of [{ nome: '360', width: 360, height: 800 }, { nome: 'tablet', 
     await expect(folha.getByRole('button', { name: 'Copiar', exact: true })).toBeDisabled()
   })
 }
+
+async function abrirMetodos(page: Page, id: string) {
+  await page.goto('/')
+  await page.getByLabel('E-mail').fill(COACH.email)
+  await page.getByLabel('Senha').fill(COACH.senha)
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await page.goto(`/#/meso/${id}`)
+  await page.getByRole('button', { name: 'Métodos', exact: true }).click()
+}
+
+// Treino 2 com o supino repetido (o adicionado sobe para o topo na S4), S3 do Treino 2 com polimento.
+async function mesoRepetido(sufixo: string, inicio: string) {
+  const alunoId = await criarAluno(`Rep ${sufixo}`, `rep.${sufixo}@teste.com`, 'senha123')
+  const linha = Object.fromEntries(porSemana((w) => [`w${w}`, [10, 10, 10, null, null, null]]))
+  const extra = { slotId: 'ad', nome: 'Supino Reto Máquina' }
+  return criarMeso({
+    alunoId, nome: 'Meso Repetido', frequencia: 2, semanas: 4, inicio, pausaS: 60,
+    divisao: { t1: [{ slotId: 'a1', nome: 'Supino Reto Máquina' }], t2: [{ slotId: 'b1', nome: 'Supino Reto Máquina' }, { slotId: 'b2', nome: 'Agachamento Livre Barra' }] },
+    adicoes: { '2-2': [extra], '3-2': [extra], '4-2': [extra] },
+    ordens: { '4-2': ['ad', 'b1', 'b2'] },
+    polimentos: { '3-2': { b1: { nome: 'Supino Reto Máquina', reps: [10, 10, 10], degraus: 1 } } },
+    progressao: { principais: linha, auxiliares: linha },
+    metodos: porSemana((w) => cluster(w, 1, 1)),
+  })
+}
+
+for (const tela of TELAS) {
+  test(`repetido, polimento e virada entre a prévia e o Salvar (${tela.nome})`, async ({ page }) => {
+    await page.setViewportSize(tela)
+    const id = await mesoRepetido(tela.nome, diasAtras(13)) // hoje é o último dia da S2
+    const antesDaVirada = Date.parse(`${hojeSaoPaulo()}T23:59:00-03:00`)
+    await page.clock.setFixedTime(antesDaVirada)
+    await abrirMetodos(page, id)
+    await expect(page.getByText('Semana atual · S2 de 4')).toBeVisible()
+    await page.getByRole('button', { name: 'Copiar Clusterset de Supino Reto Máquina' }).click()
+    const folha = page.getByRole('dialog')
+
+    // Nada vem marcado; a posição de cada um aparece semana a semana.
+    const primeiro = folha.getByRole('checkbox', { name: /posição 1 · semanas 1–3; posição 2 · semana 4/ })
+    const adicionado = folha.getByRole('checkbox', { name: /posição 3 · semanas 2–3; posição 1 · semana 4/ })
+    await expect(primeiro).not.toBeChecked()
+    await expect(adicionado).not.toBeChecked()
+    await expect(folha.getByRole('button', { name: 'Copiar', exact: true })).toBeDisabled()
+    await primeiro.check()
+    await expect(folha.getByText('Suspenso pelo polimento nesta semana.')).toBeVisible()
+    await expect(folha.getByRole('status')).toHaveText('3 aplicações · 1 pulada')
+    if (PRINTS) { await page.waitForTimeout(700); await page.screenshot({ path: `${PRINTS}/copiar-repetido-${tela.nome}.png` }) }
+
+    // Virou a semana entre a prévia e o toque: não copia, pede para conferir.
+    await page.clock.setFixedTime(antesDaVirada + 2 * 60_000)
+    await folha.getByRole('button', { name: 'Copiar', exact: true }).click()
+    await expect(folha.getByRole('alert')).toHaveText('A semana mudou. Confira a lista e toque de novo.')
+    await expect(folha.getByRole('status')).toHaveText('2 aplicações · 2 puladas')
+    await folha.getByRole('button', { name: 'Copiar', exact: true }).click()
+    await expect(page.getByText('2 aplicações copiadas. Falta salvar.')).toBeVisible()
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click()
+    await expect.poll(() => metodosSalvos(id, 2), { timeout: 10_000 }).toEqual(['S3 P1 Clusterset 4', 'S4 P1 Clusterset 4'])
+  })
+}
+
+test('virada entre copiar e Salvar: a semana que acabou não é gravada', async ({ page }) => {
+  const id = await mesoRepetido('salvar', diasAtras(13))
+  const antesDaVirada = Date.parse(`${hojeSaoPaulo()}T23:59:00-03:00`)
+  await page.clock.setFixedTime(antesDaVirada)
+  await abrirMetodos(page, id)
+  await page.getByRole('button', { name: 'Copiar Clusterset de Supino Reto Máquina' }).click()
+  const folha = page.getByRole('dialog')
+  await folha.getByRole('checkbox', { name: /posição 3 · semanas 2–3/ }).check()
+  await expect(folha.getByRole('status')).toHaveText('3 aplicações · 1 pulada')
+  await folha.getByRole('button', { name: 'Copiar', exact: true }).click()
+  await expect(page.getByText('3 aplicações copiadas. Falta salvar.')).toBeVisible()
+  await page.waitForTimeout(1500) // tela parada: nada mais a redesenha
+  await page.clock.setFixedTime(antesDaVirada + 2 * 60_000)
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click()
+  // Índice de armazenamento 3 = o adicionado; a S2 (que acabou) volta ao salvo.
+  await expect.poll(() => metodosSalvos(id, 2), { timeout: 10_000 }).toEqual(['S3 P3 Clusterset 4', 'S4 P3 Clusterset 4'])
+})

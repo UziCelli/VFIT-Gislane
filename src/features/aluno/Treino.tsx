@@ -795,7 +795,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
           )}
           <MecanicaMetodos itens={mecanicas} />
         </div>}
-        {/* Linha de ações (#443): descanso à esquerda, em destaque; à direita, só ícones: dor (âmbar), calcular carga
+        {/* Linha de ações (#443): descanso à esquerda, em destaque; à direita, só ícones: dor (âmbar), calcular carga só no presencial
             (cor da marca), som do cronômetro e, no presencial, editar. Quebra a linha em tela estreita, sem sobrepor. */}
         <div className="flex flex-wrap items-center gap-1.5" data-treino-controles>
           {botoesDescanso}
@@ -803,7 +803,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
             <RelatarDor icone uid={uid} exercicio={e.slot.nome.trim()} sessao={{ mesoId, semana, treino }} slots={{ [e.slot.nome.trim()]: e.slot.slotId }} />
             {/* Calculadora de carga (#426, v2 #445): abre com a carga já anotada hoje. "Usar essa carga" preenche a
                 próxima série sem carga e sem OK, pelo mesmo caminho do campo; sem série livre (ou travado), não aparece. */}
-            {calculadoraCabe(e.slot, { isometrico: iso, corpo }) && (() => {
+            {coach && calculadoraCabe(e.slot, { isometrico: iso, corpo }) && (() => {
               const cargasEsq = dois ? colunasCargas.map((_, k) => celula(k).esq ?? null) : colunasCargas
               const ref = referenciaInicial(cargasEsq, colunasReps, e.reps, e.n)
               const livre = travado ? undefined : Array.from({ length: e.n }, (_, k) => k).find((k) => colunasCargas[k] == null && ok[k] !== true) // pelo total: série antiga sem divisão de lados já tem carga
@@ -813,7 +813,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 else registrarCarga(mesoId, uid, semana, treino, e.slot.slotId, livre, Math.round((kg + corpo) * 100) / 100)
                 vivo.current.aoGravar(e.slot.nome, Math.round(((dois ? 2 * kg : kg) + corpo) * 100) / 100, e.slot.slotId)
               }
-              return <BotaoCalculadora slot={e.slot} doisLados={dois} unidade={unidade} kgInicial={paraUnidadeOuNulo(ref.kg, unidade)} repsInicial={ref.reps} repsAlvo={e.reps[livre ?? 0] ?? null} aoUsar={aoUsar} onboarding={!coach} />
+              return <BotaoCalculadora slot={e.slot} doisLados={dois} unidade={unidade} kgInicial={paraUnidadeOuNulo(ref.kg, unidade)} repsInicial={ref.reps} repsAlvo={e.reps[livre ?? 0] ?? null} aoUsar={aoUsar} />
             })()}
             <Botao aria-label="Som do cronômetro" className="min-w-11" onClick={() => descanso().alternarSom()}>
               {som ? <IcSino className="size-5" /> : <IcSinoMudo className="size-5" />}
@@ -1119,7 +1119,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   useEffect(() => { lembrarSemana(uid, mesoId, semana) }, [uid, mesoId, semana])
   const [pcLocal, setPcLocal] = useState<Record<string, number>>({}) // vale até o Firestore confirmar
   const { dados: perfil } = useDoc<Usuario>(doc(db, 'usuarios', uid))
-  // Mesma tela e mesmas funções para aluno e coach (presencial); só a voz muda (ver voz.ts).
+  // Tela compartilhada com o presencial (ver voz.ts). A calculadora fica só com o coach.
   const nomeAluno = perfil?.nome ?? ''
   const voz = useMemo<Voz>(() => ({ coach: !!coach, nome: nomeAluno }), [coach, nomeAluno])
   const t = textosVoz(voz)

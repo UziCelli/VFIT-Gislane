@@ -8,13 +8,30 @@ import type { Atualizacao } from '../lib/atualizacoes'
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
     id: 'agenda-avaliacao-horarios-livres', // PR #542: VFIT e Gislane. Data prevista: conferir antes de integrar.
-    data: '2026-12-23',
+    data: '2026-12-22',
     notas: [
       {
         publico: ['coach'],
         titulo: 'Avaliar em horário livre',
         texto: 'Avaliar sugere até 3 horários livres, sem outro aluno. A fila e a Agenda mostram a avaliação pendente, e a Agenda marca aulas passadas com "Repor?".',
         onde: 'Início → O que fazer agora → Avaliar; e Agenda.',
+      },
+    ],
+  },
+  {
+    id: 'calculadora-so-coach', // Substitui a PR #523: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Calculadora de carga só com o coach',
+        texto: 'A calculadora de carga fica temporariamente só com o coach, no presencial.',
+        onde: 'Presencial → treino do aluno → exercício → Calcular carga.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Cartão do exercício mais simples',
+        texto: 'O cartão do exercício ficou mais simples. Você continua anotando carga e repetições normalmente.',
       },
     ],
   },
@@ -286,20 +303,15 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     data: '2026-12-17',
     notas: [
       {
-        publico: ['aluno', 'coach'],
+        publico: ['coach'],
         titulo: 'Calculadora de carga nova',
         texto: 'A calculadora já abre com a série que você fez hoje. Escolha as reps nas setinhas e veja a carga, troque o implemento quando há dados ou veja as anilhas desenhadas na barra. O botão Usar essa carga preenche a próxima série para você conferir.',
         onde: 'Treino → exercício → ícone azul da calculadora.',
       },
       {
-        publico: ['aluno'],
-        titulo: 'Calculadora explica como funciona',
-        texto: 'Na primeira vez que você abre a calculadora, 3 telas rápidas mostram o que ela faz: outras reps, trocar o implemento e as anilhas. Depois, o ? no topo da calculadora mostra de novo.',
-      },
-      {
         publico: ['coach'],
         titulo: 'Calculadora explica como funciona',
-        texto: 'O ? no topo da calculadora mostra 3 telas rápidas sobre o que ela faz: outras reps, trocar o implemento e as anilhas. O aluno vê essas telas sozinho na primeira vez que abre a calculadora.',
+        texto: 'O ? no topo da calculadora mostra 3 telas rápidas sobre o que ela faz: outras reps, trocar o implemento e as anilhas.',
         onde: 'Treino → exercício → ícone azul da calculadora → ?.',
       },
       {
@@ -323,7 +335,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       {
         publico: ['aluno', 'coach'],
         titulo: 'Cartão do exercício mais limpo',
-        texto: 'O descanso fica à esquerda. Dor, calculadora e som viram ícones numa linha só. As séries têm os títulos Série, Carga e Reps uma vez só, e a anotação fica no fim do cartão.',
+        texto: 'O descanso fica à esquerda. Dor e som viram ícones numa linha só. As séries têm os títulos Série, Carga e Reps uma vez só, e a anotação fica no fim do cartão.',
         onde: 'Presencial → treino do aluno → qualquer exercício. O lápis de editar fica na mesma linha dos ícones.',
       },
       {
@@ -339,7 +351,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     data: '2026-12-16',
     notas: [
       {
-        publico: ['aluno', 'coach'],
+        publico: ['coach'],
         titulo: 'Calcular carga mais visível',
         texto: 'O botão Calcular carga agora tem a mesma cor e o mesmo tamanho do botão de dor, lado a lado no exercício.',
         onde: 'Treino → exercício → Calcular carga, ao lado de Senti dor.',
@@ -420,7 +432,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     data: '2026-12-16',
     notas: [
       {
-        publico: ['aluno', 'coach'],
+        publico: ['coach'],
         titulo: 'Calculadora de carga',
         texto: 'No treino, Calcular carga estima o peso para outras reps, na troca de implemento (quando há fator) e as anilhas por lado. É só estimativa: o campo de carga não muda.',
         onde: 'Treino → exercício → Calcular carga, acima de Peso do corpo.',

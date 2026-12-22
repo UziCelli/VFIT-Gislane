@@ -57,3 +57,27 @@ describe('fila "O que fazer agora"', () => {
     expect(filtrarFila(f, 'presencial')).toEqual([])
   })
 })
+
+describe('avaliação na fila', () => {
+  const base = {
+    alunos: ['ana', 'bia', 'caio'].map((id) => ({ id, nome: id, status: 'ativo' })),
+    planos: [], pausados: [], anamnesesNovas: [], anamnesesPendentes: [], semCiclo: [], acabando: [], pixAtivo: false,
+  }
+  const av = (alunoId: string, nivel: 'urgente' | 'atrasada' | 'proxima') => ({ alunoId, nivel, texto: '16 semanas sem avaliar' })
+  it('entra com o verbo Avaliar, urgente antes de atrasada e de em breve', () => {
+    const f = montarFila({ ...base, avaliacoes: [av('ana', 'proxima'), av('bia', 'atrasada'), av('caio', 'urgente')] })
+    expect(f.map((l) => l.alunoId)).toEqual(['caio', 'bia', 'ana'])
+    expect(f[0].acoes[0]).toMatchObject({ rotulo: 'Avaliar', avaliacao: 'urgente', texto: '16 semanas sem avaliar', href: '#/aluno/caio/avaliacoes' })
+  })
+  it('não toma o lugar do ciclo acabando e não duplica a linha do aluno', () => {
+    const f = montarFila({ ...base, acabando: [{ alunoId: 'ana', dias: 3, texto: 'Ciclo acaba em 3 dias' }], avaliacoes: [av('ana', 'urgente')] })
+    expect(f).toHaveLength(1)
+    expect(f[0].acoes.map((a) => a.rotulo)).toEqual(['Montar próximo', 'Avaliar'])
+  })
+  it('avaliação marcada só informa: não cria linha e vai no fim da linha existente', () => {
+    const marcadas = [{ alunoId: 'ana', texto: 'Avaliação qua 23/12 07:00' }, { alunoId: 'bia', texto: 'Avaliação qui 24/12 07:00' }]
+    const f = montarFila({ ...base, semCiclo: ['ana'], marcadas })
+    expect(f).toHaveLength(1)
+    expect(f[0].marcada).toBe('Avaliação qua 23/12 07:00')
+  })
+})

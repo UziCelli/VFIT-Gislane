@@ -5,7 +5,7 @@
 import { b64u, deb64u } from './b64'
 import { appCheckOk } from './acesso'
 import { PROJETOS, type Projeto } from './jwt'
-import { ORFAO_MS, RETENCAO_DIAS } from './prazos'
+import { fimCiclo, ORFAO_MS, RETENCAO_DIAS } from './prazos'
 import { uidOk } from './validar'
 
 export const PARTE = 1024 * 1024
@@ -33,6 +33,15 @@ export type Meta = {
   criadoEm: number
   completo: boolean
   avisado: boolean
+  // Prazos (#275). Ausentes nos registros antigos.
+  prontoEm?: number // publicação confirmada (hora do servidor)
+  primeiraRespostaEm?: number // execução: 1ª orientação publicada
+  fimCiclo?: number // orientação: fim do mesociclo
+  mesoId?: string
+  selado?: boolean // partes fechadas, aguardando a publicação
+  apagando?: boolean
+  conferirEm?: number // reler o Firestore (publicação que pode ter ficado sem confirmar aqui)
+  tentativas?: number
 }
 
 // Id do documento midias/{id}: o app gera com doc(collection(...)).id (20 letras/números).
@@ -93,9 +102,15 @@ export async function conferir(chave: CryptoKey, p: unknown, id: unknown, exp: u
 }
 
 // ---- Firestore (REST) com o token de quem chama ----
-type Valor = { stringValue?: string; integerValue?: string; timestampValue?: string }
-export type CamposMidia = { alunoId?: Valor; autor?: Valor; tipo?: Valor; status?: Valor; bytes?: Valor }
-export type DocMidia = { alunoId: string; autor: string; tipo: TipoMidia; status: string; bytes: number }
+type Valor = { stringValue?: string; integerValue?: string; timestampValue?: string; booleanValue?: boolean; mapValue?: { fields?: Record<string, Valor> } }
+export type CamposMidia = {
+  alunoId?: Valor; autor?: Valor; tipo?: Valor; status?: Valor; bytes?: Valor; exercicioId?: Valor; sessao?: Valor
+  respondeA?: Valor; prontoEm?: Valor; primeiraRespostaEm?: Valor; primeiraRespostaId?: Valor
+}
+export type DocMidia = {
+  alunoId: string; autor: string; tipo: TipoMidia; status: string; bytes: number
+  exercicioId?: string; mesoId?: string; respondeA?: string; prontoEm?: number; primeiraRespostaEm?: number; primeiraRespostaId?: string
+}
 
 const base = (projeto: Projeto) => `https://firestore.googleapis.com/v1/projects/${projeto}/databases/(default)/documents`
 const cabecalhos = (token: string, appCheck?: string): Record<string, string> => ({
@@ -109,7 +124,17 @@ export function lerCampos(c: CamposMidia | undefined): DocMidia | false {
   const autor = c?.autor?.stringValue
   const bytes = Number(c?.bytes?.integerValue)
   if ((tipo !== 'execucao' && tipo !== 'orientacao') || !uidOk(alunoId) || !uidOk(autor) || !Number.isInteger(bytes)) return false
-  return { tipo, alunoId, autor, status: c?.status?.stringValue ?? '', bytes }
+  const ms = (v?: Valor) => (v?.timestampValue ? Date.parse(v.timestampValue) : undefined)
+  const respondeA = c?.respondeA?.stringValue
+  return {
+    tipo, alunoId, autor, status: c?.status?.stringValue ?? '', bytes,
+    exercicioId: c?.exercicioId?.stringValue,
+    mesoId: c?.sessao?.mapValue?.fields?.mesoId?.stringValue,
+    respondeA: idOk(respondeA) ? respondeA : undefined, // vira caminho de documento
+    prontoEm: ms(c?.prontoEm),
+    primeiraRespostaEm: ms(c?.primeiraRespostaEm),
+    primeiraRespostaId: c?.primeiraRespostaId?.stringValue,
+  }
 }
 
 // Documento = quem chama pode ler (aluno dono ou coach da marca); false = negado/inexistente/malformado; null = sem resposta.
@@ -124,27 +149,70 @@ export async function lerMidia(projeto: Projeto, id: string, token: string, busc
   }
 }
 
-// Marca "pronto" com o token do autor (as regras só deixam o autor passar de 'enviando' para 'pronto', com a hora do
-// servidor). Feito pelo Worker depois de conferir todas as partes: o aviso só sai com o vídeo de fato completo.
-export async function marcarPronto(projeto: Projeto, id: string, token: string, buscar: typeof fetch = fetch, appCheck?: string): Promise<boolean> {
-  const nome = `projects/${projeto}/databases/(default)/documents/midias/${id}`
+export type Meso = { alunoId: string; fim: number | null; editadoEm: number }
+
+// Ciclo oficial da orientação. 'inexistente' só no 404; recusa, erro e rede são ambíguos (null): não apagam nada.
+export async function lerMeso(projeto: Projeto, mesoId: string, token: string, buscar: typeof fetch = fetch, appCheck?: string): Promise<Meso | 'inexistente' | null> {
+  try {
+    const r = await buscar(`${base(projeto)}/mesos/${encodeURIComponent(mesoId)}`, { headers: cabecalhos(token, appCheck) })
+    if (r.status === 404) return 'inexistente'
+    if (!r.ok) return null
+    const d = (await r.json()) as { fields?: Record<string, Valor>; updateTime?: string }
+    const editadoEm = Date.parse(d.updateTime ?? '')
+    if (!Number.isFinite(editadoEm)) return null
+    return { alunoId: d.fields?.alunoId?.stringValue ?? '', fim: fimCiclo(d.fields?.inicio?.stringValue, Number(d.fields?.semanas?.integerValue)), editadoEm }
+  } catch {
+    return null
+  }
+}
+
+const escrita = (projeto: Projeto, id: string, fields: Record<string, Valor>, hora: string) => ({
+  update: { name: `projects/${projeto}/databases/(default)/documents/midias/${id}`, fields },
+  updateMask: { fieldPaths: Object.keys(fields) },
+  updateTransforms: [{ fieldPath: hora, setToServerValue: 'REQUEST_TIME' }],
+  currentDocument: { exists: true },
+})
+
+// Um :commit é atômico. Devolve o commitTime (ms); 'recusado' = regras ou precondição; null = sem resposta.
+async function gravar(projeto: Projeto, writes: object[], token: string, buscar: typeof fetch, appCheck?: string): Promise<number | 'recusado' | null> {
   try {
     const r = await buscar(`${base(projeto)}:commit`, {
       method: 'POST',
       headers: { ...cabecalhos(token, appCheck), 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        writes: [{
-          update: { name: nome, fields: { status: { stringValue: 'pronto' } } },
-          updateMask: { fieldPaths: ['status'] },
-          updateTransforms: [{ fieldPath: 'prontoEm', setToServerValue: 'REQUEST_TIME' }],
-          currentDocument: { exists: true },
-        }],
-      }),
+      body: JSON.stringify({ writes }),
     })
-    return r.ok
+    if ([400, 403, 404, 409].includes(r.status)) return 'recusado'
+    if (!r.ok) return null
+    const em = Date.parse(((await r.json()) as { commitTime?: string }).commitTime ?? '')
+    return Number.isFinite(em) ? em : null
   } catch {
-    return false
+    return null
   }
+}
+
+// Marca "pronto" com o token do autor (as regras só deixam o autor passar de 'enviando' para 'pronto', com a hora do
+// servidor). Feito pelo Worker depois de conferir todas as partes: o aviso só sai com o vídeo de fato completo.
+// null = não confirmou (quem chama relê o documento).
+export async function marcarPronto(projeto: Projeto, id: string, token: string, buscar: typeof fetch = fetch, appCheck?: string): Promise<number | null> {
+  const r = await gravar(projeto, [escrita(projeto, id, { status: { stringValue: 'pronto' } }, 'prontoEm')], token, buscar, appCheck)
+  return r === 'recusado' ? null : r
+}
+
+// Orientação pronta e, se ela é a primeira resposta, a marca na execução: no mesmo commit.
+export async function publicarOrientacao(projeto: Projeto, oriId: string, execId: string | null, token: string, buscar: typeof fetch = fetch, appCheck?: string): Promise<number | 'recusado' | null> {
+  const writes = [escrita(projeto, oriId, { status: { stringValue: 'pronto' } }, 'prontoEm')]
+  if (execId) writes.push(escrita(projeto, execId, { primeiraRespostaId: { stringValue: oriId }, respondida: { booleanValue: true } }, 'primeiraRespostaEm'))
+  return gravar(projeto, writes, token, buscar, appCheck)
+}
+
+// Identidade técnica FICTÍCIA (#275): JWT sem assinatura, que só o emulador aceita. Só é criado com
+// TECNICO_EMULADOR = "1" (nunca no wrangler.toml). O `aud` prende o token ao Firebase de uma marca.
+export function tokenTecnicoEmulador(projeto: Projeto, agoraS: number): string {
+  const parte = (x: object) => b64u(te.encode(JSON.stringify(x)))
+  return `${parte({ alg: 'none', typ: 'JWT' })}.${parte({
+    aud: projeto, iss: `https://securetoken.google.com/${projeto}`, sub: 'servico-midia', user_id: 'servico-midia',
+    auth_time: agoraS, iat: agoraS, exp: agoraS + 3600, servicoMidia: true, firebase: { sign_in_provider: 'custom', identities: {} },
+  })}.`
 }
 
 // Partes que faltam (retomar envio).

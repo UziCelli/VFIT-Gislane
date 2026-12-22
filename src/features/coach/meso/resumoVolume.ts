@@ -1,6 +1,6 @@
 import { isometrico, prescreverSessao, tempoPorSemana } from '../../../engine'
 import type { Meso, Slot } from '../../../engine'
-import { prepararRealizadoPorSemana, type FiltroSemana, type MesoEvolucao, type RegistroEvolucao } from '../../../lib/evolucao'
+import { prepararRealizadoPorSemana, type CoberturaSemana, type FiltroSemana, type MesoEvolucao, type RegistroEvolucao } from '../../../lib/evolucao'
 import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
 
 export type Previa = { mov: number; tempo: number }[]
@@ -20,7 +20,11 @@ export function resumo(meso: Meso, historico?: Meso): Previa {
   return tempoPorSemana(meso).map((tempo, i) => ({ tempo, mov: movimentosSemana(meso, i + 1) }))
 }
 
-export type BlocoHistorico = { rotulo: string; primeira?: number; prescrito: number[]; feito: (number | null)[]; kg: (number | null)[]; atual?: boolean }
+export type BlocoHistorico = { rotulo: string; primeira?: number; prescrito: number[]; feito: (number | null)[]; kg: (number | null)[]; atual?: boolean
+  // #528: `kg` é o total equivalente; estes dizem quanto é estimado, o que ficou de fora e em quais escalas.
+  estimado?: number[]; sem?: number[]; escalas?: string[][]
+  treinos?: number[]; faltaTreino?: boolean[]; lacunas?: string[][]
+  aberto?: boolean } // recorte por datas ainda em andamento: os pontos não se ligam
 
 export function prepararPlanoVolume({ id, meso }: MesoEvolucao, registros: RegistroEvolucao[]) {
   const plano = comPrescricoesRegistradas(meso, registros)
@@ -52,7 +56,8 @@ export function prepararHistoricoVolume(mesos: MesoEvolucao[], registros: Regist
 export type HistoricoVolume = ReturnType<typeof prepararHistoricoVolume>
 
 export function blocosHistorico({ planos, realizado }: HistoricoVolume, incluir?: FiltroSemana, atual?: string): BlocoHistorico[] {
-  const feito = realizado(incluir)
+  const cobertura = new Map<string, CoberturaSemana>()
+  const feito = realizado(incluir, cobertura)
   return planos.map(({ id, plano, semanas }, i) => {
     const valores = semanas.map((_, w) => feito.get(`${id}-${w + 1}`))
     return {
@@ -60,7 +65,13 @@ export function blocosHistorico({ planos, realizado }: HistoricoVolume, incluir?
       prescrito: semanas.map((linhas, w) => linhas.reduce((s, x) =>
         s + (!incluir || incluir(x.slot, plano, w + 1, x.treino, id) ? x.reps : 0), 0)),
       feito: valores.map(x => x?.reps ?? null),
-      kg: valores.map(x => x && x.kg > 0 ? x.kg : null),
+      kg: valores.map(x => x && x.kg + (x.estimado ?? 0) > 0 ? x.kg + (x.estimado ?? 0) : null),
+      estimado: valores.map(x => x?.estimado ?? 0),
+      sem: valores.map(x => x?.semEquivalencia ?? 0),
+      escalas: valores.map(x => x?.escalas ?? []),
+      treinos: semanas.map((_, w) => cobertura.get(`${id}-${w + 1}`)?.treinos ?? 0),
+      faltaTreino: semanas.map((_, w) => cobertura.get(`${id}-${w + 1}`)?.faltaTreino ?? false),
+      lacunas: semanas.map((_, w) => cobertura.get(`${id}-${w + 1}`)?.lacunas ?? []),
       ...(atual === id && { atual: true }),
     }
   })

@@ -177,6 +177,7 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
                   cargas={registros[chave] ?? {}}
                   reps={reps[chave] ?? {}}
                   lados={lados[chave] ?? {}}
+                  meso={meso}
                   pc={lerPc(tempos[chave]?.pc)}
                   realizado={!!realizados[chave]}
                   inicioEm={tempos[chave]?.inicioEm}

@@ -120,8 +120,9 @@ export default function EditorMeso({ id }: { id: string }) {
   atualRef.current = meso
 
   // Devolve o meso a aplicar, ou null quando a mudança reescreveria o passado.
-  function proteger(novo: Meso): Meso | null {
-    const r = protegerPassado(salvo.current ?? novo, novo, protegido, new Date())
+  // `agora` é lido no toque (mutação ou Salvar): a tela pode estar parada desde antes da virada da semana.
+  function proteger(novo: Meso, agora: Date): Meso | null {
+    const r = protegerPassado(salvo.current ?? novo, novo, registrosDocs.dados, agora)
     if ('bloqueio' in r) {
       setNotaPassado(r.bloqueio)
       return null
@@ -136,7 +137,7 @@ export default function EditorMeso({ id }: { id: string }) {
     // Com a trava de tempo, mudar o descanso ou os métodos também fixa a progressão se refazer a receita daria outra.
     const m = atualRef.current
     if (!m) return false
-    const r = proteger('receita' in patch ? { ...m, ...patch } : estrutura ? fixarReceita({ ...m, ...patch }) : conferirTrava({ ...m, ...patch }))
+    const r = proteger('receita' in patch ? { ...m, ...patch } : estrutura ? fixarReceita({ ...m, ...patch }) : conferirTrava({ ...m, ...patch }), new Date())
     if (!r) return false
     atualRef.current = r
     setMeso(r)
@@ -148,7 +149,8 @@ export default function EditorMeso({ id }: { id: string }) {
     if (!entrada || salvando) return
     let novo: Meso = entrada
     // Sem a lista confirmada pelo servidor, "nenhum registro" não quer dizer que ninguém iniciou o treino.
-    if (registrosPendentes(salvo.current ?? entrada, registrosDocs, new Date())) {
+    const agora = new Date()
+    if (registrosPendentes(salvo.current ?? entrada, registrosDocs, agora)) {
       setErro('Ainda não deu para conferir os treinos do aluno. Verifique a internet e toque em Salvar de novo.')
       return
     }
@@ -156,7 +158,7 @@ export default function EditorMeso({ id }: { id: string }) {
       if (temCargas((_, t) => t > entrada.frequencia) && !confirm(`Os treinos removidos ${AVISO_CORTE}`)) return
       novo = { ...novo, divisao: novo.divisao.slice(0, novo.frequencia) }
     }
-    const protegida = proteger(novo)
+    const protegida = proteger(novo, agora)
     if (!protegida) return
     novo = limitarPlanejamento(protegida)
     if (novo !== meso) setMeso(novo)
@@ -229,7 +231,8 @@ export default function EditorMeso({ id }: { id: string }) {
   }
 
   const acima = treinosAcima(meso)
-  const inicioFixo = !!salvo.current?.divisao.some((t) => t.length) && contextoDoMeso(salvo.current, new Date()).estado !== 'antes'
+  const inicioFixo = !!salvo.current && contextoDoMeso(salvo.current, new Date()).estado !== 'antes'
+    && (salvo.current.divisao.some((t) => t.length) || contextoDoMeso(salvo.current, new Date()).primeiraEditavel > 1)
   const treinoVisto = Math.min(treinoPrevia, meso.frequencia) // tirar dias de treino não deixa a prévia num treino que sumiu
   const alternarPrevia = () => {
     localStorage.setItem('preview-aberta', previaAberta ? '0' : '1')

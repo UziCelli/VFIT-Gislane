@@ -91,3 +91,34 @@ test('treino iniciado hoje: troca começa na semana seguinte; início e dias nã
   await page.getByRole('button', { name: 'Divisão', exact: true }).click()
   await expect(page.getByLabel('Semana de')).toHaveValue('4')
 })
+
+test('virada da semana sem redesenhar a tela: Salvar protege a semana que acabou', async ({ page }) => {
+  const alunoId = await criarAluno('Virada Teste', 'virada.e2e@teste.com', 'senha123')
+  const linha = Object.fromEntries([1, 2, 3, 4, 5, 6].map((w) => [`w${w}`, [10, 10, 10, null, null, null]]))
+  const id = await criarMeso({
+    alunoId, nome: 'Meso Virada', frequencia: 1, semanas: 6, inicio: diasAtras(13), pausaS: 60,
+    divisao: { t1: [{ slotId: 'v1', nome: 'Agachamento Livre Halter' }] }, progressao: { principais: linha, auxiliares: linha },
+  })
+  const antesDaVirada = Date.parse(`${hojeSaoPaulo()}T23:59:00-03:00`) // domingo do bloco: S2
+  await page.clock.setFixedTime(antesDaVirada)
+  await page.goto('/')
+  await page.getByLabel('E-mail').fill(COACH.email)
+  await page.getByLabel('Senha').fill(COACH.senha)
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await page.goto(`/#/meso/${id}`)
+  await expect(page.getByText('Semana atual · S2 de 6')).toBeVisible()
+  await page.getByRole('button', { name: 'Divisão', exact: true }).click()
+  await page.getByLabel('Exercício novo').fill('Agachamento Frontal Halter')
+  await page.getByRole('option', { name: /Agachamento Frontal Halter/ }).click()
+  await page.getByRole('button', { name: 'Até o fim' }).click()
+  await page.getByRole('button', { name: 'Salvar troca' }).click()
+  await expect(page.getByText('Alterações não salvas')).toBeVisible()
+  await page.waitForTimeout(1500) // tela parada: nada mais a redesenha
+
+  await page.clock.setFixedTime(antesDaVirada + 2 * 60_000)
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click()
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const trocas = async () => Object.keys(((await lerDoc(`mesos/${id}`))!.fields as any).trocas?.mapValue?.fields ?? {}).sort()
+  await expect.poll(trocas, { timeout: 10_000 }).toEqual(['3-1-1', '4-1-1', '5-1-1', '6-1-1'])
+})

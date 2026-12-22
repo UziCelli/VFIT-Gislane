@@ -62,8 +62,8 @@ const semDe = ({ de: _, ...slot }: SlotSessao): Slot => slot
 
 // Exercício novo numa divisão que já tem semana encerrada: a divisão vale para todas as semanas, então ele sai de lá
 // e entra como adição só nas ocorrências editáveis.
-function novosViramAdicao(antes: Meso, depois: Meso, protegido: (w: number, t: number) => boolean): Meso {
-  if (!antes.divisao.some((t) => t.length)) return depois
+// null = não há semana editável para receber o exercício: recusar, em vez de sumir com ele.
+function novosViramAdicao(antes: Meso, depois: Meso, protegido: (w: number, t: number) => boolean): Meso | null {
   let meso = depois
   for (let t = 1; t <= depois.frequencia; t++) {
     const velha = antes.divisao[t - 1] ?? []
@@ -78,6 +78,7 @@ function novosViramAdicao(antes: Meso, depois: Meso, protegido: (w: number, t: n
     const fica = nova.filter((s) => !excedentes.includes(s))
     const adicoes = { ...meso.adicoes }
     let metodos = meso.metodos
+    if (Array.from({ length: meso.semanas }, (_, i) => i + 1).every((w) => protegido(w, t))) return null
     for (let w = 1; w <= meso.semanas; w++) {
       if (protegido(w, t)) continue
       const chave = `${w}-${t}`
@@ -179,29 +180,33 @@ const prescricaoValida = (meso: Meso) => {
 export type Protecao = { meso: Meso } | { bloqueio: string }
 
 // `antes` = versão salva; `depois` = o que o editor quer ficar. Sem nada a proteger, devolve `depois` (o mesmo objeto).
-export function protegerPassado(antes: Meso, depois: Meso, protegido: (w: number, t: number) => boolean, hoje: Date): Protecao {
-  // Meso salvo ainda vazio: não há o que preservar.
-  if (!antes.divisao.some((t) => t.length)) return { meso: depois }
+// O que é passado sai de `registros` e `hoje` aqui dentro: quem chama não passa uma regra calculada em outra hora.
+export function protegerPassado(antes: Meso, depois: Meso, registros: RegistroDoc[], hoje: Date): Protecao {
+  const protegido = treinoProtegido(antes, registros, hoje)
   const { estado, primeiraEditavel } = contextoDoMeso(antes, hoje)
   const todos = Array.from({ length: antes.semanas }, (_, i) => i + 1)
     .flatMap((w) => Array.from({ length: antes.frequencia }, (_, j) => [w, j + 1] as const))
     .filter(([w, t]) => protegido(w, t))
-  if (depois.inicio !== antes.inicio && (estado !== 'antes' || todos.length))
+  // Início só muda se nada ficar no passado: nem antes, nem depois da mudança. Meso vazio também não retroage.
+  const comExercicios = antes.divisao.some((t) => t.length)
+  if (depois.inicio !== antes.inicio && (todos.length || contextoDoMeso(depois, hoje).primeiraEditavel > 1 || (comExercicios && estado !== 'antes')))
     return { bloqueio: 'O início não muda num ciclo já iniciado ou encerrado.' }
-  const comConteudo = todos.filter(([w, t]) => planoDoDia(antes, w, t).length > 0)
-  if (comConteudo.some(([w]) => w > depois.semanas))
+  // Dia protegido vazio também conta: ganhar exercício seria criar meta que não existia.
+  if (todos.some(([w]) => w > depois.semanas))
     return { bloqueio: 'Não dá para reduzir as semanas: apagaria semanas encerradas ou treinos iniciados.' }
-  if (comConteudo.some(([, t]) => t > depois.frequencia) || (depois.frequencia > antes.frequencia && primeiraEditavel > 1))
+  if (todos.some(([, t]) => t > depois.frequencia) || (depois.frequencia > antes.frequencia && primeiraEditavel > 1))
     return { bloqueio: 'Os dias de treino por semana não mudam: alterariam semanas encerradas ou treinos iniciados.' }
   const fim = contextoDoMeso(depois, hoje).primeiraEditavel
   if (depois.semanas > antes.semanas && fim > antes.semanas + 1)
     return { bloqueio: 'Ciclo encerrado: semanas novas cairiam no passado.' }
 
-  const dias = comConteudo.filter(([w, t]) => w <= depois.semanas && t <= depois.frequencia)
+  const dias = todos
   const mudou = (m: Meso, w: number, t: number) => assinatura(m, w, t) !== assinatura(antes, w, t)
   if (!dias.some(([w, t]) => mudou(depois, w, t))) return { meso: depois }
 
-  let meso = novosViramAdicao(antes, depois, protegido)
+  const convertido = novosViramAdicao(antes, depois, protegido)
+  if (!convertido) return { bloqueio: 'Não há semana editável neste treino: o exercício novo não foi incluído.' }
+  let meso = convertido
   // Linhas por semana (padrão, principais, auxiliares e próprias) das semanas inteiras já encerradas.
   const encerradas = dias.map(([w]) => w).filter((w) => Array.from({ length: antes.frequencia }, (_, j) => j + 1).every((t) => protegido(w, t)))
   const volta = (novas: (number | null)[][], velhas?: (number | null)[][]) =>

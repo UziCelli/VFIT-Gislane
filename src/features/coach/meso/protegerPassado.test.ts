@@ -28,7 +28,7 @@ const passadoIgual = (antes: Meso, depois: Meso, ate = 2) => {
   for (let w = 1; w <= ate; w++) for (const t of [1, 2]) expect(alvo(depois, w, t), `S${w} T${t}`).toEqual(alvo(antes, w, t))
 }
 const proteger = (antes: Meso, depois: Meso, registros: RegistroDoc[] = [], quando = hoje) =>
-  protegerPassado(antes, depois, treinoProtegido(antes, registros, quando), quando)
+  protegerPassado(antes, depois, registros, quando)
 const guardar = (...a: Parameters<typeof proteger>) => {
   const r = proteger(...a)
   if ('bloqueio' in r) throw new Error(r.bloqueio)
@@ -123,8 +123,6 @@ describe('protegerPassado', () => {
   it('não mexe em nada quando não há o que proteger ou nada mudou no passado', () => {
     const futuro = { ...base, trocas: aplicarTroca(base, 1, 3, 3, 6, slot('RoscaB')) }
     expect(guardar(base, futuro)).toBe(futuro)
-    const vazio = { ...base, divisao: [[], []] }
-    expect(guardar(vazio, base)).toBe(base)
   })
 
   it('ciclo encerrado não muda', () => {
@@ -209,5 +207,43 @@ describe('#549 revisão: sessão iniciada e registros indisponíveis', () => {
     for (const falha of [{ carregando: true }, { erro: new Error('x') }, { cache: true }])
       for (const quando of [hoje, new Date('2027-03-01T12:00:00-03:00')]) expect(registrosPendentes(base, { ...ok, ...falha }, quando)).toBe(true)
     expect(registrosPendentes(base, { ...ok, cache: true }, new Date('2026-12-01T12:00:00-03:00'))).toBe(false)
+  })
+})
+
+describe('#549: dia protegido vazio também é passado', () => {
+  const t2Vazio: Meso = { ...base, divisao: [base.divisao[0], []] }
+  const comB: Meso = { ...t2Vazio, divisao: [base.divisao[0], [slot('Novo')]] }
+  const nomes = (m: Meso, w: number, t: number) => prescreverSessao(m, w, t)!.exercicios.map((e) => e.slot.nome)
+
+  it('exercício num treino que estava vazio entra só das semanas editáveis em diante', () => {
+    const r = guardar(t2Vazio, comB)
+    expect([1, 2, 3, 6].map((w) => nomes(r, w, 2))).toEqual([[], [], ['Novo'], ['Novo']])
+    expect(valido(r)).toBe(true)
+  })
+
+  it('meso inteiro vazio: livre antes de começar, nunca retroativo', () => {
+    const vazio: Meso = { ...base, divisao: [[], []] }
+    const futuro = new Date('2026-12-01T12:00:00-03:00')
+    expect(guardar(vazio, base, [], futuro)).toBe(base)
+    const r = guardar(vazio, base)
+    for (const w of [1, 2]) for (const t of [1, 2]) expect(nomes(r, w, t)).toEqual([])
+    expect(nomes(r, 3, 1)).toEqual(['Supino', 'Remada', 'RoscaA'])
+    expect(bloqueio(vazio, { ...vazio, inicio: '2026-11-30' })).toMatch(/início/i)
+    expect(bloqueio(vazio, { ...vazio, inicio: '2026-11-30' }, [], futuro)).toBeUndefined()
+    expect(bloqueio(vazio, { ...vazio, inicio: '2026-11-16' }, [], futuro)).toMatch(/início/i)
+  })
+
+  it('sem nenhuma semana editável a inclusão é recusada, não some calada', () => {
+    const encerrado = new Date('2027-03-01T12:00:00-03:00')
+    expect(bloqueio(t2Vazio, comB, [], encerrado)).toMatch(/semana/i)
+  })
+})
+
+describe('#549: a regra do que é passado é calculada na hora de proteger', () => {
+  const depois: Meso = { ...base, trocas: aplicarTroca(base, 1, 3, 2, 6, slot('RoscaB')) }
+  it('a mesma mudança, antes e depois da virada de domingo para segunda em SP', () => {
+    const chaves = (quando: string) => Object.keys(guardar(base, depois, [], new Date(quando)).trocas ?? {}).sort()
+    expect(chaves('2026-12-20T23:59:00-03:00')).toEqual(['2-1-3', '3-1-3', '4-1-3', '5-1-3', '6-1-3'])
+    expect(chaves('2026-12-21T00:01:00-03:00')).toEqual(['3-1-3', '4-1-3', '5-1-3', '6-1-3'])
   })
 })

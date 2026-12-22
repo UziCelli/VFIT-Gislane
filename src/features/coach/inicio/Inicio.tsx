@@ -6,6 +6,7 @@ import { avaliacoesPendentes, corteAvaliacoes, textoSituacaoAvaliacao, type Nive
 import { lerPacote } from '../../../lib/aulas'
 import { useTodosAgendamentos } from '../../../lib/useAgenda'
 import AgendarAvaliacao from '../../agenda/AgendarAvaliacao'
+import { proximaAvaliacao, rotuloAvaliacao } from '../../../lib/avaliacaoAgenda'
 import type { Usuario } from '../../../lib/acesso'
 import { CICLO_MUDOU, consultaRegistrosRecentes, salvarProximoMeso } from '../../../lib/acoes'
 import { hojeMaisDias } from '../../../lib/acesso'
@@ -100,7 +101,7 @@ export default function Inicio({ nome }: { nome: string }) {
   const prioridadesCarregando = alunos.carregando || mesos.carregando || avaliacoes.carregando || registros.carregando || arquivados.carregando
   const prioridadesErro = alunos.erro || mesos.erro || avaliacoes.erro || registros.erro || arquivados.erro
   const avaliacoesCarregando = mesos.carregando || avaliacoesTodas.carregando || agendamentos.carregando
-  const paraAvaliar = avaliacoesCarregando || avaliacoesTodas.erro ? [] : avaliacoesPendentes(mesosAtivos, avaliacoesTodas.dados, agendamentos.dados, agora)
+  const paraAvaliar = avaliacoesCarregando || avaliacoesTodas.erro || agendamentos.erro ? [] : avaliacoesPendentes(mesosAtivos, avaliacoesTodas.dados, agendamentos.dados, agora)
   const docsAnam = anamneses.dados.map((d) => lerAnamnese(d.id, d)).filter((a): a is Anamnese => !!a && nomeDe.has(a.alunoId))
   const novasAnam = anamnesesNovas(docsAnam) // uma por aluno
   const pausados = alunos.dados.filter((a) => nomeDe.has(a.id) && pausadoSaude(docsAnam.filter((d) => d.alunoId === a.id)))
@@ -115,16 +116,22 @@ export default function Inicio({ nome }: { nome: string }) {
     semCiclo: prioridades.filter((p) => p.motivos.includes('Sem mesociclo cadastrado')).map((p) => p.alunoId),
     acabando,
     pixAtivo: !!PIX,
+    avaliacoes: paraAvaliar.map((x) => ({ alunoId: x.alunoId, nivel: x.nivel, texto: `Avaliação: ${textoSituacaoAvaliacao(x)}` })),
+    marcadas: agendamentos.erro ? [] : [...nomeDe.keys()].flatMap((id) => {
+      const v = proximaAvaliacao(agendamentos.dados.filter((a) => a.alunoId === id), agora.getTime())
+      return v ? [{ alunoId: id, texto: `Avaliação marcada ${rotuloAvaliacao(v.em)}` }] : []
+    }),
   })
   // A fila só tem ativos; o que sobra (aguardando, bloqueado...) continua nos cartões abaixo, sem repetir quem já está na fila.
   // Só tira dos cartões quem a fila está mostrando: com a fila carregando ou com erro, os cartões continuam completos.
-  const filaCarregando = prioridadesCarregando || anamneses.carregando
+  const filaCarregando = prioridadesCarregando || anamneses.carregando || agendamentos.carregando
   const filaErro = !!(prioridadesErro || anamneses.erro)
   const naFila = new Set(filaCarregando || filaErro ? [] : fila.map((l) => l.alunoId))
   const acabandoFora = acabando.filter((x) => !naFila.has(x.alunoId))
   const pausadosFora = pausados.filter((a) => !naFila.has(a.id))
   const novasFora = novasAnam.filter((a) => !naFila.has(a.alunoId))
   const pendentesFora = pendentesAnam.filter((x) => !naFila.has(x.alunoId))
+  const avaliarFora = paraAvaliar.filter((x) => !naFila.has(x.alunoId))
   const blocos: [string, AlunoComId[], string, boolean?][] = [
     ['Aguardando aprovação', r.aguardando, 'Ninguém aguardando.'],
     ['Vencendo em 7 dias', r.vencendo, 'Ninguém vencendo.'],
@@ -168,7 +175,7 @@ export default function Inicio({ nome }: { nome: string }) {
       })()}
       {escolher && <EscolherAluno titulo="Treino presencial: qual aluno?" onEscolher={(uid) => ir(`/aluno/${uid}/presencial`)} onFechar={() => setEscolher(false)} />}
       <AgendaHoje alunos={alunos.dados} carregandoAlunos={alunos.carregando} erroAlunos={!!alunos.erro}>
-        <FilaAgora fila={fila} carregando={filaCarregando} erro={filaErro} acab={new Map(acabando.map((x) => [x.alunoId, x]))} prox={prox} />
+        <FilaAgora fila={fila} carregando={filaCarregando} erro={filaErro} acab={new Map(acabando.map((x) => [x.alunoId, x]))} prox={prox} onAvaliar={setAgendando} />
       </AgendaHoje>
       {doresNovas.some((d) => nomeDe.has(d.alunoId)) && (
         <section className="mb-3 space-y-2 rounded-3xl border border-amber-600 bg-amber-950/50 p-4">
@@ -282,31 +289,31 @@ export default function Inicio({ nome }: { nome: string }) {
           </ul>
         </section>
       )}
-      {paraAvaliar.length > 0 && (
+      {avaliarFora.length > 0 && (
         <section className="mb-3 space-y-2 rounded-3xl border border-marca-500/60 bg-marca-900/40 p-4">
           <h2 className="font-semibold">
-            Avaliações a fazer <span className="font-display text-lg font-bold text-marca-300">{paraAvaliar.length}</span>
+            {naFila.size ? 'Outras avaliações a fazer' : 'Avaliações a fazer'} <span className="font-display text-lg font-bold text-marca-300">{avaliarFora.length}</span>
           </h2>
           <ul className="space-y-2">
-            {paraAvaliar.slice(0, 3).concat(verTodasAval ? paraAvaliar.slice(3) : []).map((x) => (
+            {(verTodasAval ? avaliarFora : avaliarFora.slice(0, 3)).map((x) => (
               <li key={x.alunoId} className="flex min-h-11 items-center justify-between gap-2">
                 <a href={`#/aluno/${x.alunoId}/avaliacoes`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                   <span className="max-w-full truncate font-semibold">{nomeDe.get(x.alunoId)}</span>
                   <span className={`rounded-full px-2 py-1 text-xs font-semibold ${SELO_AVALIACAO[x.nivel].classe}`}>{SELO_AVALIACAO[x.nivel].texto}</span>
                   <span className="text-slate-300">{textoSituacaoAvaliacao(x)}</span>
                 </a>
-                <Botao className="min-h-11 shrink-0" onClick={() => setAgendando(x.alunoId)}>Agendar</Botao>
+                <Botao className="min-h-11 shrink-0" onClick={() => setAgendando(x.alunoId)}>Avaliar</Botao>
               </li>
             ))}
           </ul>
-          {paraAvaliar.length > 3 && <Botao tipo="fantasma" className="min-h-11 w-full" onClick={() => setVerTodasAval(!verTodasAval)}>{verTodasAval ? 'Ver menos' : `Ver todas (${paraAvaliar.length})`}</Botao>}
+          {avaliarFora.length > 3 && <Botao tipo="fantasma" className="min-h-11 w-full" onClick={() => setVerTodasAval(!verTodasAval)}>{verTodasAval ? 'Ver menos' : `Ver todas (${avaliarFora.length})`}</Botao>}
         </section>
       )}
       {agendando && (() => {
         const a = alunos.dados.find((x) => x.id === agendando)
         return a ? (
           <Folha titulo={`Agendar avaliação · ${a.nome.trim().split(/\s+/)[0]}`} onFechar={() => setAgendando(null)}>
-            <AgendarAvaliacao alunoId={a.id} plano={planos.dados.find((p) => p.id === a.planoId)} base={lerPacote(a)} porCoach onFechar={() => setAgendando(null)} />
+            <AgendarAvaliacao alunoId={a.id} plano={planos.dados.find((p) => p.id === a.planoId)} base={lerPacote(a)} alvo={paraAvaliar.find((x) => x.alunoId === a.id)?.alvo} porCoach onFechar={() => setAgendando(null)} />
           </Folha>
         ) : null
       })()}
@@ -463,7 +470,7 @@ function CartaoExecucoes() {
 
 // Topo do Início: as 3 ações mais urgentes, uma linha por aluno (fila.ts decide a ordem). O resto fica em "Ver todas";
 // os avisos detalhados continuam mais abaixo. Destaque neutro: a cor fica para os avisos de origem.
-function FilaAgora({ fila, carregando, erro, acab, prox }: { fila: LinhaFila[]; carregando: boolean; erro: boolean; acab: Map<string, Acabando>; prox: Prox }) {
+function FilaAgora({ fila, carregando, erro, acab, prox, onAvaliar }: { fila: LinhaFila[]; carregando: boolean; erro: boolean; acab: Map<string, Acabando>; prox: Prox; onAvaliar: (alunoId: string) => void }) {
   const [modo, setModo] = useState<Modalidade>('todos')
   const [todas, setTodas] = useState(false)
   const lista = filtrarFila(fila, modo)
@@ -486,16 +493,20 @@ function FilaAgora({ fila, carregando, erro, acab, prox }: { fila: LinhaFila[]; 
               <ol className="space-y-2">
               {visiveis.map((l) => {
                 const [principal, ...outras] = l.acoes
+                const aval = l.acoes.find((o) => o.avaliacao)
                 const x = principal.rotulo === 'Montar próximo' ? acab.get(l.alunoId) : undefined
                 return <li key={l.alunoId} className="min-w-0 vidro-leve rounded-2xl p-3">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <a href={principal.href} className="flex min-h-11 min-w-0 flex-1 basis-40 flex-col justify-center">
                       <span className="block truncate font-semibold">{l.nome}</span>
+                      {aval && <span className={`my-0.5 self-start rounded-full px-2 py-0.5 text-xs font-semibold ${SELO_AVALIACAO[aval.avaliacao!].classe}`}>Avaliação · {SELO_AVALIACAO[aval.avaliacao!].texto}</span>}
                       <span className="block text-sm text-slate-200 wrap-anywhere">{principal.texto}</span>
                       {outras.length > 0 && <span className="block text-xs text-slate-400 wrap-anywhere">+ {outras.map((o) => o.texto).join(' · ')}</span>}
+                      {l.marcada && <span className="block text-xs text-slate-400">{l.marcada}</span>}
                     </a>
                     {x ? <BotaoProximo x={x} prox={prox} />
-                      : <a href={principal.href} className="flex min-h-11 shrink-0 items-center text-sm font-semibold underline">{principal.rotulo}</a>}
+                      : !principal.avaliacao && <a href={principal.href} className="flex min-h-11 shrink-0 items-center text-sm font-semibold underline">{principal.rotulo}</a>}
+                    {aval && <Botao className="min-h-11 shrink-0" onClick={() => onAvaliar(l.alunoId)}>Avaliar</Botao>}
                   </div>
                   {x && <ConfirmarCiclo x={x} prox={prox} />}
                 </li>

@@ -8,6 +8,10 @@
 
 <!-- Problema, resultado e limites; poucas linhas. -->
 
+## Histórico no app
+
+<!-- Mudança visível: nota em src/data/atualizacoes.ts neste diff (data prevista conferida antes do merge). Senão, escreva “sem mudança visível”. -->
+
 ## Documentação
 
 - Fontes afetadas: <!-- links ou “nenhuma: comportamento documentado permanece igual” -->

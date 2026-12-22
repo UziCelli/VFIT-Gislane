@@ -1,17 +1,16 @@
-import { expect, test, devices } from '@playwright/test'
-import { criarAluno, criarMeso, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
+import { expect, test, devices, type Page } from '@playwright/test'
+import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
 
-// #426 / v2 #445: calculadora de carga no treino do aluno. Abre com a carga já anotada, estima outras reps, a troca de
-// implemento (só com fator validado pelo Celli) e as anilhas por lado. Só grava pelo "Usar essa carga", na próxima série livre.
+const COACH = { nome: 'Coach Calc', email: 'coach.calculadora-e2e@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Caio Calc', email: 'caio.calculadora-e2e@teste.com', senha: 'senha123' }
 
 test.use({ ...devices['Pixel 7'] })
 
 const num = (v: any) => (v ? Number(v.integerValue ?? v.doubleValue) : null)
 
-test('aluno: calcula reps, implemento e anilhas; Usar essa carga preenche a série; cabe em 320 px', async ({ page }) => {
-  test.setTimeout(90_000)
+async function abrirTreino(page: Page, conta: typeof ALUNO) {
   await limparEmuladores()
+  await criarCoach(COACH.nome, COACH.email, COACH.senha)
   const alunoId = await criarAluno(ALUNO.nome, ALUNO.email, ALUNO.senha, 70)
   const p = { w1: [12, 12], w2: [12, 12] }
   const mesoId = await criarMeso({
@@ -23,22 +22,62 @@ test('aluno: calcula reps, implemento e anilhas; Usar essa carga preenche a sér
   const carga = async (slot: string, s: string) => num((await cargas())[slot]?.mapValue?.fields?.[s])
 
   await page.goto('/')
-  await page.getByLabel('E-mail').fill(ALUNO.email)
-  await page.getByLabel('Senha').fill(ALUNO.senha)
+  await page.getByLabel('E-mail').fill(conta.email)
+  await page.getByLabel('Senha').fill(conta.senha)
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
-  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Treino', exact: true }).click()
-  await page.getByRole('button', { name: /Treino 1/ }).click()
-  await page.getByRole('button', { name: 'Iniciar treino' }).click()
-
+  if (conta === COACH) {
+    await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible()
+    await page.goto(`/#/aluno/${alunoId}/presencial/treino/${mesoId}/1/1`)
+    await expect(page.getByRole('region', { name: 'Presencial' })).toBeVisible()
+  } else {
+    await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Treino', exact: true }).click()
+    await page.getByRole('button', { name: /Treino 1/ }).click()
+    await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  }
   const triceps = page.locator('[data-treino-cartao]').filter({ hasText: 'Tríceps Pulley Barra Reta' })
   const campos = triceps.locator('input[inputmode="decimal"]')
   await campos.first().fill('40')
   await campos.first().blur()
   await expect.poll(() => carga('a', 's1'), { timeout: 15_000 }).toBe(40)
 
+  return { mesoId, triceps, carga, cargas }
+}
+
+test('aluno registra cargas em kg e lb sem acesso à calculadora', async ({ page }) => {
+  const { mesoId, triceps, carga } = await abrirTreino(page, ALUNO)
+  await expect(page.getByRole('button', { name: /Calcular carga/ })).toHaveCount(0)
+  await expect(page.locator('[data-calculadora-carga], [data-guia-calculadora]')).toHaveCount(0)
+  await expect(triceps.locator('[data-titulos-series]')).toHaveText(/Série\s*Carga\s*kg\s*lb\s*Reps/)
+  await expect(triceps.getByText('feitas', { exact: true })).toHaveCount(0)
+  await expect(triceps.getByRole('button', { name: 'Senti dor' })).toBeVisible()
+
+  await test.step('kg | lb (#450): o aluno troca a unidade do exercício; a carga continua gravada em kg', async () => {
+    const supino = page.locator('[data-treino-cartao]').filter({ hasText: 'Supino Reto Barra' })
+    const unidade = async () => (((await lerDoc(`registros/${mesoId}_s01_t1`))?.fields ?? {}) as any).unidades?.mapValue?.fields?.b?.stringValue ?? null
+    await supino.getByRole('button', { name: 'Carga em kg. Trocar para lb: Supino Reto Barra' }).click()
+    await expect.poll(unidade, { timeout: 15_000 }).toBe('lb')
+    await expect(supino.locator('[data-unidade-carga]')).toHaveAttribute('data-unidade-carga', 'lb')
+    const campo = supino.locator('input[inputmode="decimal"]').first()
+    await campo.fill('135')
+    await campo.blur()
+    await expect.poll(() => carga('b', 's1'), { timeout: 15_000 }).toBe(61.24) // 135 lb em kg
+    await expect(campo).toHaveValue('135')
+    await expect(supino.getByRole('button', { name: /Calcular carga/ })).toHaveCount(0)
+    // De volta para kg: o mesmo número, em kg; nada regravado.
+    await supino.getByRole('button', { name: 'Carga em lb. Trocar para kg: Supino Reto Barra' }).click()
+    await expect.poll(unidade, { timeout: 15_000 }).toBe('kg')
+    await expect(campo).toHaveValue('61.24')
+    expect(await carga('b', 's1')).toBe(61.24)
+    expect(await carga('a', 's1')).toBe(40) // outro exercício não muda
+  })
+})
+
+test('coach no presencial calcula reps, implemento e anilhas e aplica a carga em 320 px', async ({ page }) => {
+  test.setTimeout(90_000)
+  const { triceps, carga, cargas } = await abrirTreino(page, COACH)
   await test.step('cartão (#443): descanso à esquerda; dor e calcular em ícones na mesma linha, à direita', async () => {
     const descanso = triceps.getByRole('button', { name: /^Descansar \d+ s$/ })
-    const dor = triceps.getByRole('button', { name: 'Senti dor' })
+    const dor = triceps.getByRole('button', { name: /sentiu dor/ })
     const botao = triceps.getByRole('button', { name: 'Calcular carga: Tríceps Pulley Barra Reta' })
     const [d, a, b] = [(await descanso.boundingBox())!, (await dor.boundingBox())!, (await botao.boundingBox())!]
     expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1)
@@ -48,14 +87,10 @@ test('aluno: calcula reps, implemento e anilhas; Usar essa carga preenche a sér
     expect(d.x).toBeLessThan(a.x)
     await expect(dor).toHaveText('')
     await expect(botao).toHaveText('')
-    // Títulos das colunas uma vez só; sem "kg"/"feitas" ao lado de cada campo.
-    await expect(triceps.locator('[data-titulos-series]')).toHaveText(/Série\s*Carga\s*kg\s*lb\s*Reps/)
-    await expect(triceps.getByText('feitas', { exact: true })).toHaveCount(0)
   })
 
   const calc = page.locator('[data-calculadora-carga]')
   await test.step('como funciona (#446): o "?" abre as 3 telas; Entendi volta para a conta', async () => {
-    // Sozinho o guia não abre no e2e (navigator.webdriver, como os outros tours): aqui abre pelo "?".
     await triceps.getByRole('button', { name: 'Calcular carga: Tríceps Pulley Barra Reta' }).click()
     await expect(calc).toBeVisible()
     await calc.getByRole('button', { name: 'Como funciona' }).click()
@@ -139,29 +174,5 @@ test('aluno: calcula reps, implemento e anilhas; Usar essa carga preenche a sér
     await expect(supino.locator('input[inputmode="decimal"]').first()).toHaveValue('')
     await page.waitForTimeout(1500)
     expect(await cargas()).not.toHaveProperty('b')
-  })
-
-  await test.step('kg | lb (#450): o aluno troca a unidade do exercício; a carga continua gravada em kg', async () => {
-    const supino = page.locator('[data-treino-cartao]').filter({ hasText: 'Supino Reto Barra' })
-    const unidade = async () => (((await lerDoc(`registros/${mesoId}_s01_t1`))?.fields ?? {}) as any).unidades?.mapValue?.fields?.b?.stringValue ?? null
-    await supino.getByRole('button', { name: 'Carga em kg. Trocar para lb: Supino Reto Barra' }).click()
-    await expect.poll(unidade, { timeout: 15_000 }).toBe('lb')
-    await expect(supino.locator('[data-unidade-carga]')).toHaveAttribute('data-unidade-carga', 'lb')
-    const campo = supino.locator('input[inputmode="decimal"]').first()
-    await campo.fill('135')
-    await campo.blur()
-    await expect.poll(() => carga('b', 's1'), { timeout: 15_000 }).toBe(61.24) // 135 lb em kg
-    await expect(campo).toHaveValue('135')
-    // A calculadora segue a unidade: conta em lb e sem a aba Anilhas (anilhas em kg).
-    await supino.getByRole('button', { name: 'Calcular carga: Supino Reto Barra' }).click()
-    await expect(calc).toContainText('hoje 135 lb')
-    await expect(calc.getByRole('tab', { name: 'Anilhas' })).toHaveCount(0)
-    await calc.getByRole('button', { name: 'Fechar' }).click()
-    // De volta para kg: o mesmo número, em kg; nada regravado.
-    await supino.getByRole('button', { name: 'Carga em lb. Trocar para kg: Supino Reto Barra' }).click()
-    await expect.poll(unidade, { timeout: 15_000 }).toBe('kg')
-    await expect(campo).toHaveValue('61.24')
-    expect(await carga('b', 's1')).toBe(61.24)
-    expect(await carga('a', 's1')).toBe(40) // outro exercício não muda
   })
 })

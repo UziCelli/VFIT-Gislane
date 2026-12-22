@@ -3,6 +3,7 @@
 // versão salva (com ou sem execução). Funções puras: o motor não muda, só as chaves por semana do meso.
 import { isometrico, linhaPrescrita, planoDoDia, prescreverSessao, type AplicacaoMetodo, type Meso, type Slot, type SlotSessao } from '../../../engine'
 import type { RegistroDoc } from '../../../lib/conversores'
+import { mesoSchema } from '../../../lib/prescricaoSchema'
 import { semanaAtual } from '../../../lib/treino'
 
 // Semana atual pelo calendário de São Paulo (nunca pela contagem de treinos feitos).
@@ -27,39 +28,47 @@ export function treinoProtegido(meso: Meso, registros: RegistroDoc[], hoje: Date
     semana < primeiraEditavel || iniciados.has(`${semana}-${treino}`) || !!meso.sessoes?.[`${semana}-${treino}`]
 }
 
-// O que o dia pede, sem olhar a ordem (reorganizar posições continua possível).
+// Só dá para salvar um ciclo iniciado com a lista de treinos do aluno confirmada pelo servidor: carregando, erro ou
+// só o cache do aparelho não quer dizer que ninguém iniciou.
+export const registrosPendentes = (salvo: Meso, r: { carregando: boolean; erro: unknown; cache: boolean }, hoje: Date) =>
+  contextoDoMeso(salvo, hoje).estado !== 'antes' && (r.carregando || !!r.erro || r.cache)
+
+// Chaves em ordem: o Firestore devolve os mapas em outra ordem.
+const estavel = (v: unknown) =>
+  JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x))
+const igual = (a: unknown, b: unknown) => estavel(a) === estavel(b)
+
+// Tudo o que o dia entrega, na ordem: exercício (máquina, lados, passo), séries, reps, drops, pausa e métodos.
 function assinatura(meso: Meso, w: number, t: number): string {
   const sessao = prescreverSessao(meso, w, t)
   if (!sessao) return ''
-  const id = (pos: number) => {
-    const plano = planoDoPlano(meso, w, t)
-    return plano[pos - 1]?.slotId ?? `?${pos}`
-  }
-  const exercicios = sessao.exercicios.map((e) => JSON.stringify([e.slot.slotId, e.slot.nome, e.repsBase, e.reps, e.drops.length])).sort()
-  const metodos = meso.metodos
-    .filter((m) => m.semana === w && m.treino === t)
+  const plano = planoDoPlano(meso, w, t)
+  const id = (pos: number) => plano[pos - 1]?.slotId ?? `?${pos}`
+  const doDia = meso.metodos.filter((m) => m.semana === w && m.treino === t)
+  const metodos = doDia
     .map(({ semana: _s, treino: _t, grupo, exercicio, ...m }) => {
-      const parceiros = grupo == null ? [] : meso.metodos.filter((x) => x.semana === w && x.treino === t && x.metodo === m.metodo && x.grupo === grupo).map((x) => id(x.exercicio)).sort()
-      return JSON.stringify([id(exercicio), Object.entries(m).sort(), parceiros])
+      const parceiros = grupo == null ? [] : doDia.filter((x) => x.metodo === m.metodo && x.grupo === grupo).map((x) => id(x.exercicio)).sort()
+      return estavel([id(exercicio), m, parceiros])
     })
     .sort()
-  return JSON.stringify([exercicios, metodos, meso.polimentos?.[`${w}-${t}`] ?? null])
+  // A pausa que vale é a do dia (`e.pausaS`); gravá-la ou não no exercício não muda nada para o aluno.
+  return estavel([sessao.exercicios.map(({ pos: _p, slot: { pausaS: _g, ...slot }, ...e }) => ({ ...e, slot })), metodos, meso.polimentos?.[`${w}-${t}`] ?? null])
 }
 
 // Plano na ordem que `meso.metodos.exercicio` usa: divisão com trocas, depois adições (sem `meso.ordens`).
 const planoDoPlano = (meso: Meso, w: number, t: number) => planoDoDia({ ...meso, ordens: undefined }, w, t)
 
 const semDe = ({ de: _, ...slot }: SlotSessao): Slot => slot
-const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 // Exercício novo numa divisão que já tem semana encerrada: a divisão vale para todas as semanas, então ele sai de lá
 // e entra como adição só nas ocorrências editáveis.
 function novosViramAdicao(antes: Meso, depois: Meso, protegido: (w: number, t: number) => boolean): Meso {
+  if (!antes.divisao.some((t) => t.length)) return depois
   let meso = depois
   for (let t = 1; t <= depois.frequencia; t++) {
     const velha = antes.divisao[t - 1] ?? []
     const nova = meso.divisao[t - 1] ?? []
-    const temHistorico = velha.length > 0 && Array.from({ length: meso.semanas }, (_, i) => i + 1).some((w) => protegido(w, t))
+    const temHistorico = Array.from({ length: meso.semanas }, (_, i) => i + 1).some((w) => protegido(w, t))
     if (!temHistorico) continue
     const ids = new Set(velha.map((s) => s.slotId))
     const sairam = velha.filter((s) => !nova.some((n) => n.slotId === s.slotId)).length
@@ -145,13 +154,52 @@ function restaurarLinhas(antes: Meso, meso: Meso, w: number, t: number): Meso {
   return r
 }
 
+// Pausa do dia: a geral do mesociclo ou a posição podem ter mudado; o exercício guarda a que valia.
+function restaurarPausas(antes: Meso, meso: Meso, w: number, t: number): Meso {
+  const chave = `${w}-${t}`
+  const alvo = new Map(prescreverSessao(antes, w, t)?.exercicios.map((e) => [e.slot.slotId, e.pausaS]))
+  let r = meso
+  for (const e of prescreverSessao(meso, w, t)?.exercicios ?? []) {
+    const pausaS = alvo.get(e.slot.slotId)
+    if (pausaS === undefined || pausaS === e.pausaS) continue
+    const i = (r.divisao[t - 1] ?? []).findIndex((s, k) => (r.trocas?.[`${chave}-${k + 1}`] ?? s).slotId === e.slot.slotId)
+    if (i >= 0) {
+      const slot = r.trocas?.[`${chave}-${i + 1}`] ?? r.divisao[t - 1][i]
+      r = { ...r, trocas: { ...r.trocas, [`${chave}-${i + 1}`]: { ...slot, pausaS } } }
+    } else r = { ...r, adicoes: { ...r.adicoes, [chave]: (r.adicoes?.[chave] ?? []).map((s) => (s.slotId === e.slot.slotId ? { ...s, pausaS } : s)) } }
+  }
+  return r
+}
+
+const prescricaoValida = (meso: Meso) => {
+  const { sessoes: _s, prescricoesRegistradas: _p, prescricoesAnteriores: _a, historicoIncerto: _i, ...prescricao } = meso
+  return mesoSchema.safeParse(prescricao).success
+}
+
+export type Protecao = { meso: Meso } | { bloqueio: string }
+
 // `antes` = versão salva; `depois` = o que o editor quer ficar. Sem nada a proteger, devolve `depois` (o mesmo objeto).
-export function protegerPassado(antes: Meso, depois: Meso, protegido: (w: number, t: number) => boolean): Meso {
-  const dias = Array.from({ length: Math.min(antes.semanas, depois.semanas) }, (_, i) => i + 1)
-    .flatMap((w) => Array.from({ length: Math.min(antes.frequencia, depois.frequencia) }, (_, j) => [w, j + 1] as const))
-    .filter(([w, t]) => protegido(w, t) && planoDoDia(antes, w, t).length > 0)
+export function protegerPassado(antes: Meso, depois: Meso, protegido: (w: number, t: number) => boolean, hoje: Date): Protecao {
+  // Meso salvo ainda vazio: não há o que preservar.
+  if (!antes.divisao.some((t) => t.length)) return { meso: depois }
+  const { estado, primeiraEditavel } = contextoDoMeso(antes, hoje)
+  const todos = Array.from({ length: antes.semanas }, (_, i) => i + 1)
+    .flatMap((w) => Array.from({ length: antes.frequencia }, (_, j) => [w, j + 1] as const))
+    .filter(([w, t]) => protegido(w, t))
+  if (depois.inicio !== antes.inicio && (estado !== 'antes' || todos.length))
+    return { bloqueio: 'O início não muda num ciclo já iniciado ou encerrado.' }
+  const comConteudo = todos.filter(([w, t]) => planoDoDia(antes, w, t).length > 0)
+  if (comConteudo.some(([w]) => w > depois.semanas))
+    return { bloqueio: 'Não dá para reduzir as semanas: apagaria semanas encerradas ou treinos iniciados.' }
+  if (comConteudo.some(([, t]) => t > depois.frequencia) || (depois.frequencia > antes.frequencia && primeiraEditavel > 1))
+    return { bloqueio: 'Os dias de treino por semana não mudam: alterariam semanas encerradas ou treinos iniciados.' }
+  const fim = contextoDoMeso(depois, hoje).primeiraEditavel
+  if (depois.semanas > antes.semanas && fim > antes.semanas + 1)
+    return { bloqueio: 'Ciclo encerrado: semanas novas cairiam no passado.' }
+
+  const dias = comConteudo.filter(([w, t]) => w <= depois.semanas && t <= depois.frequencia)
   const mudou = (m: Meso, w: number, t: number) => assinatura(m, w, t) !== assinatura(antes, w, t)
-  if (!dias.some(([w, t]) => mudou(depois, w, t))) return depois
+  if (!dias.some(([w, t]) => mudou(depois, w, t))) return { meso: depois }
 
   let meso = novosViramAdicao(antes, depois, protegido)
   // Linhas por semana (padrão, principais, auxiliares e próprias) das semanas inteiras já encerradas.
@@ -169,6 +217,9 @@ export function protegerPassado(antes: Meso, depois: Meso, protegido: (w: number
       progressaoExercicio: Object.fromEntries(Object.entries(meso.progressaoExercicio).map(([k, v]) => [k, volta(v, antes.progressaoExercicio?.[k])])),
     }),
   }
-  for (const [w, t] of dias) if (mudou(meso, w, t)) meso = restaurarLinhas(antes, restaurarDia(antes, meso, w, t), w, t)
-  return meso
+  for (const [w, t] of dias) if (mudou(meso, w, t)) meso = restaurarPausas(antes, restaurarLinhas(antes, restaurarDia(antes, meso, w, t), w, t), w, t)
+  // Falha fechada: se o passado não voltou exatamente, ou a prescrição deixou de ser válida, nada é aplicado.
+  if (dias.some(([w, t]) => mudou(meso, w, t)) || (prescricaoValida(depois) && !prescricaoValida(meso)))
+    return { bloqueio: 'Essa mudança alteraria semanas encerradas ou treinos iniciados (como a ordem ou posição na divisão), então não foi aplicada.' }
+  return { meso }
 }

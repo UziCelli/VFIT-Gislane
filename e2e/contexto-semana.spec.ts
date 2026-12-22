@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
+import { criarAluno, criarCoach, criarMeso, criarRegistro, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
 
 // #549: editor abre na semana atual; passado é só leitura; Métodos mostra o exercício efetivo.
 const COACH = { nome: 'Victor', email: 'victor.ctx@teste.com', senha: 'senha123' }
@@ -62,4 +62,32 @@ test('troca da S3 até o fim não reescreve S1–S2 e Métodos mostra o substitu
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const trocas = async () => Object.keys(((await lerDoc(`mesos/${id}`))!.fields as any).trocas?.mapValue?.fields ?? {}).sort()
   await expect.poll(trocas, { timeout: 10_000 }).toEqual(['3-1-1', '4-1-1', '5-1-1', '6-1-1'])
+})
+
+test('treino iniciado hoje: troca começa na semana seguinte; início e dias não mudam', async ({ page }) => {
+  const alunoId = await criarAluno('Iniciado Teste', 'iniciado.e2e@teste.com', 'senha123')
+  const linha = Object.fromEntries([1, 2, 3, 4, 5, 6].map((w) => [`w${w}`, [10, 10, 10, null, null, null]]))
+  const inicio = diasAtras(15)
+  const id = await criarMeso({
+    alunoId, nome: 'Meso Iniciado', frequencia: 2, semanas: 6, inicio, pausaS: 60,
+    divisao: { t1: [{ slotId: 'b1', nome: 'Agachamento Livre Halter' }], t2: [{ slotId: 'b2', nome: 'Cadeira Extensora' }] },
+    progressao: { principais: linha, auxiliares: linha },
+  })
+  await criarRegistro(id, alunoId, 3, 1, { cargas: { b1: { s1: 20 } } })
+  await page.goto('/')
+  await page.getByLabel('E-mail').fill(COACH.email)
+  await page.getByLabel('Senha').fill(COACH.senha)
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await page.goto(`/#/meso/${id}`)
+
+  await expect(page.getByLabel('Início', { exact: true })).toBeDisabled()
+  const marcados = page.locator('fieldset button[aria-pressed="true"]')
+  const antes = await marcados.count()
+  await marcados.first().click()
+  await expect(page.getByText(/Os dias de treino por semana não mudam/)).toBeVisible()
+  await expect(marcados).toHaveCount(antes)
+
+  await page.getByRole('button', { name: 'Divisão', exact: true }).click()
+  await expect(page.getByLabel('Semana de')).toHaveValue('4')
 })

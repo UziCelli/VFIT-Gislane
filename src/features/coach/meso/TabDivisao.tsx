@@ -33,7 +33,7 @@ export default function TabDivisao({
   contexto: Contexto
   protegido: Protegido
   registros: Registros
-  onAtualizar: (patch: Partial<Meso>) => void
+  onAtualizar: (patch: Partial<Meso>) => boolean | void // false = recusado (reescreveria o passado)
   academiaId?: string // academia do aluno: máquinas dela primeiro; com 1 só servindo ao exercício, associa sozinho
 }) {
   const maquinas = useMaquinas().lista
@@ -98,7 +98,7 @@ export default function TabDivisao({
     const r = trocarExercicio(meso, registros, t, p, nome)
     const { trocas, preservou, progressaoExercicio } = r
     const divisao = r.divisao.map((tr, i) => (i === t - 1 ? tr.map((x, j) => (j === p - 1 ? comMaquinaUnica(x) : x)) : tr))
-    onAtualizar({ divisao, trocas, progressaoExercicio, metodos })
+    if (onAtualizar({ divisao, trocas, progressaoExercicio, metodos }) === false) return setRecusas((n) => n + 1)
     if (preservou) {
       setAviso(
         `"${atual.nome}" foi trocado por "${nome}" no treino ${t}, posição ${p}. As semanas já com carga registrada continuam mostrando "${atual.nome}".`,
@@ -189,7 +189,7 @@ export default function TabDivisao({
   function soltarArrasto() {
     const a = medidas.current
     medidas.current = null
-    if (a && a.para !== a.de) onAtualizar(moverExercicio(meso, a.t, a.de, a.para))
+    if (a && a.para !== a.de && onAtualizar(moverExercicio(meso, a.t, a.de, a.para)) === false) limparTransform(a.t)
     setArrasto(null) // mesmo lote do onAtualizar: ordem nova e `transform` limpo no mesmo render
   }
 
@@ -423,7 +423,7 @@ function LinhaTroca({ children }: { children: ReactNode }) {
   )
 }
 
-function TrocasEAdicoes({ meso, registros, onAtualizar, semana, contexto, protegido }: { meso: Meso; registros: Registros; onAtualizar: (patch: Partial<Meso>) => void; semana: number; contexto: Contexto; protegido: Protegido }) {
+function TrocasEAdicoes({ meso, registros, onAtualizar, semana, contexto, protegido }: { meso: Meso; registros: Registros; onAtualizar: (patch: Partial<Meso>) => boolean | void; semana: number; contexto: Contexto; protegido: Protegido }) {
   const [tipo, setTipo] = useState<'troca' | 'adicao'>('troca')
   const [treino, setTreino] = useState(1)
   const [pos, setPos] = useState(1)

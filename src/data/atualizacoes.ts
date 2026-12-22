@@ -12,9 +12,21 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     notas: [
       {
         publico: ['coach'],
-        titulo: 'Editor na semana atual, sem mexer no que já passou',
-        texto: 'O editor do meso abre na semana atual. Semanas encerradas e treinos já iniciados ficam só para leitura, mesmo sem execução. Trocas e adições começam na próxima ocorrência editável, e a aba Métodos mostra o exercício que vale em cada semana. Ao trocar um exercício com método, o app pergunta antes de tirar o método.',
+        titulo: 'Editor do meso na semana atual',
+        texto: 'O editor do meso abre na semana atual. Nele, semanas encerradas e treinos já iniciados não mudam, mesmo sem execução; uma mudança que não dá para aplicar só daqui em diante é recusada com o motivo. Trocas e adições começam na próxima ocorrência editável, a aba Métodos mostra o exercício que vale em cada semana e o app pergunta antes de tirar um método.',
         onde: 'Alunos → abra o aluno → Editar treino → Visualizando ‹ S ›.',
+      },
+    ],
+  },
+  {
+    id: 'agenda-avaliacao-horarios-livres', // PR #542: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Avaliar em horário livre',
+        texto: 'Avaliar sugere até 3 horários livres, sem outro aluno. A fila e a Agenda mostram a avaliação pendente, e a Agenda marca aulas passadas com "Repor?".',
+        onde: 'Início → O que fazer agora → Avaliar; e Agenda.',
       },
     ],
   },

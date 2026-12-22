@@ -183,6 +183,8 @@ export function agruparTrocas(meso: Meso): GrupoTroca[] {
   const itens: (Omit<GrupoTroca, 'de' | 'ate'> & { w: number })[] = []
   for (const [chave, slot] of Object.entries(meso.trocas ?? {})) {
     const [w, t, p] = chave.split('-').map(Number)
+    // Mesmo exercício na mesma posição = cópia que preserva o passado (máquina, pausa…), não é troca (#549).
+    if (meso.divisao[t - 1]?.[p - 1]?.slotId === slot.slotId) continue
     itens.push({ tipo: 'troca', t, p, slot, w })
   }
   for (const [chave, lista] of Object.entries(meso.adicoes ?? {})) {

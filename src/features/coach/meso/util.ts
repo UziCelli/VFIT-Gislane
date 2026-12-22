@@ -17,8 +17,7 @@ import {
   type AlvoVolume,
   type Meso,
   type Registros,
-  type Slot,
-} from '../../../engine'
+  type Slot, linhasDoExercicio, removerLinha, semanasTexto } from '../../../engine'
 import { atributosDoCadastro } from '../../../lib/catalogoProprio'
 import { chaveExercicio } from '../../../data/catalogo'
 import { acharPosicao, MAX_POR_TREINO, type Acao } from '../../../lib/iaTreino'
@@ -209,13 +208,37 @@ export function removerGrupo(meso: Meso, g: GrupoTroca): Partial<Meso> {
     return { trocas }
   }
   const adicoes = { ...meso.adicoes }
+  let metodos = meso.metodos
   for (const w of semanasDe(g.de, g.ate)) {
     const chave = `${w}-${g.t}`
-    const resto = (adicoes[chave] ?? []).filter((s) => s.slotId !== g.slot.slotId)
+    const i = (adicoes[chave] ?? []).findIndex((s) => s.slotId === g.slot.slotId)
+    if (i < 0) continue
+    // O método do exercício removido sai junto; o das adições de baixo sobe com elas (#549).
+    const pos = (meso.divisao[g.t - 1]?.length ?? 0) + i + 1
+    metodos = semMetodos(metodos, g.t, pos, [w]).map((m) => (m.treino === g.t && m.semana === w && m.exercicio > pos ? { ...m, exercicio: m.exercicio - 1 } : m))
+    const resto = adicoes[chave].filter((s) => s.slotId !== g.slot.slotId)
     if (resto.length) adicoes[chave] = resto
     else delete adicoes[chave]
   }
-  return { adicoes }
+  return { adicoes, metodos }
+}
+
+// Tira os métodos da posição nessas semanas (grupo sai inteiro): método não passa calado para outro exercício (#549).
+export function semMetodos(metodos: Meso['metodos'], t: number, pos: number, semanas: number[]): Meso['metodos'] {
+  return linhasDoExercicio(metodos, t, pos).reduce((r, l) => {
+    const ws = l.semanas.filter((w) => semanas.includes(w))
+    return ws.length ? removerLinha(r, t, pos, { ...l, semanas: ws }) : r
+  }, metodos)
+}
+
+// Pergunta antes de tirar. Devolve a lista nova, ou null se o coach desistiu.
+export function confirmarSemMetodos(metodos: Meso['metodos'], t: number, pos: number, semanas: number[], total: number, antigo: string): Meso['metodos'] | null {
+  const linhas = linhasDoExercicio(metodos, t, pos).filter((l) => l.semanas.some((w) => semanas.includes(w)))
+  if (!linhas.length) return metodos
+  const nomes = [...new Set(linhas.map((l) => l.metodo))].join(', ')
+  const ws = linhas.flatMap((l) => l.semanas).filter((w) => semanas.includes(w))
+  if (!window.confirm(`${antigo} tem ${nomes} (${semanasTexto(ws, total)}). O método não passa para outro exercício: sai dessas semanas (grupo sai inteiro). Continuar?`)) return null
+  return semMetodos(metodos, t, pos, semanas)
 }
 
 // Alguma semana do grupo já tem carga desse slot?

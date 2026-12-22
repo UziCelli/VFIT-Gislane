@@ -2,32 +2,44 @@ import { m } from 'motion/react'
 import { useSyncExternalStore } from 'react'
 import type { Meso } from '../../../engine'
 import { acimaDoLimite, fmtMin } from '../../../lib/tempo'
-import { IcSeta } from '../../../icones'
-import { campoBase, Cartao, mexe, sobe } from '../../../ui'
+import { IcCadeado, IcSeta } from '../../../icones'
+import { Cartao, mexe, sobe } from '../../../ui'
 import { suave } from '../../../movimento'
+import { fmtData } from '../semana/format'
+import type { contextoDoMeso } from './protegerPassado'
 import PreviaAluno, { sessaoSegura } from './PreviaAluno'
 
 // Faixa fixa no topo do editor: tempo estimado de cada treino da semana, sempre à vista em qualquer aba.
 // Tocar num treino mostra esse treino na prévia do aluno.
-export function BarraTempo({ meso, semana, onSemana, treino, onTreino }: {
+export function BarraTempo({ meso, contexto, nota, semana, onSemana, treino, onTreino }: {
   meso: Meso
+  contexto: ReturnType<typeof contextoDoMeso>
+  nota?: string // o que a proteção do passado fez, à vista onde o coach estiver
   semana: number
   onSemana: (w: number) => void
   treino: number
   onTreino: (t: number) => void
 }) {
+  const seta = 'grid size-11 shrink-0 place-items-center rounded-lg border border-slate-600 text-lg text-slate-200 disabled:opacity-30'
   return (
     <div role="region" aria-label="Tempo estimado dos treinos" className="sticky top-0 z-20 -mx-4 mb-4 border-b border-slate-800 bg-slate-950 px-4 pb-2 pt-topo">
+      <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span className="font-semibold text-slate-100">
+          {contexto.estado === 'antes' ? `Começa em ${fmtData(meso.inicio)}` : contexto.estado === 'depois' ? 'Ciclo encerrado' : `Semana atual · S${contexto.semana} de ${meso.semanas}`}
+        </span>
+        <span className="flex items-center gap-1 text-slate-300">
+          Visualizando
+          <button type="button" aria-label="Ver semana anterior" className={seta} disabled={semana <= 1} onClick={() => onSemana(semana - 1)}>‹</button>
+          <b className="min-w-8 text-center tabular-nums" aria-live="polite">S{semana}</b>
+          <button type="button" aria-label="Ver próxima semana" className={seta} disabled={semana >= meso.semanas} onClick={() => onSemana(semana + 1)}>›</button>
+        </span>
+        {contexto.estado === 'durante' && semana !== contexto.semana && (
+          <button type="button" className="min-h-11 text-marca-300 underline" onClick={() => onSemana(contexto.semana)}>Voltar à atual</button>
+        )}
+        {semana < contexto.primeiraEditavel && <span className="inline-flex items-center gap-1 text-amber-300"><IcCadeado className="size-4" /> Só leitura</span>}
+      </div>
       <div className="flex items-center gap-2 overflow-x-auto text-sm">
         <span className="shrink-0 text-slate-400">Tempo estimado</span>
-        <label className="flex shrink-0 items-center gap-1 text-slate-400">
-          <span className="sr-only">Semana</span>
-          <select value={semana} onChange={(e) => onSemana(Number(e.target.value))} className={`${campoBase} min-h-9 px-2 py-1`}>
-            {Array.from({ length: meso.semanas }, (_, i) => i + 1).map((w) => (
-              <option key={w} value={w}>Semana {w}</option>
-            ))}
-          </select>
-        </label>
         {Array.from({ length: meso.frequencia }, (_, i) => i + 1).map((t) => {
           const min = sessaoSegura(meso, semana, t)?.tempoMin ?? 0
           const acima = acimaDoLimite(min, meso.tempoLimiteMin)
@@ -47,6 +59,7 @@ export function BarraTempo({ meso, semana, onSemana, treino, onTreino }: {
         })}
         {meso.tempoLimiteMin != null && <span className="shrink-0 text-xs text-slate-500">limite {meso.tempoLimiteMin} min</span>}
       </div>
+      {nota && <p role="status" className="mt-1 text-xs text-amber-300">{nota}</p>}
     </div>
   )
 }

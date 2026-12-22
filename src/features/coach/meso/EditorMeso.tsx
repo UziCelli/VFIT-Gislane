@@ -28,6 +28,8 @@ import TabProgressao from './TabProgressao'
 import { receberAjuste } from './filtrosVolume'
 import { lerProposta } from '../../fisio/propostaEditor'
 import { limitarPlanejamento, redimensionar } from './util'
+import { contextoDoMeso, protegerPassado, treinoProtegido } from './protegerPassado'
+import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
 import { mesoSchema } from '../../../lib/prescricaoSchema'
 
 const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -56,6 +58,8 @@ export default function EditorMeso({ id }: { id: string }) {
   const base = useRef('') // versão remota que o editor carregou (sem carimbos de data)
   const [conflito, setConflito] = useState(false)
   const [meso, setMeso] = useState<Meso | null>(null)
+  const salvo = useRef<Meso | null>(null) // versão salva: é contra ela que o passado é protegido (#549)
+  const [passadoMantido, setPassadoMantido] = useState(false)
   const [nome, setNome] = useState('')
   const [alunoId, setAlunoId] = useState('')
   const [dirty, setDirty] = useState(false)
@@ -64,7 +68,7 @@ export default function EditorMeso({ id }: { id: string }) {
   const [proposta] = useState(() => lerProposta(id))
   const [filtroVolume] = useState(() => receberAjuste(id))
   const [aba, setAba] = useState<Aba>(proposta || filtroVolume ? 'progressao' : 'config')
-  const [semana, setSemana] = useState(1)
+  const [semanaEscolhida, setSemana] = useState<{ id: string; w: number } | null>(null) // null = a semana atual
   const [treinoPrevia, setTreinoPrevia] = useState(1)
   const [erro, setErro] = useState<string | null>(null)
   const [aviso, setAviso] = useState('')
@@ -85,7 +89,9 @@ export default function EditorMeso({ id }: { id: string }) {
     }
     if (dirty) return setConflito(true)
     base.current = json
-    setMeso(validarReceita(migrarProgressao(docParaMeso(d))))
+    salvo.current = validarReceita(migrarProgressao(docParaMeso(d)))
+    setMeso(salvo.current)
+    setPassadoMantido(false)
     setNome(d.nome)
     setAlunoId(d.alunoId)
     setConflito(false)
@@ -105,11 +111,22 @@ export default function EditorMeso({ id }: { id: string }) {
     )
   if (mesoDoc.carregando || !meso) return <Pagina titulo="Carregando…">{null}</Pagina>
 
+  const contexto = contextoDoMeso(meso, new Date())
+  const semana = Math.min(meso.semanas, Math.max(1, semanaEscolhida?.id === id ? semanaEscolhida.w : contexto.semana))
+  const protegido = treinoProtegido(salvo.current ?? meso, registrosDocs.dados, new Date())
+  const mesoReal = comPrescricoesRegistradas(meso, registrosDocs.dados) // o que o aluno de fato recebe
+
+  function proteger(novo: Meso) {
+    const r = protegerPassado(salvo.current ?? novo, novo, protegido)
+    setPassadoMantido(r !== novo)
+    return r
+  }
+
   function atualizar(patch: Partial<Meso>) {
     // Mexer na progressão à mão (ou na estrutura) fixa o que está na tela como novo normal: a receita sai.
     const estrutura = 'progressao' in patch || 'progressaoExercicio' in patch || 'divisao' in patch || 'semanas' in patch
     // Com a trava de tempo, mudar o descanso ou os métodos também fixa a progressão se refazer a receita daria outra.
-    setMeso((m) => (m ? ('receita' in patch ? { ...m, ...patch } : estrutura ? fixarReceita({ ...m, ...patch }) : conferirTrava({ ...m, ...patch })) : m))
+    setMeso((m) => (m ? proteger('receita' in patch ? { ...m, ...patch } : estrutura ? fixarReceita({ ...m, ...patch }) : conferirTrava({ ...m, ...patch })) : m))
     setDirty(true)
   }
 
@@ -120,7 +137,7 @@ export default function EditorMeso({ id }: { id: string }) {
       if (temCargas((_, t) => t > entrada.frequencia) && !confirm(`Os treinos removidos ${AVISO_CORTE}`)) return
       novo = { ...novo, divisao: novo.divisao.slice(0, novo.frequencia) }
     }
-    novo = limitarPlanejamento(novo)
+    novo = limitarPlanejamento(proteger(novo))
     if (novo !== meso) setMeso(novo)
     const anterior = mesoDoc.dados?.polimentos ?? {}
     const proximo = novo.polimentos ?? {}
@@ -176,6 +193,10 @@ export default function EditorMeso({ id }: { id: string }) {
   const linhas = (l: (number | null)[][], n: number) => redimensionar(l, n, () => Array(6).fill(null))
 
   function setSemanas(n: number) {
+    if (n < contexto.primeiraEditavel - 1) {
+      setErro('Não dá para remover semanas já encerradas.')
+      return false
+    }
     if (n < meso!.semanas && temCargas((w) => w > n) && !confirm(`As semanas removidas ${AVISO_CORTE}`)) return false
     atualizar({
       semanas: n,
@@ -188,7 +209,6 @@ export default function EditorMeso({ id }: { id: string }) {
         progressaoExercicio: Object.fromEntries(Object.entries(meso!.progressaoExercicio).map(([k, v]) => [k, linhas(v, n)])),
       }),
     })
-    if (semana > n) setSemana(n)
   }
 
   const acima = treinosAcima(meso)
@@ -272,9 +292,11 @@ export default function EditorMeso({ id }: { id: string }) {
         )}
       </Msg>
       <BarraTempo
-        meso={meso}
+        meso={mesoReal}
+        contexto={contexto}
+        nota={passadoMantido ? 'Semanas encerradas e treinos iniciados não mudaram. A mudança vale só nos próximos.' : undefined}
         semana={semana}
-        onSemana={setSemana}
+        onSemana={(w) => setSemana({ id, w })}
         treino={treinoVisto}
         onTreino={(t) => {
           setTreinoPrevia(t)
@@ -303,7 +325,7 @@ export default function EditorMeso({ id }: { id: string }) {
       {/* Tela larga: editor à esquerda e prévia do aluno fixa à direita, para ver o resultado enquanto edita. */}
       <div className="flex flex-col gap-4 2xl:grid 2xl:grid-cols-[minmax(0,1fr)_25rem] 2xl:items-start 2xl:gap-6">
       <aside className="order-first 2xl:sticky 2xl:top-20 2xl:order-last">
-        <Preview meso={meso} semana={semana} treino={treinoVisto} aberta={previaAberta} onAlternar={alternarPrevia} />
+        <Preview meso={mesoReal} semana={semana} treino={treinoVisto} aberta={previaAberta} onAlternar={alternarPrevia} />
       </aside>
       {/* @container: as abas se ajustam à largura que sobra ao lado da prévia, não à da tela. */}
       <div className="@container min-w-0">
@@ -363,9 +385,10 @@ export default function EditorMeso({ id }: { id: string }) {
         </div>
       )}
 
-      {aba === 'divisao' && <TabDivisao meso={meso} registros={registros} onAtualizar={atualizar} academiaId={alunoDoc?.academiaId} />}
+      {aba === 'divisao' && <TabDivisao meso={meso} semana={semana} contexto={contexto} protegido={protegido} registros={registros} onAtualizar={atualizar} academiaId={alunoDoc?.academiaId} />}
+      {aba === 'progressao' && contexto.primeiraEditavel > 1 && <p className="mb-3 text-sm text-amber-300">Semanas encerradas são só leitura: o que você mudar vale da semana atual em diante.</p>}
       {aba === 'progressao' && <TabProgressao filtroInicial={filtroVolume} mesoId={id} alunoId={alunoId} meso={meso} onAtualizar={atualizar} proposta={proposta} registros={registrosDocs.dados} historicoPronto={!registrosDocs.carregando && !registrosDocs.erro && !registrosDocs.cache} />}
-      {aba === 'metodos' && <TabMetodos meso={meso} registros={registrosDocs.dados} onAtualizar={atualizar} />}
+      {aba === 'metodos' && <TabMetodos meso={meso} semana={semana} protegido={protegido} registros={registrosDocs.dados} onAtualizar={atualizar} />}
         </m.div>
       </AnimatePresence>
       </div>

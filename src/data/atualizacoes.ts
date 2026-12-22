@@ -7,6 +7,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'editor-semana-atual', // #549 (PR1): VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Editor na semana atual, sem mexer no que já passou',
+        texto: 'O editor do meso abre na semana atual. Semanas encerradas e treinos já iniciados ficam só para leitura, mesmo sem execução. Trocas e adições começam na próxima ocorrência editável, e a aba Métodos mostra o exercício que vale em cada semana. Ao trocar um exercício com método, o app pergunta antes de tirar o método.',
+        onde: 'Alunos → abra o aluno → Editar treino → Visualizando ‹ S ›.',
+      },
+    ],
+  },
+  {
     id: 'calculadora-so-coach', // Substitui a PR #523: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-22',
     notas: [

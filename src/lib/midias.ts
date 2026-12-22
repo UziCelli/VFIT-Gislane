@@ -68,15 +68,18 @@ export function conferirArquivo(a: { bytes: number; tipo: string; duracaoS: numb
   return null
 }
 
-// Por exercício, do mesmo aluno: a orientação pronta mais recente (aparece nos próximos treinos que tiverem o exercício)
-// e a última execução enviada (para "Aguardando análise"). O histórico inteiro continua no Firestore.
-export type Resumo = { orientacao?: DocMidia; execucao?: DocMidia }
-export function resumoPorExercicio(lista: DocMidia[]): Map<string, Resumo> {
+// Por exercício, do mesmo aluno e do mesmo mesociclo (#275): a orientação pronta mais recente (aparece nos treinos
+// daquele ciclo, não no seguinte) e a última execução enviada (para "Aguardando análise"). O histórico inteiro continua no
+// Firestore. Sem mesoId (chamadas antigas), não filtra.
+export type Resumo = { orientacao?: DocMidia; execucao?: DocMidia; respostas?: Set<string> }
+export function resumoPorExercicio(lista: DocMidia[], mesoId?: string): Map<string, Resumo> {
   const m = new Map<string, Resumo>()
   for (const d of lista) {
+    if (mesoId !== undefined && d.sessao?.mesoId !== mesoId) continue
     const r = m.get(d.exercicioId) ?? {}
     if (d.tipo === 'orientacao' && d.status === 'pronto') {
       if (!r.orientacao || ms(d.prontoEm) > ms(r.orientacao.prontoEm)) r.orientacao = d
+      if (d.respondeA) (r.respostas ??= new Set()).add(d.respondeA)
     } else if (d.tipo === 'execucao') {
       if (!r.execucao || ms(d.em) > ms(r.execucao.em)) r.execucao = d
     }
@@ -95,8 +98,8 @@ export function situacaoExecucao(r: Resumo | undefined, agora = Date.now()): Sit
   if (!e) return 'nada'
   if (e.status !== 'pronto') return 'enviando'
   if (e.respondida) return 'respondida'
-  // Orientação mais nova que o envio também conta como resposta (coach respondeu pelo cartão).
-  if (r?.orientacao && ms(r.orientacao.prontoEm) >= ms(e.prontoEm ?? e.em)) return 'respondida'
+  // Só a orientação vinculada a este envio (respondeA) conta como resposta; a data de outra orientação não basta (#275).
+  if (r?.respostas?.has(e.id) || r?.orientacao?.respondeA === e.id) return 'respondida'
   return expirou(e, agora) ? 'expirada' : 'aguardando'
 }
 

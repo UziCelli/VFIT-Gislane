@@ -1107,7 +1107,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const demos = useDemos() // demonstrações dos exercícios (uma leitura por abertura do app)
   // Vídeos privados deste aluno (#253): uma consulta só para o treino inteiro; cada cartão recebe o resumo do seu exercício.
   const midias = useLista<DocMidia>(useMemo(() => (VIDEOS_PRIVADOS ? query(collection(db, 'midias'), where('alunoId', '==', uid)) : null), [uid]))
-  const videosPorEx = useMemo(() => (VIDEOS_PRIVADOS ? resumoPorExercicio(midias.dados) : null), [midias.dados])
+  const videosPorEx = useMemo(() => (VIDEOS_PRIVADOS ? resumoPorExercicio(midias.dados, mesoId) : null), [midias.dados, mesoId])
   // Presencial: sempre à lista do aluno (a pilha mistura alunos do grupo). Aluno: à tela de onde veio (Início ou Treino).
   // A lista volta na semana deste treino, não na padrão (semanaVista.ts).
   // Grava ao abrir (cobre o voltar do sistema/gesto) e de novo no Voltar (treino longo não deixa a lembrança vencer).

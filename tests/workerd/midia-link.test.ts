@@ -38,7 +38,7 @@ const firestore = async (r: Request) => {
   if (url.pathname.endsWith(':commit')) {
     const corpo = (await r.json()) as { writes: { update: { name: string } }[] }
     status.set(`${projeto}/${corpo.writes[0].update.name.split('/').pop()}`, 'pronto')
-    return Response.json({})
+    return Response.json({ commitTime: new Date().toISOString() })
   }
   const uid = JSON.parse(Buffer.from(r.headers.get('Authorization')!.split('.')[1], 'base64url').toString()).sub
   if (uid !== COACH && uid !== DONO) return new Response('', { status: 403 }) // como as regras: dono ou coach

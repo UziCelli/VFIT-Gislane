@@ -8,12 +8,17 @@ import { acaoConviteOk, aplicarAcao, contar, decidirApp, decidirPush, noPublico,
 import { chaveDaConta, chaveDoGoogle, PROJETOS, verificarAviso, verificarIdToken, type Projeto } from './jwt'
 import { alvosDe, campanhaLigada, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, nomeTarefas, nomeCampanha, ehCampanha, filtrarCampanha, mudarCampanha, mudarPublico, respostaCampanha, validarCampanha, type EstadoCampanha, ehTarefa, pularTarefa, chavesDoDia, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarDetalhe, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, validarAlunoIds, type Aviso, type Inscricao, type ItemAgenda, type Tipo, type TipoCoach } from './validar'
 import { enviarPush, gerarParVapid, type ParVapid } from './webpush'
-import { assinar, conferir, faixa, faltando, idOk, LINK_MS, limitarFaixa, lerMidia, marcarPronto, nomeMidia, ORFAO_MS, PARTE, partesDe, podeApagar, RETENCAO_DIAS, retomar, tamanhoParte, TETO_TOTAL, validarInicio, type Meta } from './midia'
+import { assinar, conferir, faixa, faltando, idOk, LINK_MS, limitarFaixa, lerMeso, lerMidia, marcarPronto, nomeMidia, PARTE, partesDe, podeApagar, publicarOrientacao, retomar, tamanhoParte, TETO_TOTAL, tokenTecnicoEmulador, validarInicio, type Meta } from './midia'
+import { DIA_MS, espera, prazoDe, prazoDoCiclo, SEM_RESPOSTA_MS } from './prazos'
 
 // VIDEOS = "1" liga as rotas /midia/* (vídeos privados, #253). Desligado por padrão em wrangler.toml.
-type Env = { DESCANSO: DurableObjectNamespace<Descanso>; MIDIA: DurableObjectNamespace<Midia>; VIDEOS?: string }
+// TECNICO_EMULADOR = "1" liga a publicação com a identidade técnica fictícia (#275). Só no Miniflare dos testes: nunca
+// no wrangler.toml.
+type Env = { DESCANSO: DurableObjectNamespace<Descanso>; MIDIA: DurableObjectNamespace<Midia>; VIDEOS?: string; TECNICO_EMULADOR?: string }
 
 const DEZ_MIN = 10 * 60_000
+const CONFERIR_MS = 5 * 60_000 // depois de publicar, confere se a confirmação chegou ao objeto
+const TETO_AMBIGUO_MS = 7 * DIA_MS // Firestore sem resposta clara: não reter o vídeo vencido além disso
 const MAX_COACHES = 5
 
 // Uma instância por aluno (nome: veja nomeDO): guarda a inscrição e dispara o alarme.
@@ -394,17 +399,23 @@ export class Midia extends DurableObject<Env> {
     return conferir(await this.#hmac(), p, id, exp, sig, agora)
   }
 
-  // Só em '__cota'.
-  async reservar(bytes: number): Promise<boolean> {
+  // Só em '__cota'. `chave` = projeto:id; o marcador 'l:' faz a limpeza repetida descontar uma vez só.
+  async reservar(chave: string, bytes: number): Promise<boolean> {
     const total = (await this.ctx.storage.get<number>('total')) ?? 0
     if (total + bytes > TETO_TOTAL) return false
+    await this.ctx.storage.delete(`l:${chave}`)
     await this.ctx.storage.put('total', total + bytes)
     return true
   }
 
-  async liberar(bytes: number) {
+  async liberar(chave: string, bytes: number) {
+    if (await this.ctx.storage.get(`l:${chave}`)) return
     const total = (await this.ctx.storage.get<number>('total')) ?? 0
-    await this.ctx.storage.put('total', Math.max(0, total - bytes))
+    await this.ctx.storage.put({ total: Math.max(0, total - bytes), [`l:${chave}`]: 1 }) // um put só: atômico
+  }
+
+  async saldo(): Promise<number> {
+    return (await this.ctx.storage.get<number>('total')) ?? 0
   }
 
   private cota() {
@@ -418,34 +429,81 @@ export class Midia extends DurableObject<Env> {
   // Começa ou retoma. Devolve as partes que faltam; 'conflito' = outro arquivo com o mesmo id; 'cheio' = sem espaço.
   async iniciar(m: Pick<Meta, 'projeto' | 'id' | 'autor' | 'alunoId' | 'tipo' | 'bytes' | 'mime'>): Promise<{ faltam: number[] } | 'conflito' | 'cheio'> {
     const atual = await this.meta()
-    if (atual) return retomar(atual, m)
-    if (!(await this.cota().reservar(m.bytes))) return 'cheio'
+    if (atual) return atual.apagando ? 'conflito' : retomar(atual, m)
+    if (!(await this.cota().reservar(`${m.projeto}:${m.id}`, m.bytes))) return 'cheio'
     const meta: Meta = { ...m, partes: partesDe(m.bytes), recebidas: [], criadoEm: Date.now(), completo: false, avisado: false }
     await this.ctx.storage.put('meta', meta)
-    await this.ctx.storage.setAlarm(meta.criadoEm + ORFAO_MS) // envio largado no meio some em 24 h
+    await this.ctx.storage.setAlarm(prazoDe(meta)) // envio largado no meio some em 24 h
     return { faltam: faltando(meta) }
   }
 
   async parte(uid: string, n: number, dados: ArrayBuffer): Promise<200 | 400 | 403 | 404 | 409> {
     const m = await this.meta()
-    if (!m) return 404
+    if (!m || m.apagando) return 404
     if (m.autor !== uid) return 403
-    if (m.completo) return 409
+    if (m.completo || m.selado) return 409
     if (!Number.isInteger(n) || n < 0 || n >= m.partes || dados.byteLength !== tamanhoParte(m.bytes, n)) return 400
     await this.ctx.storage.put(`p:${n}`, dados)
     if (!m.recebidas.includes(n)) await this.ctx.storage.put('meta', { ...m, recebidas: [...m.recebidas, n] })
     return 200
   }
 
-  async concluir(uid: string): Promise<'ok' | 'faltam' | 403 | 404> {
+  // Grava a meta e programa o alarme no menor prazo. Registro antigo (sem prontoEm) mantém o alarme que já tem.
+  async #salvar(m: Meta) {
+    await this.ctx.storage.put('meta', m)
+    const quando = Math.min(prazoDe(m), m.conferirEm ?? Infinity)
+    if (Number.isFinite(quando)) await this.ctx.storage.setAlarm(quando)
+  }
+
+  async concluir(uid: string, agora: number): Promise<'ok' | 'faltam' | 403 | 404> {
     const m = await this.meta()
-    if (!m) return 404
+    if (!m || m.apagando) return 404
     if (m.autor !== uid) return 403
     if (m.completo) return 'ok'
     if (faltando(m).length) return 'faltam'
-    await this.ctx.storage.put('meta', { ...m, completo: true })
-    await this.ctx.storage.setAlarm(Date.now() + RETENCAO_DIAS * 86_400_000)
+    await this.#salvar({ ...m, completo: true, prontoEm: agora }) // hora provisória até `confirmar`
     return 'ok'
+  }
+
+  // Identidade técnica: fecha as partes antes de publicar. Não libera o vídeo.
+  async selar(uid: string, agora: number): Promise<'ok' | 'faltam' | 403 | 404> {
+    const m = await this.meta()
+    if (!m || m.apagando) return 404
+    if (m.autor !== uid) return 403
+    if (m.completo) return 'ok'
+    if (faltando(m).length) return 'faltam'
+    await this.#salvar({ ...m, selado: true, conferirEm: agora + CONFERIR_MS })
+    return 'ok'
+  }
+
+  // Publicação confirmada, com a hora do servidor. O ciclo já gravado não é regravado: repetir não reabre prazo.
+  async confirmar(prontoEm: number, fimCiclo?: number, mesoId?: string) {
+    const m = await this.meta()
+    if (!m || m.apagando) return
+    const { selado: _s, conferirEm: _c, ...resto } = m
+    await this.#salvar({ ...resto, completo: true, prontoEm, fimCiclo: m.fimCiclo ?? fimCiclo, mesoId: m.mesoId ?? mesoId })
+  }
+
+  async aguardarResposta(agora: number) {
+    const m = await this.meta()
+    if (!m?.completo || m.apagando || m.prontoEm === undefined || m.primeiraRespostaEm !== undefined) return
+    await this.#salvar({ ...m, conferirEm: agora + CONFERIR_MS })
+  }
+
+  // Primeira resposta vinculada: só conta antes do corte e uma vez só.
+  async responder(em: number) {
+    const m = await this.meta()
+    if (!m?.completo || m.apagando || m.prontoEm === undefined || m.primeiraRespostaEm !== undefined || !(em < m.prontoEm + SEM_RESPOSTA_MS)) return
+    const { conferirEm: _, ...resto } = m
+    await this.#salvar({ ...resto, primeiraRespostaEm: em })
+  }
+
+  // O coach mudou (ou apagou: fim null) o ciclo da orientação.
+  async ajustarCiclo(fim: number | null, editadoEm: number, agora: number) {
+    const m = await this.meta()
+    if (!m || m.apagando || m.fimCiclo === undefined) return
+    const novo = prazoDoCiclo(m.fimCiclo, fim, editadoEm, agora)
+    if (novo !== m.fimCiclo) await this.#salvar({ ...m, fimCiclo: novo })
   }
 
   // Controle de duplicata: true só na primeira vez (o aviso sai uma vez por vídeo, mesmo com "concluir" repetido).
@@ -456,9 +514,9 @@ export class Midia extends DurableObject<Env> {
     return true
   }
 
-  async ler(inicio: number, fim: number): Promise<Uint8Array | null> {
+  async ler(inicio: number, fim: number, agora: number): Promise<Uint8Array | null> {
     const m = await this.meta()
-    if (!m?.completo) return null
+    if (!m?.completo || m.apagando || agora >= prazoDe(m)) return null
     const de = Math.floor(inicio / PARTE)
     const ate = Math.floor(fim / PARTE)
     const chaves = Array.from({ length: ate - de + 1 }, (_, k) => `p:${de + k}`)
@@ -489,14 +547,83 @@ export class Midia extends DurableObject<Env> {
 
   async apagar() {
     const m = await this.meta()
+    if (m) return this.#limpar(m, Date.now())
     await this.ctx.storage.deleteAlarm()
     await this.ctx.storage.deleteAll()
-    if (m) await this.cota().liberar(m.bytes)
   }
 
-  // Órfão (não terminou em 24 h) ou fim da retenção: apaga o arquivo. O documento no Firestore fica (histórico).
+  // Pode parar em qualquer passo e rodar de novo: a marca e o alarme de segurança vêm antes de tudo.
+  async #limpar(m: Meta, agora: number) {
+    await this.ctx.storage.put('meta', { ...m, apagando: true })
+    await this.ctx.storage.setAlarm(agora + 60_000)
+    await this.cota().liberar(`${m.projeto}:${m.id}`, m.bytes)
+    await this.ctx.storage.deleteAll()
+    await this.ctx.storage.deleteAlarm()
+  }
+
+  // Órfão (não terminou em 24 h) ou fim do prazo: apaga o arquivo. O documento no Firestore fica (histórico).
   async alarm() {
-    await this.apagar()
+    await this.vencer(Date.now())
+  }
+
+  // O alarme, com o relógio de fora (testes). Sem identidade técnica não há releitura: só o prazo guardado vale.
+  async vencer(agora: number) {
+    let m = await this.meta()
+    if (!m) return this.ctx.storage.deleteAlarm()
+    // Registro antigo (sem prontoEm): o alarme gravado no concluir É o prazo.
+    if (m.apagando || (m.completo && m.prontoEm === undefined)) return this.#limpar(m, agora)
+    const tecnico = this.env.TECNICO_EMULADOR === '1'
+    if (tecnico && m.conferirEm !== undefined && m.conferirEm <= agora) m = await this.#reconciliar(m, agora)
+    const prazo = prazoDe(m)
+    if (prazo > agora) return this.#salvar(m)
+    if (tecnico && m.completo && (await this.#aindaVale(m, prazo, agora))) return
+    await this.#limpar((await this.meta()) ?? m, agora)
+  }
+
+  // A publicação foi confirmada no Firestore e não chegou aqui? Adota o que está lá; nunca publica um rascunho.
+  async #reconciliar(m: Meta, agora: number): Promise<Meta> {
+    const token = tokenTecnicoEmulador(m.projeto, Math.floor(agora / 1000))
+    const d = await lerMidia(m.projeto, m.id, token)
+    const publicada = d && m.selado && d.status === 'pronto' && d.prontoEm !== undefined ? d : null
+    const meso = publicada?.mesoId ? await lerMeso(m.projeto, publicada.mesoId, token) : null
+    if (d === null || (publicada && meso === null)) {
+      const t = m.tentativas ?? 0
+      await this.ctx.storage.put('meta', { ...m, conferirEm: agora + espera(t), tentativas: t + 1 })
+    } else {
+      if (publicada) await this.confirmar(publicada.prontoEm!, (meso !== 'inexistente' && meso?.fim) || agora, publicada.mesoId)
+      else if (d && d.primeiraRespostaEm !== undefined) await this.responder(d.primeiraRespostaEm)
+      const { conferirEm: _, tentativas: _t, ...resto } = (await this.meta())!
+      await this.ctx.storage.put('meta', resto)
+    }
+    return (await this.meta())!
+  }
+
+  // Venceu pelo que está guardado: relê a fonte oficial antes de apagar. true = fica (novo alarme programado).
+  async #aindaVale(m: Meta, prazo: number, agora: number): Promise<boolean> {
+    const token = tokenTecnicoEmulador(m.projeto, Math.floor(agora / 1000))
+    const ambiguo = async () => {
+      if (agora >= prazo + TETO_AMBIGUO_MS) return false
+      const t = m.tentativas ?? 0
+      await this.ctx.storage.put('meta', { ...m, tentativas: t + 1 })
+      await this.ctx.storage.setAlarm(agora + espera(t))
+      return true
+    }
+    if (m.tipo === 'orientacao') {
+      if (!m.mesoId || m.fimCiclo === undefined) return false
+      const meso = await lerMeso(m.projeto, m.mesoId, token)
+      if (meso === null) return ambiguo()
+      if (meso === 'inexistente') return false
+      await this.ajustarCiclo(meso.fim, meso.editadoEm, agora)
+    } else if (m.primeiraRespostaEm === undefined) {
+      const d = await lerMidia(m.projeto, m.id, token)
+      if (d === null) return ambiguo()
+      if (d && d.primeiraRespostaEm !== undefined) await this.responder(d.primeiraRespostaEm)
+    }
+    const novo = await this.meta()
+    if (!novo || prazoDe(novo) <= agora) return false
+    const { tentativas: _, ...resto } = novo
+    await this.#salvar(resto)
+    return true
   }
 }
 
@@ -759,12 +886,80 @@ type Inst = {
 
 // Rotas dos vídeos privados (#253). Contrato: docs/plano-videos.md.
 // A confirmação anterior pode ter gravado 'pronto' e a resposta se perdido: lê de novo para saber.
-async function jaPronto(projeto: Projeto, id: string, token: string, appCheck?: string): Promise<boolean> {
+// Devolve a hora da publicação (ms); false = não está pronto.
+async function jaPronto(projeto: Projeto, id: string, token: string, appCheck?: string): Promise<number | false> {
   const d = await lerMidia(projeto, id, token, fetch, appCheck)
-  return !!d && d.status === 'pronto'
+  return !!d && d.status === 'pronto' && (d.prontoEm ?? Date.now())
 }
 
-async function atenderMidia(req: Request, env: Env, pathname: string, token: string | undefined, agora: number, appCheck: string | undefined, json: Json, lerJson: LerJson, { aluno, coaches, midia }: Inst): Promise<Response> {
+// Aviso uma vez só por vídeo: coaches (execução) ou o aluno (orientação).
+async function avisarPublicado(projeto: Projeto, mid: string, uid: string, { aluno, coaches, midia }: Inst) {
+  const inst = midia(projeto, mid)
+  const m = await inst.meta()
+  if (!m || !(await inst.primeiroAviso())) return
+  if (m.tipo === 'execucao') {
+    const lista = (await coaches(projeto).coaches()).filter((c) => c !== uid)
+    await Promise.all(lista.map((c) => aluno(projeto, c).avisar(VIDEO_COACH, 'video', false).catch(() => false)))
+  } else {
+    await aluno(projeto, m.alunoId).avisar(ORIENTACAO, 'orientacao', false).catch(() => false)
+  }
+}
+
+// Orientação publicada pela identidade técnica (só emulador, #275). As leituras usam o token do coach; a identidade
+// técnica só faz o commit. Repetir é seguro: já 'pronto' não publica de novo.
+async function publicarPeloWorker(projeto: Projeto, mid: string, uid: string, token: string, appCheck: string | undefined, json: Json, inst: Inst): Promise<Response> {
+  const { midia } = inst
+  const s = await midia(projeto, mid).selar(uid, Date.now())
+  if (s === 'faltam') return json({ erro: 'faltam partes' }, 409)
+  if (s !== 'ok') return json({ erro: 'sem permissão' }, s)
+  const semResposta = () => json({ erro: 'não foi possível confirmar o vídeo' }, 503)
+  const ler = (id: string) => lerMidia(projeto, id, token, fetch, appCheck)
+  const d = await ler(mid)
+  if (d === null) return semResposta()
+  if (!d || d.autor !== uid || d.tipo !== 'orientacao' || !d.mesoId) return json({ erro: 'sem permissão' }, 403)
+  let em = d.status === 'pronto' ? d.prontoEm : undefined
+  let fim: number | undefined
+  if (!(await midia(projeto, mid).meta())?.completo) {
+    const meso = await lerMeso(projeto, d.mesoId, token, fetch, appCheck)
+    if (meso === null) return semResposta()
+    if (em === undefined) {
+      if (meso === 'inexistente' || meso.fim === null || meso.alunoId !== d.alunoId) return json({ erro: 'ciclo sem data válida' }, 422)
+      if (meso.fim <= Date.now()) return json({ erro: 'ciclo encerrado' }, 409)
+    }
+    fim = (meso !== 'inexistente' && meso.fim) || Date.now()
+  }
+  if (em === undefined) {
+    const x = d.respondeA ? await ler(d.respondeA) : false
+    if (x === null) return semResposta()
+    const primeira = !!x && x.tipo === 'execucao' && x.status === 'pronto' && x.alunoId === d.alunoId && x.exercicioId === d.exercicioId &&
+      !x.primeiraRespostaId && x.prontoEm !== undefined && Date.now() < x.prontoEm + SEM_RESPOSTA_MS
+    const tecnico = tokenTecnicoEmulador(projeto, Math.floor(Date.now() / 1000))
+    if (primeira) await midia(projeto, d.respondeA!).aguardarResposta(Date.now())
+    let r = await publicarOrientacao(projeto, mid, primeira ? d.respondeA! : null, tecnico, fetch, appCheck)
+    // Recusada com vínculo: outra orientação respondeu primeiro (ou o corte passou). Sai sem vínculo.
+    if (r === 'recusado' && primeira) r = await publicarOrientacao(projeto, mid, null, tecnico, fetch, appCheck)
+    if (typeof r !== 'number') {
+      const outra = await jaPronto(projeto, mid, token, appCheck) // outro "concluir" pode ter publicado
+      if (!outra) return semResposta()
+      r = outra
+    }
+    em = r
+  }
+  await midia(projeto, mid).confirmar(em, fim, d.mesoId)
+  let vinculada = false
+  if (d.respondeA) {
+    const x = await ler(d.respondeA)
+    if (x && x.primeiraRespostaId === mid && x.primeiraRespostaEm !== undefined) {
+      vinculada = true
+      await midia(projeto, d.respondeA).responder(x.primeiraRespostaEm)
+    }
+  }
+  await avisarPublicado(projeto, mid, uid, inst)
+  return json({ ok: true, ...(d.respondeA ? { vinculada } : {}) })
+}
+
+async function atenderMidia(req: Request, env: Env, pathname: string, token: string | undefined, agora: number, appCheck: string | undefined, json: Json, lerJson: LerJson, instancias: Inst): Promise<Response> {
+  const { aluno, midia } = instancias
   const chave = () => env.MIDIA.get(env.MIDIA.idFromName('__chave'))
   const url = new URL(req.url)
 
@@ -780,11 +975,12 @@ async function atenderMidia(req: Request, env: Env, pathname: string, token: str
     if (!projeto) return new Response('link expirado', { status: 403, headers: { 'Cache-Control': 'no-store' } })
     const inst = midia(projeto, q.get('id')!)
     const m = await inst.meta()
-    if (!m?.completo) return new Response('vídeo indisponível', { status: 404, headers: { 'Cache-Control': 'no-store' } })
+    // Vencido não toca, mesmo com link válido e a limpeza atrasada.
+    if (!m?.completo || m.apagando || Date.now() >= prazoDe(m)) return new Response('vídeo indisponível', { status: 404, headers: { 'Cache-Control': 'no-store' } })
     const f = faixa(req.headers.get('Range'), m.bytes)
     if (f === 'invalida') return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${m.bytes}` } })
     const r = limitarFaixa(f ?? { inicio: 0, fim: m.bytes - 1 })
-    const corpo = await inst.ler(r.inicio, r.fim)
+    const corpo = await inst.ler(r.inicio, r.fim, Date.now())
     if (!corpo) return new Response('vídeo indisponível', { status: 404, headers: { 'Cache-Control': 'no-store' } })
     const parcial = !!f || r.fim < m.bytes - 1
     return new Response(corpo, {
@@ -846,22 +1042,18 @@ async function atenderMidia(req: Request, env: Env, pathname: string, token: str
   // Todas as partes chegaram: marca "pronto" no Firestore (token do autor) e avisa uma vez só.
   if (pathname === '/midia/concluir') {
     const inst = midia(projeto, mid)
-    const r = await inst.concluir(uid)
+    if (env.TECNICO_EMULADOR === '1' && (await inst.meta())?.tipo === 'orientacao') {
+      if (!(await verificarIdToken(token, (kid) => chaveDoGoogle(kid), agora, true))) return json({ erro: 'Entre novamente com a verificação em 2 etapas.' }, 403)
+      return publicarPeloWorker(projeto, mid, uid, token, appCheck, json, instancias)
+    }
+    const r = await inst.concluir(uid, Date.now())
     if (r === 'faltam') return json({ erro: 'faltam partes' }, 409)
     if (r !== 'ok') return json({ erro: 'sem permissão' }, r)
     // Repetir é seguro: se já está 'pronto' (a resposta anterior se perdeu), as regras recusam a escrita e a leitura confirma.
-    if (!(await marcarPronto(projeto, mid, token, fetch, appCheck)) && !(await jaPronto(projeto, mid, token, appCheck))) {
-      return json({ erro: 'não foi possível confirmar o vídeo' }, 503)
-    }
-    const m = (await inst.meta())!
-    if (await inst.primeiroAviso()) {
-      if (m.tipo === 'execucao') {
-        const lista = (await coaches(projeto).coaches()).filter((c) => c !== uid)
-        await Promise.all(lista.map((c) => aluno(projeto, c).avisar(VIDEO_COACH, 'video', false).catch(() => false)))
-      } else {
-        await aluno(projeto, m.alunoId).avisar(ORIENTACAO, 'orientacao', false).catch(() => false)
-      }
-    }
+    const em = (await marcarPronto(projeto, mid, token, fetch, appCheck)) ?? (await jaPronto(projeto, mid, token, appCheck))
+    if (em === false) return json({ erro: 'não foi possível confirmar o vídeo' }, 503)
+    await inst.confirmar(em)
+    await avisarPublicado(projeto, mid, uid, instancias)
     return json({ ok: true })
   }
 
@@ -871,9 +1063,22 @@ async function atenderMidia(req: Request, env: Env, pathname: string, token: str
     const d = await lerMidia(projeto, mid, token, fetch, appCheck)
     if (d === null) return json({ erro: 'não foi possível verificar o vídeo' }, 503)
     if (!d) return json({ erro: 'sem permissão' }, 403)
-    const m = await midia(projeto, mid).meta()
+    const inst = midia(projeto, mid)
+    let m = await inst.meta()
     if (d.status !== 'pronto' || !m?.completo) return json({ erro: 'vídeo indisponível' }, 404)
-    const exp = Date.now() + LINK_MS
+    // Identidade técnica (só emulador): o prazo acompanha o que o Firestore diz agora.
+    if (env.TECNICO_EMULADOR === '1') {
+      if (d.primeiraRespostaEm !== undefined) await inst.responder(d.primeiraRespostaEm)
+      if (m.fimCiclo !== undefined && m.mesoId) {
+        const meso = await lerMeso(projeto, m.mesoId, token, fetch, appCheck)
+        if (meso === 'inexistente') await inst.ajustarCiclo(null, Date.now(), Date.now())
+        else if (meso) await inst.ajustarCiclo(meso.fim, meso.editadoEm, Date.now())
+      }
+      m = await inst.meta()
+    }
+    const prazo = m && !m.apagando ? prazoDe(m) : 0
+    if (Date.now() >= prazo) return json({ erro: 'vídeo indisponível' }, 404)
+    const exp = Math.min(Date.now() + LINK_MS, prazo)
     // Falha ao assinar responde com CORS (sem isso o app vê só "falha de rede"); nada interno sai nem vai para log.
     let sig: string
     try {

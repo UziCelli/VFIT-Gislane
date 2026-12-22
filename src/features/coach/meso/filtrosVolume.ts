@@ -50,27 +50,40 @@ export function alvosVolume(m: Meso, f: FiltroVolume) {
   return m.divisao.slice(0, m.frequencia).flat().filter(s => corresponde(s, f))
 }
 
+type PontoVolume = { kg: number | null; estimado: number; sem: number; escalas: string[] }
+const pontos = (b: BlocoHistorico): PontoVolume[] => b.kg.map((kg, i) => ({ kg, estimado: b.estimado?.[i] ?? 0, sem: b.sem?.[i] ?? 0, escalas: b.escalas?.[i] ?? [] }))
+const somar = (lista: PontoVolume[]) => {
+  const kg = lista.flatMap(p => p.kg == null ? [] : [p.kg])
+  return { total: kg.reduce((s, v) => s + v, 0), n: kg.length,
+    estimado: lista.reduce((s, p) => s + p.estimado, 0), sem: lista.reduce((s, p) => s + p.sem, 0),
+    escalas: [...new Set(lista.flatMap(p => p.escalas))].sort().join() }
+}
+// #528: variação só entre períodos sem série de fora e, se há estimativa, nas mesmas escalas.
+const comparaveis = (a: ReturnType<typeof somar>, b: ReturnType<typeof somar>) =>
+  !a.sem && !b.sem && (!(a.estimado || b.estimado) || a.escalas === b.escalas)
+const recortar = (b: BlocoHistorico, de: number, ate: number): BlocoHistorico => ({ ...b, primeira: de + 1, kg: b.kg.slice(de, ate), feito: b.feito.slice(de, ate), prescrito: b.prescrito.slice(de, ate),
+  estimado: b.estimado?.slice(de, ate), sem: b.sem?.slice(de, ate), escalas: b.escalas?.slice(de, ate) })
+
 // A janela termina na última semana com treino do aluno, mesmo quando faltou o grupo filtrado.
 // Sem registro de carga não significa zero. Só comparar janelas de mesma cobertura.
 export function periodosVolume(blocos: BlocoHistorico[], semanas: number, fim: number) {
-  const todos = blocos.flatMap(b => b.kg.map((kg, i) => ({ kg, rotulo: `${b.rotulo} S${i + 1}` })))
+  const todos = blocos.flatMap(b => pontos(b).map((p, i) => ({ ...p, rotulo: `${b.rotulo} S${i + 1}` })))
   const fimJanela = semanas ? fim : todos.length
   const inicio = semanas ? Math.max(0, fim - semanas) : 0
   const resumo = (de: number, ate: number) => {
     const lista = todos.slice(de, ate)
-    const kg = lista.flatMap(p => p.kg == null ? [] : [p.kg])
-    return { total: kg.reduce((s, v) => s + v, 0), n: kg.length, tamanho: lista.length,
+    return { ...somar(lista), tamanho: lista.length,
       periodo: lista.length > 1 ? `${lista[0].rotulo} – ${lista.at(-1)!.rotulo}` : lista[0]?.rotulo ?? '' }
   }
   const atual = resumo(inicio, fimJanela)
   const anterior = resumo(Math.max(0, inicio - semanas), inicio)
-  const pct = semanas && atual.n === semanas && anterior.n === semanas && anterior.total > 0
+  const pct = semanas && atual.n === semanas && anterior.n === semanas && anterior.total > 0 && comparaveis(atual, anterior)
     ? (atual.total / anterior.total - 1) * 100 : null
   let pos = 0
   const grafico = blocos.flatMap(b => {
     const de = Math.max(0, inicio - pos), ate = Math.min(b.kg.length, fimJanela - pos)
     pos += b.kg.length
-    return de >= ate ? [] : [{ ...b, primeira: de + 1, kg: b.kg.slice(de, ate), feito: b.feito.slice(de, ate), prescrito: b.prescrito.slice(de, ate) }]
+    return de >= ate ? [] : [recortar(b, de, ate)]
   })
   return { atual, anterior, pct, grafico }
 }
@@ -96,12 +109,11 @@ export function periodosPersonalizados(planos: PlanoVolume[], registros: Registr
   const resumir = (a: number, b: number) => {
     const regs = selecionar(a, b)
     const blocos = blocosHistorico({ planos, realizado: prepararRealizadoPorSemana(mesos, regs) }, incluir, rascunho)
-    const semanas = blocos.flatMap(bloco => bloco.kg)
-    const valores = semanas.filter((v): v is number => v != null)
-    return { blocos, total: valores.reduce((s, v) => s + v, 0), n: valores.length, tamanho: semanas.length, periodo: `${formatar(a)} – ${formatar(b)}` }
+    const semanas = blocos.flatMap(pontos)
+    return { blocos, ...somar(semanas), tamanho: semanas.length, periodo: `${formatar(a)} – ${formatar(b)}` }
   }
   const atual = resumir(de, ate), anterior = resumir(de - duracao, de - 1)
-  const pct = atual.n && anterior.n && anterior.total > 0 ? (atual.total / anterior.total - 1) * 100 : null
+  const pct = atual.n && anterior.n && anterior.total > 0 && comparaveis(atual, anterior) ? (atual.total / anterior.total - 1) * 100 : null
   // Mostrar somente semanas com registros no intervalo, mantendo semanas intermediárias sem carga.
   const indices = atual.blocos.flatMap(b => b.feito.map(v => v != null))
   const primeiro = indices.indexOf(true), ultimo = indices.lastIndexOf(true)
@@ -109,7 +121,7 @@ export function periodosPersonalizados(planos: PlanoVolume[], registros: Registr
   const grafico = atual.blocos.flatMap(b => {
     const a = Math.max(0, primeiro - pos), z = Math.min(b.kg.length, ultimo + 1 - pos)
     pos += b.kg.length
-    return primeiro < 0 || a >= z ? [] : [{ ...b, primeira: a + 1, kg: b.kg.slice(a, z), feito: b.feito.slice(a, z), prescrito: b.prescrito.slice(a, z) }]
+    return primeiro < 0 || a >= z ? [] : [recortar(b, a, z)]
   })
   return { atual, anterior, pct, grafico }
 }

@@ -20,7 +20,9 @@ export function resumo(meso: Meso, historico?: Meso): Previa {
   return tempoPorSemana(meso).map((tempo, i) => ({ tempo, mov: movimentosSemana(meso, i + 1) }))
 }
 
-export type BlocoHistorico = { rotulo: string; primeira?: number; prescrito: number[]; feito: (number | null)[]; kg: (number | null)[]; atual?: boolean }
+export type BlocoHistorico = { rotulo: string; primeira?: number; prescrito: number[]; feito: (number | null)[]; kg: (number | null)[]; atual?: boolean
+  // #528: `kg` é o total equivalente; estes dizem quanto é estimado, o que ficou de fora e em quais escalas.
+  estimado?: number[]; sem?: number[]; escalas?: string[][] }
 
 export function prepararPlanoVolume({ id, meso }: MesoEvolucao, registros: RegistroEvolucao[]) {
   const plano = comPrescricoesRegistradas(meso, registros)
@@ -60,7 +62,10 @@ export function blocosHistorico({ planos, realizado }: HistoricoVolume, incluir?
       prescrito: semanas.map((linhas, w) => linhas.reduce((s, x) =>
         s + (!incluir || incluir(x.slot, plano, w + 1, x.treino, id) ? x.reps : 0), 0)),
       feito: valores.map(x => x?.reps ?? null),
-      kg: valores.map(x => x && x.kg > 0 ? x.kg : null),
+      kg: valores.map(x => x && x.kg + (x.estimado ?? 0) > 0 ? x.kg + (x.estimado ?? 0) : null),
+      estimado: valores.map(x => x?.estimado ?? 0),
+      sem: valores.map(x => x?.semEquivalencia ?? 0),
+      escalas: valores.map(x => x?.escalas ?? []),
       ...(atual === id && { atual: true }),
     }
   })

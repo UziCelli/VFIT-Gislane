@@ -2,7 +2,7 @@
 // (evolucao.ts, cargas via docsParaRegistros = peso do corpo); relatorios/{mesoId} guarda só o comentário.
 import type { Meso } from '../engine'
 import { diaSP } from './acesso'
-import { historicoExercicios, painelEvolucao, recordesDe, treinosFeitos, type Evolucao, type MesoEvolucao, type RegistroEvolucao } from './evolucao'
+import { cobertura, historicoExercicios, painelEvolucao, recordesDe, treinosFeitos, type Evolucao, type MesoEvolucao, type RegistroEvolucao } from './evolucao'
 import { duracaoTreino } from './resumo'
 import { semanaAtual } from './treino'
 
@@ -16,10 +16,12 @@ export type RelatorioCiclo = {
   previstos: number // até a semana atual (ciclo terminado: todas)
   aderenciaPct: number // 0..100, inteiro
   semanasCompletas: number
-  porSemana: { semana: number; feitos: number; previstos: number; volumeKg: number; movimentos: number; tempoSobTensaoS?: number }[]
+  porSemana: { semana: number; feitos: number; previstos: number; volumeKg: number; volumeEstimadoKg?: number; semEquivalencia?: number; movimentos: number; tempoSobTensaoS?: number }[]
   evolucoes: Evolucao[] // top 5 do ciclo
   recordes: { nome: string; kg: number; semana: number; treino: number }[] // contra todo o histórico do aluno
-  volumeKg: number
+  volumeKg: number // só kg medidos; o total equivalente soma volumeEstimadoKg
+  volumeEstimadoKg?: number
+  semEquivalencia?: number
   movimentos: number
   tempoSobTensaoS?: number
   tempoMedioMin: number | null // realizadoEm − inicioEm; duração acima do teto (duracaoTreino: 3 h, esqueceu de concluir) não conta
@@ -64,6 +66,7 @@ export function relatorioCiclo(mesos: MesoEvolucao[], registros: RegistroEvoluca
         feitos: feitos.filter((f) => f.semana === i + 1).length,
         previstos: meso.frequencia,
         volumeKg: arred(soma(os.map((o) => o.volume ?? 0))),
+        ...cobertura(os),
         movimentos: soma(os.map((o) => o.movimentos)),
         ...(os.some(o => o.tempoSobTensaoS) && {tempoSobTensaoS: soma(os.map((o) => o.tempoSobTensaoS ?? 0))}),
       }
@@ -73,6 +76,7 @@ export function relatorioCiclo(mesos: MesoEvolucao[], registros: RegistroEvoluca
       .filter((o) => o.mesoId === mesoId)
       .map((o) => ({ nome: o.nome, kg: o.cargaMax!, semana: o.semana, treino: o.treino })),
     volumeKg: painel.volumeKg,
+    ...cobertura(doCiclo),
     movimentos: soma(doCiclo.map((o) => o.movimentos)),
     ...(doCiclo.some(o => o.tempoSobTensaoS) && {tempoSobTensaoS: soma(doCiclo.map((o) => o.tempoSobTensaoS ?? 0))}),
     tempoMedioMin: tempos.length ? Math.round(soma(tempos) / tempos.length) : null,

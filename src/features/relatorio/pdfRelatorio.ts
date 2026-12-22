@@ -4,7 +4,8 @@ import { primeiroNome } from '../../lib/contato'
 import type { RelatorioCiclo } from '../../lib/relatorio'
 import { fmt } from '../coach/semana/format'
 import { C, icone } from '../evolucao/cartaoStory'
-import { periodoTexto, volumeTexto } from './cartaoRelatorio'
+import { periodoTexto, volumeTotal } from './cartaoRelatorio'
+import { notaVolume } from '../../lib/evolucao'
 import { criarFolhas, disp, M, MUDO, PW, sans, TEXTO } from './folhasPdf'
 
 export type EntradaPdf = { r: RelatorioCiclo; aluno: string; comentario?: string }
@@ -25,10 +26,13 @@ export async function gerarPdfRelatorio({ r, aluno, comentario }: EntradaPdf): P
   f.y += 20
 
   f.numeros([
-    { valor: volumeTexto(r.volumeKg), rotulo: 'volume total' },
+    { valor: volumeTotal(r), rotulo: 'volume total' },
     { valor: String(r.movimentos), rotulo: 'movimentos' },
     { valor: r.tempoMedioMin == null ? '—' : `${r.tempoMedioMin} min`, rotulo: 'tempo médio' },
   ])
+
+  const nota = notaVolume(r.volumeEstimadoKg, r.semEquivalencia)
+  if (nota) { f.y += 36; f.texto(`Volume: ${nota}`, M, sans(26), MUDO) }
 
   if ((r.tempoSobTensaoS ?? 0) > 0) { f.y += 36; f.texto(`Tempo sob tensão: ${r.tempoSobTensaoS} s`, M, sans(28), TEXTO) }
 
@@ -42,7 +46,7 @@ export async function gerarPdfRelatorio({ r, aluno, comentario }: EntradaPdf): P
       f.y += 20
       f.barra(s.previstos ? s.feitos / s.previstos : 0, C.m500)
       f.y += 38
-      f.texto(`${volumeTexto(s.volumeKg)} · ${s.movimentos} movimentos${(s.tempoSobTensaoS ?? 0) > 0 ? ` · ${s.tempoSobTensaoS} s isometria` : ''}`, M, sans(26), MUDO)
+      f.texto(`${volumeTotal(s)} · ${s.movimentos} movimentos${(s.tempoSobTensaoS ?? 0) > 0 ? ` · ${s.tempoSobTensaoS} s isometria` : ''}`, M, sans(26), MUDO)
       f.y += 10
     }
   }

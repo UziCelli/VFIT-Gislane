@@ -21,6 +21,10 @@ export const dataBr = (iso: string) => iso.split('-').reverse().join('/')
 export const periodoTexto = (r: RelatorioCiclo) => `${dataBr(r.inicio)} a ${dataBr(r.fim)}`
 export const volumeTexto = (kg: number) => (kg >= 1000 ? `${num(kg / 1000)} t` : `${num(kg)} kg`)
 
+// Total equivalente (medido + nível estimado, #528), marcado quando há estimativa ou série de fora.
+export const volumeTotal = (v: { volumeKg: number; volumeEstimadoKg?: number; semEquivalencia?: number }) =>
+  `${v.volumeEstimadoKg ? '≈ ' : ''}${volumeTexto(v.volumeKg + (v.volumeEstimadoKg ?? 0))}${v.semEquivalencia ? ' (parcial)' : ''}`
+
 export const dadosCartaoRelatorio = (r: RelatorioCiclo, nomeAluno: string): DadosRelatorio => {
   const top = r.evolucoes[0]
   return {
@@ -30,7 +34,7 @@ export const dadosCartaoRelatorio = (r: RelatorioCiclo, nomeAluno: string): Dado
     aderenciaPct: r.aderenciaPct,
     feitos: r.feitos,
     previstos: r.previstos,
-    volume: volumeTexto(r.volumeKg),
+    volume: volumeTotal(r),
     recordes: r.recordes.length,
     destaque: top && { nome: top.nome, de: top.de, ate: top.ate, pct: top.pct },
   }

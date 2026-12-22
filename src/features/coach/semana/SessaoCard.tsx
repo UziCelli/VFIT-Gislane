@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { degrauDasSetas, isometrico, metricasSessao, type Cargas, type DicaCarga, type Sessao } from '../../../engine'
+import { degrauDasSetas, isometrico, metricasSessao, repsParaVolume, type Cargas, type DicaCarga, type Meso, type Sessao } from '../../../engine'
 import { registrarCarga, registrarCargaLados, salvarDicaCarga, salvarNota } from '../../../lib/acoes'
 import type { SugestaoDoExercicio } from '../../../lib/sugestaoCarga'
 import SugestaoCarga from './SugestaoCarga'
@@ -16,6 +16,7 @@ import CampoLados, { BotaoLadosDiferentes } from './CampoLados'
 import SeloEstado from './EstadoTreino'
 import type { EstadoTreino } from './resumoSemana'
 import { doisLados, ladosDiferentes, lerCelula, type CelulaLados } from '../../../lib/lados'
+import { volumeDaExecucao } from '../../../lib/evolucao'
 import { dicaAutomatica, type FocoCarga } from '../../../lib/focoCarga'
 import { alvoDaDica, dicaValeParaSlot } from '../../../lib/dicaCarga'
 import { IcLixeira, IcRelogio } from '../../../icones'
@@ -87,6 +88,7 @@ export default function SessaoCard({
   mesoId,
   alunoId,
   notas,
+  meso,
   sessao,
   cargas,
   reps = {},
@@ -109,6 +111,7 @@ export default function SessaoCard({
   mesoId: string
   alunoId: string
   notas: NotasDoc | null // lida uma vez pelo pai (VisaoSemana): evita uma assinatura por cartão
+  meso: Meso // com as prescrições registradas: dá a escala da máquina do dia (#528)
   sessao: Sessao
   cargas: Cargas
   reps?: Cargas
@@ -129,6 +132,13 @@ export default function SessaoCard({
 }) {
   const [edAberto, setEdAberto] = useState<Record<string, boolean>>({}) // "lados diferentes" aberto, por exercício
   const m = metricasSessao(sessao, cargas, reps)
+  const volumes = sessao.exercicios.map((e) => volumeDaExecucao(meso, sessao.semana, sessao.treino, e.slot, repsParaVolume(e.reps, reps[e.slot.slotId]), cargas[e.slot.slotId] ?? [], lados[e.slot.slotId], pc[e.slot.slotId]))
+  const volumeTexto = (vs: typeof volumes) => {
+    const estimado = vs.reduce((s, v) => s + v.estimado, 0)
+    const total = vs.reduce((s, v) => s + (v.medido ?? 0), estimado)
+    const sem = vs.some((v) => v.semEquivalencia > 0)
+    return `${estimado ? '≈ ' : ''}${fmt(total || null)}${sem ? ' (parcial)' : ''}`
+  }
   const pausaPrincipais = sessao.exercicios.find((e) => e.pos <= 2 && e.slot.pausaS == null)?.pausaS // sem pausa própria do slot
   const real = realizado ? duracaoTreino(inicioEm?.toMillis(), realizadoEm?.toMillis()) : null // acima de 3 h: sem tempo falso
   const acima = acimaDoLimite(sessao.tempoMin, limite)
@@ -273,7 +283,7 @@ export default function SessaoCard({
                   <>
                     <Metrica rotulo="Carga média" nome="cargaMedia">{fmt(mex.cargaMedia)}</Metrica>
                     <Separador />
-                    <Metrica rotulo="Volume" nome="volume">{fmt(mex.volume)}</Metrica>
+                    <Metrica rotulo="Volume" nome="volume">{volumeTexto([volumes[i]])}</Metrica>
                   </>
                 )}
               </p>
@@ -288,7 +298,7 @@ export default function SessaoCard({
         <Separador />
         <Metrica rotulo="Carga média" nome="cargaMedia">{fmt(m.cargaMedia)}</Metrica>
         <Separador />
-        <Metrica rotulo="Volume" nome="volume">{fmt(m.volume)}</Metrica>
+        <Metrica rotulo="Volume" nome="volume">{volumeTexto(volumes)}</Metrica>
         {m.tempoSobTensaoS > 0 && (
           <>
             <Separador />

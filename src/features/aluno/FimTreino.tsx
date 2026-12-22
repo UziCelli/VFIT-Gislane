@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { m } from 'motion/react'
 import { confete } from '../../movimento'
 import type { ReactNode } from 'react'
-import { comparacaoToneladas, type resumoTreino } from '../../lib/evolucao'
+import { comparacaoToneladas, notaVolume, type resumoTreino } from '../../lib/evolucao'
 import { fmt } from '../coach/semana/format'
 import Logo from '@marca/Logo'
 import { Botao, cascata, item } from '../../ui'
@@ -58,12 +58,14 @@ export default function FimTreino({
   verTreino: () => void
   checkin?: { uid: string; exercicios: string[]; sessao: SessaoCheckin; slots: Record<string, string>; forcar?: number } // também no presencial: o coach responde pelo aluno (textos em 3ª pessoa, voz.ts)
 }) {
-  const { volumeKg, recordes, subiram } = resumo
+  const { recordes, subiram, volumeEstimadoKg = 0, semEquivalencia = 0 } = resumo
+  const volumeKg = resumo.volumeKg + volumeEstimadoKg // medido + equivalente de nível (#528)
+  const nota = notaVolume(volumeEstimadoKg, semEquivalencia)
   const comp = volumeKg > 0 ? comparacaoToneladas(volumeKg) : null
   const primeiro = nome?.trim().split(/\s+/)[0] ?? ''
   const data = new Date().toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })
   const compTxt = comp ? `≈ ${comp.qtd} ${comp.qtd === 1 ? comp.objeto : comp.plural}` : undefined
-  const volTxt = volumeKg > 0 ? `${fmt(Math.round(volumeKg))} kg` : null
+  const volTxt = volumeKg > 0 ? `${volumeEstimadoKg ? '≈ ' : ''}${fmt(Math.round(volumeKg))} kg${semEquivalencia ? ' (parcial)' : ''}` : null
   const recTxt = recordes.map((r) => `${r.nome}: ${fmt(r.kg)} kg (antes ${fmt(r.antes)})`)
   const subTxt = subiram.map((s) => `${s.nome}: ${fmt(s.antes)} → ${fmt(s.agora)} kg`)
   const [foto, setFoto] = useState<string>()
@@ -149,8 +151,10 @@ export default function FimTreino({
             <p className="text-xs font-bold uppercase tracking-widest text-slate-300">Volume</p>
             <p className="text-5xl font-black tabular-nums">{volTxt}</p>
             {compTxt && <p className="text-sm font-semibold text-marca-300">{compTxt}</p>}
+            {nota && <p className="text-xs text-slate-300">{nota}</p>}
           </m.div>
         )}
+        {volumeKg <= 0 && nota && <p className="text-xs text-slate-300">{nota}</p>}
 
         <Lista titulo={<><IcTrofeu className="inline size-4 align-[-2px]" /> Recordes</>} cor="text-amber-300" itens={recTxt} />
         <Lista titulo={<><IcSubir className="inline size-4 align-[-2px]" /> Subiu a carga</>} cor="text-emerald-300" itens={subTxt} />

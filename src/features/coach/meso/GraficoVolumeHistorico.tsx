@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { notaVolume } from '../../../lib/evolucao'
 import { grupoSeletor, PilulaSeletora, segmento } from '../../../ui'
 import type { BlocoHistorico } from './resumoVolume'
 
@@ -59,7 +60,9 @@ export default function GraficoVolumeHistorico({ blocos, carga = false }: { bloc
   const detalhe = (i: number) => {
     const { bloco, semana } = semanas[i]
     const rot = `${blocos[bloco].rotulo} S${semana}`
-    if (aba === 'kg') return `${rot}: ${kg[i].v == null ? 'sem registro' : `${fmt(kg[i].v!)} kg`}`
+    const b = blocos[bloco], w = semana - (b.primeira ?? 1)
+    const nota = notaVolume(b.estimado?.[w], b.sem?.[w])
+    if (aba === 'kg') return `${rot}: ${kg[i].v == null ? (nota ? 'sem kg' : 'sem registro') : `${b.estimado?.[w] ? '≈ ' : ''}${fmt(kg[i].v!)} kg`}${nota ? ` · ${nota}` : ''}`
     return `${rot}: prescrito ${fmt(prescrito[i].v ?? 0)} · feito ${feito[i].v == null ? '—' : fmt(feito[i].v!)}`
   }
 

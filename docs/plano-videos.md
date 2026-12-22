@@ -25,6 +25,8 @@ Demonstração geral no cartão, envio da execução pelo aluno, orientação fa
 
 Avisos sem nome, link ou miniatura. Tipos novos `video` (coach) e `orientacao` (aluno) ligam/desligam em Conta. `tools/limpeza-lgpd.mjs` lê os `midias` do aluno, manda os ids no `/esquecer` (o Worker apaga esses arquivos e os do índice do aluno) e só depois apaga os documentos.
 
+Chave dos links: fica na instância `__chave`, que assina e confere lá dentro (`CryptoKey` não passa pelo RPC do Worker, #543). Teste no motor real: `tests/workerd/` (Miniflare, roda no `npm test`).
+
 Cancelar x concluir: a instância `Midia` decide. Depois de `completo`, o cancelamento do autor responde 409 e o app termina a confirmação; depois do cancelamento, `concluir` responde 404.
 
 ## Privacidade

@@ -23,7 +23,8 @@ export function resumo(meso: Meso, historico?: Meso): Previa {
 export type BlocoHistorico = { rotulo: string; primeira?: number; prescrito: number[]; feito: (number | null)[]; kg: (number | null)[]; atual?: boolean
   // #528: `kg` é o total equivalente; estes dizem quanto é estimado, o que ficou de fora e em quais escalas.
   estimado?: number[]; sem?: number[]; escalas?: string[][]
-  treinos?: number[]; faltaTreino?: boolean[]; lacunas?: string[][] }
+  treinos?: number[]; faltaTreino?: boolean[]; lacunas?: string[][]
+  aberto?: boolean } // recorte por datas ainda em andamento: os pontos não se ligam
 
 export function prepararPlanoVolume({ id, meso }: MesoEvolucao, registros: RegistroEvolucao[]) {
   const plano = comPrescricoesRegistradas(meso, registros)

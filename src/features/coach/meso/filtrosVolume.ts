@@ -142,7 +142,7 @@ export function periodosPersonalizados(planos: PlanoVolume[], registros: Registr
   const grafico = atual.blocos.flatMap(b => {
     const a = Math.max(0, primeiro - pos), z = Math.min(b.kg.length, ultimo + 1 - pos)
     pos += b.kg.length
-    return primeiro < 0 || a >= z ? [] : [recortar(b, a, z)]
+    return primeiro < 0 || a >= z ? [] : [{ ...recortar(b, a, z), ...(atual.andamento && { aberto: true }) }]
   })
   return { atual, anterior, pct, grafico }
 }

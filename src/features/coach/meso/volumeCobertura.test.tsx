@@ -187,3 +187,33 @@ describe('etapas dos métodos na cobertura', () => {
     expect(comparar([mini(1, 20), mini(2, 25)], m).pct).toBeCloseTo(25)
   })
 })
+
+// Codex P2 na #550: janela por datas ainda aberta não liga pontos no gráfico (o resumo já não comparava).
+describe('gráfico do intervalo em andamento', () => {
+  const regs = [reg(1, [20, 20]), reg(2, [25, 25])] // 02/11 e 09/11, completos
+  const recorte = (hoje: string, m = meso(), r = regs) =>
+    periodosPersonalizados(historico(r, m).planos, r, undefined, undefined, '2026-11-02', '2026-11-15', Date.parse(`${hoje}T00:00Z`) / 86_400_000)!
+  const desenho = (x: ReturnType<typeof recorte>) => renderToStaticMarkup(<GraficoVolumeHistorico blocos={x.grafico} carga />)
+  const d = (html: string) => html.match(/<path d="([^"]*)" fill="none" stroke="var\(--color-marca-400\)"/)![1]
+
+  it.each([['dentro do intervalo', '2026-11-12'], ['fim é hoje', '2026-11-15'], ['fim no futuro', '2026-11-03']])('%s: mantém valores e pontos, sem linha', (_, hoje) => {
+    const aberto = recorte(hoje), html = desenho(aberto)
+    expect(aberto.atual).toMatchObject({ total: 900, parcial: true })
+    expect(aberto.pct).toBeNull()
+    expect(aberto.grafico.flatMap((b) => b.kg)).toEqual([400, 500])
+    expect(d(html)).not.toContain('L')
+    expect(d(html).match(/M/g)).toHaveLength(2)
+    expect(html).toContain('período em andamento')
+  })
+  it('controle: intervalo encerrado liga os mesmos pontos', () => {
+    const fechado = recorte('2026-11-16'), html = desenho(fechado)
+    expect(fechado.atual.parcial).toBe(false)
+    expect(d(html)).toContain('L')
+    expect(html).not.toContain('em andamento')
+  })
+  it('encerrado com drop faltando continua sem linha', () => {
+    const m: Meso = { ...meso(), metodos: [1, 2, 3].map((semana) => ({ ativo: true, semana, treino: 1, exercicio: 1, metodo: 'Dropset', escopo: 'Série específica', serie: 2, etapas: 1 }) as AplicacaoMetodo) }
+    const r = [reg(1, [20, 20, 10], undefined, {}, m), reg(2, [20, 20], undefined, {}, m)]
+    expect(d(desenho(recorte('2026-11-16', m, r)))).not.toContain('L')
+  })
+})

@@ -184,3 +184,29 @@ test('drop: faltar a carga do drop tira % e linha; drop completo compara', async
     await expect(page.getByText('Cobertura parcial ou em andamento', { exact: false })).toHaveCount(nome === 'falta' ? 1 : 0)
   }
 })
+
+test('datas: intervalo aberto (fim = hoje) não liga pontos; encerrado ontem liga', async ({ page }) => {
+  await limparEmuladores()
+  await criarCoach(COACH.nome, COACH.email, COACH.senha)
+  const duas = [10, 10, null, null, null, null]
+  const alunoId = await criarAluno('Ana Sintetica', 'ana.vol-e2e@teste.com', 'senha123')
+  const mesoId = await criarMeso({
+    alunoId, nome: 'Meso Datas', frequencia: 1, semanas: 2, inicio: diaISO(21), pausaS: 60,
+    divisao: { t1: [{ slotId: 'a', nome: 'Supino Reto Barra' }] }, progressao: { principais: { w1: duas, w2: duas }, auxiliares: { w1: duas, w2: duas } },
+  })
+  await criarRegistro(mesoId, alunoId, 1, 1, { realizado: true, realizadoEm: diasAtras(20), cargas: { a: series([20, 20]) } })
+  await criarRegistro(mesoId, alunoId, 2, 1, { realizado: true, realizadoEm: diasAtras(13), cargas: { a: series([25, 25]) } })
+  await entrar(page)
+  await page.goto(`/#/aluno/${alunoId}/evolucao`)
+  await page.getByRole('button', { name: 'Personalizado', exact: true }).click()
+  await page.getByLabel('Data inicial').fill(diaISO(23))
+  const caminho = page.locator('path[stroke="var(--color-marca-400)"]').first()
+  for (const [atras, aberto] of [[0, true], [1, false]] as const) {
+    await page.getByLabel('Data final').fill(diaISO(atras))
+    await expect(page.getByText('900 kg', { exact: true })).toBeVisible()
+    await expect.poll(async () => (await caminho.getAttribute('d'))!.includes('L')).toBe(!aberto)
+    expect((await caminho.getAttribute('d'))!.match(/[ML]/g)).toHaveLength(2) // os dois pontos continuam
+    await expect(page.getByText('período em andamento', { exact: false }).first()).toBeVisible({ visible: aberto })
+    await page.screenshot({ path: `${PRINTS}/volume-datas-${aberto ? 'aberto' : 'fechado'}.png` })
+  }
+})

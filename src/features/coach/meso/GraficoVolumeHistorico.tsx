@@ -42,7 +42,7 @@ export default function GraficoVolumeHistorico({ blocos, carga = false }: { bloc
   const kg: Ponto[] = blocos.flatMap((b, bi) => b.kg.map((v) => ({ v, bloco: bi })))
   const principal = aba === 'reps' ? feito : kg
   // #528: em kg, a linha só liga semanas comparáveis (completas, sem série de fora e na mesma escala).
-  const cobertura = blocos.flatMap(b => b.kg.map((_, w) => ({ parcial: !!(b.faltaTreino?.[w] || b.lacunas?.[w]?.length || b.sem?.[w]), semTreino: !b.treinos?.[w], estimado: b.estimado?.[w] ?? 0, escalas: [...(b.escalas?.[w] ?? [])].sort().join() })))
+  const cobertura = blocos.flatMap(b => b.kg.map((_, w) => ({ parcial: !!(b.aberto || b.faltaTreino?.[w] || b.lacunas?.[w]?.length || b.sem?.[w]), semTreino: !b.treinos?.[w], estimado: b.estimado?.[w] ?? 0, escalas: [...(b.escalas?.[w] ?? [])].sort().join() })))
   const liga = (i: number) => aba === 'reps' || (!!cobertura[i - 1] && [cobertura[i - 1], cobertura[i]].every(c => !c.parcial && !c.semTreino) &&
     (!(cobertura[i].estimado || cobertura[i - 1].estimado) || cobertura[i].escalas === cobertura[i - 1].escalas))
   const todos = [...principal, ...(aba === 'reps' ? prescrito : [])].flatMap((p) => (p.v == null ? [] : [p.v]))
@@ -67,7 +67,7 @@ export default function GraficoVolumeHistorico({ blocos, carga = false }: { bloc
     const b = blocos[bloco], w = semana - (b.primeira ?? 1)
     const nota = notaVolume(b.estimado?.[w], b.sem?.[w], (kg[i].v ?? 0) - (b.estimado?.[w] ?? 0))
     const valor = kg[i].v == null ? (b.sem?.[w] ? '— sem equivalência' : 'sem registro') : `${b.estimado?.[w] ? '≈ ' : ''}${fmt(kg[i].v!)} kg`
-    if (aba === 'kg') return `${rot}: ${valor}${nota ? ` · ${nota}` : ''}${b.faltaTreino?.[w] || b.lacunas?.[w]?.length ? ' · semana parcial ou em andamento' : ''}`
+    if (aba === 'kg') return `${rot}: ${valor}${nota ? ` · ${nota}` : ''}${b.aberto ? ' · período em andamento' : b.faltaTreino?.[w] || b.lacunas?.[w]?.length ? ' · semana parcial ou em andamento' : ''}`
     return `${rot}: prescrito ${fmt(prescrito[i].v ?? 0)} · feito ${feito[i].v == null ? '—' : fmt(feito[i].v!)}`
   }
 
@@ -110,7 +110,7 @@ export default function GraficoVolumeHistorico({ blocos, carga = false }: { bloc
           ))}
         </svg>
       </div>
-      {aba === 'kg' && cobertura.some(c => c.parcial || c.estimado) && <p className="text-xs text-slate-400">≈ inclui nível estimado. Ponto vazado = semana parcial. A linha só liga semanas comparáveis.</p>}
+      {aba === 'kg' && cobertura.some(c => c.parcial || c.estimado) && <p className="text-xs text-slate-400">≈ inclui nível estimado. Ponto vazado = semana parcial ou período em andamento. A linha só liga semanas comparáveis.</p>}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
         <span aria-live="polite" className="min-h-4 text-slate-200">{sel !== null ? detalhe(sel) : 'Toque numa semana para ver os números.'}</span>
         <span className="flex items-center gap-3">

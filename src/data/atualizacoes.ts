@@ -19,6 +19,23 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: 'setas-niveis', // #528: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-23',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Máquina de nível: setas e dica em nível',
+        texto: 'Em máquina de nível, as setas andam de 1 em 1 e param no último nível. A dica e o leitor de tela falam em nível, não em kg.',
+        onde: 'Alunos → abra o aluno → semana do treino → campo de carga.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Setas em máquina de nível',
+        texto: 'Em máquina de nível, as setas andam um nível por vez e param no último.',
+      },
+    ],
+  },
+  {
     id: 'avaliacoes-marcadas-inicio', // #499/#500: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-23',
     notas: [

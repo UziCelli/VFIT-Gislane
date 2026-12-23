@@ -7,6 +7,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'academias-vinculos', // #530: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-23',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Várias academias por aluno',
+        texto: 'Vincule mais de uma academia e escolha a principal, se quiser. Crie filiais também no cadastro do aluno, filtre alunos por academia e arquive as que não usa.',
+        onde: 'Alunos → engrenagem do aluno → Academias. Lista: Alunos → Gerenciar → Academias.',
+      },
+    ],
+  },
+  {
     id: 'avaliacoes-marcadas-inicio', // #499/#500: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-23',
     notas: [

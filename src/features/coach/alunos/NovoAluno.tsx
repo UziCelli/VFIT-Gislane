@@ -1,12 +1,15 @@
 import { m } from 'motion/react'
 import { agil } from '../../../movimento'
 import { useRef, useState } from 'react'
+import { rotuloAcademia, type Academia } from '../../../lib/academias'
 import { criarAlunoComApp, criarAlunoPresencial } from '../../../lib/acoes'
 import { registrarErro } from '../../../lib/log'
 import { hojeMaisDias } from '../../../lib/acesso'
 import { ir } from '../../../rota'
-import { Aviso, Botao, Campo, Cartao, flash, Msg, Pagina, Painel } from '../../../ui'
+import { Aviso, Botao, Campo, campoBase, Cartao, flash, Msg, Pagina, Painel } from '../../../ui'
 import { BotaoVoltar } from '../../../voltar'
+import FormAcademia from '../../catalogo/FormAcademia'
+import { useAcademias } from '../../catalogo/useAcademias'
 
 export default function NovoAluno() {
   const [app, setApp] = useState(true)
@@ -17,6 +20,11 @@ export default function NovoAluno() {
   const [enviando, setEnviando] = useState(false)
 
   const criando = useRef(false)
+  const academias = useAcademias()
+  const [academiaId, setAcademiaId] = useState('')
+  const [criada, setCriada] = useState<Academia | null>(null) // aparece no seletor antes de a lista atualizar
+  const [novaAcademia, setNovaAcademia] = useState(false)
+  const todas = [...academias.lista, ...(criada && !academias.lista.some((x) => x.id === criada.id) ? [criada] : [])]
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault()
@@ -24,7 +32,7 @@ export default function NovoAluno() {
     if (!app) {
       if (criando.current) return
       criando.current = true
-      const { id, gravado } = criarAlunoPresencial({ nome: nome.trim() })
+      const { id, gravado } = criarAlunoPresencial({ nome: nome.trim(), academiaId: academiaId || undefined })
       ir('/aluno/' + id)
       gravado.catch((e) => {
         registrarErro('gravacao', `novo aluno: ${e?.code ?? e}`, e)
@@ -35,7 +43,7 @@ export default function NovoAluno() {
     }
     setEnviando(true)
     try {
-      const uid = await criarAlunoComApp({ nome: nome.trim(), email: email.trim(), pagoAte })
+      const uid = await criarAlunoComApp({ nome: nome.trim(), email: email.trim(), pagoAte, academiaId: academiaId || undefined })
       flash.texto = 'Conta criada. O aluno recebeu um e-mail para criar a senha.'
       ir('/aluno/' + uid)
     } catch (err) {
@@ -67,6 +75,19 @@ export default function NovoAluno() {
               <Campo rotulo="Pago até" type="date" required={app} value={pagoAte} onChange={(e) => setPagoAte(e.target.value)} />
             </div>
           </Painel>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-slate-400">Academia (opcional)</span>
+            <select aria-label="Academia" value={academiaId} onChange={(e) => setAcademiaId(e.target.value)} className={`${campoBase} min-h-11 px-2 outline-none focus:border-marca-500`}>
+              <option value="">Sem academia</option>
+              {todas.filter((x) => !x.arquivada).map((x) => <option key={x.id} value={x.id}>{rotuloAcademia(x)}</option>)}
+            </select>
+          </label>
+          {academias.erro && <p className="text-xs text-red-300">Não foi possível carregar as academias. Dá para cadastrar o aluno sem elas.</p>}
+          {novaAcademia ? (
+            <FormAcademia existentes={todas} confirmado={!academias.carregando && !academias.cache && !academias.erro} onSalvo={(x) => (setCriada(x), setAcademiaId(x.id), setNovaAcademia(false), setErro(''))} onCancelar={() => setNovaAcademia(false)} onErro={setErro} />
+          ) : (
+            <button type="button" onClick={() => setNovaAcademia(true)} className="min-h-11 text-sm font-semibold text-marca-500">+ Nova academia</button>
+          )}
           <Msg>{erro && <Aviso>{erro}</Aviso>}</Msg>
           <Botao tipo="primario" type="submit" className="w-full" disabled={enviando} carregando={enviando}>
             {enviando ? 'Criando…' : 'Cadastrar'}

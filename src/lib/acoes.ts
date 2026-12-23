@@ -25,7 +25,7 @@ import { idAgendamento, mesDe, type Agendamento } from './avaliacaoAgenda'
 import { idDaTroca, idDesmarcacao, type Desmarcacao, type TipoDesmarcacao } from './reposicoes'
 import { idRemarcacao, mesmoHorario, ordenarHorarios, semanaDe, type Horario } from './aulas'
 import { acompanharSeries, chavesDeSeries } from './seriesPendentes'
-import {
+import { arrayRemove, arrayUnion,
   addDoc,
   collection,
   deleteDoc,
@@ -303,6 +303,9 @@ async function criarConta(email: string) {
   }
 }
 
+// Academia escolhida no cadastro: entra como principal (o aluno novo não tem treino para reaplicar).
+const comAcademia = (id?: string) => (id ? { academiaId: id, academiaIds: [id] } : {})
+
 const perfilApp = (nome: string, email: string, pagoAte: string) => ({
   papel: 'aluno',
   status: 'ativo',
@@ -312,18 +315,18 @@ const perfilApp = (nome: string, email: string, pagoAte: string) => ({
 })
 
 // Aluno que usa o app. Devolve o uid.
-export async function criarAlunoComApp(a: { nome: string; email: string; pagoAte: string /* YYYY-MM-DD */ }) {
+export async function criarAlunoComApp(a: { nome: string; email: string; pagoAte: string /* YYYY-MM-DD */; academiaId?: string }) {
   const uid = await criarConta(a.email)
-  await setDoc(doc(db, 'usuarios', uid), { ...perfilApp(a.nome, a.email, a.pagoAte), criadoEm: serverTimestamp() })
+  await setDoc(doc(db, 'usuarios', uid), { ...perfilApp(a.nome, a.email, a.pagoAte), ...comAcademia(a.academiaId), criadoEm: serverTimestamp() })
   await sendPasswordResetEmail(auth, a.email)
   return uid
 }
 
 // Aluno presencial: sem login, o coach anota as cargas. email '' (a lista de alunos busca por e-mail).
 // Funciona offline: o id sai na hora; `gravado` só resolve quando o servidor confirma (como salvarMeso).
-export function criarAlunoPresencial(a: { nome: string }) {
+export function criarAlunoPresencial(a: { nome: string; academiaId?: string }) {
   const ref = doc(collection(db, 'usuarios'))
-  const gravado = setDoc(ref, { papel: 'aluno', status: 'ativo', presencial: true, nome: a.nome, email: '', criadoEm: serverTimestamp() })
+  const gravado = setDoc(ref, { papel: 'aluno', status: 'ativo', presencial: true, nome: a.nome, email: '', ...comAcademia(a.academiaId), criadoEm: serverTimestamp() })
   return { id: ref.id, gravado }
 }
 
@@ -345,10 +348,13 @@ export async function darAcessoAoApp(idPresencial: string, a: { email: string; p
     await updateDoc(antigo, { migradoPara: uid })
   }
   // Nascimento e altura vão junto: as avaliações só guardam a idade, então perder o nascimento seria definitivo.
+  // Academias também: sem elas o aluno perderia os vínculos ao ganhar o app.
   await setDoc(doc(db, 'usuarios', uid), {
     ...perfilApp(p.nome, a.email, a.pagoAte),
     ...(p.nascimento ? { nascimento: p.nascimento } : {}),
     ...(p.alturaCm != null ? { alturaCm: p.alturaCm } : {}),
+    ...(p.academiaId ? { academiaId: p.academiaId } : {}),
+    ...(p.academiaIds?.length ? { academiaIds: p.academiaIds } : {}),
     criadoEm: p.criadoEm ?? serverTimestamp(),
   })
   for (const col of ['mesos', 'registros', 'relatorios', 'notasVolume', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'midias']) {
@@ -1078,6 +1084,13 @@ export async function associarMaquinasDaProposta(mesoId: string): Promise<{ pend
   return { pendentes: r.escolher.length }
 }
 
-// Academia do aluno (null = sem academia). As máquinas dos treinos são aplicadas à parte (salvarMeso).
-export const atribuirAcademia = (uid: string, academiaId: string | null) =>
-  updateDoc(doc(db, 'usuarios', uid), { academiaId: academiaId ?? deleteField() })
+// Vínculos do aluno (#530). `academiaIds` só muda por arrayUnion/arrayRemove: não depende de ter lido a lista, então
+// falha de leitura ou outro aparelho não apagam vínculo. `principal` = a atual do aluno (continua vinculada).
+const ligar = (...ids: (string | undefined)[]) => arrayUnion(...ids.filter((x): x is string => !!x))
+export const vincularAcademia = (uid: string, id: string, principal?: string) =>
+  updateDoc(doc(db, 'usuarios', uid), { academiaIds: ligar(principal, id) })
+export const desvincularAcademia = (uid: string, id: string, principal?: string) =>
+  updateDoc(doc(db, 'usuarios', uid), { academiaIds: arrayRemove(id), ...(principal === id ? { academiaId: deleteField() } : {}) })
+// Principal (null = sem principal, mantendo os vínculos). As máquinas dos treinos são aplicadas à parte (salvarMeso).
+export const definirAcademiaPrincipal = (uid: string, id: string | null, anterior?: string) =>
+  updateDoc(doc(db, 'usuarios', uid), id ? { academiaId: id, academiaIds: ligar(anterior, id) } : { academiaId: deleteField(), ...(anterior ? { academiaIds: ligar(anterior) } : {}) })

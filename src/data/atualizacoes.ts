@@ -7,6 +7,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'reposicao-unica', // #498: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-23',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Repor aula sem duplicar',
+        texto: 'Cada aula agora tem no máximo uma reposição, salva de uma vez e só com internet. Dá para registrar também uma reposição em dia que já passou.',
+        onde: 'Agenda → toque na aula → Repor aula.',
+      },
+    ],
+  },
+  {
     id: 'avaliacoes-marcadas-inicio', // #499/#500: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-23',
     notas: [

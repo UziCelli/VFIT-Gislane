@@ -22,7 +22,8 @@ import {
 import { FirebaseError } from 'firebase/app'
 import { registrarErro } from './log'
 import { idAgendamento, mesDe, type Agendamento } from './avaliacaoAgenda'
-import { idDaTroca, idDesmarcacao, type Desmarcacao, type TipoDesmarcacao } from './reposicoes'
+import { idDaTroca, idDesmarcacao, type Desmarcacao, type TipoDesmarcacao, N_REPOE_COACH_MAX } from './reposicoes'
+import { reporCredito, reporNaOrigem } from './reporAula'
 import { idRemarcacao, mesmoHorario, ordenarHorarios, semanaDe, type Horario } from './aulas'
 import { acompanharSeries, chavesDeSeries } from './seriesPendentes'
 import {
@@ -249,23 +250,20 @@ export function trocarTipoDesmarcacao(antiga: Desmarcacao, tipo: TipoDesmarcacao
   lote.set(doc(db, 'desmarcacoes', novoId), { alunoId: antiga.alunoId, em: Timestamp.fromMillis(antiga.em), tipo, criadaEm: serverTimestamp() })
   return lote.commit()
 }
-// Reposição de UMA desmarcação `repoe`: o id é o da desmarcação. `em` = horário da reposição (ms).
-export async function criarReposicao(alunoId: string, desmarcacaoId: string, em: number, porCoach: boolean) {
-  await setDoc(doc(db, 'reposicoes', desmarcacaoId), { alunoId, em: Timestamp.fromMillis(em), criadaEm: serverTimestamp() })
+// Reposição de UMA desmarcação `repoe` (crédito): o id é o da desmarcação. `em` = horário da reposição (ms).
+export async function criarReposicao(alunoId: string, credito: { id: string; em: number }, em: number, porCoach: boolean) {
+  await reporCredito(db, { alunoId, desmarcacaoId: credito.id, origemEm: credito.em, novoEm: em })
   if (!porCoach) {
     void acrescentarOcupacao(em)
     avisarCoach('reposicao')
   }
 }
-// Coach repõe uma aula que não está desmarcada (perdida, ou desmarcada de boca): grava num lote só a desmarcação `repoe` da aula de
-// origem (`origemEm`, n da faixa do coach, nDoCoach) e a reposição em `novoEm` (qualquer dia e hora). Ou entram as duas, ou nenhuma.
-// Repetir o lote ou usar um n já ocupado é recusado pelas regras (não há update), então não duplica nem sobrescreve. Sem aviso ao aluno.
-export function reporAula(alunoId: string, n: number, origemEm: number, novoEm: number) {
-  const id = idDesmarcacao(alunoId, mesDe(origemEm), n)
-  const lote = writeBatch(db)
-  lote.set(doc(db, 'desmarcacoes', id), { alunoId, em: Timestamp.fromMillis(origemEm), tipo: 'repoe', criadaEm: serverTimestamp() })
-  lote.set(doc(db, 'reposicoes', id), { alunoId, em: Timestamp.fromMillis(novoEm), criadaEm: serverTimestamp() })
-  return lote.commit()
+// Coach repõe uma aula (crédito ou aula passada sem marca) em `novoEm`: desmarcação, reposição e trava juntas, só com o servidor.
+// `n` = primeiro número livre visto na tela (nDoCoach); se outro aparelho o tomou, tenta os seguintes. Sem aviso ao aluno.
+export function reporAula(alunoId: string, n: number, origemEm: number, novoEm: number, creditoId?: string) {
+  const mes = mesDe(origemEm)
+  const ids = creditoId ? [creditoId] : Array.from({ length: N_REPOE_COACH_MAX - n + 1 }, (_, i) => idDesmarcacao(alunoId, mes, n + i))
+  return reporNaOrigem(db, { alunoId, origemEm, novoEm, ids })
 }
 // Aluno (a mais de 24 h) ou coach: cancela a reposição e o crédito volta.
 // `liberarEm`: só o aluno passa (instante da reposição) para liberar o horário em config/ocupacao.
@@ -500,7 +498,7 @@ export async function excluirMeso(mesoId: string) {
 export async function apagarAluno(uid: string) {
   await getDocFromServer(doc(db, 'usuarios', uid)) // offline: erro na hora (senão o pedido ficaria na fila e a tela esperando)
   await setDoc(doc(db, 'exclusoes', uid), { em: serverTimestamp() })
-  for (const col of ['registros', 'relatorios', 'mesos', 'cardios', 'notasVolume', 'feedbacks', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'remarcacoes', 'agendamentosAvaliacao', 'desmarcacoes', 'reposicoes']) {
+  for (const col of ['registros', 'relatorios', 'mesos', 'cardios', 'notasVolume', 'feedbacks', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'remarcacoes', 'agendamentosAvaliacao', 'desmarcacoes', 'reposicoes', 'origensReposicao']) {
     const docs = (await getDocsFromServer(query(collection(db, col), where('alunoId', '==', uid)))).docs
     for (let i = 0; i < docs.length; i += 400) {
       const b = writeBatch(db)

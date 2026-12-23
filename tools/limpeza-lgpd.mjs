@@ -79,6 +79,7 @@ for (const pedido of (await db.collection('exclusoes').get()).docs) {
     ...(await refsDe('agendamentosAvaliacao', 'alunoId', uid)), // avaliações agendadas (fase 5b)
     ...(await refsDe('desmarcacoes', 'alunoId', uid)), // desmarcações e reposições (fase 6)
     ...(await refsDe('reposicoes', 'alunoId', uid)),
+    ...(await refsDe('origensReposicao', 'alunoId', uid)), // trava por aula de origem (#498)
     ...midias, // vídeos privados (#253); os arquivos já saíram no /esquecer do Worker
     ...(await refsDe('usuarios', 'migradoPara', uid)),
     ...(await refsDe('logs', 'uid', uid)),

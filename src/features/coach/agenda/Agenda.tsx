@@ -1,13 +1,14 @@
 import { collection, query, where } from 'firebase/firestore'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Usuario } from '../../../lib/acesso'
-import { apagarAgendamentoAvaliacao, apagarDesmarcacao, cancelarReposicao, cancelarRemarcacao, criarDesmarcacao, criarReposicao, criarRemarcacaoCoach, reporAula, salvarHorariosLivres, trocarTipoDesmarcacao } from '../../../lib/acoes'
+import { apagarAgendamentoAvaliacao, apagarDesmarcacao, cancelarReposicao, cancelarRemarcacao, criarDesmarcacao, criarRemarcacaoCoach, reporAula, salvarHorariosLivres, trocarTipoDesmarcacao } from '../../../lib/acoes'
 import { aulasParaRepor, podeRepor, compromissosNoPeriodo, SEMANAS_PARA_REPOR, foraDaAgenda, gradeDoMes, origem as origemDaAula, porDia, type Compromisso, type DadosAgenda } from '../../../lib/agendaCoach'
 import { anoMesSP, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, horarioDe, instanteNaSemana, LIVRES_MAX, lerPacote, mesmoHorario, nLivreCoach, nomeMes, rotuloAula, segundaSP, semanaDe, sobrepoe, type Horario } from '../../../lib/aulas'
 import { db } from '../../../lib/firebase'
 import { avaliacoesPendentes } from '../../../lib/avaliacao'
 import { docParaMesoSeguro, type MesoSalvo } from '../../../lib/conversores'
 import { useHoje, useLista, useSemInternet, TEXTO_SEM_INTERNET } from '../../../lib/hooks'
+import { OrigemReposta } from '../../../lib/reporAula'
 import { registrarErro } from '../../../lib/log'
 import { reposicoesDoPlano, aulasDoAluno } from '../../../lib/planos'
 import { usePlanos } from '../../../lib/usePlanos'
@@ -358,12 +359,12 @@ export default function Agenda() {
     const proprias = volta.filter((o) => o.tipo === 'aula' && o.alunoId === rAluno).map((o) => ({ inicio: o.inicio, remarcada: false, reposicao: o.reposicao }))
     const cf = Number.isNaN(em) || !rAluno ? null : conflitoNoHorario(em, { aulas: proprias, ags: avaliacoes.dados.filter((v) => v.alunoId === rAluno) }, duracaoAula)
     const outros = [...new Set(volta.filter((o) => o.alunoId !== rAluno && sobrepoe(em, o.inicio, duracaoAula)).map((o) => nomeDe(o.alunoId)))]
-    const pronta = !!rAluno && !!escolha && !Number.isNaN(em) && !passou && !cf && !rSalvando && pronto
+    const pronta = !!rAluno && !!escolha && !Number.isNaN(em) && !cf && !rSalvando && !semInternet && pronto
 
     const salvar = () => {
       if (!escolha || !pronta) return
       const p = (() => {
-        if (escolha.credito) return criarReposicao(rAluno, escolha.credito.id, em, true)
+        if (escolha.credito) return reporAula(rAluno, 1, escolha.credito.em, em, escolha.credito.id)
         const origemEm = Number(escolha.chave)
         const todos = desm.dados.filter((x) => x.alunoId === rAluno)
         const n = nDoCoach(todos, rAluno, mesDe(origemEm), 'repoe')
@@ -376,10 +377,9 @@ export default function Agenda() {
         registrarErro('gravacao', `agenda: ${(e as { code?: string })?.code ?? e}`, e)
         setRSalvando(false)
         const x = e as { message?: string; texto?: string }
-        setRErro(x.message === 'sem-n' ? 'Não há mais número livre para marcar esta aula este mês.' : x.message === 'pacote' && x.texto ? x.texto : GRAVAR)
+        setRErro(e instanceof OrigemReposta ? `Essa aula já tem reposição em ${diaHora(e.em)}. Apague essa reposição antes de marcar outra.` : x.message === 'sem-n' ? 'Não há mais número livre para marcar esta aula este mês.' : x.message === 'pacote' && x.texto ? x.texto : GRAVAR)
       }
       setRErro('')
-      if (semInternet) { p.catch(erro); return fecharRepor() } // sem internet a gravação só termina ao voltar
       setRSalvando(true)
       p.then(fecharRepor).catch(erro)
     }
@@ -415,7 +415,8 @@ export default function Agenda() {
             <input type="time" step={900} className={`${campoBase} min-h-11 px-2`} value={rHora} onChange={(e) => setRHora(e.target.value)} />
           </label>
         </div>
-        {passou && <Aviso>Escolha um horário que ainda não passou.</Aviso>}
+        {passou && <p className="text-sm text-slate-300">Dia que já passou: fica registrada como reposição feita.</p>}
+        {semInternet && <Aviso>Sem internet. A reposição só é salva com conexão.</Aviso>}
         {cf && <Aviso>{textoConflito(cf)}</Aviso>}
         {!cf && outros.length > 0 && <p className="text-sm text-amber-300">Neste horário já tem {outros.join(', ')}.</p>}
         <Botao tipo="primario" className="min-h-11 w-full" disabled={!pronta} carregando={rSalvando} onClick={salvar}>{Number.isNaN(em) ? 'Salvar reposição' : `Salvar ${diaHora(em)}`}</Botao>

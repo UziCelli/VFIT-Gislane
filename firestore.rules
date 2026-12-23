@@ -884,6 +884,8 @@ service cloud.firestore {
         && d.em is timestamp && d.em.seconds() == 0 && d.em.nanos() == 0
         && existsAfter(/databases/$(database)/documents/desmarcacoes/$(id))
         && desm.tipo == 'repoe' && desm.alunoId == d.alunoId
+        // A trava da aula de origem tem de apontar para esta desmarcação: nunca duas reposições da mesma aula.
+        && getAfter(/databases/$(database)/documents/origensReposicao/$(d.alunoId + '_' + string(desm.em.toMillis()))).data.desmarcacaoId == id
         && d.criadaEm == request.time;
     }
     function reposicaoDoAluno(d, id) {
@@ -903,6 +905,27 @@ service cloud.firestore {
         || (signedIn() && reposicaoDoAluno(request.resource.data, id));
       allow delete: if isCoach()
         || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.em > request.time + duration.value(24, 'h'));
+    }
+
+    // origensReposicao/{alunoId}_{ms da aula de origem} = { alunoId, desmarcacaoId }: a trava que torna a reposição única por
+    // aula (o id da desmarcação leva um n, não a aula). Só nasce junto de uma reposição e só muda de dono quando a anterior
+    // não tem mais reposição. App antigo, que não grava a trava, não consegue criar reposição (a desmarcação continua como crédito).
+    function travaValida(d, id) {
+      let desm = getAfter(/databases/$(database)/documents/desmarcacoes/$(d.desmarcacaoId)).data;
+      return d.keys().hasOnly(['alunoId', 'desmarcacaoId']) && d.keys().hasAll(['alunoId', 'desmarcacaoId'])
+        && d.alunoId is string && d.desmarcacaoId is string
+        && existsAfter(/databases/$(database)/documents/reposicoes/$(d.desmarcacaoId))
+        && desm.alunoId == d.alunoId && id == d.alunoId + '_' + string(desm.em.toMillis());
+    }
+    match /origensReposicao/{id} {
+      allow read: if isCoach() || (signedIn() && resource.data.alunoId == request.auth.uid);
+      allow create: if (isCoach() || (signedIn() && request.resource.data.alunoId == request.auth.uid))
+        && travaValida(request.resource.data, id);
+      allow update: if (isCoach() || (signedIn() && request.resource.data.alunoId == request.auth.uid))
+        && travaValida(request.resource.data, id)
+        && (request.resource.data == resource.data
+            || !existsAfter(/databases/$(database)/documents/reposicoes/$(resource.data.desmarcacaoId)));
+      allow delete: if isCoach() && !existsAfter(/databases/$(database)/documents/reposicoes/$(resource.data.desmarcacaoId));
     }
 
     match /maquinas/{id} {

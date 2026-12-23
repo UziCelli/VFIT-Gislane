@@ -87,7 +87,13 @@ export const temVagaNoMes = (desm: Desmarcacao[], uid: string, mes: string, repo
 // Desmarcações `repoe` que ainda não têm reposição marcada (o id da reposição é o da desmarcação), da mais antiga para a mais nova.
 export const semReposicao = (desm: Desmarcacao[], repos: Reposicao[]): Desmarcacao[] => {
   const com = new Set(repos.map((r) => r.id))
-  return desm.filter((d) => d.tipo === 'repoe' && !com.has(d.id)).sort((a, b) => a.em - b.em)
+  const origem = (d: Desmarcacao) => `${d.alunoId}_${d.em}`
+  // Uma aula de origem = um crédito: marcação repetida (outro n) não vira segunda reposição.
+  const vistas = new Set(desm.filter((d) => com.has(d.id)).map(origem))
+  return desm
+    .filter((d) => d.tipo === 'repoe' && !com.has(d.id))
+    .sort((a, b) => a.em - b.em)
+    .filter((d) => !vistas.has(origem(d)) && !!vistas.add(origem(d)))
 }
 // Saldo: quantas reposições o aluno tem para marcar. Não vence e não tem teto (o limite é por mês, na hora de desmarcar).
 export const saldoReposicao = (desm: Desmarcacao[], repos: Reposicao[]) => semReposicao(desm, repos).length

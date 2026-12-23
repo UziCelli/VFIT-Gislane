@@ -431,3 +431,12 @@ describe('mostraCartaoAulas', () => {
     expect(mostraCartaoAulas({ ...base, pacoteFechado: true, nFuturas: 1, nReposFuturas: 1 })).toBe(true)
   })
 })
+
+describe('uma aula de origem, um crédito (#498)', () => {
+  const d = (id: string, em: number, alunoId = 'ana') => ({ id, alunoId, em, tipo: 'repoe' as const })
+  it('marcação repetida com outro n não vira segunda reposição', () => {
+    expect(semReposicao([d('a_1', 10), d('a_2', 10)], []).map((x) => x.id)).toEqual(['a_1'])
+    expect(semReposicao([d('a_1', 10), d('a_2', 10)], [{ id: 'a_2', alunoId: 'ana', em: 99 }])).toEqual([])
+    expect(semReposicao([d('a_1', 10), d('b_1', 10, 'bia')], [])).toHaveLength(2)
+  })
+})

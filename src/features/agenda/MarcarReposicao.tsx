@@ -58,7 +58,7 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, salvar
     }
     setErro('')
     setEnviando(true)
-    criarReposicao(alunoId, alvo.id, t, porCoach)
+    criarReposicao(alunoId, alvo, t, porCoach)
       .then(() => { onSalvou?.({ id: alvo.id, em: t }); onFechar() })
       .catch((e) => {
         registrarErro('gravacao', `reposicao: ${(e as { code?: string })?.code ?? e}`, e)

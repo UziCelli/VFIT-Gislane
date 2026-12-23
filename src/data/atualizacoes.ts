@@ -7,6 +7,23 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'unidades-carga', // #528: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-23',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Carga: nível, lb e limite da máquina',
+        texto: 'Nível fora da escala não é salvo. O número cinza, o recorde e o fim do treino falam em nível. A calculadora respeita o máximo da máquina e a sugestão aparece em lb.',
+        onde: 'Alunos → abra o aluno → semana do treino, presencial ou Evolução.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Máquina de nível sem confusão',
+        texto: 'O número cinza não muda mais o seu nível, e o recorde aparece em nível. Nível que não existe na máquina não é salvo.',
+      },
+    ],
+  },
+  {
     id: 'academias-vinculos', // #530: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-23',
     notas: [

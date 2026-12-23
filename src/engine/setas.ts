@@ -53,6 +53,10 @@ function halter(v: number, dir: 1 | -1): number | null {
 
 export const degrauEmNiveis = (d: Degrau | null | undefined) => d?.tipo === 'maquina' && d.maquina.unidade === 'nivel'
 
+// Número digitado que existe no aparelho de nível: inteiro de 1 ao último (#528). Fora dele, sem limite aqui.
+export const nivelValido = (d: Degrau | null | undefined, v: number) =>
+  d?.tipo !== 'maquina' || d.maquina.unidade !== 'nivel' || (Number.isInteger(v) && v >= 1 && v <= d.maquina.niveis)
+
 // Próxima carga com um toque. `valor` = o que está no campo; vazio começa da `base` (a referência cinza, ex.: semana
 // passada) sem andar, ou, sem base, de um degrau (▲) ou de nada (▼). Fora da grade cai no degrau seguinte na direção.
 // null = não anda (vazio sem base no ▼, ou já no limite).

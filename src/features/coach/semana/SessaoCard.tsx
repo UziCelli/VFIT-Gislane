@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { degrauDasSetas, isometrico, metricasSessao, type Cargas, type DicaCarga, type Sessao } from '../../../engine'
+import { degrauDasSetas, degrauEmNiveis, isometrico, metricasSessao, repsParaVolume, type Cargas, type DicaCarga, type Meso, type Sessao } from '../../../engine'
 import { registrarCarga, registrarCargaLados, salvarDicaCarga, salvarNota } from '../../../lib/acoes'
 import type { SugestaoDoExercicio } from '../../../lib/sugestaoCarga'
 import SugestaoCarga from './SugestaoCarga'
-import { paraUnidade, unidadeNoExercicio, type Unidade } from '../../../lib/unidade'
+import { paraUnidade, rotuloUnidade, unidadeNoExercicio, type Unidade } from '../../../lib/unidade'
 import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../../lib/notas'
 import PilulasExercicio, { LinhaMaquina } from '../../catalogo/PilulasExercicio'
 import { duracaoTreino } from '../../../lib/resumo'
@@ -16,6 +16,8 @@ import CampoLados, { BotaoLadosDiferentes } from './CampoLados'
 import SeloEstado from './EstadoTreino'
 import type { EstadoTreino } from './resumoSemana'
 import { doisLados, ladosDiferentes, lerCelula, type CelulaLados } from '../../../lib/lados'
+import { notaVolume, textoVolume, volumeDaExecucao } from '../../../lib/evolucao'
+import { dicaAutomatica, type FocoCarga } from '../../../lib/focoCarga'
 import { alvoDaDica, dicaValeParaSlot } from '../../../lib/dicaCarga'
 import { IcLixeira, IcRelogio } from '../../../icones'
 
@@ -64,7 +66,7 @@ function Metrica({ rotulo, nome, children }: { rotulo: string; nome: string; chi
 const Separador = () => <span aria-hidden> · </span>
 
 // Carga registrada pelo aluno, só para ler (semana passada, #422). Mesmo tamanho de toque do campo, sem ser campo.
-function CargaLida({ valor, rotulo, unidade }: { valor: string; rotulo: string; unidade: Unidade }) {
+function CargaLida({ valor, rotulo, unidade }: { valor: string; rotulo: string; unidade: string }) {
   return (
     <output data-carga aria-label={`${rotulo}: ${valor === '—' ? 'sem registro' : `${valor} ${unidade}`}`} className="flex min-h-11 items-center justify-center rounded-lg text-sm font-semibold tabular-nums text-slate-100">
       {valor}
@@ -86,6 +88,7 @@ export default function SessaoCard({
   mesoId,
   alunoId,
   notas,
+  meso,
   sessao,
   cargas,
   reps = {},
@@ -100,6 +103,7 @@ export default function SessaoCard({
   maquinaOculta = false,
   soLeitura = false,
   sugestoes,
+  foco = null,
   dicas = {},
   unidade: unidadeTela = 'kg',
 }: {
@@ -107,6 +111,7 @@ export default function SessaoCard({
   mesoId: string
   alunoId: string
   notas: NotasDoc | null // lida uma vez pelo pai (VisaoSemana): evita uma assinatura por cartão
+  meso: Meso // com as prescrições registradas: dá a escala da máquina do dia (#528)
   sessao: Sessao
   cargas: Cargas
   reps?: Cargas
@@ -122,10 +127,20 @@ export default function SessaoCard({
   soLeitura?: boolean // semana passada (#422): carga do aluno só para ler, sem campos nem "Feito"
   // Sugestão de carga por posição do exercício (#425); sem o campo, a sugestão não aparece (semana passada, treino feito).
   sugestoes?: Record<number, SugestaoDoExercicio | null>
+  foco?: FocoCarga | null
   dicas?: Record<string, DicaCarga> // dicas já gravadas deste treino, por slotId
 }) {
   const [edAberto, setEdAberto] = useState<Record<string, boolean>>({}) // "lados diferentes" aberto, por exercício
   const m = metricasSessao(sessao, cargas, reps)
+  const volumes = sessao.exercicios.map((e) => volumeDaExecucao(meso, sessao.semana, sessao.treino, e.slot, repsParaVolume(e.reps, reps[e.slot.slotId]), cargas[e.slot.slotId] ?? [], lados[e.slot.slotId], pc[e.slot.slotId]))
+  const somaVolume = (vs: typeof volumes) => ({ volumeKg: vs.reduce((s, v) => s + (v.medido ?? 0), 0), volumeEstimadoKg: vs.reduce((s, v) => s + v.estimado, 0), semEquivalencia: vs.reduce((s, v) => s + v.semEquivalencia, 0) })
+  const volumeTexto = (vs: typeof volumes) => {
+    const v = somaVolume(vs)
+    if (!v.volumeKg && !v.volumeEstimadoKg) return v.semEquivalencia ? '— sem equivalência' : fmt(null)
+    return textoVolume(v, fmt)
+  }
+  const doTreino = somaVolume(volumes)
+  const notaTreino = notaVolume(doTreino.volumeEstimadoKg, doTreino.semEquivalencia, doTreino.volumeKg)
   const pausaPrincipais = sessao.exercicios.find((e) => e.pos <= 2 && e.slot.pausaS == null)?.pausaS // sem pausa própria do slot
   const real = realizado ? duracaoTreino(inicioEm?.toMillis(), realizadoEm?.toMillis()) : null // acima de 3 h: sem tempo falso
   const acima = acimaDoLimite(sessao.tempoMin, limite)
@@ -176,6 +191,7 @@ export default function SessaoCard({
           const dois = doisLados(e.slot)
           const passo = degrauDasSetas(e.slot, dois) // setinhas ▲▼ (#423)
           const unidade = unidadeNoExercicio(unidadeTela, e.slot) // máquina de nível do pino: sem converter (#473)
+          const nomeUnidade = rotuloUnidade(unidade, degrauEmNiveis(passo))
           const cel = (k: number) => lerCelula(cs[k], lados[id]?.[k], corpo)
           const diferentes = ladosDiferentes(cs.map((_, k) => cel(k)))
           const ed = dois && (edAberto[id] || diferentes)
@@ -193,11 +209,11 @@ export default function SessaoCard({
               <RepsFeitas iso={iso} alvo={e.reps[coluna]} feita={rs[coluna]} />
               <div className="mt-1">
                 {soLeitura ? (
-                  <CargaLida unidade={unidade} valor={dois ? textoLados(cel(coluna), unidade) : kgLido(extra(cs[coluna]), unidade)} rotulo={`${nome}, ${rotulo}, carga registrada`} />
+                  <CargaLida unidade={nomeUnidade} valor={dois ? textoLados(cel(coluna), unidade) : kgLido(extra(cs[coluna]), unidade)} rotulo={`${nome}, ${rotulo}, carga registrada`} />
                 ) : dois ? (
                   <CampoLados className="w-full" unidade={unidade} passo={passo} cel={cel(coluna)} ed={!!ed} placeholder={placeholder} onGravar={gravarLados(coluna)} />
                 ) : (
-                  <LoadInput className="w-full" unidade={unidade} passo={passo} ariaLabel={`${nome}, ${rotulo}, carga em ${unidade}`} valor={extra(cs[coluna])} placeholder={placeholder} onSalvar={gravar(coluna)} />
+                  <LoadInput className="w-full" unidade={unidade} passo={passo} ariaLabel={`${nome}, ${rotulo}, carga em ${nomeUnidade}`} valor={extra(cs[coluna])} placeholder={placeholder} onSalvar={gravar(coluna)} />
                 )}
               </div>
             </div>
@@ -243,6 +259,7 @@ export default function SessaoCard({
                 <SugestaoCarga
                   nome={nome}
                   resultado={sugestoes[e.pos] ?? null}
+                  automatica={maquinaOculta || (pc[id] ?? 0) > 0 ? null : dicaAutomatica(foco, sessao.treino, e)}
                   dica={dicaValeParaSlot(dicas[id], e.slot)}
                   n={e.n}
                   dois={dois}
@@ -269,7 +286,7 @@ export default function SessaoCard({
                   <>
                     <Metrica rotulo="Carga média" nome="cargaMedia">{fmt(mex.cargaMedia)}</Metrica>
                     <Separador />
-                    <Metrica rotulo="Volume" nome="volume">{fmt(mex.volume)}</Metrica>
+                    <Metrica rotulo="Volume" nome="volume">{volumeTexto([volumes[i]])}</Metrica>
                   </>
                 )}
               </p>
@@ -284,7 +301,8 @@ export default function SessaoCard({
         <Separador />
         <Metrica rotulo="Carga média" nome="cargaMedia">{fmt(m.cargaMedia)}</Metrica>
         <Separador />
-        <Metrica rotulo="Volume" nome="volume">{fmt(m.volume)}</Metrica>
+        <Metrica rotulo="Volume" nome="volume">{volumeTexto(volumes)}</Metrica>
+        {notaTreino && <span className="block">Volume: {notaTreino}.</span>}
         {m.tempoSobTensaoS > 0 && (
           <>
             <Separador />

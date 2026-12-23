@@ -9,7 +9,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import {
+import { arrayRemove, arrayUnion,
   collection,
   deleteDoc,
   deleteField,
@@ -2592,6 +2592,27 @@ describe('academias', () => {
     await assertFails(updateDoc(ana, { academiaId: 5 }));
     await assertSucceeds(updateDoc(ana, { academiaId: deleteField() }));
   });
+
+  it('#530: filial e arquivada na academia (tipos conferidos)', async () => {
+    await assertSucceeds(setDoc(acad('coach'), dados({ filial: 'Bairro', arquivada: true })));
+    await assertFails(setDoc(acad('coach'), dados({ filial: '' })));
+    await assertFails(setDoc(acad('coach'), dados({ filial: 'x'.repeat(41) })));
+    await assertFails(setDoc(acad('coach'), dados({ arquivada: 'sim' })));
+  });
+
+  it('#530: academiaIds no perfil: só o coach; lista de ids válidos, pode ficar vazia', async () => {
+    const meu = doc(db('ana'), 'usuarios', 'ana');
+    const ana = doc(db('coach'), 'usuarios', 'ana');
+    await assertFails(updateDoc(meu, { academiaIds: ['a-centro'] }));
+    await assertFails(updateDoc(meu, { academiaIds: arrayUnion('a-centro') }));
+    await assertSucceeds(updateDoc(ana, { academiaIds: arrayUnion('a-centro', 'a-bairro') }));
+    await assertFails(updateDoc(meu, { academiaIds: deleteField() }));
+    await assertSucceeds(updateDoc(meu, { nome: 'Ana Maria' }));
+    for (const ruim of ['a-centro', [''], ['centro'], [5], ['a-ok', 'x'], Array.from({ length: 21 }, (_, i) => `a-${i}`)]) {
+      await assertFails(updateDoc(ana, { academiaIds: ruim }));
+    }
+    await assertSucceeds(updateDoc(ana, { academiaIds: arrayRemove('a-centro', 'a-bairro') })); // fica vazia
+  });
 });
 
 // Demo grátis (fase 1b): config/demo, cadastro 'demo', liberado() do lead e o meso demo.
@@ -3828,4 +3849,21 @@ describe('agenda', () => {
       });
     });
   });
+});
+
+it('notas de volume exigem coach com segundo fator, inclusive para ler', async () => {
+  const ref = doc(db('coach'), 'notasVolume/n');
+  const dados = { alunoId: 'ana', texto: 'Reavaliar', recorte: 'M1 S2', em: serverTimestamp() };
+  await assertSucceeds(setDoc(ref, dados));
+  await assertSucceeds(getDoc(ref));
+  for (const conta of [db('ana'), db('bia'), db(), contexto('coach', SEM_FATOR).firestore() as unknown as Firestore]) {
+    const nota = doc(conta, 'notasVolume/n');
+    await assertFails(getDoc(nota));
+    await assertFails(setDoc(doc(conta, 'notasVolume/outra'), dados));
+    await assertFails(deleteDoc(nota));
+  }
+  await assertFails(setDoc(doc(db('coach'), 'notasVolume/l'), { ...dados, texto: 'a'.repeat(501) }));
+  await assertSucceeds(updateDoc(ref, { alunoId: 'bia' }));
+  await assertFails(updateDoc(ref, { texto: 'outro' }));
+  await assertSucceeds(deleteDoc(ref));
 });

@@ -183,14 +183,15 @@ test('fila com erro: pausa, anamnese e fim do meso continuam acessíveis', async
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
     const page = await ctx.newPage()
     await entrar(page)
-    await expect(page.getByRole('region', { name: /O que fazer agora/ }).getByText('Não foi possível carregar a fila.', { exact: false })).toBeVisible()
-    const pausados = page.locator('section').filter({ has: page.getByRole('heading', { name: /Pausados por saúde/ }) })
-    await expect(pausados.getByRole('link', { name: 'Lia Pausa', exact: true })).toHaveAttribute('href', /lia-pausa\/anamnese$/)
-    await expect(page.getByRole('heading', { name: /^Anamneses/ })).toBeVisible() // sem fila, não são "outras"
-    await expect(page.getByRole('link', { name: /Lia Pausa · nova · Atenção/ })).toBeVisible()
-    const mesos = page.getByRole('region', { name: /Mesos acabando/ })
-    await expect(mesos.getByText('Meso termina em 13 dias')).toBeVisible()
-    await expect(mesos.getByRole('button', { name: 'Montar próximo' })).toBeVisible()
+    // A fila continua com o que não depende das avaliações, avisa que não conferiu tudo e não repete os cartões.
+    const fila = page.getByRole('region', { name: /O que fazer agora/ })
+    await expect(fila.getByText('Não foi possível conferir tudo.', { exact: false })).toBeVisible()
+    await expect(fila.getByRole('listitem').filter({ hasText: 'Lia Pausa' })).toBeVisible()
+    const mel = fila.getByRole('listitem').filter({ hasText: 'Mel Meso' })
+    await expect(mel.getByText('Meso termina em 13 dias')).toBeVisible()
+    await expect(mel.getByRole('button', { name: 'Montar próximo' })).toBeVisible()
+    await expect(fila).not.toContainText('Avaliação ·')
+    await expect(page.getByRole('heading', { name: /Pausados por saúde|^Anamneses|Mesos acabando/ })).toHaveCount(0)
     await print(page, 'fila-erro-390')
     await ctx.close()
   } finally {
@@ -215,7 +216,8 @@ test('ficha: atalhos à vista, ação principal pela modalidade e exclusão reco
   const ctx = await browser.newContext({ viewport: { width: 320, height: 700 }, hasTouch: true, isMobile: true })
   const page = await ctx.newPage()
   await entrar(page)
-  const destaque = async (nome: string) => (await page.getByRole('button', { name: nome, exact: true }).first().getAttribute('class')) ?? ''
+  // O destaque depende dos planos, que chegam depois do cartão: as asserções abaixo repetem até a tela assentar.
+  const botao = (nome: string) => page.getByRole('button', { name: nome, exact: true }).first()
   await page.goto('/#/aluno/ana-mensal')
   await expect(page.getByRole('button', { name: 'Histórico', exact: true })).toBeVisible()
   await expect(page.getByText('CICLO ATUAL', { exact: true })).toBeVisible() // #510: ciclo atual em destaque, com a semana
@@ -224,8 +226,8 @@ test('ficha: atalhos à vista, ação principal pela modalidade e exclusão reco
   await expect(page.getByRole('button', { name: 'Evolução', exact: true })).toHaveCount(0) // saiu do topo: está no cartão
   await expect(page.getByRole('button', { name: 'Ver e editar a semana' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Excluir' })).toHaveCount(0)
-  expect(await destaque('Treino presencial')).toContain('bg-amber-400') // presencial: Treino presencial em destaque
-  expect(await destaque('Editar treino')).not.toMatch(/bg-amber-400|bg-marca-500/) // e o editor fica neutro
+  await expect(botao('Treino presencial')).toHaveClass(/bg-amber-400/) // presencial: Treino presencial em destaque
+  await expect(botao('Editar treino')).not.toHaveClass(/bg-amber-400|bg-marca-500/) // e o editor fica neutro
   await print(page, 'ficha-presencial-320')
   await page.getByRole('button', { name: 'Mais ações' }).last().click()
   await expect(page.getByRole('button', { name: 'Excluir' })).toBeVisible()
@@ -242,8 +244,8 @@ test('ficha: atalhos à vista, ação principal pela modalidade e exclusão reco
   await expect(page).toHaveURL(urlEditor)
   await page.goto('/#/aluno/caio-online')
   await expect(page.getByRole('button', { name: 'Editar treino' })).toBeVisible()
-  expect(await destaque('Editar treino')).toContain('bg-marca-500') // online: o editor é a ação principal
-  expect(await destaque('Treino presencial')).not.toContain('bg-amber-400')
+  await expect(botao('Editar treino')).toHaveClass(/bg-marca-500/) // online: o editor é a ação principal
+  await expect(botao('Treino presencial')).not.toHaveClass(/bg-amber-400/)
   expect(await semRolagemLateral(page)).toBe(true)
   await ctx.close()
 })

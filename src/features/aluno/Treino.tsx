@@ -39,7 +39,8 @@ import { historicoExercicios, recordeAnterior, resumoTreino, type RegistroEvoluc
 import { ehRecorde } from '../../lib/recorde'
 import { cargaAnterior, semanaAtual, type Fonte } from '../../lib/treino'
 import { fonteDe, mesoAnterior } from '../../lib/fonteAnterior'
-import { dicaDe, lerDicasCarga, textoDica } from '../../lib/dicaCarga'
+import { dicaAutomatica, lerFoco } from '../../lib/focoCarga'
+import { dicaDe, kgDaDica, lerDicasCarga, textoDica } from '../../lib/dicaCarga'
 import { calculadoraCabe, referenciaInicial } from '../../lib/calculadoraCarga'
 import { modelosPorExercicio } from '../../lib/rmPessoal'
 import { cargaVolta, comVolta, semanaAbreEm, semanaDeVolta, travado as travadoAgenda } from '../../lib/agenda'
@@ -559,6 +560,7 @@ type PropsCartao = {
   reaberto: boolean // exercício concluído que a pessoa reabriu
   anterior: ReturnType<typeof cargaAnterior>
   semReferenciaMaquina: boolean // #262: há carga anterior, mas em outra máquina ou escala; nesta não há referência
+  dicaAlgoritmo: string
   dicaCoach: string // "Coach sugeriu X kg" (#425); '' = sem dica. Só texto: o campo de carga continua em branco
   unidade: Unidade // #450: kg ou lb da tela neste exercício (aluno: a escolha dele; coach: a chave "Ver cargas em lb")
   corpo: number
@@ -664,7 +666,7 @@ function PartesDaSerie({ partes: p, aberto, alternar, linha }: { partes: PartesS
 // Cartão de um exercício. Só redesenha quando os dados DELE mudam (#237): anotar a carga de um exercício não refaz os
 // outros nove. Tudo que aparece na tela vem por prop (comparada por valor); o que só vale no toque vem de `vivo`.
 const CartaoExercicio = memo(function CartaoExercicio({
-  e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, partesMetodo, colunasCargas, colunasReps, colunasLados, ok, reaberto, anterior, semReferenciaMaquina, dicaCoach, unidade, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
+  e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, partesMetodo, colunasCargas, colunasReps, colunasLados, ok, reaberto, anterior, semReferenciaMaquina, dicaCoach, dicaAlgoritmo, unidade, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
   meso, mesoId, uid, semana, treino, som, contagem, rodando, isoAtivo, isoRodando, notaTexto, notaEm, notaOutras, fisio, rir, dropsAbertos, pesoKg, demo, videos, vivo,
 }: PropsCartao) {
   const t = useTextosVoz()
@@ -793,7 +795,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
           )}
           <MecanicaMetodos itens={mecanicas} />
         </div>}
-        {/* Linha de ações (#443): descanso à esquerda, em destaque; à direita, só ícones: dor (âmbar), calcular carga
+        {/* Linha de ações (#443): descanso à esquerda, em destaque; à direita, só ícones: dor (âmbar), calcular carga só no presencial
             (cor da marca), som do cronômetro e, no presencial, editar. Quebra a linha em tela estreita, sem sobrepor. */}
         <div className="flex flex-wrap items-center gap-1.5" data-treino-controles>
           {botoesDescanso}
@@ -801,7 +803,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
             <RelatarDor icone uid={uid} exercicio={e.slot.nome.trim()} sessao={{ mesoId, semana, treino }} slots={{ [e.slot.nome.trim()]: e.slot.slotId }} />
             {/* Calculadora de carga (#426, v2 #445): abre com a carga já anotada hoje. "Usar essa carga" preenche a
                 próxima série sem carga e sem OK, pelo mesmo caminho do campo; sem série livre (ou travado), não aparece. */}
-            {calculadoraCabe(e.slot, { isometrico: iso, corpo }) && (() => {
+            {coach && calculadoraCabe(e.slot, { isometrico: iso, corpo }) && (() => {
               const cargasEsq = dois ? colunasCargas.map((_, k) => celula(k).esq ?? null) : colunasCargas
               const ref = referenciaInicial(cargasEsq, colunasReps, e.reps, e.n)
               const livre = travado ? undefined : Array.from({ length: e.n }, (_, k) => k).find((k) => colunasCargas[k] == null && ok[k] !== true) // pelo total: série antiga sem divisão de lados já tem carga
@@ -811,7 +813,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 else registrarCarga(mesoId, uid, semana, treino, e.slot.slotId, livre, Math.round((kg + corpo) * 100) / 100)
                 vivo.current.aoGravar(e.slot.nome, Math.round(((dois ? 2 * kg : kg) + corpo) * 100) / 100, e.slot.slotId)
               }
-              return <BotaoCalculadora slot={e.slot} doisLados={dois} unidade={unidade} kgInicial={paraUnidadeOuNulo(ref.kg, unidade)} repsInicial={ref.reps} repsAlvo={e.reps[livre ?? 0] ?? null} aoUsar={aoUsar} onboarding={!coach} />
+              return <BotaoCalculadora slot={e.slot} doisLados={dois} unidade={unidade} kgInicial={paraUnidadeOuNulo(ref.kg, unidade)} repsInicial={ref.reps} repsAlvo={e.reps[livre ?? 0] ?? null} aoUsar={aoUsar} />
             })()}
             <Botao aria-label="Som do cronômetro" className="min-w-11" onClick={() => descanso().alternarSom()}>
               {som ? <IcSino className="size-5" /> : <IcSinoMudo className="size-5" />}
@@ -835,6 +837,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
         </button>
       ))}
       {/* Dica do coach (#425): só texto. A carga é do aluno: nada preenche o campo nem grava por ele. */}
+      {!dicaCoach && dicaAlgoritmo && <p data-dica-algoritmo className="mb-2 text-sm font-semibold text-marca-300">Algoritmo sugeriu {dicaAlgoritmo}</p>}
       {dicaCoach && <p data-dica-coach className="mb-2 text-sm font-semibold text-marca-300">{dicaCoach}</p>}
       {semReferenciaMaquina && <p data-sem-referencia className="mb-2 text-xs text-slate-400">Sem referência nesta máquina</p>}
       {anterior && (anterior.estimada || anterior.origem.anterior || anterior.origem.treino !== treino) && <p className="mb-2 text-xs text-slate-400">Cargas em cinza: {anterior.estimada ? 'ajustadas às repetições de hoje, a partir do' : 'última vez no'} Treino {anterior.origem.treino} · {anterior.origem.anterior ? `ciclo anterior (semana ${anterior.origem.semana})` : anterior.origem.semana === semana ? 'esta semana' : `semana ${anterior.origem.semana}`}</p>}
@@ -1116,7 +1119,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   useEffect(() => { lembrarSemana(uid, mesoId, semana) }, [uid, mesoId, semana])
   const [pcLocal, setPcLocal] = useState<Record<string, number>>({}) // vale até o Firestore confirmar
   const { dados: perfil } = useDoc<Usuario>(doc(db, 'usuarios', uid))
-  // Mesma tela e mesmas funções para aluno e coach (presencial); só a voz muda (ver voz.ts).
+  // Tela compartilhada com o presencial (ver voz.ts). A calculadora fica só com o coach.
   const nomeAluno = perfil?.nome ?? ''
   const voz = useMemo<Voz>(() => ({ coach: !!coach, nome: nomeAluno }), [coach, nomeAluno])
   const t = textosVoz(voz)
@@ -1256,6 +1259,9 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const rs = repsFeitas[chave] ?? {}
   const docAtual = docsRegistros.find((r) => r.semana === semana && r.treino === treino)
   const maquinaOculta = maquinaDesconhecida(meso, semana, treino, docAtual)
+  const ciclo = semanaAtual(meso, hoje)
+  const foco = volta || maquinaOculta || docAtual?.realizado || ciclo.estado === 'depois' || semana < ciclo.semana
+    ? null : lerFoco(dados.focosCarga, semana)
   const pcs = lerPc(docAtual?.pc)
   const cargasCruas = docParaCargas(docAtual?.cargas) // o que está gravado de fato (para decidir o que gravar)
   const okDia = docParaOk(docAtual?.ok) // séries confirmadas hoje (#370)
@@ -1481,6 +1487,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
           const slot = e.slot.slotId
           const nome = e.slot.nome.trim()
           const { auto, corpo } = estadoCorpo(e)
+          const manual = dicaDe(dicas, semana, treino, e.slot)
+          const automatica = manual || corpo > 0 ? null : dicaAutomatica(foco, treino, e)
           const isoAqui = lerChaveIsometria(descanso.slot, sessaoCrono)
           const isoCol = isoAqui?.slotId === slot ? isoAqui.coluna : null
           return (
@@ -1501,7 +1509,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               colunasLados={ladosFeitos[chave]?.[slot] ?? SEM}
               ok={okDia[slot] ?? SEM_OK}
               reaberto={!!reabertos[chaveReaberto(slot)]}
-              dicaCoach={((d) => (d ? textoDica(d, doisLados(e.slot), unidadeDe(e.slot)) : ''))(dicaDe(dicas, semana, treino, e.slot))}
+              dicaCoach={manual ? textoDica(manual, doisLados(e.slot), unidadeDe(e.slot), emNivelDoPino(e.slot)) : ''}
+              dicaAlgoritmo={automatica ? kgDaDica(automatica.kg, automatica.doisLados, unidadeDe(e.slot)) : ''}
               unidade={unidadeDe(e.slot)}
               anterior={cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, estimarRm ? repsFeitas : undefined, { anterior: estimarRm ? fonteAnterior : null, modelos: estimarRm ? modelosRm : null })} // só o extra, com o corpo do registro de origem
               semReferenciaMaquina={!!aparelhoDeHoje(meso, semana, treino, e.slot) && !cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, undefined, { anterior: estimarRm ? fonteAnterior : null }) && !!cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, undefined, { anterior: estimarRm ? fonteAnterior : null, qualquerMaquina: true })}

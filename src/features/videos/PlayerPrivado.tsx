@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { IcSom } from '../../icones'
-import { linkVideo } from '../../lib/envioVideo'
+import { ErroLinkVideo, linkVideo } from '../../lib/envioVideo'
 import { marcasNoTempo, momentosMarcados, type Marca } from '../../lib/midias'
+import { Botao } from '../../ui'
 
 // Área do quadro dentro do <video> (object-contain deixa faixas pretas): as marcas usam coordenadas 0..1 do quadro.
 export function areaDoQuadro(v: HTMLVideoElement) {
@@ -80,35 +81,61 @@ export function useCamada(v: RefObject<HTMLVideoElement | null>, c: RefObject<HT
   }, [v, c, marcas, src, extra])
 }
 
-// Vídeo privado: pede o link curto ao Worker só quando monta (o cartão só monta ao tocar). `somAviso` = orientação
-// falada: mostra "Ligue o som". Com marcas, desenha por cima e oferece os momentos marcados.
-export default function PlayerPrivado({ id, titulo, somAviso, marcas = [] }: { id: string; titulo: string; somAviso?: boolean; marcas?: Marca[] }) {
-  const [url, setUrl] = useState('')
-  const [erro, setErro] = useState('')
+const avisos = {
+  link: 'Não deu para abrir o vídeo.',
+  reproducao: 'Não deu para reproduzir o vídeo.',
+  indisponivel: 'Vídeo indisponível. Pode ter expirado ou ainda estar chegando.',
+  'sem-permissao': 'Você não tem permissão para ver este vídeo.',
+}
+
+type PlayerProps = { id: string; titulo: string; somAviso?: boolean; marcas?: Marca[] }
+type EstadoPlayer = { fase: 'carregando' } | { fase: 'video'; url: string } | { fase: 'erro'; motivo: keyof typeof avisos }
+
+// Ao trocar de orientação, não reutilize o endereço nem o estado do vídeo anterior.
+export default function PlayerPrivado(props: PlayerProps) {
+  return <Player key={props.id} {...props} />
+}
+
+// Pede um novo link autorizado ao abrir e a cada nova tentativa.
+function Player({ id, titulo, somAviso, marcas = [] }: PlayerProps) {
+  const [estado, setEstado] = useState<EstadoPlayer>({ fase: 'carregando' })
+  const [tentativa, setTentativa] = useState(0)
+  const url = estado.fase === 'video' ? estado.url : ''
   const v = useRef<HTMLVideoElement>(null)
   const c = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     let vivo = true
-    linkVideo(id).then((u) => vivo && setUrl(u)).catch((e) => vivo && setErro(e instanceof Error ? e.message : 'Não deu para abrir o vídeo.'))
+    linkVideo(id)
+      .then((url) => vivo && setEstado({ fase: 'video', url }))
+      .catch((e: unknown) => vivo && setEstado({ fase: 'erro', motivo: e instanceof ErroLinkVideo ? e.motivo : 'link' }))
     return () => {
       vivo = false
     }
-  }, [id])
+  }, [id, tentativa])
   useCamada(v, c, marcas, url)
+  const tentarDeNovo = () => {
+    setEstado({ fase: 'carregando' })
+    setTentativa((n) => n + 1)
+  }
   const momentos = momentosMarcados(marcas)
   const ir = (t: number) => {
     if (!v.current) return
     v.current.pause()
     v.current.currentTime = t
   }
-  if (erro) return <p role="alert" className="text-sm text-amber-200">{erro}</p>
   return (
     <div className="space-y-2">
       {somAviso && <p className="flex items-center gap-1.5 text-sm font-semibold text-amber-200" data-ligue-som><IcSom className="size-5" /> Ligue o som</p>}
       <div className="relative overflow-hidden rounded-xl bg-black">
-        {!url && <p className="grid aspect-video place-items-center text-sm text-slate-400">Carregando vídeo…</p>}
-        {url && <video ref={v} src={url} title={titulo} controls playsInline preload="metadata" className="max-h-[60vh] w-full object-contain" />}
-        {marcas.length > 0 && <canvas ref={c} aria-hidden className="pointer-events-none absolute inset-0 size-full" />}
+        {estado.fase === 'carregando' && <p role="status" className="grid aspect-video place-items-center text-sm text-slate-400">Carregando vídeo…</p>}
+        {estado.fase === 'erro' && (
+          <div className="flex flex-wrap items-center gap-2 p-3">
+            <p role="alert" className="text-sm text-amber-200">{avisos[estado.motivo]}</p>
+            {estado.motivo !== 'sem-permissao' && <Botao type="button" onClick={tentarDeNovo}>Tentar de novo</Botao>}
+          </div>
+        )}
+        {url && <video ref={v} src={url} title={titulo} controls playsInline preload="metadata" onError={() => setEstado({ fase: 'erro', motivo: 'reproducao' })} className="max-h-[60vh] w-full object-contain" />}
+        {url && marcas.length > 0 && <canvas ref={c} aria-hidden className="pointer-events-none absolute inset-0 size-full" />}
       </div>
       {momentos.length > 0 && url && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">

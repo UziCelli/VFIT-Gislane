@@ -6,7 +6,7 @@
 import { degrauDasSetas, isometrico, prescreverSessao, proximaCarga, repsEfetivas, sugerirCarga, type Meso, type SerieUltima, type Sessao, type SugestaoCarga } from '../engine'
 import { somaRecuperacao, type Checkin } from './checkin'
 import { doisLados, lerCelula } from './lados'
-import { APARELHO_NAO_CONFIRMADO, maquinaUsada } from './maquinas'
+import { APARELHO_NAO_CONFIRMADO, chaveMaquina, maquinaUsada } from './maquinas'
 import { corpoEhCarga } from './pesoCorporal'
 import { mesmoExercicio, type Fonte, type Origem } from './treino'
 
@@ -50,7 +50,7 @@ function sessaoDe(meso: Meso, semana: number, treino: number): Sessao | null {
 // outro treino (mais recente primeiro), depois o meso anterior. Reps vazias valem as prescritas (repsEfetivas).
 // null quando a sugestão não se aplica: isometria, polimento, drops (a carga do drop sai da série), peso do corpo
 // (no exercício ou no registro de origem) ou sem treino anotado.
-export function ultimoTreinoDoExercicio(atual: Fonte, semana: number, treino: number, pos: number, anterior?: Fonte | null): UltimoTreino | null {
+export function ultimoTreinoDoExercicio(atual: Fonte, semana: number, treino: number, pos: number, anterior?: Fonte | null, foco = false): UltimoTreino | null {
   const hoje = sessaoDe(atual.meso, semana, treino)?.exercicios[pos - 1]
   const alvo = hoje?.slot
   if (!hoje || !alvo || isometrico(alvo) || hoje.polimento != null || hoje.drops.length > 0 || corpoEhCarga(alvo.nome)) return null
@@ -86,10 +86,17 @@ export function ultimoTreinoDoExercicio(atual: Fonte, semana: number, treino: nu
       } else lacuna = true
     }
     if (!series.length) return null
+    // Foco automático exige séries completas e comparáveis. Uma meta maior reduz a folga.
+    if (foco) {
+      if (e.n !== hoje.n || series.length !== e.n || e.drops.length || doisLados(e.slot) !== dois || isometrico(e.slot)) return 'lacuna'
+      for (const [i, s] of series.entries()) s.alvo = Math.max(s.alvo, hoje.reps[i])
+    }
     const u = maquinaUsada(f.meso, w, t, id)
     // Treino antigo sem cópia: só "sem máquina" se o plano também não tinha (mesma regra de aparelhoDoTreino, #395).
     const antes = u === 'legado' ? (e.slot.maquina ? APARELHO_NAO_CONFIRMADO : null) : (u.maquina?.ref ?? null)
-    return { series, outraMaquina: antes !== (alvo.maquina?.ref ?? null), origem: { semana: w, treino: t, ...(doAnterior && { anterior: true as const }) } }
+    const outraMaquina = antes !== (alvo.maquina?.ref ?? null)
+      || (foco && u !== 'legado' && !!u.maquina && !!alvo.maquina && chaveMaquina(u.maquina) !== chaveMaquina(alvo.maquina))
+    return { series, outraMaquina, origem: { semana: w, treino: t, ...(doAnterior && { anterior: true as const }) } }
   }
   const fontes: [Fonte, boolean][] = [[atual, false]]
   if (anterior) fontes.push([anterior, true])
@@ -125,8 +132,9 @@ export function sugestaoDoExercicio(a: {
   pos: number
   checkins: readonly Checkin[]
   anterior?: { mesoId: string; fonte: Fonte } | null
+  foco?: boolean
 }): SugestaoDoExercicio | null {
-  const ultimo = ultimoTreinoDoExercicio(a.atual, a.semana, a.treino, a.pos, a.anterior?.fonte)
+  const ultimo = ultimoTreinoDoExercicio(a.atual, a.semana, a.treino, a.pos, a.anterior?.fonte, a.foco)
   const slot = sessaoDe(a.atual.meso, a.semana, a.treino)?.exercicios[a.pos - 1]?.slot
   if (!ultimo || !slot) return null
   const dois = doisLados(slot)

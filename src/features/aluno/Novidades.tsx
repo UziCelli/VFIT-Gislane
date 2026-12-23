@@ -1,14 +1,12 @@
 import { useState } from 'react'
 import { m } from 'motion/react'
-import { IcBalao, IcCalculadora, IcCamera, IcCheck, IcRaio, IcRelogio, IcTrofeu, IcEstrela, IcNuvem, IcHaltere, type Icone } from '../../icones'
+import { IcBalao, IcCamera, IcCheck, IcRaio, IcRelogio, IcTrofeu, IcEstrela, IcNuvem, IcHaltere, type Icone } from '../../icones'
 import Onboarding, { marcarVisto, naoVisto, Palco, type Passo, type Pratica } from '../onboarding/Onboarding'
 import { CHAVE_ONBOARDING_BETA } from '../report/OnboardingReport'
 import { VIDEOS_PRIVADOS } from '../../lib/midias'
-import { estimarParaReps } from '../../lib/calculadoraCarga'
-import { anilhasPorLado } from '../../engine/anilhas'
 import { mexe, sobe } from '../../ui'
 
-// Novidades da publicação de 16/12/2026 (calculadora v2, kg/lb, vídeos de execução) para quem já usa o app.
+// Novidades da publicação de 16/12/2026 (kg/lb, vídeos de execução) para quem já usa o app.
 // Abre 1x por aparelho, depois do aceite da Política (o aceite trava o app antes). Quando abre sozinho não dá para pular;
 // reaberto em Conta → Novidades do app, pode fechar. A prévia de 2027 (#352) vem depois deste tour.
 // Na próxima leva de novidades: troque os passos e a CHAVE (ex.: 'forca-novidades-2027-01').
@@ -40,15 +38,14 @@ const MELHORIAS: { Icone: Icone; titulo: string; texto?: string }[] = [
 const abertura = (nome: string): Passo => ({
   rotulo: nome ? `Oi, ${nome}!` : 'Novidades da semana',
   titulo: 'Seu app ficou melhor',
-  texto: 'Em menos de 1 minuto você conhece e testa o que mudou. Em 3 telas, você aprende tocando.',
+  texto: 'Em menos de 1 minuto você conhece e testa o que mudou. Em 2 telas, você aprende tocando.',
   ilustracao: (
     <Palco>
       <div className="grid grid-cols-2 gap-2">
         <Chip n={0} Icone={IcBalao} texto="Selo Beta" />
         <Chip n={1} Icone={IcHaltere} texto="Setinhas da carga" />
-        <Chip n={2} Icone={IcCalculadora} texto="Calcular carga" />
-        {VIDEOS_PRIVADOS && <Chip n={3} Icone={IcCamera} texto="Vídeos" />}
-        <Chip n={4} texto={`+ ${MELHORIAS.length} melhorias`} />
+        {VIDEOS_PRIVADOS && <Chip n={2} Icone={IcCamera} texto="Vídeos" />}
+        <Chip n={3} texto={`+ ${MELHORIAS.length} melhorias`} />
       </div>
     </Palco>
   ),
@@ -149,67 +146,6 @@ const setinhas: Passo = {
   pratica: AVISO,
 }
 
-// Prática 3: a calculadora. Os números saem das mesmas contas da calculadora de verdade (40 kg × 9 reps → 12 reps, barra de 20 kg).
-const fmtKg = (kg: number) => kg.toLocaleString('pt-BR')
-const est = estimarParaReps(40, 9, 12, { tipo: 'fixo', kg: 2.5 })
-const KG_12 = est.tipo === 'ok' ? est.kg : 37.5
-const ANILHAS = anilhasPorLado(KG_12, 20)?.porLado ?? [5, 2.5, 1.25]
-function TesteCalculadora({ feito, pronto }: Pratica) {
-  const [aberta, setAberta] = useState(pronto)
-  const [usou, setUsou] = useState(pronto)
-  return (
-    <Palco>
-      <div className="space-y-2.5 text-left">
-        <div className="flex items-center gap-2">
-          <p className="flex-1 text-sm font-bold text-white">Supino Reto</p>
-          {/* Ícone parado (alvo firme); quem pisca é o anel em volta, até abrir. */}
-          <div className="relative">
-            {!aberta && (
-              <m.span
-                aria-hidden
-                animate={{ opacity: [0.9, 0.2, 0.9], scale: [1, 1.15, 1] }}
-                transition={{ duration: 1.2, repeat: Infinity }}
-                className="pointer-events-none absolute -inset-1 rounded-2xl ring-2 ring-sky-300"
-              />
-            )}
-            <button
-              type="button"
-              aria-label="Calcular carga"
-              onClick={() => setAberta(true)}
-              className="relative grid size-9 place-items-center rounded-xl bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/50"
-            >
-              <IcCalculadora className="size-5" />
-            </button>
-          </div>
-        </div>
-        <p className="text-xs text-slate-400">Hoje: 40 kg × 9 reps</p>
-        {!aberta && <p className="text-right text-xs font-semibold text-amber-300">↑ Toque no ícone azul ao lado do nome</p>}
-        {aberta && (
-          <m.div initial={{ opacity: 0, ...mexe('translateY(8px)') }} animate={sobe} className="space-y-2 rounded-xl bg-slate-800/80 p-3">
-            <p className="text-sm text-white">Para 12 reps ≈ <b className="font-display text-lg">{fmtKg(KG_12)} kg</b></p>
-            <p className="text-xs text-slate-300">Anilhas por lado <b className="text-white">{ANILHAS.map(fmtKg).join(' + ')}</b></p>
-            {usou ? (
-              <p role="status" className="rounded-lg bg-emerald-500/20 py-1.5 text-center text-sm font-semibold text-emerald-200">Funcionou!</p>
-            ) : (
-              <button type="button" onClick={() => { setUsou(true); feito() }} className="w-full rounded-lg bg-marca-600 py-2 text-sm font-semibold text-white">
-                Usar essa carga
-              </button>
-            )}
-          </m.div>
-        )}
-      </div>
-    </Palco>
-  )
-}
-
-const calculadora: Passo = {
-  rotulo: 'Na dúvida do peso?',
-  titulo: 'Calcular carga',
-  texto: 'É o ícone azul ao lado do nome do exercício. Estima o peso para outras reps e mostra as anilhas por lado.',
-  ilustracao: (p) => <TesteCalculadora {...p} />,
-  pratica: AVISO,
-}
-
 // Não é prática: gravar de verdade abriria a câmera e o aceite no meio do tour. Só mostra onde fica e quem vê.
 const videos: Passo = {
   rotulo: 'No exercício',
@@ -268,7 +204,7 @@ const outras: Passo = {
   ),
 }
 
-export const passosNovidades = (nome: string): Passo[] => [abertura(nome), beta, setinhas, calculadora, ...(VIDEOS_PRIVADOS ? [videos] : []), outras]
+export const passosNovidades = (nome: string): Passo[] => [abertura(nome), beta, setinhas, ...(VIDEOS_PRIVADOS ? [videos] : []), outras]
 
 export default function Novidades({ nome, sozinho, fechar }: { nome: string; sozinho: boolean; fechar: () => void }) {
   const primeiro = nome.trim().split(' ')[0]

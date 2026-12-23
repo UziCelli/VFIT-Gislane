@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aulasParaRepor, compromissosNoPeriodo, foraDaAgenda, gradeDoMes, lerAtualizadoEm, origem, outroMes, porDia, type DadosAgenda } from './agendaCoach'
+import { podeRepor, SEMANAS_PARA_REPOR, type Compromisso, aulasParaRepor, compromissosNoPeriodo, foraDaAgenda, gradeDoMes, lerAtualizadoEm, origem, outroMes, porDia, type DadosAgenda } from './agendaCoach'
 import type { Horario, Remarcacao } from './aulas'
 import type { PlanoComId } from './planos'
 
@@ -157,5 +157,19 @@ describe('aulasParaRepor', () => {
     const rem: Remarcacao = { id: 'ana_2026-12-14_5', alunoId: 'ana', deEm: sp('2026-12-15 18:00'), paraEm: sp('2026-12-16 07:00'), semana: '2026-12-14' }
     const r = aulasParaRepor(dados({ remarcacoes: [rem] }), 'ana', agora, 1)
     expect(r.map((c) => [c.inicio, origem(c)])).toEqual([[sp('2026-12-16 07:00'), sp('2026-12-15 18:00')]])
+  })
+})
+
+describe('podeRepor (chip "Repor?")', () => {
+  const agora = Date.parse('2026-12-22T12:00:00-03:00')
+  const aula = (extra: Partial<Compromisso> = {}): Compromisso => ({ tipo: 'aula', alunoId: 'ana', inicio: agora - 3600_000, remarcada: false, riscada: false, juntoCom: [], mesmoHorarioQue: [], ...extra })
+  it('só aula passada, sem marca e dentro das últimas semanas', () => {
+    expect(podeRepor(aula(), agora)).toBe(true)
+    expect(podeRepor(aula({ inicio: agora + 3600_000 }), agora)).toBe(false)
+    expect(podeRepor(aula({ inicio: agora - (SEMANAS_PARA_REPOR * 7 + 1) * 24 * 3600_000 }), agora)).toBe(false)
+    expect(podeRepor(aula({ reposicao: true }), agora)).toBe(false)
+    expect(podeRepor(aula({ riscada: true }), agora)).toBe(false)
+    expect(podeRepor(aula({ falta: true, desm: { id: 'x', alunoId: 'ana', em: agora, tipo: 'falta' } }), agora)).toBe(false)
+    expect(podeRepor(aula({ tipo: 'avaliacao' }), agora)).toBe(false)
   })
 })

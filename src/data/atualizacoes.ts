@@ -1,10 +1,175 @@
 import type { Atualizacao } from '../lib/atualizacoes'
 
 // Histórico de atualizações do app (Conta → Sobre o app). Mais recente no topo.
-// Só publicações confirmadas (Publicar com sucesso nas marcas indicadas); merge sem publicação não entra.
+// Toda PR com mudança visível traz a própria nota no mesmo diff; ela só chega ao ar junto com o Publicar.
+// `data`: dia previsto da publicação (São Paulo), conferido antes de integrar. Depois, validar o deploy.
 // `versao` só com o __VERSAO__ confirmado da build; sem evidência, deixe sem.
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
+  {
+    id: 'academias-vinculos', // #530: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-23',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Várias academias por aluno',
+        texto: 'Vincule mais de uma academia e escolha a principal, se quiser. Crie filiais também no cadastro do aluno, filtre alunos por academia e arquive as que não usa. Aplicar a principal às máquinas não muda semanas passadas nem treinos iniciados. Precisa de internet para criar academia e trocar a principal.',
+        onde: 'Alunos → engrenagem do aluno → Academias. Lista: Alunos → Gerenciar → Academias.',
+      },
+    ],
+  },
+  {
+    id: 'setas-niveis', // #528: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-23',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Máquina de nível: setas e dica em nível',
+        texto: 'Em máquina de nível, as setas andam de 1 em 1 e param no último nível. A dica e o leitor de tela falam em nível, não em kg.',
+        onde: 'Alunos → abra o aluno → semana do treino → campo de carga.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Setas em máquina de nível',
+        texto: 'Em máquina de nível, as setas andam um nível por vez e param no último.',
+      },
+    ],
+  },
+  {
+    id: 'avaliacoes-marcadas-inicio', // #499/#500: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-23',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Avaliações marcadas no Início',
+        texto: 'Avaliação marcada aparece no Início mesmo sem outra pendência; se marcada além do prazo, a fila avisa. Sugestões consideram a agenda VFIT.',
+        onde: 'Início → O que fazer agora.',
+      },
+    ],
+  },
+  {
+    id: 'copiar-metodos', // #549 (PR2): VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Copiar método para outro treino',
+        texto: 'Copie um método, ou os métodos de um treino, para o mesmo exercício em outra posição do mesociclo. O app mostra antes o que entra e o que fica de fora, só mexe em semanas ainda abertas e só substitui se você marcar.',
+        onde: 'Editar treino → Métodos → ícone de copiar no método.',
+      },
+    ],
+  },
+  {
+    id: 'volume-com-niveis', // #528: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Níveis de máquina entram no volume',
+        texto: 'Quando a máquina do dia tem os kg cadastrados, o nível vira kg estimado (≈) no volume. O que não dá para converter fica de fora e aparece como parcial. Treinos antigos sem a máquina registrada não são convertidos.',
+        onde: 'Alunos → abra o aluno → Evolução → Volume de carga.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Volume com máquinas de nível',
+        texto: 'Você continua anotando o nível. Quando o app sabe o peso aproximado, o volume aparece com ≈.',
+      },
+    ],
+  },
+  {
+    id: 'editor-semana-atual', // #549 (PR1): VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Editor do meso na semana atual',
+        texto: 'O editor do meso abre na semana atual. Nele, semanas encerradas e treinos já iniciados não mudam, mesmo sem execução; uma mudança que não dá para aplicar só daqui em diante é recusada com o motivo. Trocas e adições começam na próxima ocorrência editável, a aba Métodos mostra o exercício que vale em cada semana e o app pergunta antes de tirar um método.',
+        onde: 'Alunos → abra o aluno → Editar treino → Visualizando ‹ S ›.',
+      },
+    ],
+  },
+  {
+    id: 'video-privado-abre', // #543: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Correção ao abrir vídeos do treino',
+        texto: 'Corrigimos uma falha que impedia abrir os vídeos do treino e mostrava "Não deu para abrir o vídeo".',
+        onde: 'Treino presencial → cartão do exercício → Orientação do coach.',
+      },
+    ],
+  },
+  {
+    id: 'orientacao-video-tentar-de-novo', // PR #545: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Tentar de novo na orientação em vídeo',
+        texto: 'Se a orientação em vídeo não abrir ou não tocar, o cartão do exercício continua aberto, avisa e permite tentar de novo quando for possível.',
+        onde: 'Treino presencial → cartão do exercício → Orientação do coach.',
+      },
+    ],
+  },
+  {
+    id: 'agenda-avaliacao-horarios-livres', // PR #542: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Avaliar em horário livre',
+        texto: 'Avaliar sugere até 3 horários livres, sem outro aluno. A fila e a Agenda mostram a avaliação pendente, e a Agenda marca aulas passadas com "Repor?".',
+        onde: 'Início → O que fazer agora → Avaliar; e Agenda.',
+      },
+    ],
+  },
+  {
+    id: 'calculadora-so-coach', // Substitui a PR #523: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Calculadora de carga só com o coach',
+        texto: 'A calculadora de carga fica temporariamente só com o coach, no presencial.',
+        onde: 'Presencial → treino do aluno → exercício → Calcular carga.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Cartão do exercício mais simples',
+        texto: 'O cartão do exercício ficou mais simples. Você continua anotando carga e repetições normalmente.',
+      },
+    ],
+  },
+  {
+    id: 'volume-intervalo-personalizado', // PR #540: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-21',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Volume de carga por intervalo de datas',
+        texto: 'Agora dá para escolher datas no volume de carga e comparar com o período anterior de mesma duração.',
+        onde: 'Alunos → abra o aluno → Evolução → Volume de carga → Personalizado.',
+      },
+    ],
+  },
+  {
+    id: '2026-12-21-evolucao-volume', // PR #538 (7ef9ade), Publicar 50890439630: VFIT e Gislane
+    data: '2026-12-21',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Volume de carga com filtros e notas',
+        texto: 'Filtre por grupo muscular, exercício ou aparelho e registre notas privadas. Use Ajustar no meso para abrir a prévia. Na sugestão de carga da semana, sua indicação manual tem prioridade.',
+        onde: 'Alunos → abra o aluno → Evolução → Volume de carga.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Sugestão de carga no treino',
+        texto: 'Quando houver uma sugestão do app, ela aparece no treino. A orientação do seu coach tem prioridade. Você continua registrando a carga que realmente usou.',
+      },
+    ],
+  },
   {
     id: '2026-12-19-link-conector', // #520, PR #521 (d52727f), Publicar 50491896137 + conector 50492010509: VFIT e Gislane
     data: '2026-12-19',
@@ -244,20 +409,15 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     data: '2026-12-17',
     notas: [
       {
-        publico: ['aluno', 'coach'],
+        publico: ['coach'],
         titulo: 'Calculadora de carga nova',
         texto: 'A calculadora já abre com a série que você fez hoje. Escolha as reps nas setinhas e veja a carga, troque o implemento quando há dados ou veja as anilhas desenhadas na barra. O botão Usar essa carga preenche a próxima série para você conferir.',
         onde: 'Treino → exercício → ícone azul da calculadora.',
       },
       {
-        publico: ['aluno'],
-        titulo: 'Calculadora explica como funciona',
-        texto: 'Na primeira vez que você abre a calculadora, 3 telas rápidas mostram o que ela faz: outras reps, trocar o implemento e as anilhas. Depois, o ? no topo da calculadora mostra de novo.',
-      },
-      {
         publico: ['coach'],
         titulo: 'Calculadora explica como funciona',
-        texto: 'O ? no topo da calculadora mostra 3 telas rápidas sobre o que ela faz: outras reps, trocar o implemento e as anilhas. O aluno vê essas telas sozinho na primeira vez que abre a calculadora.',
+        texto: 'O ? no topo da calculadora mostra 3 telas rápidas sobre o que ela faz: outras reps, trocar o implemento e as anilhas.',
         onde: 'Treino → exercício → ícone azul da calculadora → ?.',
       },
       {
@@ -281,7 +441,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       {
         publico: ['aluno', 'coach'],
         titulo: 'Cartão do exercício mais limpo',
-        texto: 'O descanso fica à esquerda. Dor, calculadora e som viram ícones numa linha só. As séries têm os títulos Série, Carga e Reps uma vez só, e a anotação fica no fim do cartão.',
+        texto: 'O descanso fica à esquerda. Dor e som viram ícones numa linha só. As séries têm os títulos Série, Carga e Reps uma vez só, e a anotação fica no fim do cartão.',
         onde: 'Presencial → treino do aluno → qualquer exercício. O lápis de editar fica na mesma linha dos ícones.',
       },
       {
@@ -297,7 +457,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     data: '2026-12-16',
     notas: [
       {
-        publico: ['aluno', 'coach'],
+        publico: ['coach'],
         titulo: 'Calcular carga mais visível',
         texto: 'O botão Calcular carga agora tem a mesma cor e o mesmo tamanho do botão de dor, lado a lado no exercício.',
         onde: 'Treino → exercício → Calcular carga, ao lado de Senti dor.',
@@ -378,7 +538,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     data: '2026-12-16',
     notas: [
       {
-        publico: ['aluno', 'coach'],
+        publico: ['coach'],
         titulo: 'Calculadora de carga',
         texto: 'No treino, Calcular carga estima o peso para outras reps, na troca de implemento (quando há fator) e as anilhas por lado. É só estimativa: o campo de carga não muda.',
         onde: 'Treino → exercício → Calcular carga, acima de Peso do corpo.',

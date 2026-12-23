@@ -100,6 +100,12 @@ service cloud.firestore {
       return v is string && v.matches('a-[a-z0-9-]{1,78}');
     }
 
+    // Academias vinculadas ao aluno (#530): lista de ids (≤ 20), inclusive a principal. join() recusa item que não é texto.
+    function academiaIdsValidos(v) {
+      return v is list && v.size() <= 20
+        && (v.size() == 0 || v.join(',').matches('a-[a-z0-9-]{1,78}(,a-[a-z0-9-]{1,78})*'));
+    }
+
     // Pacote de aulas no perfil (fase 5a): pacoteDesde = instante a partir do qual as aulas contam; pacoteFeitas = aulas já
     // consumidas antes dele (inteiro 0..200). Só o coach grava (o update do aluno é hasOnly).
     function pacoteDesdeValido(v) {
@@ -129,6 +135,7 @@ service cloud.firestore {
         && (!('mensalidade' in request.resource.data) || mensalidadeValida(request.resource.data.mensalidade))
         && (!('planoId' in request.resource.data) || planoIdValido(request.resource.data.planoId))
         && (!('academiaId' in request.resource.data) || academiaIdValido(request.resource.data.academiaId))
+        && (!('academiaIds' in request.resource.data) || academiaIdsValidos(request.resource.data.academiaIds))
         && (!('pacoteDesde' in request.resource.data) || pacoteDesdeValido(request.resource.data.pacoteDesde))
         && (!('pacoteFeitas' in request.resource.data) || pacoteFeitasValido(request.resource.data.pacoteFeitas))
         && (!('nascimento' in request.resource.data) || nascimentoValido(request.resource.data.nascimento))
@@ -498,6 +505,20 @@ service cloud.firestore {
         // inicioEm (tempo real do treino): só a hora do servidor; pode ser removido ("Cancelar treino").
         && request.resource.data.get('inicioEm', null)
              in [resource.data.get('inicioEm', null), request.time, null];
+    }
+
+    // Histórico de decisões do coach. Aluno e conector não precisam destas notas no treino.
+    match /notasVolume/{id} {
+      allow read, delete: if isCoach();
+      allow create: if isCoach()
+        && request.resource.data.keys().hasOnly(['alunoId', 'recorte', 'texto', 'em'])
+        && request.resource.data.alunoId is string && request.resource.data.alunoId.size() > 0
+        && request.resource.data.recorte is string && request.resource.data.recorte.size() <= 500
+        && request.resource.data.texto is string && request.resource.data.texto.size() > 0
+        && request.resource.data.texto.size() <= 500 && request.resource.data.em == request.time;
+      // Dar acesso ao app transfere o histórico do presencial, preservando data e conteúdo.
+      allow update: if isCoach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['alunoId'])
+        && request.resource.data.alunoId is string && request.resource.data.alunoId.size() > 0;
     }
 
     // Notas por exercício do aluno: notas/{alunoId} = { alunoId, exercicios: {nome: texto}, datas: {nome: quando}, atualizadoEm }.
@@ -897,11 +918,13 @@ service cloud.firestore {
         && (!('ref' in resource.data) || request.resource.data.ref == resource.data.ref);
     }
 
-    // Academias do coach: academias/{id} = { nome (1..60), obs? (≤140), em }. Só o coach com 2º fator lê e grava; o aluno
-    // não lê (o treino recebe só a projeção da máquina). `maquinas.academiaId` e `usuarios.academiaId` apontam para cá.
+    // Academias do coach: academias/{id} = { nome (1..60), filial? (≤40), obs? (≤140), arquivada?, em }. Só o coach com
+    // 2º fator lê e grava; o aluno não lê (o treino recebe só a projeção da máquina). `maquinas.academiaId` e
+    // `usuarios.academiaId`/`academiaIds` apontam para cá. Arquivar não mexe em vínculos, máquinas nem histórico.
     function academiaValida(d) {
-      return d.keys().hasOnly(['nome', 'obs', 'em']) && d.keys().hasAll(['nome', 'em'])
-        && textoAte(d.nome, 1, 60) && opcionalTexto(d, 'obs', 140)
+      return d.keys().hasOnly(['nome', 'filial', 'obs', 'arquivada', 'em']) && d.keys().hasAll(['nome', 'em'])
+        && textoAte(d.nome, 1, 60) && opcionalTexto(d, 'filial', 40) && opcionalTexto(d, 'obs', 140)
+        && (!('arquivada' in d) || d.arquivada is bool)
         && d.em == request.time;
     }
     match /academias/{id} {

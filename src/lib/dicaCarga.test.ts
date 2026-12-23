@@ -75,4 +75,8 @@ describe('textoDica', () => {
     // #450: em lb, a mesma dica (gravada em kg) aparece convertida.
     expect(textoDica({ kg: [22.68, 22.68], aceitou: true, ...rosca }, true, 'lb')).toBe('Coach sugeriu 50 lb em cada lado')
   })
+  it('máquina por níveis (#528): o número é o nível, nunca kg nem lb', () => {
+    expect(textoDica({ kg: [8, 8], aceitou: true, ...supino }, false, 'kg', true)).toBe('Coach sugeriu nível 8')
+    expect(textoDica({ kg: [8, 9], aceitou: true, ...supino }, true, 'lb', true)).toBe('Coach sugeriu S1 8 · S2 9 (nível) em cada lado')
+  })
 })

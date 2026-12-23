@@ -537,6 +537,7 @@ export function cicloDaAvaliacao(mesos: { id: string; meso: Meso }[], data: stri
 export const SEMANAS_URGENTE = 12
 export const CICLOS_URGENTE = 2
 export const DIAS_PROXIMA = 14 // ciclo atual termina em até 14 dias e ainda não há avaliação para ele
+export const DIAS_MARCACAO = 14 // marcação até este número de dias depois do alvo conta como no prazo
 export type NivelPendente = 'proxima' | 'atrasada' | 'urgente'
 export type NivelAvaliacao = 'ok' | NivelPendente
 export interface SituacaoAvaliacao {
@@ -546,6 +547,7 @@ export interface SituacaoAvaliacao {
   ciclosSemAvaliar: number
   ultima: string | null // AAAA-MM-DD da última avaliação (null = nunca avaliado)
   agendada: number | null // próxima avaliação marcada (ms), se houver
+  tardia: boolean // há avaliação marcada, mas depois do dia alvo + 14
   alvo: string // AAAA-MM-DD sugerido para avaliar (hoje se atrasada/urgente; dia seguinte ao fim do ciclo se próxima)
   intervaloMedioSem: number | null // mediana de semanas entre as avaliações já feitas
 }
@@ -573,15 +575,16 @@ export function situacaoAvaliacao(alunoId: string, mesos: Meso[], avs: { data: s
   const alvo = nivel === 'proxima' ? somarDias(fimISO(proximaDoCiclo!), 1) : hoje
   const futuras = ags.map((a) => a.em).filter((t) => t >= agora.getTime()).sort((a, b) => a - b)
   const agendada = futuras[0] ?? null
-  // Já agendada: não alerta se a data cobre o alvo (atrasada/urgente: em até 14 dias; próxima: até 7 dias depois do fim do ciclo).
-  if (agendada !== null && nivel !== 'ok') {
-    const limite = nivel === 'proxima' ? Date.parse(`${somarDias(alvo, 7)}T23:59:59-03:00`) : agora.getTime() + 14 * DIA
-    if (agendada <= limite) nivel = 'ok'
-  }
+  // Já agendada: não alerta se cai até o dia alvo + 14 (data civil de São Paulo, inclusive). Depois disso é tardia e a
+  // "próxima" vira atrasada. O alvo não é recalculado pelo novo nível. Limite: nas atrasadas/urgentes o alvo é hoje e
+  // anda com os dias, então uma marcação tardia passa a estar no prazo quando ficar a 14 dias.
+  const tardia = nivel !== 'ok' && agendada !== null && agendada >= Date.parse(`${somarDias(alvo, DIAS_MARCACAO + 1)}T00:00:00-03:00`)
+  if (agendada !== null && !tardia) nivel = 'ok'
+  else if (tardia && nivel === 'proxima') nivel = 'atrasada'
   const lacunas = datas.slice(1).map((d, i) => dias(datas[i], d) / 7).sort((a, b) => a - b)
   const meio = Math.floor(lacunas.length / 2)
   const intervaloMedioSem = lacunas.length ? Math.round(lacunas.length % 2 ? lacunas[meio] : (lacunas[meio - 1] + lacunas[meio]) / 2) : null
-  return { alunoId, nivel, semanasSemAvaliar, ciclosSemAvaliar, ultima, agendada, alvo, intervaloMedioSem }
+  return { alunoId, nivel, semanasSemAvaliar, ciclosSemAvaliar, ultima, agendada, tardia, alvo, intervaloMedioSem }
 }
 
 // Alunos com avaliação a fazer (nível ≠ ok), do mais urgente ao menos; empate: mais semanas sem avaliar primeiro.

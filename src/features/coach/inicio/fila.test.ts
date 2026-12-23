@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filtrarFila, montarFila, type EntradaFila } from './fila'
+import { estadoFontes, filtrarFila, marcadasIsoladas, montarFila, visiveisDaFila, type EntradaFila } from './fila'
 
 const aluno = (id: string, extra: Partial<EntradaFila['alunos'][number]> = {}) => ({ id, nome: id, status: 'ativo', ...extra })
 const base = (e: Partial<EntradaFila>): EntradaFila => ({ alunos: [], planos: [], pausados: [], anamnesesNovas: [], anamnesesPendentes: [], semCiclo: [], acabando: [], pixAtivo: true, ...e })
@@ -55,5 +55,67 @@ describe('fila "O que fazer agora"', () => {
     expect(filtrarFila(f, 'hibrida').map((l) => l.nome)).toEqual(['Ana'])
     expect(filtrarFila(f, 'online').map((l) => l.nome)).toEqual(['Bia'])
     expect(filtrarFila(f, 'presencial')).toEqual([])
+  })
+})
+
+describe('avaliação na fila', () => {
+  const base = {
+    alunos: ['ana', 'bia', 'caio'].map((id) => ({ id, nome: id, status: 'ativo' })),
+    planos: [], pausados: [], anamnesesNovas: [], anamnesesPendentes: [], semCiclo: [], acabando: [], pixAtivo: false,
+  }
+  const av = (alunoId: string, nivel: 'urgente' | 'atrasada' | 'proxima') => ({ alunoId, nivel, texto: '16 semanas sem avaliar' })
+  it('entra com o verbo Avaliar, urgente antes de atrasada e de em breve', () => {
+    const f = montarFila({ ...base, avaliacoes: [av('ana', 'proxima'), av('bia', 'atrasada'), av('caio', 'urgente')] })
+    expect(f.map((l) => l.alunoId)).toEqual(['caio', 'bia', 'ana'])
+    expect(f[0].acoes[0]).toMatchObject({ rotulo: 'Avaliar', avaliacao: 'urgente', texto: '16 semanas sem avaliar', href: '#/aluno/caio/avaliacoes' })
+  })
+  it('não toma o lugar do ciclo acabando e não duplica a linha do aluno', () => {
+    const f = montarFila({ ...base, acabando: [{ alunoId: 'ana', dias: 3, texto: 'Ciclo acaba em 3 dias' }], avaliacoes: [av('ana', 'urgente')] })
+    expect(f).toHaveLength(1)
+    expect(f[0].acoes.map((a) => a.rotulo)).toEqual(['Montar próximo', 'Avaliar'])
+  })
+  it('aluno com ação leva a própria data (a mais próxima), sem criar linha', () => {
+    const marcadas = [{ id: 'a2', alunoId: 'ana', em: 20 }, { id: 'a1', alunoId: 'ana', em: 10 }, { id: 'b1', alunoId: 'bia', em: 5 }]
+    const f = montarFila({ ...base, semCiclo: ['ana'], marcadas })
+    expect(f).toHaveLength(1)
+    expect(f[0].marcada).toBe(10)
+  })
+})
+
+describe('seção "Avaliações marcadas"', () => {
+  const e: EntradaFila = {
+    alunos: [aluno('Ana'), aluno('Bia'), aluno('Caio', { presencial: true }), aluno('Davi', { status: 'arquivado' })],
+    planos: [], pausados: [], anamnesesNovas: [], anamnesesPendentes: [], semCiclo: ['Ana'], acabando: [], pixAtivo: false,
+    marcadas: [
+      { id: 'bia-2', alunoId: 'Bia', em: 40 }, { id: 'bia-1', alunoId: 'Bia', em: 30 }, { id: 'bia-1', alunoId: 'Bia', em: 30 },
+      { id: 'caio-1', alunoId: 'Caio', em: 20 }, { id: 'ana-1', alunoId: 'Ana', em: 10 }, { id: 'davi-1', alunoId: 'Davi', em: 1 },
+    ],
+  }
+  const fila = montarFila(e)
+  it('só quem não tem ação, em ordem de data, um por aluno e sem arquivado', () => {
+    expect(marcadasIsoladas(e, fila).map((m) => m.id)).toEqual(['caio-1', 'bia-1'])
+  })
+  it('não entra na contagem de pendências', () => {
+    expect(fila.map((l) => l.alunoId)).toEqual(['Ana'])
+  })
+  it('filtra pela mesma modalidade', () => {
+    expect(filtrarFila(marcadasIsoladas(e, fila), 'presencial').map((m) => m.alunoId)).toEqual(['Caio'])
+  })
+  it('mostra no máximo 3 alunos no conjunto, ações primeiro; "Ver todas" abre os dois', () => {
+    const l = ['a', 'b']
+    const m = ['c', 'd']
+    expect(visiveisDaFila(l, m, false)).toEqual({ linhas: ['a', 'b'], marcadas: ['c'] })
+    expect(visiveisDaFila(['a', 'b', 'x', 'y'], m, false)).toEqual({ linhas: ['a', 'b', 'x'], marcadas: [] })
+    expect(visiveisDaFila(l, m, true)).toEqual({ linhas: l, marcadas: m })
+  })
+})
+
+describe('estado das fontes', () => {
+  const ok = { carregando: false, erro: null, cache: false }
+  it('só é "ok" com tudo lido e confirmado pelo servidor', () => {
+    expect(estadoFontes([ok, ok])).toBe('ok')
+    expect(estadoFontes([ok, { ...ok, cache: true }])).toBe('conferindo')
+    expect(estadoFontes([ok, { ...ok, erro: new Error('x') }])).toBe('conferindo')
+    expect(estadoFontes([{ ...ok, cache: true }, { ...ok, carregando: true }])).toBe('carregando')
   })
 })

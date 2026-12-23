@@ -124,3 +124,73 @@ test('aluno: vê "Coach sugeriu", o campo abre vazio e o registro guarda só o q
   await expect.poll(() => carga('s1'), { timeout: 15_000 }).toBe(100)
   expect(await carga('s2')).toBeNull() // a dica não preencheu a outra série
 })
+
+test('volume filtrado, nota privada, ajuste no editor e dica do algoritmo com prioridade manual', async ({ page, browser }) => {
+  test.setTimeout(90_000)
+  await limparEmuladores()
+  await criarCoach(COACH.nome, COACH.email, COACH.senha)
+  const alunoId = await criarAluno(ALUNO.nome, ALUNO.email, ALUNO.senha, 70)
+  const mesoId = await criarMeso({
+    alunoId, nome: 'Força', frequencia: 2, semanas: 4, inicio: diasAtras(14), pausaS: 60,
+    divisao: { t1: [{ slotId: 'a', nome: 'Supino Reto Barra' }], t2: [{ slotId: 'b', nome: 'Rosca Direta Barra' }] },
+    progressao: { principais: w, auxiliares: w },
+  })
+  for (const semana of [1, 2]) for (const treino of [1, 2]) {
+    const id = treino === 1 ? 'a' : 'b'
+    const kg = treino === 1 ? 100 : 20
+    await criarRegistro(mesoId, alunoId, semana, treino, {
+      realizado: true, cargas: { [id]: { s1: kg, s2: kg, s3: kg } }, reps: { [id]: { s1: 12, s2: 12, s3: 12 } },
+    })
+    await gravarDoc(`fisioCheckins/${mesoId}_s0${semana}_t${treino}`, { alunoId, mesoId, semana, treino, sono: 4, estresse: 4, cansaco: 4, alimentacao: 4, em: new Date(), atualizadoEm: new Date() })
+  }
+  await page.setViewportSize({ width: 360, height: 850 })
+  await entrar(page, COACH.email, COACH.senha)
+  await expect(page.getByRole('heading', { name: /^Início/ })).toBeVisible()
+  await page.goto(`/#/aluno/${alunoId}/evolucao`)
+  await page.getByLabel('Grupo muscular').selectOption('Peitorais')
+  await page.getByRole('button', { name: '2 sem.', exact: true }).click()
+  await expect(page.getByText('7.200 kg', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Personalizado', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Informe as duas datas')
+  await page.getByLabel('Data inicial').fill(hojeSaoPaulo())
+  await page.getByLabel('Data final').fill(hojeSaoPaulo())
+  await expect(page.getByText('7.200 kg', { exact: true })).toBeVisible()
+  await page.getByLabel('Exercício no gráfico').selectOption('Supino Reto Barra')
+  await page.getByRole('button', { name: 'Notas do coach' }).click()
+  await page.getByLabel('Nota de progressão').fill('Reavaliar a execução')
+  await page.getByRole('button', { name: 'Salvar nota' }).click()
+  await expect(page.getByText('Reavaliar a execução')).toBeVisible()
+  await page.getByRole('button', { name: 'Priorizar carga na semana' }).click()
+  await page.getByRole('button', { name: 'Aplicar 1 sugestão na S3' }).click()
+  await expect(page.getByText(/Foco salvo/)).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({ path: 'test-results/volume-360.png', fullPage: true })
+  await page.getByRole('button', { name: 'Ajustar no meso' }).click()
+  await expect(page.getByRole('combobox', { name: 'Onde', exact: true })).toHaveValue('filtro')
+  await expect(page.getByTestId('escopo-ajuste')).toContainText('Supino Reto Barra')
+  await expect(page.getByRole('button', { name: 'Personalizado', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByLabel('Data inicial')).toHaveValue(hojeSaoPaulo())
+  await expect(page.getByLabel('Data final')).toHaveValue(hojeSaoPaulo())
+  await expect(page.getByText('7.200 kg', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Notas do coach' }).click()
+  await expect(page.getByText('Reavaliar a execução')).toBeVisible()
+  await page.getByLabel('Grupo muscular').selectOption('Bíceps')
+  await page.getByRole('button', { name: 'Usar no ajuste' }).click()
+  await expect(page.getByTestId('escopo-ajuste')).toContainText('Bíceps')
+  const aluno = await browser.newPage({ baseURL: 'http://127.0.0.1:5173', viewport: { width: 360, height: 800 } })
+  await entrar(aluno, ALUNO.email, ALUNO.senha)
+  await expect(aluno.getByRole('navigation', { name: 'Menu' })).toBeVisible()
+  await aluno.goto(`/#/treino/${mesoId}/3/1`)
+  await expect(aluno.getByText('Algoritmo sugeriu 105 kg')).toBeVisible()
+  await expect(aluno.getByText('Reavaliar a execução')).toHaveCount(0)
+  await expect(aluno.locator('input[inputmode="decimal"]').first()).toHaveValue('')
+  await page.goto(`/#/meso/${mesoId}/semana/3`)
+  await page.getByRole('button', { name: 'Usar 102,5 kg' }).click()
+  await expect(aluno.getByText('Coach sugeriu 102,5 kg')).toBeVisible()
+  await expect(aluno.locator('[data-dica-algoritmo]')).toHaveCount(0)
+  await page.locator('[data-sugestao-carga]').getByRole('button', { name: 'Tirar', exact: true }).click()
+  await expect(aluno.locator('[data-dica-coach]')).toHaveCount(0)
+  await expect(aluno.locator('[data-dica-algoritmo]')).toHaveCount(0)
+  expect(await lerDoc(`registros/${mesoId}_s03_t1`)).toBeNull()
+  await aluno.close()
+})

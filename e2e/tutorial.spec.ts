@@ -98,14 +98,6 @@ test('novidades do aluno: reaberto em Conta, pode fechar e termina em Bom treino
   await dialogo.getByRole('button', { name: 'Aumentar 2 kg' }).click()
   await expect(dialogo.getByText('Isso! 22 kg, como o coach sugeriu.')).toBeVisible()
   await dialogo.getByRole('button', { name: 'Próximo' }).click()
-  await expect(dialogo.getByRole('heading', { name: 'Calcular carga' })).toBeVisible()
-  await expect(dialogo.getByRole('button', { name: 'Próximo' })).toBeDisabled()
-  await dialogo.getByRole('button', { name: 'Calcular carga' }).click()
-  await expect(dialogo.getByText('5 + 2,5 + 1,25')).toBeVisible()
-  await dialogo.getByRole('button', { name: 'Usar essa carga' }).click()
-  await expect(dialogo.getByText('Funcionou!')).toBeVisible()
-  await dialogo.getByRole('button', { name: 'Próximo' }).click()
-  // Os vídeos estão ligados no emulador: a tela deles vem logo depois da calculadora.
   await expect(dialogo.getByRole('heading', { name: 'Vídeos de execução' })).toBeVisible()
   // Depois das práticas, a quantidade de telas muda com os vídeos ligados: avança até o fim.
   const fim = dialogo.getByRole('heading', { name: 'Bom treino!' })
@@ -114,7 +106,7 @@ test('novidades do aluno: reaberto em Conta, pode fechar e termina em Bom treino
     await dialogo.getByRole('button', { name: 'Próximo' }).click()
   }
   await expect(fim).toBeVisible()
-  await expect(dialogo.getByText('3 testes feitos')).toBeVisible()
+  await expect(dialogo.getByText('2 testes feitos')).toBeVisible()
   await dialogo.getByRole('button', { name: 'Começar a treinar' }).click()
   await expect(dialogo).toBeHidden()
   await expect(page).toHaveURL(/#\/treino$/)

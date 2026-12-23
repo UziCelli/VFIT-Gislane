@@ -1,8 +1,8 @@
 import type { CelulaLados } from '../../../lib/lados'
 import { fmt } from './format'
 import LoadInput from './LoadInput'
-import type { Degrau } from '../../../engine'
-import { paraUnidade, type Unidade } from '../../../lib/unidade'
+import { degrauEmNiveis, type Degrau } from '../../../engine'
+import { paraUnidade, rotuloUnidade, type Unidade } from '../../../lib/unidade'
 
 // Carga de um exercício de 2 lados. Um campo ("kg cada lado": esq = dir) ou, com `ed`, dois campos E | D.
 // Célula antiga (só o número inteiro, sem lados) nunca é reescrita: o campo fica vazio, o número aparece em
@@ -64,7 +64,7 @@ export default function CampoLados({
       ) : (
         <LoadInput className="w-full" unidade={unidade} passo={passo} disabled={disabled} proximo={proximo} valor={cel.esq} placeholder={placeholder} referencia={referencia} baseSetas={baseSetas} aoConferir={aoConferir} onSalvar={(v) => salvar(v, v)} />
       )}
-      {cel.antigo != null && <span className="block text-[10px] leading-tight text-slate-500">anotado antes: {fmt(paraUnidade(cel.antigo, unidade))} {unidade}</span>}
+      {cel.antigo != null && <span className="block text-[10px] leading-tight text-slate-500">anotado antes: {fmt(paraUnidade(cel.antigo, unidade))} {rotuloUnidade(unidade, degrauEmNiveis(passo))}</span>}
     </div>
   )
 }

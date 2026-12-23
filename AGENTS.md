@@ -23,10 +23,11 @@ Instruções comuns: Codex lê CODEX.md; Claude Code lê CLAUDE.md; cada agente 
 
 ## Histórico de atualizações no app
 
-- Toda PR com efeito visível para coach ou aluno deixa no corpo da PR uma nota curta pronta para o histórico: o que mudou, público, marca(s) e, para o coach, onde clicar. Mudanças internas sem efeito no uso não entram.
-- Depois de confirmar a publicação em cada marca, quem acompanha a entrega deve atualizar [o histórico exibido no app](src/data/atualizacoes.ts) na primeira PR curta possível. Agrupe publicações do mesmo lote; não deixe acumular até a próxima grande versão.
-- Use a data da publicação em São Paulo e referencie PR/run no código para rastrear. Restrinja por marca se só uma publicou; não confunda merge com entrega nem invente `versao`. Coach recebe instrução de navegação; aluno recebe só o que muda no uso.
-- Na validação, confira as notas em **Conta → Sobre o app** nos públicos e marcas afetados. No fechamento da entrega, indique se as notas já estão no ar ou vincule a PR de histórico ainda pendente. Preserve revisão e CI; não crie workflow só para atualizar notas.
+- Toda PR com mudança visível para coach ou aluno inclui, **no mesmo diff**, a própria nota em [o histórico exibido no app](src/data/atualizacoes.ts) (Conta → Sobre o app), não em PR posterior: o que mudou, público, marca(s) e, para o coach, onde clicar. Aluno recebe só o que muda no uso.
+- PR sem efeito visível declara **“sem mudança visível”** no corpo; não crie entrada falsa.
+- `data` é o dia previsto da publicação em São Paulo; confira antes de integrar e ajuste se o dia virou. Não invente `versao`, SHA de merge ou run. Restrinja `marcas` se só uma vai receber.
+- A nota só vai ao ar junto com o Publicar: não descreva o que não está na própria entrega. Se ela não for publicada em alguma marca, corrija a nota.
+- Na revisão, confira público e marca pelo filtro do histórico. Depois do merge, valide o deploy; PR de complemento só se a nota ficou errada, não por rotina. Não crie workflow só para notas.
 
 ## Passo a passo da entrega (use como lista, sem reler o resto)
 

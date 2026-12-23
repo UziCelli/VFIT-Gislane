@@ -116,7 +116,8 @@ export function useOcupacaoGeral(ativo: boolean, agora: number, nSemanas: number
   }, [alunos.dados, planos.dados, fixos.dados, rem.dados, desm.dados, repos.dados, ags.dados, agora, nSemanas])
   // Tudo confirmado pelo servidor, sem erro: só então a lista é completa o bastante para regravar config/ocupacao.
   const confirmado = ativo && !carregando && [fixos, rem, desm, repos, ags, alunos, planos].every((x) => !x.cache && !x.erro)
-  return { ocup, nomes, juntos: fixos.juntos, carregando, confirmado }
+  const erro = [fixos, rem, desm, repos, ags, alunos, planos].some((x) => !!x.erro) // agenda incompleta: não sugerir horário como livre
+  return { ocup, nomes, juntos: fixos.juntos, carregando, confirmado, erro }
 }
 
 // config/ocupacao: contagem de alunos por instante, sem nomes (o aluno lê). null = ainda não existe ou malformado.

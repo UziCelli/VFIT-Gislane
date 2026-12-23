@@ -146,10 +146,13 @@ export function foraDaAgenda(d: DadosAgenda, agora: number): { alunoId: string; 
 }
 
 export const SEMANAS_PARA_REPOR = 8
+// Aula que ainda pode virar reposição: já passou (até SEMANAS_PARA_REPOR), não é reposição nem avaliação e está sem marca.
+export const podeRepor = (c: Compromisso, agora: number) =>
+  c.tipo === 'aula' && !c.reposicao && !c.riscada && !c.desm && c.inicio < agora && c.inicio >= agora - SEMANAS_PARA_REPOR * SEMANA
 // Aulas do aluno que já passaram (últimas `semanas` semanas) e podem virar reposição: nem reposição, nem riscada, nem já marcada
 // (desmarcou, cancelada ou faltou). O app não registra presença: só o coach sabe se a aula aconteceu.
 export function aulasParaRepor(d: DadosAgenda, alunoId: string, agora: number, semanas = SEMANAS_PARA_REPOR): Compromisso[] {
   return compromissosNoPeriodo(d, agora - semanas * SEMANA, agora)
-    .filter((c) => c.tipo === 'aula' && c.alunoId === alunoId && !c.reposicao && !c.riscada && !c.desm)
+    .filter((c) => c.alunoId === alunoId && podeRepor(c, agora))
     .sort((a, b) => b.inicio - a.inicio)
 }

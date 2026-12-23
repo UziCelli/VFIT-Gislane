@@ -6,6 +6,7 @@ import { avaliacoesPendentes, corteAvaliacoes, textoSituacaoAvaliacao, type Nive
 import { lerPacote } from '../../../lib/aulas'
 import { useTodosAgendamentos } from '../../../lib/useAgenda'
 import AgendarAvaliacao from '../../agenda/AgendarAvaliacao'
+import { rotuloAvaliacao } from '../../../lib/avaliacaoAgenda'
 import type { Usuario } from '../../../lib/acesso'
 import { CICLO_MUDOU, consultaRegistrosRecentes, salvarProximoMeso } from '../../../lib/acoes'
 import { hojeMaisDias } from '../../../lib/acesso'
@@ -32,7 +33,7 @@ import { MODALIDADES } from '../../../lib/modalidade'
 import { useDores } from '../../fisio/useDores'
 import { useOrientacoes } from '../../fisio/useOrientacoes'
 import { prioridadesTreino } from './prioridades'
-import { filtrarFila, montarFila, type LinhaFila, type Modalidade } from './fila'
+import { confirmada, estadoFontes, filtrarFila, marcadasIsoladas, montarFila, semBase, visiveisDaFila, type EntradaFila, type LinhaFila, type Marcada, type Modalidade } from './fila'
 import { CONECTOR_URL } from '../../../lib/propostasMcp'
 import { VIDEOS_PRIVADOS } from '../../../lib/midias'
 import { useFilaExecucoes } from '../../videos/Execucoes'
@@ -47,6 +48,8 @@ const SELO_AVALIACAO: Record<NivelPendente, { texto: string; classe: string }> =
   atrasada: { texto: 'Atrasada', classe: 'bg-amber-500/20 text-amber-300' },
   proxima: { texto: 'Em breve', classe: 'bg-white/10 text-slate-200' },
 }
+
+const textoMarcada = (em: number, tardia?: boolean) => `Avaliação marcada ${rotuloAvaliacao(em)}${tardia ? ' · marcada após prazo' : ''}`
 
 export default function Inicio({ nome }: { nome: string }) {
   const [escolher, setEscolher] = useState(false)
@@ -79,7 +82,7 @@ export default function Inicio({ nome }: { nome: string }) {
     return (
       <Pagina titulo="Início">
         <Cartao className="space-y-4 text-center">
-          <p className="text-slate-400">{semInternet ? TEXTO_SEM_INTERNET : 'Nenhum aluno ainda.'}</p>
+          <p className="text-slate-400">{semInternet ? TEXTO_SEM_INTERNET : alunos.erro ? 'Não foi possível carregar os alunos.' : alunos.cache ? 'Conferindo alunos…' : 'Nenhum aluno ainda.'}</p>
           <Botao tipo="primario" tamanho="lg" className="w-full" onClick={() => ir('/alunos/novo')}>
             Cadastrar primeiro aluno
           </Botao>
@@ -99,32 +102,42 @@ export default function Inicio({ nome }: { nome: string }) {
   const acabando = mesos.carregando ? [] : mesosAcabando(alunos.dados, mesosAtivos, agora)
   const prioridadesCarregando = alunos.carregando || mesos.carregando || avaliacoes.carregando || registros.carregando || arquivados.carregando
   const prioridadesErro = alunos.erro || mesos.erro || avaliacoes.erro || registros.erro || arquivados.erro
-  const avaliacoesCarregando = mesos.carregando || avaliacoesTodas.carregando || agendamentos.carregando
-  const paraAvaliar = avaliacoesCarregando || avaliacoesTodas.erro ? [] : avaliacoesPendentes(mesosAtivos, avaliacoesTodas.dados, agendamentos.dados, agora)
+  // Nível de avaliação só com as quatro fontes dele confirmadas: cache vazio ou erro inventaria pendência.
+  const avaliacaoConfirmada = [alunos, mesos, avaliacoesTodas, agendamentos].every(confirmada)
+  const paraAvaliar = avaliacaoConfirmada ? avaliacoesPendentes(mesosAtivos, avaliacoesTodas.dados, agendamentos.dados, agora) : []
   const docsAnam = anamneses.dados.map((d) => lerAnamnese(d.id, d)).filter((a): a is Anamnese => !!a && nomeDe.has(a.alunoId))
   const novasAnam = anamnesesNovas(docsAnam) // uma por aluno
   const pausados = alunos.dados.filter((a) => nomeDe.has(a.id) && pausadoSaude(docsAnam.filter((d) => d.alunoId === a.id)))
-  const pendentesAnam = anamnesesPendentes(alunos.dados.map((a) => ({ id: a.id, nome: a.nome, status: a.status, presencial: a.presencial })), docsAnam, mesosAtivos, agora)
+  // "Falta anamnese" e "Sem treino ativo" nascem da falta de um documento: sem base para afirmar, não entram.
+  const pendentesAnam = semBase(anamneses) ? [] : anamnesesPendentes(alunos.dados.map((a) => ({ id: a.id, nome: a.nome, status: a.status, presencial: a.presencial })), docsAnam, mesosAtivos, agora)
   const avisosPix = alunos.dados.filter((a) => a.pagamentoInformadoEm && a.status === 'ativo' && !a.presencial).length
-  const fila = montarFila({
+  const entradaFila: EntradaFila = {
     alunos: alunos.dados.filter((a) => nomeDe.has(a.id)),
     planos: planos.dados,
     pausados: pausados.map((a) => a.id),
     anamnesesNovas: novasAnam.map((a) => ({ alunoId: a.alunoId, atencao: sinaisAtencao(a.r).length > 0 })),
     anamnesesPendentes: pendentesAnam,
-    semCiclo: prioridades.filter((p) => p.motivos.includes('Sem mesociclo cadastrado')).map((p) => p.alunoId),
+    semCiclo: semBase(mesos) ? [] : prioridades.filter((p) => p.motivos.includes('Sem mesociclo cadastrado')).map((p) => p.alunoId),
     acabando,
     pixAtivo: !!PIX,
-  })
+    avaliacoes: paraAvaliar.map((x) => ({ alunoId: x.alunoId, nivel: x.nivel, tardia: x.tardia, texto: `Avaliação: ${textoSituacaoAvaliacao(x)}` })),
+    marcadas: agendamentos.erro ? [] : agendamentos.dados.filter((a) => a.em >= agora.getTime()),
+  }
+  const fila = montarFila(entradaFila)
   // A fila só tem ativos; o que sobra (aguardando, bloqueado...) continua nos cartões abaixo, sem repetir quem já está na fila.
-  // Só tira dos cartões quem a fila está mostrando: com a fila carregando ou com erro, os cartões continuam completos.
-  const filaCarregando = prioridadesCarregando || anamneses.carregando
-  const filaErro = !!(prioridadesErro || anamneses.erro)
-  const naFila = new Set(filaCarregando || filaErro ? [] : fila.map((l) => l.alunoId))
+  // Só tira dos cartões quem a fila está mostrando: com a fila carregando, os cartões continuam completos.
+  // Erro numa leitura não esconde a fila: cada item dela já depende só das próprias fontes.
+  const filaCarregando = prioridadesCarregando || anamneses.carregando || agendamentos.carregando
+  const filaErro = !!(prioridadesErro || anamneses.erro || agendamentos.erro || planos.erro)
+  const naFila = new Set(filaCarregando ? [] : fila.map((l) => l.alunoId))
   const acabandoFora = acabando.filter((x) => !naFila.has(x.alunoId))
   const pausadosFora = pausados.filter((a) => !naFila.has(a.id))
   const novasFora = novasAnam.filter((a) => !naFila.has(a.alunoId))
   const pendentesFora = pendentesAnam.filter((x) => !naFila.has(x.alunoId))
+  const avaliarFora = paraAvaliar.filter((x) => !naFila.has(x.alunoId))
+  const marcadas = filaCarregando ? [] : marcadasIsoladas(entradaFila, fila, new Set(avaliarFora.map((x) => x.alunoId)))
+  const estado = estadoFontes([alunos, planos, mesos, registros, arquivados, anamneses, avaliacoesTodas, agendamentos])
+  const marcadaEm = (alunoId: string) => paraAvaliar.find((x) => x.alunoId === alunoId)?.agendada
   const blocos: [string, AlunoComId[], string, boolean?][] = [
     ['Aguardando aprovação', r.aguardando, 'Ninguém aguardando.'],
     ['Vencendo em 7 dias', r.vencendo, 'Ninguém vencendo.'],
@@ -168,7 +181,7 @@ export default function Inicio({ nome }: { nome: string }) {
       })()}
       {escolher && <EscolherAluno titulo="Treino presencial: qual aluno?" onEscolher={(uid) => ir(`/aluno/${uid}/presencial`)} onFechar={() => setEscolher(false)} />}
       <AgendaHoje alunos={alunos.dados} carregandoAlunos={alunos.carregando} erroAlunos={!!alunos.erro}>
-        <FilaAgora fila={fila} carregando={filaCarregando} erro={filaErro} acab={new Map(acabando.map((x) => [x.alunoId, x]))} prox={prox} />
+        <FilaAgora fila={fila} marcadas={marcadas} carregando={filaCarregando} conferindo={estado !== 'ok'} erro={filaErro} prazoConferido={avaliacaoConfirmada} acab={new Map(acabando.map((x) => [x.alunoId, x]))} prox={prox} onAvaliar={setAgendando} />
       </AgendaHoje>
       {doresNovas.some((d) => nomeDe.has(d.alunoId)) && (
         <section className="mb-3 space-y-2 rounded-3xl border border-amber-600 bg-amber-950/50 p-4">
@@ -282,31 +295,32 @@ export default function Inicio({ nome }: { nome: string }) {
           </ul>
         </section>
       )}
-      {paraAvaliar.length > 0 && (
+      {avaliarFora.length > 0 && (
         <section className="mb-3 space-y-2 rounded-3xl border border-marca-500/60 bg-marca-900/40 p-4">
           <h2 className="font-semibold">
-            Avaliações a fazer <span className="font-display text-lg font-bold text-marca-300">{paraAvaliar.length}</span>
+            {naFila.size ? 'Outras avaliações a fazer' : 'Avaliações a fazer'} <span className="font-display text-lg font-bold text-marca-300">{avaliarFora.length}</span>
           </h2>
           <ul className="space-y-2">
-            {paraAvaliar.slice(0, 3).concat(verTodasAval ? paraAvaliar.slice(3) : []).map((x) => (
+            {(verTodasAval ? avaliarFora : avaliarFora.slice(0, 3)).map((x) => (
               <li key={x.alunoId} className="flex min-h-11 items-center justify-between gap-2">
                 <a href={`#/aluno/${x.alunoId}/avaliacoes`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                   <span className="max-w-full truncate font-semibold">{nomeDe.get(x.alunoId)}</span>
                   <span className={`rounded-full px-2 py-1 text-xs font-semibold ${SELO_AVALIACAO[x.nivel].classe}`}>{SELO_AVALIACAO[x.nivel].texto}</span>
                   <span className="text-slate-300">{textoSituacaoAvaliacao(x)}</span>
+                  {marcadaEm(x.alunoId) && <span className="w-full text-xs text-slate-400">{textoMarcada(marcadaEm(x.alunoId)!, x.tardia)}</span>}
                 </a>
-                <Botao className="min-h-11 shrink-0" onClick={() => setAgendando(x.alunoId)}>Agendar</Botao>
+                <Botao className="min-h-11 shrink-0" onClick={() => setAgendando(x.alunoId)}>Avaliar</Botao>
               </li>
             ))}
           </ul>
-          {paraAvaliar.length > 3 && <Botao tipo="fantasma" className="min-h-11 w-full" onClick={() => setVerTodasAval(!verTodasAval)}>{verTodasAval ? 'Ver menos' : `Ver todas (${paraAvaliar.length})`}</Botao>}
+          {avaliarFora.length > 3 && <Botao tipo="fantasma" className="min-h-11 w-full" onClick={() => setVerTodasAval(!verTodasAval)}>{verTodasAval ? 'Ver menos' : `Ver todas (${avaliarFora.length})`}</Botao>}
         </section>
       )}
       {agendando && (() => {
         const a = alunos.dados.find((x) => x.id === agendando)
         return a ? (
           <Folha titulo={`Agendar avaliação · ${a.nome.trim().split(/\s+/)[0]}`} onFechar={() => setAgendando(null)}>
-            <AgendarAvaliacao alunoId={a.id} plano={planos.dados.find((p) => p.id === a.planoId)} base={lerPacote(a)} porCoach onFechar={() => setAgendando(null)} />
+            <AgendarAvaliacao alunoId={a.id} plano={planos.dados.find((p) => p.id === a.planoId)} base={lerPacote(a)} alvo={paraAvaliar.find((x) => x.alunoId === a.id)?.alvo} porCoach onFechar={() => setAgendando(null)} />
           </Folha>
         ) : null
       })()}
@@ -463,45 +477,70 @@ function CartaoExecucoes() {
 
 // Topo do Início: as 3 ações mais urgentes, uma linha por aluno (fila.ts decide a ordem). O resto fica em "Ver todas";
 // os avisos detalhados continuam mais abaixo. Destaque neutro: a cor fica para os avisos de origem.
-function FilaAgora({ fila, carregando, erro, acab, prox }: { fila: LinhaFila[]; carregando: boolean; erro: boolean; acab: Map<string, Acabando>; prox: Prox }) {
+function FilaAgora({ fila, marcadas, carregando, conferindo, erro, prazoConferido, acab, prox, onAvaliar }: { fila: LinhaFila[]; marcadas: Marcada[]; carregando: boolean; conferindo: boolean; erro: boolean; prazoConferido: boolean; acab: Map<string, Acabando>; prox: Prox; onAvaliar: (alunoId: string) => void }) {
   const [modo, setModo] = useState<Modalidade>('todos')
   const [todas, setTodas] = useState(false)
   const lista = filtrarFila(fila, modo)
-  const visiveis = todas ? lista : lista.slice(0, 3)
+  const listaMarcadas = filtrarFila(marcadas, modo)
+  const { linhas: visiveis, marcadas: marcadasVisiveis } = visiveisDaFila(lista, listaMarcadas, todas)
+  const total = lista.length + listaMarcadas.length
+  const temAlgo = fila.length + marcadas.length > 0
   return (
     <section className="mb-3 min-w-0 space-y-3 rounded-3xl border border-white/15 bg-white/5 p-4" aria-labelledby="fila-agora">
-      <h2 id="fila-agora" className="text-lg font-bold">O que fazer agora {!carregando && !erro && <span className="font-display font-bold text-marca-300">{lista.length}</span>}</h2>
+      <h2 id="fila-agora" className="text-lg font-bold">O que fazer agora {!carregando && (!conferindo || lista.length > 0) && <span className="font-display font-bold text-marca-300">{lista.length}</span>}</h2>
       {carregando ? <p className="text-sm text-slate-300">Carregando…</p>
-        : erro ? <p className="text-sm text-amber-200">Não foi possível carregar a fila. Tente de novo quando houver conexão.</p>
-        : fila.length === 0 ? <p className="text-sm text-slate-300">Tudo em dia. Nenhuma ação pendente.</p>
         : <>
+          {conferindo ? <p role="status" className="text-sm text-amber-200">
+              {erro ? 'Não foi possível conferir tudo. ' : 'Conferindo pendências… '}A lista pode estar incompleta.
+              {!prazoConferido && (marcadas.length > 0 || fila.some((l) => l.marcada)) && ' Prazo das avaliações marcadas não conferido.'}
+            </p>
+            : fila.length === 0 && <p className="text-sm text-slate-300">Tudo em dia. Nenhuma ação pendente.</p>}
+          {temAlgo && <>
           <label className="flex items-center gap-2 text-sm text-slate-300">
             Mostrar
             <select aria-label="Filtrar por tipo de aluno" value={modo} onChange={(e) => { setModo(e.target.value as Modalidade); setTodas(false) }} className={`${campoBase} min-h-11 flex-1 px-3 font-semibold text-white lg:max-w-56`}>
               {MODALIDADES.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
             </select>
           </label>
-          {lista.length === 0 ? <p className="text-sm text-slate-300">Nada pendente neste filtro.</p>
+          {lista.length === 0 ? fila.length > 0 && !conferindo && <p className="text-sm text-slate-300">Nada pendente neste filtro.</p>
             : <>{prox.erro && visiveis.some((l) => l.acoes[0].rotulo === 'Montar próximo') && <p role="alert" className="text-sm text-red-300">{prox.erro}</p>}
               <ol className="space-y-2">
               {visiveis.map((l) => {
                 const [principal, ...outras] = l.acoes
+                const aval = l.acoes.find((o) => o.avaliacao)
                 const x = principal.rotulo === 'Montar próximo' ? acab.get(l.alunoId) : undefined
                 return <li key={l.alunoId} className="min-w-0 vidro-leve rounded-2xl p-3">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <a href={principal.href} className="flex min-h-11 min-w-0 flex-1 basis-40 flex-col justify-center">
                       <span className="block truncate font-semibold">{l.nome}</span>
+                      {aval && <span className={`my-0.5 self-start rounded-full px-2 py-0.5 text-xs font-semibold ${SELO_AVALIACAO[aval.avaliacao!].classe}`}>Avaliação · {SELO_AVALIACAO[aval.avaliacao!].texto}</span>}
                       <span className="block text-sm text-slate-200 wrap-anywhere">{principal.texto}</span>
                       {outras.length > 0 && <span className="block text-xs text-slate-400 wrap-anywhere">+ {outras.map((o) => o.texto).join(' · ')}</span>}
+                      {l.marcada && <span className={`block text-xs ${aval?.tardia ? 'text-amber-200' : 'text-slate-400'}`}>{textoMarcada(l.marcada, aval?.tardia)}</span>}
                     </a>
                     {x ? <BotaoProximo x={x} prox={prox} />
-                      : <a href={principal.href} className="flex min-h-11 shrink-0 items-center text-sm font-semibold underline">{principal.rotulo}</a>}
+                      : !principal.avaliacao && <a href={principal.href} className="flex min-h-11 shrink-0 items-center text-sm font-semibold underline">{principal.rotulo}</a>}
+                    {aval && <Botao className="min-h-11 shrink-0" onClick={() => onAvaliar(l.alunoId)}>Avaliar</Botao>}
                   </div>
                   {x && <ConfirmarCiclo x={x} prox={prox} />}
                 </li>
               })}
             </ol></>}
-          {lista.length > 3 && <Botao className="w-full" aria-expanded={todas} onClick={() => setTodas(!todas)}>{todas ? 'Mostrar só as 3 primeiras' : `Ver todas (${lista.length})`}</Botao>}
+          {marcadasVisiveis.length > 0 && (
+            <div className="space-y-1 border-t border-white/10 pt-2">
+              <h3 className="text-sm font-semibold text-slate-300">Avaliações marcadas</h3>
+              <ul>
+                {marcadasVisiveis.map((v) => <li key={v.id}>
+                  <a href={`#/aluno/${v.alunoId}/avaliacoes`} className="flex min-h-11 min-w-0 items-center justify-between gap-2 text-sm">
+                    <span className="min-w-0 truncate">{v.nome}</span>
+                    <span className="shrink-0 text-slate-400">{rotuloAvaliacao(v.em)}</span>
+                  </a>
+                </li>)}
+              </ul>
+            </div>
+          )}
+          {total > 3 && <Botao className="w-full" aria-expanded={todas} onClick={() => setTodas(!todas)}>{todas ? 'Mostrar só as 3 primeiras' : `Ver todas (${total})`}</Botao>}
+          </>}
         </>}
     </section>
   )

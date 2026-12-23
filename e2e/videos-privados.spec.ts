@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
 
 // #253 etapas 2 e 3, no emulador e com o Worker de vídeos SIMULADO (o real exige ID token de produção):
@@ -90,11 +90,23 @@ const midiasDe = async (tipo: string) => {
   return docs.filter((d) => d.fields.tipo.stringValue === tipo).map((d) => ({ id: d.name.split('/').pop()!, f: d.fields }))
 }
 
+// Reprodução efetiva, não só metadados: dá play e exige o tempo andar, sem erro de mídia.
+async function tocaDeVerdade(video: Locator) {
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    v.muted = true
+    v.currentTime = 0
+    await v.play()
+  })
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.3)
+  expect(await video.evaluate((v: HTMLVideoElement) => v.error)).toBeNull()
+}
+
 let mesoId = ''
+let alunoId = ''
 test.beforeAll(async () => {
   await limparEmuladores()
   await criarCoach(COACH.nome, COACH.email, COACH.senha)
-  const alunoId = await criarAluno(ANA.nome, ANA.email, ANA.senha, 70)
+  alunoId = await criarAluno(ANA.nome, ANA.email, ANA.senha, 70)
   const w = { w1: [10, 10, 9, 9] }
   mesoId = await criarMeso({
     alunoId, nome: 'Meso vídeo', frequencia: 2, semanas: 1, inicio: hojeSaoPaulo(), pausaS: 90,
@@ -234,6 +246,53 @@ test('coach vê a fila, marca o quadro e grava a orientação falada', async ({ 
   await expect(page.getByRole('link', { name: /Execuções para analisar/ })).toHaveCount(0)
 })
 
+test('coach reabre a orientação e pode recuperar uma falha no link ou na mídia', async ({ page }) => {
+  await entrar(page, COACH)
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  const [orient] = await midiasDe('orientacao')
+  let pedidos = 0
+  let falharMidia = true
+  await page.route(`${WORKER}/midia/link`, (r) => {
+    if (r.request().postDataJSON().id !== orient.id) return r.fallback()
+    pedidos++
+    if (pedidos === 1) return r.abort('connectionreset')
+    if (pedidos === 5) return r.fulfill({ status: 404, json: { erro: 'indisponível' } })
+    if (pedidos === 6) return r.fulfill({ status: 403, json: { erro: 'sem permissão' } })
+    return r.fallback()
+  })
+  await page.route(`${WORKER}/midia/ver?id=${orient.id}`, (r) => {
+    if (!falharMidia) return r.fallback()
+    falharMidia = false
+    return r.fulfill({ contentType: 'video/webm', body: 'mídia inválida de teste' })
+  })
+  await page.goto(`/#/aluno/${alunoId}/presencial/treino/${mesoId}/1/1`)
+  const cartao = page.locator('[data-treino-cartao]').filter({ hasText: 'Supino Reto Barra' })
+  const video = cartao.locator('video[title="Orientação: Supino Reto Barra"]')
+  const fechar = cartao.getByRole('button', { name: 'Fechar orientação' })
+  const tentar = cartao.getByRole('button', { name: 'Tentar de novo' })
+  await cartao.getByRole('button', { name: 'Orientação do coach' }).click()
+  await expect(cartao.getByRole('alert')).toHaveText('Não deu para abrir o vídeo.')
+  await expect(fechar).toHaveAttribute('aria-expanded', 'true')
+  await tentar.click()
+  await expect(cartao.getByRole('alert')).toHaveText('Não deu para reproduzir o vídeo.')
+  await expect(fechar).toHaveAttribute('aria-expanded', 'true')
+  await tentar.click()
+  await tocaDeVerdade(video)
+  await expect(cartao.getByRole('alert')).toHaveCount(0)
+  await fechar.click()
+  await expect(video).toHaveCount(0)
+  await cartao.getByRole('button', { name: 'Orientação do coach' }).click()
+  await tocaDeVerdade(video)
+  expect(pedidos).toBe(4)
+  await fechar.click()
+  await cartao.getByRole('button', { name: 'Orientação do coach' }).click()
+  await expect(cartao.getByRole('alert')).toContainText('Vídeo indisponível.')
+  await tentar.click()
+  await expect(cartao.getByRole('alert')).toHaveText('Você não tem permissão para ver este vídeo.')
+  await expect(tentar).toHaveCount(0)
+  await expect(video).toHaveCount(0)
+})
+
 test('aluno vê a orientação com "Ligue o som", as marcações e de novo no treino seguinte', async ({ page }) => {
   await entrar(page, ANA)
   await expect(page.getByRole('navigation', { name: 'Menu', exact: true })).toBeVisible()
@@ -241,9 +300,28 @@ test('aluno vê a orientação com "Ligue o som", as marcações e de novo no tr
   const cartao = page.locator('[data-treino-cartao]').filter({ hasText: 'Supino Reto Barra' })
   const abrir = cartao.getByRole('button', { name: /Orientação do coach/ })
   await expect(abrir).toContainText('nova')
+  const [orient] = await midiasDe('orientacao')
+  let cairLink = true
+  let quebrarMidia = true
+  await page.route(`${WORKER}/midia/link`, (r) => {
+    if (!cairLink || r.request().postDataJSON().id !== orient.id) return r.fallback()
+    cairLink = false
+    return r.abort('connectionreset')
+  })
+  await page.route(`${WORKER}/midia/ver?id=${orient.id}`, (r) => {
+    if (!quebrarMidia) return r.fallback()
+    quebrarMidia = false
+    return r.fulfill({ contentType: 'video/webm', body: 'mídia inválida de teste' })
+  })
   await abrir.click()
-  await expect(cartao.locator('[data-ligue-som]')).toHaveText('Ligue o som')
-  await expect(cartao.locator('video[title="Orientação: Supino Reto Barra"]')).toBeVisible()
+  await expect(cartao.locator('[data-ligue-som]').first()).toHaveText('Ligue o som')
+  const tentar = cartao.getByRole('button', { name: 'Tentar de novo' })
+  await expect(cartao.getByRole('alert')).toHaveText('Não deu para abrir o vídeo.')
+  await tentar.click()
+  await expect(cartao.getByRole('alert')).toHaveText('Não deu para reproduzir o vídeo.')
+  await tentar.click()
+  await tocaDeVerdade(cartao.locator('video[title="Orientação: Supino Reto Barra"]'))
+  await expect(cartao.getByRole('alert')).toHaveCount(0)
   await expect(cartao.getByText('Seu vídeo com as marcações do coach')).toBeVisible()
   // Momento marcado: pula para ele e a marca aparece desenhada por cima (camada; o vídeo não muda).
   await cartao.getByRole('button', { name: /^\d+\.\d s$/ }).first().click()
@@ -289,3 +367,51 @@ test('confirmação gravada com a resposta perdida: Cancelar não apaga o vídeo
   expect(arquivos.get(exec.id)?.completo).toBe(true)
   expect((await campo(`midias/${exec.id}`, 'status'))?.stringValue).toBe('pronto')
 })
+
+// Orientação nova (B) chega com o painel aberto e o link da anterior (A) ainda no caminho: a resposta de A, atrasada, não vale mais.
+for (const [quem, conta] of [['coach', COACH], ['aluno', ANA]] as const) {
+  test(`cartão do ${quem}: link atrasado da orientação A não aparece na B`, async ({ page }) => {
+    const [a] = await midiasDe('orientacao')
+    const idB = `${a.id}-b-${quem}`
+    let soltarA = () => {}
+    const presa = new Promise<void>((ok) => (soltarA = ok))
+    let pediuA = false
+    const tocados: string[] = []
+    await entrar(page, conta)
+    await expect(page.getByRole('navigation', { name: 'Menu', exact: true }).or(page.getByRole('heading', { name: 'Início' })).first()).toBeVisible()
+    await page.route(`${WORKER}/midia/link`, async (r) => {
+      if (r.request().postDataJSON().id === a.id) {
+        pediuA = true
+        await presa
+      }
+      return r.fallback()
+    })
+    page.on('request', (r) => {
+      const u = new URL(r.url())
+      if (u.pathname === '/midia/ver') tocados.push(u.searchParams.get('id')!)
+    })
+    await page.goto(quem === 'coach' ? `/#/aluno/${alunoId}/presencial/treino/${mesoId}/1/1` : `/#/treino/${mesoId}/1/1`)
+    const cartao = page.locator('[data-treino-cartao]').filter({ hasText: 'Supino Reto Barra' })
+    const video = cartao.locator('video[title="Orientação: Supino Reto Barra"]')
+    await cartao.getByRole('button', { name: /Orientação do coach/ }).click()
+    await expect.poll(() => pediuA).toBe(true)
+    try {
+      arquivos.set(idB, arquivos.get(a.id)!)
+      const dono = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }
+      const fields = { ...a.f, prontoEm: { timestampValue: new Date().toISOString() } }
+      expect((await fetch(`${FS}/midias?documentId=${idB}`, { method: 'POST', headers: dono, body: JSON.stringify({ fields }) })).ok).toBe(true)
+      await expect(video).toHaveAttribute('src', new RegExp(`id=${idB}$`))
+      const respostaA = page.waitForResponse((r) => r.url() === `${WORKER}/midia/link` && r.request().postDataJSON().id === a.id)
+      soltarA()
+      await (await respostaA).finished()
+      await tocaDeVerdade(video)
+      await expect(video).toHaveCount(1)
+      await expect(video).toHaveAttribute('src', new RegExp(`id=${idB}$`))
+      expect(tocados).not.toContain(a.id)
+    } finally {
+      soltarA()
+      await fetch(`${FS}/midias/${idB}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } })
+      arquivos.delete(idB)
+    }
+  })
+}

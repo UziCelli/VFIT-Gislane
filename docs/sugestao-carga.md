@@ -73,9 +73,11 @@ Código: `src/lib/sugestaoCarga.ts` (`ultimoTreinoDoExercicio`, `sugestaoDoExerc
 
 ## Do histórico à progressão
 
-Em **Aluno → Evolução → Volume de carga**, filtre o gráfico semanal por grupo, exercício e aparelho. O mesmo gráfico aparece em **Editar treino → Progressão**. A aba **Reps** compara o prescrito com o feito. **Vol. (kg)** soma carga × reps, inclusive as séries anotadas em treinos parciais. Sem reps anotadas vale a meta. Níveis e isometrias ficam fora dos kg.
+Em **Aluno → Evolução → Volume de carga**, filtre o gráfico semanal por grupo, exercício e aparelho. O mesmo gráfico aparece em **Editar treino → Progressão**. A aba **Reps** compara o prescrito com o feito. **Vol. (kg)** soma carga × reps, inclusive as séries anotadas em treinos parciais. Sem reps anotadas vale a meta. Nível de máquina entra como estimativa (≈), só com os kg da escala gravada no treino e à parte dos kg medidos; o que não converte aparece como sem equivalência (—), nunca como zero. Isometrias ficam fora. A sugestão de carga, o 1RM, o XP e os recordes não usam a estimativa. Nada antigo é reescrito ou migrado.
 
-As últimas 2, 4 ou 8 semanas de treino terminam na última semana com registro do aluno. Podem atravessar mesos. A variação só aparece com carga em todas as semanas dos dois períodos. Uma semana em andamento pode baixar o total. **Todas** inclui o planejamento futuro. O grupo é o principal do catálogo. Exercícios livres sem cadastro aparecem em **Sem grupo**.
+As últimas 2, 4 ou 8 semanas de treino terminam na última semana com registro do aluno. Podem atravessar mesos. A variação e a linha entre pontos só aparecem com cobertura completa nos dois lados: treinos concluídos (nunca zero), nenhum treino previsto pendente, nenhuma série ou drop sem carga (mini do rest-pause só conta se já foi anotada, reconhecida pela prescrição gravada no dia — treino antigo sem ela não ensina isso) ou sem equivalência e a mesma escala; no intervalo por datas, também período encerrado e o mesmo número de treinos. Fora disso os volumes continuam na tela, marcados como parciais. Intervalo que termina hoje ou depois está em andamento: os pontos aparecem sem linha. Um exercício que nunca teve carga anotada não é detectado como faltando. **Todas** inclui o planejamento futuro. O grupo é o principal do catálogo. Exercícios livres sem cadastro aparecem em **Sem grupo**.
+
+No período personalizado, as datas inicial e final são inclusivas no fuso de São Paulo. A data do registro é `realizadoEm`, ou `inicioEm` e, na falta dele, `atualizadoEm`. Registros sem timestamp ficam fora do gráfico. A comparação usa o intervalo imediatamente anterior com o mesmo número de dias.
 
 - **Notas do coach** guarda o recorte, o total e a decisão, visíveis só ao coach com segundo fator. A nota acompanha o aluno.
 - **Ajustar no meso** abre a prévia de Progressão no meso atual. **Usar no ajuste** faz o mesmo dentro do editor. O alvo são os exercícios correspondentes da divisão. Revise as semanas, aplique e salve o meso.
@@ -85,14 +87,15 @@ O foco usa o maior degrau dentro da faixa de cada série, até 2,5% ou 5% confor
 
 A sugestão é calculada ao aplicar. Para considerar dados novos, refaça a prévia. Mudança de exercício, máquina, lados, meta ou método invalida a indicação. **Algoritmo sugeriu** só aparece sem dica manual. Ao gravar uma dica manual, o app remove a automática daquele exercício na mesma gravação. Nenhuma das duas preenche a carga.
 
-## Calculadora de carga do aluno (#426, Fase 3)
+## Calculadora de carga (#426, Fase 3)
 
-Botão **Calcular carga** no cartão do exercício (treino do aluno e presencial), na linha do "Senti dor", com o mesmo estilo e área de toque (#441). **Só
-estimativa**: não grava, não preenche o campo de carga nem a dica. Código: `src/lib/calculadoraCarga.ts`,
+O botão **Calcular carga** fica temporariamente só no presencial do coach, ao lado de "Senti dor".
+A prévia acompanha a tela do aluno. Simular não grava nada. "Usar essa carga" preenche a próxima série livre.
+Código: `src/lib/calculadoraCarga.ts`,
 `src/engine/anilhas.ts`, `src/data/fatoresImplemento.ts`, tela `src/features/aluno/CalculadoraCarga.tsx`.
 
 - **Referência**: abre com a 1ª série já anotada hoje (reps feitas, ou as prescritas); sem isso, vazio. A carga cinza
-  não entra: `estimada` vale para o exercício inteiro e a S1 pode ter ficado com as reps de outro dia. O aluno muda à vontade (fica só na janela).
+  não entra: `estimada` vale para o exercício inteiro e a S1 pode ter ficado com as reps de outro dia. O coach muda à vontade (fica só na janela).
 - **Outras reps**: tabela de RM (`cargaEquivalente`): base até 15 reps, alvo até 20; fora disso, "fora da faixa".
   Resultado no degrau das setas ▲▼ do exercício.
 - **Trocar implemento**: outras variações do mesmo `movimento` do catálogo. Só a tabela validada pelo Celli

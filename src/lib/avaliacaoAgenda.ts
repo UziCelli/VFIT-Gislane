@@ -141,6 +141,17 @@ export function estadoAvaliacao(ags: Agendamento[], max: number, agora: number, 
   }
 }
 
+// Sugestão para o coach: os primeiros `max` horários livres a partir do dia-alvo (AAAA-MM-DD, SP) e sem outro aluno (`ocupado`).
+// `horarios` já vem sem as aulas e avaliações do próprio aluno (horariosParaAvaliacao). Nas duas semanas depois do alvo, a hora
+// perto da última avaliação vem na frente; nunca pula para semanas depois só para repetir a hora.
+export function sugeridosParaAvaliacao(
+  horarios: number[], { alvo, ultima, ocupado = () => false, max = 3 }: { alvo: string; ultima: number | null; ocupado?: (t: number) => boolean; max?: number },
+): number[] {
+  const ini = Date.parse(`${alvo}T00:00:00-03:00`)
+  const ordem = (t: number) => (t < ini + 14 * DIA ? 0 : 2) + (ultima !== null && distanciaMin(t, ultima) <= DISTANCIA_MAX_MIN ? 0 : 1)
+  return horarios.filter((t) => t >= ini && !ocupado(t)).sort((a, b) => ordem(a) - ordem(b) || a - b).slice(0, max)
+}
+
 export const rotuloAvaliacao = (t: number) => `${rotuloDia(t)} ${horarioDe(t).hora}`
 export const TEXTO_PRIMEIRA = 'Primeira avaliação: escolha o horário que preferir. As próximas vão sugerir horários perto deste, para comparar melhor.'
 // "Sugeridos: qua 10/12 07:00, qui 11/12 07:00 (perto do horário da última avaliação)"; null sem sugestão.

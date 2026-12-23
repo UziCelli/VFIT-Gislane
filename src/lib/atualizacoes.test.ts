@@ -22,6 +22,13 @@ const LISTA: Atualizacao[] = [
 ]
 
 describe('histórico por papel e marca', () => {
+  it.each(['vfit', 'gislane'] as const)('só o coach vê instruções da calculadora em %s', (marca) => {
+    const textos = (papel: 'aluno' | 'coach') => historicoPara(ATUALIZACOES, papel, marca, '')
+      .flatMap((a) => a.notas.map((n) => n.titulo + ' ' + n.texto)).join(' ')
+    expect(textos('aluno')).not.toMatch(/calculadora|calcular carga/i)
+    expect(textos('coach')).toContain('Calculadora de carga')
+  })
+
   it('coach vê as notas de coach, com onde clicar, da mais recente para a mais antiga', () => {
     const h = historicoPara(LISTA, 'coach', 'vfit', '2026-12-11 22:30')
     expect(h.map((a) => a.id)).toEqual(['nova', 'gestao', 'antiga'])

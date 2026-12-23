@@ -128,6 +128,8 @@ export interface MesoSeed {
   progressao: { principais: Record<string, (number | null)[]>; auxiliares: Record<string, (number | null)[]> }
   trocas?: Record<string, unknown>
   adicoes?: Record<string, unknown>
+  ordens?: Record<string, string[]>
+  polimentos?: Record<string, unknown>
   metodos?: unknown[]
   dicasCarga?: Record<string, unknown> // dicas de carga do coach (#425)
 }
@@ -146,6 +148,8 @@ export async function criarMeso(m: MesoSeed): Promise<string> {
     progressao: m.progressao,
     trocas: m.trocas ?? {},
     ...(m.adicoes && { adicoes: m.adicoes }),
+    ...(m.ordens && { ordens: m.ordens }),
+    ...(m.polimentos && { polimentos: m.polimentos }),
     metodos: m.metodos ?? [],
     ...(m.dicasCarga && { dicasCarga: m.dicasCarga }),
     criadoEm: new Date(),

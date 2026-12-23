@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { degrauDasSetas, isometrico, metricasSessao, repsParaVolume, type Cargas, type DicaCarga, type Meso, type Sessao } from '../../../engine'
+import { degrauDasSetas, degrauEmNiveis, isometrico, metricasSessao, repsParaVolume, type Cargas, type DicaCarga, type Meso, type Sessao } from '../../../engine'
 import { registrarCarga, registrarCargaLados, salvarDicaCarga, salvarNota } from '../../../lib/acoes'
 import type { SugestaoDoExercicio } from '../../../lib/sugestaoCarga'
 import SugestaoCarga from './SugestaoCarga'
-import { paraUnidade, unidadeNoExercicio, type Unidade } from '../../../lib/unidade'
+import { paraUnidade, rotuloUnidade, unidadeNoExercicio, type Unidade } from '../../../lib/unidade'
 import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../../lib/notas'
 import PilulasExercicio, { LinhaMaquina } from '../../catalogo/PilulasExercicio'
 import { duracaoTreino } from '../../../lib/resumo'
@@ -66,7 +66,7 @@ function Metrica({ rotulo, nome, children }: { rotulo: string; nome: string; chi
 const Separador = () => <span aria-hidden> · </span>
 
 // Carga registrada pelo aluno, só para ler (semana passada, #422). Mesmo tamanho de toque do campo, sem ser campo.
-function CargaLida({ valor, rotulo, unidade }: { valor: string; rotulo: string; unidade: Unidade }) {
+function CargaLida({ valor, rotulo, unidade }: { valor: string; rotulo: string; unidade: string }) {
   return (
     <output data-carga aria-label={`${rotulo}: ${valor === '—' ? 'sem registro' : `${valor} ${unidade}`}`} className="flex min-h-11 items-center justify-center rounded-lg text-sm font-semibold tabular-nums text-slate-100">
       {valor}
@@ -191,6 +191,7 @@ export default function SessaoCard({
           const dois = doisLados(e.slot)
           const passo = degrauDasSetas(e.slot, dois) // setinhas ▲▼ (#423)
           const unidade = unidadeNoExercicio(unidadeTela, e.slot) // máquina de nível do pino: sem converter (#473)
+          const nomeUnidade = rotuloUnidade(unidade, degrauEmNiveis(passo))
           const cel = (k: number) => lerCelula(cs[k], lados[id]?.[k], corpo)
           const diferentes = ladosDiferentes(cs.map((_, k) => cel(k)))
           const ed = dois && (edAberto[id] || diferentes)
@@ -208,11 +209,11 @@ export default function SessaoCard({
               <RepsFeitas iso={iso} alvo={e.reps[coluna]} feita={rs[coluna]} />
               <div className="mt-1">
                 {soLeitura ? (
-                  <CargaLida unidade={unidade} valor={dois ? textoLados(cel(coluna), unidade) : kgLido(extra(cs[coluna]), unidade)} rotulo={`${nome}, ${rotulo}, carga registrada`} />
+                  <CargaLida unidade={nomeUnidade} valor={dois ? textoLados(cel(coluna), unidade) : kgLido(extra(cs[coluna]), unidade)} rotulo={`${nome}, ${rotulo}, carga registrada`} />
                 ) : dois ? (
                   <CampoLados className="w-full" unidade={unidade} passo={passo} cel={cel(coluna)} ed={!!ed} placeholder={placeholder} onGravar={gravarLados(coluna)} />
                 ) : (
-                  <LoadInput className="w-full" unidade={unidade} passo={passo} ariaLabel={`${nome}, ${rotulo}, carga em ${unidade}`} valor={extra(cs[coluna])} placeholder={placeholder} onSalvar={gravar(coluna)} />
+                  <LoadInput className="w-full" unidade={unidade} passo={passo} ariaLabel={`${nome}, ${rotulo}, carga em ${nomeUnidade}`} valor={extra(cs[coluna])} placeholder={placeholder} onSalvar={gravar(coluna)} />
                 )}
               </div>
             </div>

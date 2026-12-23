@@ -1,13 +1,15 @@
 import { expect, test } from '@playwright/test'
-import { atualizarCampos, criarAluno, criarCoach, gravarDoc, lerDoc, limparEmuladores, listarDocs } from './seed'
+import { atualizarCampos, criarAluno, criarCoach, criarMeso, criarRegistro, gravarDoc, hojeSaoPaulo, lerDoc, limparEmuladores, listarDocs } from './seed'
 
 // #530: vínculos de academia pela ficha do aluno e pelo cadastro. Dados sintéticos, tela de celular.
 const COACH = { nome: 'Gislane', email: 'gislane.acad@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Bia Unidades', email: 'bia.acad@teste.com', senha: 'senha123' }
 
+test.setTimeout(150_000)
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'pt-BR' })
 
 type Doc = any
+const REF = 'mq-eeeeeeeeeeeeeeeeeeee'
 const perfil = async (id: string) => {
   const f = ((await lerDoc(`usuarios/${id}`)) as Doc)?.fields
   return { principal: f?.academiaId?.stringValue ?? null, ids: (f?.academiaIds?.arrayValue?.values ?? []).map((v: Doc) => v.stringValue).sort() }
@@ -20,6 +22,13 @@ test('academias: legado vira principal, vincula 2ª filial, filtra, arquiva e ca
   await gravarDoc('academias/a-centro', { nome: 'Smart', filial: 'Centro', em: new Date() })
   const f = ((await lerDoc(`usuarios/${alunoId}`)) as Doc).fields
   expect(f.academiaIds).toBeUndefined()
+  await gravarDoc('maquinas/m-eeeeeeeeeeeeeeeeeeee', { nome: 'Extensora', local: 'Smart · Centro', academiaId: 'a-centro', tipo: 'maquina', unidade: 'kg', incremento: 5, maximo: 80, porLado: false, exercicios: ['cadeira-extensora-tradicional'], ref: REF, por: 'Gislane', em: new Date() })
+  const w = { w1: [10, 10, 10], w2: [10, 10, 10] }
+  const mesoId = await criarMeso({
+    alunoId, nome: 'Meso unidades', frequencia: 1, semanas: 2, inicio: hojeSaoPaulo(), pausaS: 60,
+    divisao: { t1: [{ slotId: 'ext', nome: 'Cadeira Extensora Tradicional' }] }, progressao: { principais: w, auxiliares: w },
+  })
+  await criarRegistro(mesoId, alunoId, 1, 1, { cargas: { ext: { s1: 20 } } }) // semana 1 já iniciada
   // Cadastro antigo: só academiaId.
   await atualizarCampos(`usuarios/${alunoId}`, { academiaId: 'a-centro' })
 
@@ -27,8 +36,11 @@ test('academias: legado vira principal, vincula 2ª filial, filtra, arquiva e ca
   await page.getByLabel('E-mail').fill(COACH.email)
   await page.getByLabel('Senha').fill(COACH.senha)
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
 
   const abrirAcademias = async () => {
+    await page.goto('/#/alunos')
+    await page.reload() // parte sempre sem folha aberta
     await page.goto(`/#/alunos?aluno=${alunoId}`)
     await page.getByRole('button', { name: 'Academias', exact: true }).click()
   }
@@ -40,7 +52,28 @@ test('academias: legado vira principal, vincula 2ª filial, filtra, arquiva e ca
     await page.getByLabel('Nova academia', { exact: true }).fill('Smart')
     await expect(page.getByText('Parecidas: Smart · Centro')).toBeVisible()
     await page.getByLabel('Filial (opcional)').fill('Bairro')
-    await page.getByRole('button', { name: 'Criar', exact: true }).click()
+    // Falha real: o servidor recusa a gravação (segurada para o toque duplo).
+    let commits = 0
+    let soltar = () => {}
+    const segura = new Promise<void>((r) => (soltar = r))
+    await page.route(/:commit/, async (rota) => {
+      commits++
+      await segura
+      await rota.fulfill({ status: 403, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([{ error: { code: 403, status: 'PERMISSION_DENIED', message: 'negado no teste' } }]) })
+    })
+    const criar = page.getByRole('button', { name: 'Criar', exact: true })
+    await criar.dblclick()
+    await expect(criar).toBeDisabled()
+    await page.getByLabel('Nova academia', { exact: true }).press('Enter')
+    await expect.poll(() => commits).toBe(1)
+    await expect(page.getByRole('listitem', { name: 'Smart · Bairro' })).toHaveCount(0)
+    soltar()
+    await expect(page.getByText('Não deu para salvar a academia.')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByLabel('Filial (opcional)')).toHaveValue('Bairro')
+    expect((await listarDocs('academias')).length).toBe(1)
+    expect((await perfil(alunoId)).ids).toEqual([])
+    await page.unroute(/:commit/)
+    await criar.click()
     await expect(page.getByRole('listitem', { name: 'Smart · Bairro' })).toBeVisible()
     await expect.poll(async () => (await perfil(alunoId)).ids.length).toBe(2)
     expect((await perfil(alunoId)).principal).toBe('a-centro')
@@ -54,6 +87,47 @@ test('academias: legado vira principal, vincula 2ª filial, filtra, arquiva e ca
     await page.getByRole('button', { name: 'Só salvar vínculo' }).click()
     await expect.poll(async () => (await perfil(alunoId)).principal).toBe(bairro)
     expect((await perfil(alunoId)).ids).toEqual(['a-centro', bairro].sort())
+  })
+
+  await test.step('falha ao gravar a principal: nenhum treino muda', async () => {
+    await abrirAcademias()
+    const antes = JSON.stringify((await lerDoc(`mesos/${mesoId}`)) as Doc)
+    await page.getByRole('listitem', { name: 'Smart · Centro' }).getByRole('button', { name: 'Tornar principal' }).click()
+    await expect(page.getByText('Máquinas associadas · 1')).toBeVisible()
+    await page.route(/:commit/, (rota) => rota.fulfill({ status: 403, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([{ error: { code: 403, status: 'PERMISSION_DENIED', message: 'negado no teste' } }]) }))
+    await page.getByRole('button', { name: 'Aplicar', exact: true }).click()
+    await expect(page.getByText('Nenhum treino mudou.')).toBeVisible({ timeout: 15_000 })
+    await page.unroute(/:commit/)
+    expect((await perfil(alunoId)).principal).toBe(bairro)
+    expect(JSON.stringify(await lerDoc(`mesos/${mesoId}`))).toBe(antes)
+  })
+
+  await test.step('aplicar: semana já iniciada não ganha a máquina, as próximas ganham', async () => {
+    await page.getByRole('button', { name: 'Aplicar', exact: true }).click()
+    await expect.poll(async () => (await perfil(alunoId)).principal).toBe('a-centro')
+    // A divisão passa a ter a máquina; a ocorrência já iniciada (semana 1) volta por troca, sem ela.
+    await expect.poll(async () => JSON.stringify(((await lerDoc(`mesos/${mesoId}`)) as Doc).fields.divisao)).toContain(REF)
+    const trocas = ((await lerDoc(`mesos/${mesoId}`)) as Doc).fields.trocas?.mapValue?.fields
+    expect(trocas?.['1-1-1']).toBeDefined()
+    expect(JSON.stringify(trocas['1-1-1'])).not.toContain(REF)
+    expect(trocas['2-1-1']).toBeUndefined()
+    // Volta a principal para o resto do roteiro.
+    await page.getByRole('listitem', { name: 'Smart · Bairro' }).getByRole('button', { name: 'Tornar principal' }).click()
+    await page.getByRole('button', { name: 'Só salvar vínculo' }).click()
+    await expect.poll(async () => (await perfil(alunoId)).principal).toBe(bairro)
+  })
+
+  await test.step('sem a lista de alunos confirmada não dá para arquivar', async () => {
+    await page.goto('/#/alunos')
+    await page.reload()
+    await page.getByRole('button', { name: 'Gerenciar' }).click()
+    await page.getByRole('button', { name: 'Academias', exact: true }).click()
+    const centro = page.getByRole('listitem', { name: 'Smart · Centro' })
+    await expect(centro.getByRole('button', { name: 'Arquivar' })).toBeEnabled()
+    await page.context().setOffline(true)
+    await expect(centro).toContainText('Contagem de alunos não confirmada', { timeout: 45_000 })
+    await expect(centro.getByRole('button', { name: 'Arquivar' })).toBeDisabled()
+    await page.context().setOffline(false)
   })
 
   await test.step('arquivar mostra o impacto e não desfaz vínculos; filtro acha pelas duas', async () => {

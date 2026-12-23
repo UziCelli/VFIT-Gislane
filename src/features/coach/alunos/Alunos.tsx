@@ -110,7 +110,7 @@ const ORDENS: [Ordem, string][] = [['vencimento', 'Vencimento'], ['nome', 'A–Z
 const diasMeso = (f: FimMeso | undefined) => (!f || f.proximo || f.dias == null ? Infinity : f.dias)
 
 export default function Alunos() {
-  const { dados, carregando } = useLista<Usuario>(query(collection(db, 'usuarios'), where('papel', '==', 'aluno')))
+  const { dados, carregando, erro: erroAlunos, cache: alunosDoCache } = useLista<Usuario>(query(collection(db, 'usuarios'), where('papel', '==', 'aluno')))
   // Leads da demo grátis (status 'demo') ficam na tela Leads; aqui entram quando viram aluno.
   const alunos = (dados as Aluno[]).filter((a) => a.status !== 'demo')
   const nLeads = dados.length - alunos.length
@@ -417,7 +417,7 @@ export default function Alunos() {
                 <AgendarAvaliacao alunoId={a.id} plano={planos.find((p) => p.id === a.planoId)} base={lerPacote(a)} porCoach onFechar={() => setAvaliando(null)} />
               </div>
             ) : academiasDe === a.id ? (
-              <AcademiasDoAluno a={a} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />
+              <AcademiasDoAluno a={a} />
             ) : repondo === a.id ? (
               <div className="space-y-2 pb-2">
                 <p className="text-sm font-semibold">Reposição de {a.nome}</p>
@@ -629,7 +629,7 @@ export default function Alunos() {
         const a = alunos.find((x) => x.id === aberto)
         return a ? <Folha titulo={a.nome} onFechar={() => abrir(null)}>{erro && <Aviso>{erro}</Aviso>}{painel(a)}</Folha> : null // o erro também vale aqui: a folha cobre o aviso do topo da página
       })()}
-      {listaAcademias && <ListaAcademias alunos={alunos} carregandoAlunos={carregando} onFechar={() => setListaAcademias(false)} />}
+      {listaAcademias && <ListaAcademias alunos={alunos} contagemConfirmada={!carregando && !erroAlunos && !alunosDoCache} onFechar={() => setListaAcademias(false)} />}
     </Pagina>
   )
 }

@@ -8,20 +8,27 @@ import FormAcademia from '../../catalogo/FormAcademia'
 import { useAcademias } from '../../catalogo/useAcademias'
 
 // Alunos → Gerenciar → Academias: criar, editar, arquivar e reativar. Arquivar só tira a unidade das novas escolhas.
-export default function ListaAcademias({ alunos, carregandoAlunos, onFechar }: { alunos: readonly Usuario[]; carregandoAlunos: boolean; onFechar: () => void }) {
+// `contagemConfirmada`: a lista de alunos veio do servidor. Sem isso, "0 vinculados" pode ser só falha de leitura.
+export default function ListaAcademias({ alunos, contagemConfirmada, onFechar }: { alunos: readonly Usuario[]; contagemConfirmada: boolean; onFechar: () => void }) {
   const academias = useAcademias()
   const [aberta, setAberta] = useState<Academia | 'nova' | null>(null)
   const [arquivando, setArquivando] = useState<string | null>(null)
   const [erro, setErro] = useState('')
   const confirmado = !academias.carregando && !academias.cache && !academias.erro
-  const marcar = ({ id, ...dados }: Academia, arquivada: boolean) => {
+  const [gravando, setGravando] = useState(false)
+  const marcar = async ({ id, ...dados }: Academia, arquivada: boolean) => {
     if (!confirmado) return setErro('Sem internet. Conecte-se para salvar.')
-    setArquivando(null)
+    setGravando(true)
+    setErro('')
     const { arquivada: _, ...resto } = dados
-    gravarAcademia(id, { ...resto, ...(arquivada ? { arquivada: true } : {}) }).catch((e) => {
-      registrarErro('gravacao', `academias: ${e?.code ?? e}`, e)
+    try {
+      await gravarAcademia(id, { ...resto, ...(arquivada ? { arquivada: true } : {}) })
+      setArquivando(null)
+    } catch (e) {
+      registrarErro('gravacao', `academias: ${(e as { code?: string })?.code ?? e}`, e)
       setErro('Não deu para gravar. Tente de novo.')
-    })
+    }
+    setGravando(false)
   }
   const ordenadas = [...academias.lista].sort((a, b) => Number(!!a.arquivada) - Number(!!b.arquivada))
 
@@ -35,7 +42,7 @@ export default function ListaAcademias({ alunos, carregandoAlunos, onFechar }: {
       ) : (
         <>
           {aberta ? (
-            <FormAcademia key={aberta === 'nova' ? 'nova' : aberta.id} inicial={aberta === 'nova' ? undefined : aberta} existentes={academias.lista} confirmado={confirmado} onSalvo={() => (setAberta(null), setErro(''))} onCancelar={() => setAberta(null)} onErro={setErro} />
+            <FormAcademia key={aberta === 'nova' ? 'nova' : aberta.id} inicial={aberta === 'nova' ? undefined : aberta} existentes={academias.lista} confirmado={confirmado} onSalvo={() => (setAberta(null), setErro(''))} onCancelar={() => setAberta(null)} />
           ) : (
             <Botao onClick={() => setAberta('nova')}>Nova academia</Botao>
           )}
@@ -47,22 +54,22 @@ export default function ListaAcademias({ alunos, carregandoAlunos, onFechar }: {
               return (
                 <li key={a.id} aria-label={rotuloAcademia(a)} className="py-2">
                   <p className="text-sm font-semibold">{rotuloAcademia(a)}{a.arquivada && <span className="text-slate-400"> (arquivada)</span>}</p>
-                  <p className="text-xs text-slate-400">{carregandoAlunos ? 'Contando alunos…' : `Alunos vinculados: ${n.ligados} · como principal: ${n.principal}`}</p>
+                  <p className="text-xs text-slate-400">{contagemConfirmada ? `Alunos vinculados: ${n.ligados} · como principal: ${n.principal}` : 'Contagem de alunos não confirmada'}</p>
                   {a.obs && <p className="text-xs text-slate-400">{a.obs}</p>}
-                  {arquivando === a.id ? (
+                  {arquivando === a.id && contagemConfirmada ? (
                     <div className="mt-1 space-y-2">
                       <p className="text-xs text-amber-300">
                         Sai das novas escolhas. Os {n.ligados} vínculo(s) continuam ({n.principal} como principal) e os próximos treinos desses alunos seguem usando as máquinas dela. Treinos, máquinas e histórico não mudam.
                       </p>
                       <div className="flex gap-2">
-                        <Botao tipo="primario" disabled={!confirmado} onClick={() => marcar(a, true)}>Confirmar arquivamento</Botao>
+                        <Botao tipo="primario" disabled={!confirmado || !contagemConfirmada || gravando} onClick={() => marcar(a, true)}>Confirmar arquivamento</Botao>
                         <Botao tipo="fantasma" onClick={() => setArquivando(null)}>Cancelar</Botao>
                       </div>
                     </div>
                   ) : (
                     <div className="flex gap-4">
                       <button type="button" className="min-h-11 text-sm text-slate-300" onClick={() => (setAberta(a), setErro(''))}>Editar</button>
-                      <button type="button" className="min-h-11 text-sm text-slate-300 disabled:opacity-50" disabled={carregandoAlunos || !confirmado} onClick={() => (a.arquivada ? marcar(a, false) : setArquivando(a.id))}>
+                      <button type="button" className="min-h-11 text-sm text-slate-300 disabled:opacity-50" disabled={!confirmado || gravando || (!a.arquivada && !contagemConfirmada)} onClick={() => (a.arquivada ? marcar(a, false) : setArquivando(a.id))}>
                         {a.arquivada ? 'Reativar' : 'Arquivar'}
                       </button>
                     </div>

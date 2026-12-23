@@ -1,9 +1,9 @@
-import { collection, query, where } from 'firebase/firestore'
-import { useMemo, useState } from 'react'
+import { collection, doc, getDocFromServer, getDocsFromServer, query, where } from 'firebase/firestore'
+import { useMemo, useRef, useState } from 'react'
 import type { Usuario } from '../../../lib/acesso'
-import { definirAcademiaPrincipal, desvincularAcademia, salvarMeso, vincularAcademia } from '../../../lib/acoes'
+import { ACADEMIA_MUDOU, definirAcademiaPrincipal, desvincularAcademia, salvarMeso, vincularAcademia } from '../../../lib/acoes'
 import { juntarResumos, LIMITES_ACADEMIA, planoDeMaquinas, rotuloAcademia, vinculosAluno, type Academia } from '../../../lib/academias'
-import { docParaMesoSeguro, mesoDocUsavel, type MesoSalvo } from '../../../lib/conversores'
+import { docParaMesoSeguro, mesoDocUsavel, type MesoSalvo, type RegistroDoc } from '../../../lib/conversores'
 import { db } from '../../../lib/firebase'
 import { useLista } from '../../../lib/hooks'
 import { Botao, campoBase, Folha } from '../../../ui'
@@ -11,12 +11,16 @@ import { dataSP, mesoAtual } from '../../aluno/mesoAtual'
 import FormAcademia from '../../catalogo/FormAcademia'
 import { useAcademias } from '../../catalogo/useAcademias'
 import { useMaquinas } from '../../catalogo/useMaquinas'
+import { protegerPassado } from '../meso/protegerPassado'
 
 type Aluno = Usuario & { id: string }
 
+const textoErro = (e: unknown) =>
+  (e as Error)?.message === ACADEMIA_MUDOU ? 'Os vínculos mudaram em outro aparelho. Confira e tente de novo.' : 'Não deu para gravar. Confira a internet e tente de novo.'
+
 // Folha "Aplicar academia": mostra o que muda nas máquinas do treino atual e dos próximos (planoDeMaquinas) e, com 2+
 // máquinas servindo ao mesmo exercício, pede a escolha (vale para todos os treinos do aluno com esse exercício).
-function AplicarAcademia({ a, academia, onFechar, onErro }: { a: Aluno; academia: Academia; onFechar: () => void; onErro: () => void }) {
+function AplicarAcademia({ a, academia, onFechar }: { a: Aluno; academia: Academia; onFechar: () => void }) {
   const mesos = useLista<MesoSalvo>(useMemo(() => query(collection(db, 'mesos'), where('alunoId', '==', a.id)), [a.id]))
   const maquinas = useMaquinas()
   const [escolhas, setEscolhas] = useState<Record<string, string>>({})
@@ -32,7 +36,7 @@ function AplicarAcademia({ a, academia, onFechar, onErro }: { a: Aluno; academia
   const itens = useMemo(
     () => (falhou ? [] : alvos).map((d) => {
       const original = docParaMesoSeguro(d)!
-      return { d, original, r: planoDeMaquinas(original, academia.id, maquinas.lista, escolhas) }
+      return { d, r: planoDeMaquinas(original, academia.id, maquinas.lista, escolhas) }
     }),
     [alvos, falhou, academia.id, maquinas.lista, escolhas],
   )
@@ -46,12 +50,45 @@ function AplicarAcademia({ a, academia, onFechar, onErro }: { a: Aluno; academia
   const associadas = resumo.associadas.filter((x) => !idsPendentes.has(x.exercicioId))
   const semConfirmar = mesos.cache || maquinas.cache
 
-  const gravarPrincipal = () => definirAcademiaPrincipal(a.id, academia.id, a.academiaId).catch(onErro)
-  const aplicar = () => {
-    gravarPrincipal()
-    for (const { d, original, r } of itens) {
-      if (JSON.stringify(r.meso) !== JSON.stringify(original)) salvarMeso(d.id, a.id, d.nome, r.meso).gravado.catch(onErro)
+  const [gravando, setGravando] = useState(false)
+  const [aviso, setAviso] = useState('')
+  const [vinculoSalvo, setVinculoSalvo] = useState(false)
+  const emCurso = useRef(false)
+
+  // Primeiro a principal, confirmada pelo servidor; se falhar, nenhum treino muda. Depois cada treino é relido e passa
+  // por protegerPassado (o mesmo do editor): semanas encerradas e treinos iniciados continuam como estavam.
+  const salvar = async (aplicarMaquinas: boolean) => {
+    if (emCurso.current) return
+    emCurso.current = true
+    setGravando(true)
+    setAviso('')
+    try {
+      await definirAcademiaPrincipal(a.id, academia.id, a.academiaId)
+      setVinculoSalvo(true)
+    } catch (e) {
+      setAviso(`${textoErro(e)} Nenhum treino mudou.`)
+      emCurso.current = false
+      return setGravando(false)
     }
+    const falhas: string[] = []
+    for (const { d } of aplicarMaquinas ? itens : []) {
+      try {
+        const [fresco, registros] = await Promise.all([
+          getDocFromServer(doc(db, 'mesos', d.id)),
+          getDocsFromServer(query(collection(db, 'registros'), where('mesoId', '==', d.id))),
+        ])
+        const original = docParaMesoSeguro(fresco.data() as MesoSalvo)!
+        const plano = planoDeMaquinas(original, academia.id, maquinas.lista, escolhas).meso
+        const r = protegerPassado(original, plano, registros.docs.map((x) => x.data() as RegistroDoc), new Date())
+        if ('bloqueio' in r) falhas.push(`${d.nome}: ${r.bloqueio}`)
+        else if (JSON.stringify(r.meso) !== JSON.stringify(original)) await salvarMeso(d.id, a.id, d.nome, r.meso).gravado
+      } catch {
+        falhas.push(`${d.nome}: não deu para aplicar.`)
+      }
+    }
+    emCurso.current = false
+    setGravando(false)
+    if (falhas.length) return setAviso(`Vínculo salvo. ${falhas.join(' ')}`)
     onFechar()
   }
 
@@ -110,9 +147,11 @@ function AplicarAcademia({ a, academia, onFechar, onErro }: { a: Aluno; academia
           {semConfirmar && <p className="text-xs text-amber-300">Sem internet. Conecte-se para aplicar ao treino.</p>}
         </>
       )}
+      <p className="text-xs text-slate-400">Semanas encerradas e treinos iniciados não mudam.</p>
+      {aviso && <p className="text-sm text-amber-300">{aviso}</p>}
       <div className="flex gap-2">
-        <Botao tipo="primario" onClick={aplicar} disabled={carregando || falhou || semConfirmar}>Aplicar</Botao>
-        <Botao tipo="fantasma" onClick={() => (gravarPrincipal(), onFechar())}>Só salvar vínculo</Botao>
+        <Botao tipo="primario" onClick={() => salvar(true)} disabled={carregando || falhou || semConfirmar || gravando} carregando={gravando}>Aplicar</Botao>
+        <Botao tipo="fantasma" disabled={gravando} onClick={() => (vinculoSalvo ? onFechar() : salvar(false))}>{vinculoSalvo ? 'Fechar' : 'Só salvar vínculo'}</Botao>
       </div>
     </Folha>
   )
@@ -121,7 +160,7 @@ function AplicarAcademia({ a, academia, onFechar, onErro }: { a: Aluno; academia
 // Academias do aluno: várias vinculadas e uma principal opcional. Vincular só grava o vínculo; marcar a principal abre
 // a folha que separa "Só salvar vínculo" de "Aplicar" às máquinas dos treinos. Os botões usam os ids do perfil, nunca a
 // lista lida, e somem se a leitura das academias falhar: nada é desfeito por engano.
-export default function AcademiasDoAluno({ a, onErro }: { a: Aluno; onErro: () => void }) {
+export default function AcademiasDoAluno({ a }: { a: Aluno }) {
   const academias = useAcademias()
   const [principal, setPrincipal] = useState<Academia | null>(null)
   const [criando, setCriando] = useState(false)
@@ -131,7 +170,22 @@ export default function AcademiasDoAluno({ a, onErro }: { a: Aluno; onErro: () =
   const livres = academias.lista.filter((x) => !x.arquivada && !vinculos.includes(x.id))
   const cheio = vinculos.length >= LIMITES_ACADEMIA.porAluno
   const falhou = !!academias.erro
-  const vincular = (id: string) => vincularAcademia(a.id, id, a.academiaId).catch(onErro)
+  const emCurso = useRef(false)
+  const [gravando, setGravando] = useState(false)
+  const gravar = async (acao: () => Promise<unknown>) => {
+    if (emCurso.current) return
+    emCurso.current = true
+    setGravando(true)
+    setErro('')
+    try {
+      await acao()
+    } catch (e) {
+      setErro(textoErro(e))
+    }
+    emCurso.current = false
+    setGravando(false)
+  }
+  const vincular = (id: string) => gravar(() => vincularAcademia(a.id, id))
 
   return (
     <div className="space-y-3">
@@ -153,11 +207,11 @@ export default function AcademiasDoAluno({ a, onErro }: { a: Aluno; onErro: () =
               {!falhou && (
                 <div className="flex gap-4">
                   {ehPrincipal ? (
-                    <button type="button" className="min-h-11 text-sm text-slate-300" onClick={() => definirAcademiaPrincipal(a.id, null, id).catch(onErro)}>Tirar principal</button>
+                    <button type="button" disabled={gravando} className="min-h-11 text-sm text-slate-300 disabled:opacity-50" onClick={() => gravar(() => definirAcademiaPrincipal(a.id, null, id))}>Tirar principal</button>
                   ) : (
                     x && !x.arquivada && <button type="button" className="min-h-11 text-sm text-slate-300" onClick={() => setPrincipal(x)}>Tornar principal</button>
                   )}
-                  <button type="button" className="min-h-11 text-sm text-slate-400" onClick={() => desvincularAcademia(a.id, id, a.academiaId).catch(onErro)}>Desvincular</button>
+                  <button type="button" disabled={gravando} className="min-h-11 text-sm text-slate-400 disabled:opacity-50" onClick={() => gravar(() => desvincularAcademia(a.id, id))}>Desvincular</button>
                 </div>
               )}
             </li>
@@ -165,11 +219,11 @@ export default function AcademiasDoAluno({ a, onErro }: { a: Aluno; onErro: () =
         })}
       </ul>
       {!falhou && !cheio && (criando ? (
-        <FormAcademia existentes={academias.lista} confirmado={!academias.carregando && !academias.cache} onSalvo={(x) => (vincular(x.id), setCriando(false), setErro(''))} onCancelar={() => setCriando(false)} onErro={setErro} />
+        <FormAcademia existentes={academias.lista} confirmado={!academias.carregando && !academias.cache} onSalvo={(x) => (vincular(x.id), setCriando(false), setErro(''))} onCancelar={() => setCriando(false)} />
       ) : (
         <>
           {livres.length > 0 && (
-            <select aria-label="Vincular academia" value="" onChange={(e) => e.target.value && vincular(e.target.value)} className={`${campoBase} min-h-11 w-full px-2 outline-none focus:border-marca-500`}>
+            <select aria-label="Vincular academia" value="" disabled={gravando} onChange={(e) => e.target.value && vincular(e.target.value)} className={`${campoBase} min-h-11 w-full px-2 outline-none focus:border-marca-500`}>
               <option value="">Vincular academia…</option>
               {livres.map((x) => <option key={x.id} value={x.id}>{rotuloAcademia(x)}</option>)}
             </select>
@@ -178,7 +232,7 @@ export default function AcademiasDoAluno({ a, onErro }: { a: Aluno; onErro: () =
         </>
       ))}
       <p className="text-xs text-slate-400">A principal (opcional) é a usada para escolher as máquinas do treino.</p>
-      {principal && <AplicarAcademia a={a} academia={principal} onFechar={() => setPrincipal(null)} onErro={onErro} />}
+      {principal && <AplicarAcademia a={a} academia={principal} onFechar={() => setPrincipal(null)} />}
     </div>
   )
 }

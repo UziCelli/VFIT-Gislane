@@ -70,7 +70,7 @@ import { proximoMesoId } from './proximoMesoId'
 import { VERSAO_PRIVACIDADE } from './privacidade'
 import { problemaSenha } from './senha'
 import { deDoc as deDocMaquina, novaRef, type DocMaquina } from './maquinas'
-import { planoDeMaquinas } from './academias'
+import { planoDeMaquinas, vinculosAluno } from './academias'
 import { avisarCoach, avisarPagamentoConfirmado, desinscreverAvisos } from './push'
 import { totalLados } from './lados'
 import marca from '@marca/marca.json'
@@ -1055,7 +1055,9 @@ export const garantirRefMaquina = (id: string, nova: string) =>
 export const apagarMaquina = (id: string) => deleteDoc(doc(db, 'maquinas', id))
 
 // Academias (academias/{id}, só coach): dados de validarAcademia em academias.ts.
-export const gravarAcademia = (id: string, dados: Record<string, unknown>) => setDoc(doc(db, 'academias', id), { ...dados, em: serverTimestamp() })
+// Em transação: só resolve com o servidor confirmando; recusa ou falta de internet rejeitam sem deixar academia local.
+export const gravarAcademia = (id: string, dados: Record<string, unknown>) =>
+  runTransaction(db, async (tx) => { tx.set(doc(db, 'academias', id), { ...dados, em: serverTimestamp() }) })
 export const apagarAcademia = (id: string) => deleteDoc(doc(db, 'academias', id))
 // Ação explícita do coach: uma academia por local antigo e `academiaId` nas máquinas dele. Cadastro sem `ref` ganha uma
 // (as regras exigem `ref` em toda gravação de máquina). `dados` ausente = academia que já existe. Um lote só: ou tudo, ou nada.
@@ -1084,13 +1086,36 @@ export async function associarMaquinasDaProposta(mesoId: string): Promise<{ pend
   return { pendentes: r.escolher.length }
 }
 
-// Vínculos do aluno (#530). `academiaIds` só muda por arrayUnion/arrayRemove: não depende de ter lido a lista, então
-// falha de leitura ou outro aparelho não apagam vínculo. `principal` = a atual do aluno (continua vinculada).
-const ligar = (...ids: (string | undefined)[]) => arrayUnion(...ids.filter((x): x is string => !!x))
-export const vincularAcademia = (uid: string, id: string, principal?: string) =>
-  updateDoc(doc(db, 'usuarios', uid), { academiaIds: ligar(principal, id) })
-export const desvincularAcademia = (uid: string, id: string, principal?: string) =>
-  updateDoc(doc(db, 'usuarios', uid), { academiaIds: arrayRemove(id), ...(principal === id ? { academiaId: deleteField() } : {}) })
-// Principal (null = sem principal, mantendo os vínculos). As máquinas dos treinos são aplicadas à parte (salvarMeso).
-export const definirAcademiaPrincipal = (uid: string, id: string | null, anterior?: string) =>
-  updateDoc(doc(db, 'usuarios', uid), id ? { academiaId: id, academiaIds: ligar(anterior, id) } : { academiaId: deleteField(), ...(anterior ? { academiaIds: ligar(anterior) } : {}) })
+// Vínculos do aluno (#530). Vincular soma a nova e a principal que está no servidor (cadastro antigo não a tem na lista).
+export function vincularAcademia(uid: string, id: string) {
+  const ref = doc(db, 'usuarios', uid)
+  return runTransaction(db, async (tx) => {
+    const principal = (await tx.get(ref)).data()?.academiaId as string | undefined
+    tx.update(ref, { academiaIds: arrayUnion(...[principal, id].filter((x): x is string => !!x)) })
+  })
+}
+// Desvincular e trocar a principal leem o perfil no servidor (transação): a tela pode estar atrasada em relação a outro
+// aparelho. Sem internet rejeitam, sem gravar nada.
+export const ACADEMIA_MUDOU = 'academia-mudou'
+export function desvincularAcademia(uid: string, id: string) {
+  const ref = doc(db, 'usuarios', uid)
+  return runTransaction(db, async (tx) => {
+    const d = await tx.get(ref)
+    tx.update(ref, { academiaIds: arrayRemove(id), ...(d.data()?.academiaId === id ? { academiaId: deleteField() } : {}) })
+  })
+}
+// `id` null = sem principal, mantendo os vínculos. `vista` = principal que a tela mostrava: se o servidor tiver outra, ou
+// `id` já tiver sido desvinculada, rejeita com ACADEMIA_MUDOU. As máquinas dos treinos são aplicadas à parte (salvarMeso).
+export function definirAcademiaPrincipal(uid: string, id: string | null, vista: string | undefined) {
+  const ref = doc(db, 'usuarios', uid)
+  return runTransaction(db, async (tx) => {
+    const atual = (await tx.get(ref)).data() as { academiaId?: string; academiaIds?: string[] } | undefined
+    if (!atual) throw new Error(ACADEMIA_MUDOU)
+    const principal = atual.academiaId
+    // Repetir a mesma escolha (toque duplo, nova tentativa) não é conflito.
+    if (principal === (id ?? undefined)) return
+    if (principal !== vista || (id && !vinculosAluno(atual).includes(id))) throw new Error(ACADEMIA_MUDOU)
+    const ids = [principal, id].filter((x): x is string => !!x)
+    tx.update(ref, { academiaId: id ?? deleteField(), ...(ids.length ? { academiaIds: arrayUnion(...ids) } : {}) })
+  })
+}

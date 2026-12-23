@@ -13,7 +13,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       {
         publico: ['coach'],
         titulo: 'Várias academias por aluno',
-        texto: 'Vincule mais de uma academia e escolha a principal, se quiser. Crie filiais também no cadastro do aluno, filtre alunos por academia e arquive as que não usa.',
+        texto: 'Vincule mais de uma academia e escolha a principal, se quiser. Crie filiais também no cadastro do aluno, filtre alunos por academia e arquive as que não usa. Aplicar a principal às máquinas não muda semanas passadas nem treinos iniciados. Precisa de internet para criar academia e trocar a principal.',
         onde: 'Alunos → engrenagem do aluno → Academias. Lista: Alunos → Gerenciar → Academias.',
       },
     ],

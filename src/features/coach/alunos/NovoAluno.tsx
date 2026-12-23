@@ -24,10 +24,12 @@ export default function NovoAluno() {
   const [academiaId, setAcademiaId] = useState('')
   const [criada, setCriada] = useState<Academia | null>(null) // aparece no seletor antes de a lista atualizar
   const [novaAcademia, setNovaAcademia] = useState(false)
+  const [criandoAcademia, setCriandoAcademia] = useState(false) // não cadastra o aluno no meio da gravação
   const todas = [...academias.lista, ...(criada && !academias.lista.some((x) => x.id === criada.id) ? [criada] : [])]
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault()
+    if (criandoAcademia) return
     setErro('')
     if (!app) {
       if (criando.current) return
@@ -84,12 +86,12 @@ export default function NovoAluno() {
           </label>
           {academias.erro && <p className="text-xs text-red-300">Não foi possível carregar as academias. Dá para cadastrar o aluno sem elas.</p>}
           {novaAcademia ? (
-            <FormAcademia existentes={todas} confirmado={!academias.carregando && !academias.cache && !academias.erro} onSalvo={(x) => (setCriada(x), setAcademiaId(x.id), setNovaAcademia(false), setErro(''))} onCancelar={() => setNovaAcademia(false)} onErro={setErro} />
+            <FormAcademia existentes={todas} confirmado={!academias.carregando && !academias.cache && !academias.erro} onSalvo={(x) => (setCriada(x), setAcademiaId(x.id), setNovaAcademia(false), setErro(''))} onCancelar={() => setNovaAcademia(false)} onOcupado={setCriandoAcademia} />
           ) : (
             <button type="button" onClick={() => setNovaAcademia(true)} className="min-h-11 text-sm font-semibold text-marca-500">+ Nova academia</button>
           )}
           <Msg>{erro && <Aviso>{erro}</Aviso>}</Msg>
-          <Botao tipo="primario" type="submit" className="w-full" disabled={enviando} carregando={enviando}>
+          <Botao tipo="primario" type="submit" className="w-full" disabled={enviando || criandoAcademia} carregando={enviando}>
             {enviando ? 'Criando…' : 'Cadastrar'}
           </Botao>
         </form>

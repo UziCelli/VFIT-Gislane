@@ -98,9 +98,11 @@ function Formulario({ inicial, existentes, academias, nome, confirmado, fechar, 
   // Academia criada aqui no formulário aparece já no seletor (a lista do servidor chega logo depois).
   const [criadas, setCriadas] = useState<Academia[]>([])
   const [novaAcademia, setNovaAcademia] = useState(false)
+  const [criandoAcademia, setCriandoAcademia] = useState(false)
   const todas = [...academias, ...criadas.filter((c) => !academias.some((a) => a.id === c.id))]
 
   const salvar = () => {
+    if (criandoAcademia) return
     if (!confirmado) return setErro('Sem internet. Conecte-se para salvar.')
     const plaquinhas = lerPlaquinhas(n.complementos)
     if (plaquinhas == null) return setErro('Plaquinhas: escreva só números (ex.: 0,625 0,625).')
@@ -139,7 +141,7 @@ function Formulario({ inicial, existentes, academias, nome, confirmado, fechar, 
         </label>
         {novaAcademia ? (
           <div className="mt-2">
-            <FormAcademia existentes={todas} confirmado={confirmado} onSalvo={(x) => (setCriadas((c) => [...c, x]), mudar({ academiaId: x.id }), setNovaAcademia(false))} onCancelar={() => setNovaAcademia(false)} onErro={aviso} />
+            <FormAcademia existentes={todas} confirmado={confirmado} onSalvo={(x) => (setCriadas((c) => [...c, x]), mudar({ academiaId: x.id }), setNovaAcademia(false))} onCancelar={() => setNovaAcademia(false)} onOcupado={setCriandoAcademia} />
           </div>
         ) : (
           <button type="button" onClick={() => setNovaAcademia(true)} className="min-h-11 text-sm font-semibold text-marca-500">+ Nova academia</button>

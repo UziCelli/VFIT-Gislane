@@ -7,6 +7,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'avaliacoes-marcadas-inicio', // #499/#500: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-23',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Avaliações marcadas no Início',
+        texto: 'Avaliação marcada aparece no Início mesmo sem outra pendência; se marcada além do prazo, a fila avisa. Sugestões consideram a agenda VFIT.',
+        onde: 'Início → O que fazer agora.',
+      },
+    ],
+  },
+  {
     id: 'copiar-metodos', // #549 (PR2): VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-22',
     notas: [

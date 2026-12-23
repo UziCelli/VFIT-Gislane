@@ -58,7 +58,8 @@ import { paraDoc, somarDias, type AvaliacaoForm } from './avaliacao'
 import { idCardio, type TipoCardio } from './cardio'
 import type { NovoFeedback } from './feedback'
 import type { NovoReport } from './reports'
-import { caminhosParaCancelar, docParaMeso, mesoParaDoc, registroId, type MesoDoc, type RegistroGravado } from './conversores'
+import { caminhosParaCancelar, docParaMeso, docParaMesoSeguro, mesoParaDoc, registroId, type MesoDoc, type RegistroDoc, type RegistroGravado } from './conversores'
+import type { Protecao } from '../features/coach/meso/protegerPassado'
 import { auth, authCadastro, db, apagarCacheAoSair, concluirSaida, reabrirAposFalha } from './firebase'
 import { descartarEnviosAoSair, enviosNoAparelho } from './envioVideo'
 import { sincronizarAntesDeSair } from './saidaSegura'
@@ -399,13 +400,19 @@ export const consultaRegistrosRecentes = (agora: Date) =>
 // O id sai na hora (gerado no aparelho); `gravado` só resolve quando o servidor confirma —
 // offline, não espere por ele para navegar.
 // Edição não regrava alunoId: um editor aberto durante darAcessoAoApp devolveria o id antigo.
-export function salvarMeso(mesoId: string | null, alunoId: string, nome: string, meso: Meso) {
+// Campos de uma edição (updateDoc não mescla mapas, mas não remove campo ausente):
+// Sem receita no editor, apaga a do documento.
+// Idem para a ordem de trocas e adições (#366): sem ordem, o campo sai do documento.
+// Idem para o teto de séries (#383): campo vazio = sem teto, que precisa sair do documento.
+// Idem para o tempo limite (vazio = sem limite) e a trava de tempo (desligada = sem o campo).
+function camposDeEdicao(nome: string, meso: Meso) {
   const dados = { nome, ...mesoParaDoc(meso), atualizadoEm: serverTimestamp() }
-  // Sem receita no editor, apaga a do documento (updateDoc não mescla mapas, mas não remove campo ausente).
-  // Idem para a ordem de trocas e adições (#366): sem ordem, o campo sai do documento.
-  // Idem para o teto de séries (#383): campo vazio = sem teto, que precisa sair do documento.
-  // Idem para o tempo limite (vazio = sem limite) e a trava de tempo (desligada = sem o campo).
-  if (mesoId) return { id: mesoId, gravado: updateDoc(doc(db, 'mesos', mesoId), { ...dados, ...(!meso.receita && { receita: deleteField() }), ...(!dados.ordens && { ordens: deleteField() }), ...(meso.tetoSeries == null && { tetoSeries: deleteField() }), ...(meso.tempoLimiteMin == null && { tempoLimiteMin: deleteField() }), ...(meso.tempoTrava !== true && { tempoTrava: deleteField() }) }) }
+  return { ...dados, ...(!meso.receita && { receita: deleteField() }), ...(!dados.ordens && { ordens: deleteField() }), ...(meso.tetoSeries == null && { tetoSeries: deleteField() }), ...(meso.tempoLimiteMin == null && { tempoLimiteMin: deleteField() }), ...(meso.tempoTrava !== true && { tempoTrava: deleteField() }) }
+}
+
+export function salvarMeso(mesoId: string | null, alunoId: string, nome: string, meso: Meso) {
+  if (mesoId) return { id: mesoId, gravado: updateDoc(doc(db, 'mesos', mesoId), camposDeEdicao(nome, meso)) }
+  const dados = { nome, ...mesoParaDoc(meso), atualizadoEm: serverTimestamp() }
   const ref = doc(collection(db, 'mesos'))
   return { id: ref.id, gravado: setDoc(ref, { ...dados, alunoId, criadoEm: serverTimestamp() }) }
 }
@@ -1056,8 +1063,23 @@ export const apagarMaquina = (id: string) => deleteDoc(doc(db, 'maquinas', id))
 
 // Academias (academias/{id}, só coach): dados de validarAcademia em academias.ts.
 // Em transação: só resolve com o servidor confirmando; recusa ou falta de internet rejeitam sem deixar academia local.
-export const gravarAcademia = (id: string, dados: Record<string, unknown>) =>
-  runTransaction(db, async (tx) => { tx.set(doc(db, 'academias', id), { ...dados, em: serverTimestamp() }) })
+// Editar nome/filial/observação não mexe no arquivamento: vale o que está no servidor, não o da tela.
+export function gravarAcademia(id: string, dados: Record<string, unknown>) {
+  const ref = doc(db, 'academias', id)
+  return runTransaction(db, async (tx) => {
+    const arquivada = (await tx.get(ref)).data()?.arquivada === true
+    const { arquivada: _, ...campos } = dados
+    tx.set(ref, { ...campos, ...(arquivada ? { arquivada: true } : {}), em: serverTimestamp() })
+  })
+}
+// Arquivar e reativar mudam só o status: não desfazem uma edição de nome feita em outro aparelho.
+export const arquivarAcademia = (id: string, arquivada: boolean) => {
+  const ref = doc(db, 'academias', id)
+  return runTransaction(db, async (tx) => {
+    if (!(await tx.get(ref)).exists()) throw new Error(ACADEMIA_MUDOU)
+    tx.update(ref, { arquivada: arquivada ? true : deleteField(), em: serverTimestamp() })
+  })
+}
 export const apagarAcademia = (id: string) => deleteDoc(doc(db, 'academias', id))
 // Ação explícita do coach: uma academia por local antigo e `academiaId` nas máquinas dele. Cadastro sem `ref` ganha uma
 // (as regras exigem `ref` em toda gravação de máquina). `dados` ausente = academia que já existe. Um lote só: ou tudo, ou nada.
@@ -1084,6 +1106,25 @@ export async function associarMaquinasDaProposta(mesoId: string): Promise<{ pend
   const r = planoDeMaquinas(meso, academiaId, maquinas, {}, true)
   if (JSON.stringify(r.meso) !== JSON.stringify(meso)) await salvarMeso(mesoId, alunoId, d.data()!.nome, r.meso).gravado
   return { pendentes: r.escolher.length }
+}
+
+// Máquinas da principal num treino já salvo. Uma transação lê perfil, treino e TODOS os registros possíveis dele (o id é
+// previsível, inclusive os que ainda não existem): se qualquer um mudar antes de gravar (edição, treino iniciado,
+// principal trocada), o Firestore recusa e `ajustar` roda de novo com o estado novo. Sem internet, nada é gravado.
+export function aplicarAcademiaNoMeso(mesoId: string, alunoId: string, academiaId: string, ajustar: (original: Meso, registros: RegistroDoc[]) => Protecao | Promise<Protecao>) {
+  const ref = doc(db, 'mesos', mesoId)
+  return runTransaction(db, async (tx) => {
+    const [perfil, d] = await Promise.all([tx.get(doc(db, 'usuarios', alunoId)), tx.get(ref)])
+    if (perfil.data()?.academiaId !== academiaId) throw new Error(ACADEMIA_MUDOU)
+    const dados = d.data() as (MesoDoc & { alunoId: string; nome: string }) | undefined
+    const original = dados?.alunoId === alunoId ? docParaMesoSeguro(dados) : null
+    if (!original) return { bloqueio: 'O treino mudou ou não pode ser lido.' }
+    const ids = Array.from({ length: original.semanas }, (_, w) => Array.from({ length: original.frequencia }, (_, t) => registroId(mesoId, w + 1, t + 1))).flat()
+    const registros = (await Promise.all(ids.map((id) => tx.get(doc(db, 'registros', id))))).flatMap((r) => (r.exists() ? [r.data() as RegistroDoc] : []))
+    const r = await ajustar(original, registros)
+    if ('meso' in r && JSON.stringify(r.meso) !== JSON.stringify(original)) tx.update(ref, camposDeEdicao(dados!.nome, r.meso))
+    return r
+  })
 }
 
 // Vínculos do aluno (#530). Vincular soma a nova e a principal que está no servidor (cadastro antigo não a tem na lista).

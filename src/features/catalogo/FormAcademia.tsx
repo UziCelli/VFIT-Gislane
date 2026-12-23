@@ -30,11 +30,10 @@ export default function FormAcademia({ inicial, existentes, confirmado, onSalvo,
     if (!confirmado) return setErro('Sem internet. Conecte-se para salvar.')
     const v = validarAcademia({ nome, filial, obs }, existentes, inicial?.id, () => idNovo)
     if ('erro' in v) return setErro(v.erro ?? '')
-    const dados = { ...v.dados, ...(inicial?.arquivada ? { arquivada: true } : {}) }
     setErro('')
     ocupar(true)
     try {
-      await gravarAcademia(v.id, dados)
+      await gravarAcademia(v.id, v.dados)
     } catch (e) {
       registrarErro('gravacao', `academias: ${(e as { code?: string })?.code ?? e}`, e)
       if (!aberto.current) return onOcupado?.(false)
@@ -43,7 +42,7 @@ export default function FormAcademia({ inicial, existentes, confirmado, onSalvo,
     }
     onOcupado?.(false)
     // Cancelado enquanto gravava: a academia existe, mas nada é selecionado nem vinculado.
-    if (aberto.current) onSalvo({ id: v.id, ...dados })
+    if (aberto.current) onSalvo({ id: v.id, ...v.dados })
   }
   return (
     <div className="space-y-2" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) { e.preventDefault(); void salvar() } }}>

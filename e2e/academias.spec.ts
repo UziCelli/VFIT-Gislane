@@ -89,6 +89,20 @@ test('academias: legado vira principal, vincula 2ª filial, filtra, arquiva e ca
     expect((await perfil(alunoId)).ids).toEqual(['a-centro', bairro].sort())
   })
 
+  await test.step('principal trocada em outro aparelho com a confirmação aberta: recusa', async () => {
+    await abrirAcademias()
+    await page.getByRole('listitem', { name: 'Smart · Centro' }).getByRole('button', { name: 'Tornar principal' }).click()
+    await expect(page.getByText('Máquinas associadas · 1')).toBeVisible()
+    const antes = JSON.stringify(await lerDoc(`mesos/${mesoId}`))
+    await atualizarCampos(`usuarios/${alunoId}`, { academiaId: 'a-outra' })
+    await expect(page.getByRole('listitem', { name: 'Smart · Bairro' }).getByText('Principal', { exact: true })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Aplicar', exact: true }).click()
+    await expect(page.getByText('Nenhum treino mudou.')).toBeVisible({ timeout: 15_000 })
+    expect((await perfil(alunoId)).principal).toBe('a-outra')
+    expect(JSON.stringify(await lerDoc(`mesos/${mesoId}`))).toBe(antes)
+    await atualizarCampos(`usuarios/${alunoId}`, { academiaId: bairro })
+  })
+
   await test.step('falha ao gravar a principal: nenhum treino muda', async () => {
     await abrirAcademias()
     const antes = JSON.stringify((await lerDoc(`mesos/${mesoId}`)) as Doc)

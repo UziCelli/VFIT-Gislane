@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Usuario } from '../../../lib/acesso'
 import { contarVinculos, rotuloAcademia, type Academia } from '../../../lib/academias'
-import { gravarAcademia } from '../../../lib/acoes'
+import { arquivarAcademia } from '../../../lib/acoes'
 import { registrarErro } from '../../../lib/log'
 import { Aviso, Botao, Folha } from '../../../ui'
 import FormAcademia from '../../catalogo/FormAcademia'
@@ -16,13 +16,12 @@ export default function ListaAcademias({ alunos, contagemConfirmada, onFechar }:
   const [erro, setErro] = useState('')
   const confirmado = !academias.carregando && !academias.cache && !academias.erro
   const [gravando, setGravando] = useState(false)
-  const marcar = async ({ id, ...dados }: Academia, arquivada: boolean) => {
+  const marcar = async ({ id }: Academia, arquivada: boolean) => {
     if (!confirmado) return setErro('Sem internet. Conecte-se para salvar.')
     setGravando(true)
     setErro('')
-    const { arquivada: _, ...resto } = dados
     try {
-      await gravarAcademia(id, { ...resto, ...(arquivada ? { arquivada: true } : {}) })
+      await arquivarAcademia(id, arquivada)
       setArquivando(null)
     } catch (e) {
       registrarErro('gravacao', `academias: ${(e as { code?: string })?.code ?? e}`, e)

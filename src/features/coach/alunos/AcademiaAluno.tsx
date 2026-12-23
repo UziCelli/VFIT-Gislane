@@ -1,9 +1,9 @@
-import { collection, doc, getDocFromServer, getDocsFromServer, query, where } from 'firebase/firestore'
+import { collection, query, where } from 'firebase/firestore'
 import { useMemo, useRef, useState } from 'react'
 import type { Usuario } from '../../../lib/acesso'
-import { ACADEMIA_MUDOU, definirAcademiaPrincipal, desvincularAcademia, salvarMeso, vincularAcademia } from '../../../lib/acoes'
+import { ACADEMIA_MUDOU, aplicarAcademiaNoMeso, definirAcademiaPrincipal, desvincularAcademia, vincularAcademia } from '../../../lib/acoes'
 import { juntarResumos, LIMITES_ACADEMIA, planoDeMaquinas, rotuloAcademia, vinculosAluno, type Academia } from '../../../lib/academias'
-import { docParaMesoSeguro, mesoDocUsavel, type MesoSalvo, type RegistroDoc } from '../../../lib/conversores'
+import { docParaMesoSeguro, mesoDocUsavel, type MesoSalvo } from '../../../lib/conversores'
 import { db } from '../../../lib/firebase'
 import { useLista } from '../../../lib/hooks'
 import { Botao, campoBase, Folha } from '../../../ui'
@@ -20,7 +20,9 @@ const textoErro = (e: unknown) =>
 
 // Folha "Aplicar academia": mostra o que muda nas máquinas do treino atual e dos próximos (planoDeMaquinas) e, com 2+
 // máquinas servindo ao mesmo exercício, pede a escolha (vale para todos os treinos do aluno com esse exercício).
-function AplicarAcademia({ a, academia, onFechar }: { a: Aluno; academia: Academia; onFechar: () => void }) {
+// `vista` = a principal que o coach via ao abrir a folha. Fica congelada: se outro aparelho trocar enquanto ela está
+// aberta, confirmar é recusado em vez de sobrescrever.
+function AplicarAcademia({ a, academia, vista, onFechar }: { a: Aluno; academia: Academia; vista: string | undefined; onFechar: () => void }) {
   const mesos = useLista<MesoSalvo>(useMemo(() => query(collection(db, 'mesos'), where('alunoId', '==', a.id)), [a.id]))
   const maquinas = useMaquinas()
   const [escolhas, setEscolhas] = useState<Record<string, string>>({})
@@ -55,15 +57,15 @@ function AplicarAcademia({ a, academia, onFechar }: { a: Aluno; academia: Academ
   const [vinculoSalvo, setVinculoSalvo] = useState(false)
   const emCurso = useRef(false)
 
-  // Primeiro a principal, confirmada pelo servidor; se falhar, nenhum treino muda. Depois cada treino é relido e passa
-  // por protegerPassado (o mesmo do editor): semanas encerradas e treinos iniciados continuam como estavam.
+  // Primeiro a principal, confirmada pelo servidor; se falhar, nenhum treino muda. Depois, uma transação por treino com
+  // protegerPassado (o mesmo do editor): semanas encerradas e treinos iniciados continuam como estavam.
   const salvar = async (aplicarMaquinas: boolean) => {
     if (emCurso.current) return
     emCurso.current = true
     setGravando(true)
     setAviso('')
     try {
-      await definirAcademiaPrincipal(a.id, academia.id, a.academiaId)
+      await definirAcademiaPrincipal(a.id, academia.id, vista)
       setVinculoSalvo(true)
     } catch (e) {
       setAviso(`${textoErro(e)} Nenhum treino mudou.`)
@@ -73,15 +75,9 @@ function AplicarAcademia({ a, academia, onFechar }: { a: Aluno; academia: Academ
     const falhas: string[] = []
     for (const { d } of aplicarMaquinas ? itens : []) {
       try {
-        const [fresco, registros] = await Promise.all([
-          getDocFromServer(doc(db, 'mesos', d.id)),
-          getDocsFromServer(query(collection(db, 'registros'), where('mesoId', '==', d.id))),
-        ])
-        const original = docParaMesoSeguro(fresco.data() as MesoSalvo)!
-        const plano = planoDeMaquinas(original, academia.id, maquinas.lista, escolhas).meso
-        const r = protegerPassado(original, plano, registros.docs.map((x) => x.data() as RegistroDoc), new Date())
+        const r = await aplicarAcademiaNoMeso(d.id, a.id, academia.id, (original, registros) =>
+          protegerPassado(original, planoDeMaquinas(original, academia.id, maquinas.lista, escolhas).meso, registros, new Date()))
         if ('bloqueio' in r) falhas.push(`${d.nome}: ${r.bloqueio}`)
-        else if (JSON.stringify(r.meso) !== JSON.stringify(original)) await salvarMeso(d.id, a.id, d.nome, r.meso).gravado
       } catch {
         falhas.push(`${d.nome}: não deu para aplicar.`)
       }
@@ -162,7 +158,7 @@ function AplicarAcademia({ a, academia, onFechar }: { a: Aluno; academia: Academ
 // lista lida, e somem se a leitura das academias falhar: nada é desfeito por engano.
 export default function AcademiasDoAluno({ a }: { a: Aluno }) {
   const academias = useAcademias()
-  const [principal, setPrincipal] = useState<Academia | null>(null)
+  const [principal, setPrincipal] = useState<{ academia: Academia; vista: string | undefined } | null>(null)
   const [criando, setCriando] = useState(false)
   const [erro, setErro] = useState('')
   const vinculos = vinculosAluno(a)
@@ -209,7 +205,7 @@ export default function AcademiasDoAluno({ a }: { a: Aluno }) {
                   {ehPrincipal ? (
                     <button type="button" disabled={gravando} className="min-h-11 text-sm text-slate-300 disabled:opacity-50" onClick={() => gravar(() => definirAcademiaPrincipal(a.id, null, id))}>Tirar principal</button>
                   ) : (
-                    x && !x.arquivada && <button type="button" className="min-h-11 text-sm text-slate-300" onClick={() => setPrincipal(x)}>Tornar principal</button>
+                    x && !x.arquivada && <button type="button" className="min-h-11 text-sm text-slate-300" onClick={() => setPrincipal({ academia: x, vista: a.academiaId })}>Tornar principal</button>
                   )}
                   <button type="button" disabled={gravando} className="min-h-11 text-sm text-slate-400 disabled:opacity-50" onClick={() => gravar(() => desvincularAcademia(a.id, id))}>Desvincular</button>
                 </div>
@@ -232,7 +228,7 @@ export default function AcademiasDoAluno({ a }: { a: Aluno }) {
         </>
       ))}
       <p className="text-xs text-slate-400">A principal (opcional) é a usada para escolher as máquinas do treino.</p>
-      {principal && <AplicarAcademia a={a} academia={principal} onFechar={() => setPrincipal(null)} />}
+      {principal && <AplicarAcademia a={a} {...principal} onFechar={() => setPrincipal(null)} />}
     </div>
   )
 }

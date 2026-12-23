@@ -2,6 +2,13 @@
 
 [Índice](README.md) · [Plano de carga por máquina](../catalogo/plano-262-carga-por-maquina.md) · [Aceite](aceite.md)
 
+## Estado
+
+- **Publicado:** volume estimado (≈) das máquinas em nível, separado dos kg medidos, pela escala gravada na execução ([#550](https://github.com/UziCelli/VFIT-Gislane/pull/550)); setas e dicas em nível ([#561](https://github.com/UziCelli/VFIT-Gislane/pull/561)).
+- **Pendente:** aviso de recorde ainda pode dizer kg em máquina de nível; nomes acessíveis dos campos do aluno; incremento de máquina em kg vista em lb; reconciliar histórico sem cópia da escala; identidade física (#533).
+
+O restante deste guia é o contrato desejado.
+
 ## Regra comum
 
 Uma série guarda o que a pessoa fez, na unidade da máquina usada naquele momento. A preferência de tela só converte pesos. Prescrição, dica, calculadora e histórico consultam a mesma interpretação.

@@ -1,25 +1,52 @@
-# Uma referência de força por exercício e máquina · #529
+# Referências de força por exercício e máquina · #529
 
-[Índice](README.md) · [Estimativa existente](../estimativa-rm.md) · [Sugestão do coach](../sugestao-carga.md) · [Escalas](carga.md)
+[Índice](README.md) · [Motor](motor.md) · [Estimativa existente](../estimativa-rm.md) · [Sugestão atual](../sugestao-carga.md) · [Escalas](carga.md)
 
-## O que muda
+## Problema — ainda na `main`
 
-A estimativa pessoal existente aprende com o histórico. A referência exibida pode repetir a última carga quando as repetições coincidem. O ajuste por posição da série e a lógica separada de progressão também podem produzir orientações diferentes. Preservar a última execução como informação identificada.
+A sugestão segue o último registro **série a série**. Se o aluno testou cargas diferentes na S1–S4, o app volta a sugerir cargas diferentes em quatro séries iguais. A estimativa pessoal de 1RM já existe, mas não gera uma base única. O registro está certo; o que muda é a política de sugestão.
 
-**Invariante** — Para o mesmo aluno, exercício, máquina, escala, forma de execução e referência, séries convencionais com repetições e esforço-alvo iguais recebem a mesma sugestão automática. A ordem da série, isoladamente, não altera a base.
+## Três referências, nunca misturadas — Decidido
 
-## Construção da sugestão
+| Referência | O que é | Para que serve |
+| --- | --- | --- |
+| **Consolidada** | Base estável, confirmada por sessões comparáveis | Sugestão normal |
+| **Provisória** | Evidência nova e superior, ainda não confirmada | Proposta explicada para a próxima sessão |
+| **Recorde** | Melhor marca válida | Exibição. Sozinho não governa a progressão |
 
-1. Identificar exercício e variante, equipamento confirmado e escala, incluindo convenção de lados. Recuperar apenas séries compatíveis anteriores à sessão. Separar peso livre. Excluir registros incertos, isometria, peso corporal sem regra própria, drops e polimento da estimativa convencional.
-2. Distinguir estimativa da sessão, referência consolidada e melhor marca. Partir do modelo pessoal e da curva carga–repetições já documentados. Usar evidência recente válida, sinalizar dados presumidos e revisar desvios extremos antes de substituir a referência. Uma sessão leve pode refletir esforço submáximo.
-3. Fixar a referência ao iniciar a sessão para aquele contexto. Derivar a carga teórica da referência multiplicada pela fração suportada pela curva para a meta e o esforço. Quando houver reserva explícita e compatível com a curva, considerar repetições mais reserva. Sem evidência de falha, apresentar a incerteza. Não extrapolar a faixa validada.
-4. Aplicar limites de recuperação e do protocolo, depois escolher um degrau realizável sem ultrapassar o teto. Sem degrau seguro, pedir ajuste. Registrar a justificativa de qualquer redução, pirâmide, polimento ou exceção.
-5. Uma orientação manual compatível do coach prevalece sobre a automática. Sinalizar conflitos com limites. Mostrar origem, meta, unidade, confiança e motivo. Só a execução confirmada alimenta a próxima revisão.
+Última execução continua visível à parte, identificada como tal.
 
-## Poucos dados e mudanças
+**Exemplo (09h18):** habitual 50 kg × 10; hoje 55 × 10 com o mesmo esforço. Sugerir 55 na próxima, **sem** consolidar. Se as próximas não confirmarem, reavaliar sem apagar o realizado nem inflar a base.
 
-Com um registro elegível, identificar a estimativa como provisória. Sem base compatível, orientar calibração. Em níveis sem equivalência, acompanhar repetições e progresso na própria escala. Não calcular 1RM em kg com índices de pinos.
+```mermaid
+flowchart LR
+  A[Séries elegíveis até o corte] --> C[Consolidada]
+  A --> P[Provisória]
+  A --> R[Recorde]
+  P -- confirmada por sessões comparáveis --> C
+  P -- não confirmada --> C
+```
 
-Trocar a máquina exige outra referência. Voltar à anterior recupera a dela. A confirmação de fadiga pode ajustar o restante da sessão sem regravar séries passadas. Separar sugestão e histórico, inclusive quando a estimativa estiver desativada.
+Na segunda seta a base consolidada fica como estava. Quantas sessões confirmam, em qual janela e com qual tolerância: **Pendente**.
 
-Ver [aceite](aceite.md) e [avaliação do aprendizado](aprendizado.md).
+## Regra das séries equivalentes — Decidido
+
+Mesmo aluno, exercício, máquina, escala, lado, forma de execução, meta e esforço → **mesma sugestão** em todas as séries. A ordem da série não muda a base. Diferença só com motivo visível: pirâmide, esforço, método, redução/polimento ou orientação do coach.
+
+## Construção da sugestão — Proposto
+
+1. Recuperar apenas séries compatíveis e anteriores. Excluir aquecimento, registro incerto, isometria, peso corporal sem regra própria, drops e polimento.
+2. Fixar a referência no início da sessão. Se a meta mudar, recalcular a partir dela.
+3. Usar o modelo pessoal e a curva carga–repetições existentes. Não assumir fórmula única, média ou máximo sem validação, nem extrapolar a faixa validada.
+4. Aplicar guardas e escolher um degrau real sem passar do teto. Sem degrau seguro, pedir ajuste.
+5. Orientação manual compatível do coach prevalece.
+
+RIR é relato contextual: "3+" não é número exato e ausência não é zero.
+
+## Poucos dados
+
+Um registro elegível → estimativa identificada como provisória. Nenhuma base compatível → calibrar. Nível sem equivalência → acompanhar nível e repetições, sem 1RM em kg. Máquina trocada → outra referência; voltar à anterior recupera a dela. Histórico sem identidade ou escala confiável não vira kg.
+
+## Código existente a reaproveitar
+
+[`src/engine/rm.ts`](../../src/engine/rm.ts), [`src/engine/rmPessoal.ts`](../../src/engine/rmPessoal.ts), [`src/lib/rmPessoal.ts`](../../src/lib/rmPessoal.ts), [`src/lib/rmEvolucao.ts`](../../src/lib/rmEvolucao.ts) e [`src/lib/treino.ts`](../../src/lib/treino.ts). O histórico antigo admite inferências (meta no lugar de reps realizadas, nome igual, máquina não definida) que o desenho novo **não** herda.

@@ -17,14 +17,25 @@ Partir da mesma seleção de séries interpretadas conforme o [contrato de carga
 
 Comparar aluno, período, mesociclo, grupo, exercício, academia, máquina e escala. Agregar volume compatível com identificação da cobertura. Segmentar recordes e referências por equipamento. Sem base comparável, omitir variação percentual e explicar. Isometria usa tempo. Especificar a convenção por lado. Não inferir hipertrofia de tonelagem isolada.
 
+### Planejado, previsto e realizado — Decidido (08h18), sem código
+
+| Camada | Conteúdo |
+| --- | --- |
+| Planejado | Séries, repetições, movimentos e tempo |
+| Previsto (≈) | kg·rep pela mesma [referência](rm.md), com cobertura |
+| Realizado | kg·rep do que foi feito; aquecimento discriminado |
+
+Comparar cenários só no **subconjunto conhecido**. Exemplo: 3×10×40 → 3×8×45 dá 30→24 movimentos e 1200→1080 kg·rep (−10%). Com um exercício novo 3×10 nos dois: movimentos 60→54; o 1200→1080 vale só para o exercício conhecido (1 de 2), sem total geral. A prévia nunca grava.
+
 ### Integração com entregas existentes
 
-- [#525](https://github.com/UziCelli/VFIT-Gislane/pull/525) trata de filtros, notas e progressão. Reutilizar o recorte e a prioridade da dica manual. Verificar como registros antigos sem máquina confirmada entram nos totais.
-- [#526](https://github.com/UziCelli/VFIT-Gislane/pull/526) depende da anterior. Conferir datas inclusivas em São Paulo, intervalo anterior de igual duração e ausência de data. Manter a prescrição semanal.
-- [#524](https://github.com/UziCelli/VFIT-Gislane/issues/524) discute simulação. Separar planejado, simulado e realizado. Não salvar a simulação como execução. Respeitar a decisão de acesso de [#523](https://github.com/UziCelli/VFIT-Gislane/pull/523).
+- **Publicado:** [#538](https://github.com/UziCelli/VFIT-Gislane/pull/538) (filtros, notas e foco de carga, no lugar da #525), [#540](https://github.com/UziCelli/VFIT-Gislane/pull/540) (intervalo por datas, no lugar da #526) e [#548](https://github.com/UziCelli/VFIT-Gislane/pull/548) (calculadora só do coach, no lugar da #523). [#550](https://github.com/UziCelli/VFIT-Gislane/pull/550) passou a unificar o volume.
+- [#524](https://github.com/UziCelli/VFIT-Gislane/issues/524): simulação dentro da sessão, com o realizado congelado mais o restante. Separar planejado, simulado e realizado.
 
 <a id="pendencias"></a>
 ## Pendências · #535
+
+**Publicado:** avaliações marcadas na fila do Início ([#557](https://github.com/UziCelli/VFIT-Gislane/pull/557)). **Pendente:** o restante.
 
 Reutilizar a fila do Início. Preservar prioridades de segurança. Organizar Hoje, Atrasadas, Próximas, Sem prazo e Concluídas. Tarefas manuais admitem vínculo, prioridade, recorrência e lembrete.
 

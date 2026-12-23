@@ -1,46 +1,72 @@
 # Prescrição e gestão integradas da VFitCoach
 
-[Épico #527](https://github.com/UziCelli/VFIT-Gislane/issues/527) · **Proposta de produto**. As issues registram decisões e progresso. Estes guias descrevem o comportamento desejado. Consulte a versão da aplicação e a PR da entrega para saber o que já existe.
+[Épico #527](https://github.com/UziCelli/VFIT-Gislane/issues/527) · **Desenho, não funcionalidade.** Atualizado em 23/12/2026 sobre a `main` [`f0adee2`](https://github.com/UziCelli/VFIT-Gislane/commit/f0adee277f069a088cd210d4b4c4db82cf02d3a0).
 
-**Objetivo central** — Quando um aluno abre o treino, ele e o coach devem entender qual carga foi sugerida, para qual exercício e equipamento, com base em qual evidência. O que foi feito deve continuar interpretável depois de trocar de academia, alterar uma máquina ou mudar o plano.
+**Objetivo** — Ao abrir o treino, aluno e coach entendem qual carga foi sugerida, para qual exercício e equipamento, e com base em qual evidência. O que foi feito continua interpretável depois de trocar de academia, máquina ou plano.
+
+**Direção** — Motor **determinístico**: mesmas entradas e versões dão a mesma saída e justificativa. Sem rede treinada, LLM ou probabilidade. A pesquisa [#427](aprendizado.md) foi encerrada como não planejada.
+
+## Como ler as marcações
+
+| Marca | Significado |
+| --- | --- |
+| **Publicado** | Está na `main` e foi ao ar. Pode ser só parte da issue |
+| **Decidido** | Decisão de produto do Celli, ainda sem código |
+| **Proposto** | Desenho ou hipótese a validar |
+| **Pendente** | Falta decidir, implementar ou validar |
+
+Onde um esboço antigo divergir das decisões ou do parecer de 23/12 (Astra, desenho; Opus, técnica), vale 23/12. Tudo nesta pasta é **Proposto** salvo marca diferente.
+
+## Situação em 23/12
+
+| Item | Estado |
+| --- | --- |
+| [#550](https://github.com/UziCelli/VFIT-Gislane/pull/550) · volume estimado de máquinas em nível | **Publicado** |
+| [#561](https://github.com/UziCelli/VFIT-Gislane/pull/561) · setas e dicas em nível | **Publicado**, falta uso real |
+| [#560](https://github.com/UziCelli/VFIT-Gislane/pull/560) · vários vínculos de academia, principal opcional | **Publicado**, parte de #530 |
+| [#548](https://github.com/UziCelli/VFIT-Gislane/pull/548) · calculadora só para o coach | **Publicado** |
+| [#538](https://github.com/UziCelli/VFIT-Gislane/pull/538) e [#540](https://github.com/UziCelli/VFIT-Gislane/pull/540) · Evolução e foco de carga | **Publicado** |
+| [#557](https://github.com/UziCelli/VFIT-Gislane/pull/557) · avaliações marcadas no Início | **Publicado**, parte de #500 |
+| [#544](https://github.com/UziCelli/VFIT-Gislane/pull/544) · trava de reposição | **Pendente.** Rascunho bloqueado: app antigo e legado não têm a trava. Não integrar |
+| [#555](https://github.com/UziCelli/VFIT-Gislane/pull/555) · prazos de vídeo | **Pendente.** Rascunho. Não ativar expiração |
+| Motor, referências de força, aquecimento | **Decidido em parte**, sem código |
 
 ## Como as partes se encontram
 
 ```mermaid
 flowchart TD
-  A[Aluno e academias] --> S[Sessão confirmada]
+  A[Aluno e academia efetiva] --> S[Sessão]
   H[Plano e agenda] --> S
   G[Localização opcional] -. sugestão .-> S
   S --> M[Exercício, máquina e escala]
-  M --> R[Referência individual]
-  R --> P[Prescrição e orientação do coach]
-  P --> E[Séries realizadas]
+  M --> R[Referências de força]
+  R --> P[Proposta explicada]
+  P --> C[Coach confirma, ajusta ou rejeita]
+  C --> F[Prescrição futura]
+  F --> E[Séries realizadas]
+  E -. nova evidência .-> R
   E --> V[Evolução e volume]
-  E --> F[Revisão para a próxima sessão]
-  F --> R
-  V -. evidência .-> C[Decisão do coach]
-  C --> P
   S -. pendência .-> T[Tarefas]
   M -. pendência .-> T
 ```
 
-## Caminhos de leitura e entrega
+## Guias
 
-| Frente | Fonte da proposta | Integração |
+| Assunto | Guia | Issues |
 | --- | --- | --- |
-| #528 · Unidades | [Carga](carga.md) | Primeiro corrigir o significado do registro |
-| #529 · 1RM e sugestão | [Prescrição](rm.md) | Usa #528, recebe equipamento de #533 |
-| #530 · Academias e alunos | [Cadastro](contexto.md#cadastro) | Pode avançar junto com #528 |
-| #531 · Mapa | [Localização](contexto.md#localizacao) | Após #530, sempre opcional |
-| #532 · Planos e agenda | [Atendimento](contexto.md#atendimento) | Após #530, independente do GPS |
-| #533 · Máquinas e exercícios | [Máquina](contexto.md#maquina) | Usa #528 e #530. Começar com seleção manual |
-| #534 · Evolução | [Comparações](decisao.md#comparacoes) | #528 primeiro. Integrar #529 e #533 por etapa |
-| #535 · Tarefas | [Pendências](decisao.md#pendencias) | Reutilizar a fila atual e integrar cada origem disponível |
-| #427 · Pesquisa | [Aprendizado](aprendizado.md) | Estudo paralelo. Avaliação depende de referências comparáveis |
+| Motor, fases, decisão do coach, servidor | [motor.md](motor.md) | #527 |
+| Referências de 1RM e séries equivalentes | [rm.md](rm.md) | #529 |
+| Aquecimento e mobilidade | [aquecimento.md](aquecimento.md) | #529 |
+| Carga, unidade e registro | [carga.md](carga.md) | #528 |
+| Academia, mapa, agenda e máquina | [contexto.md](contexto.md) | #530–#533, #497–#502, #541, #546 |
+| Evolução, volume previsto e pendências | [decisao.md](decisao.md) | #524, #534, #535 |
+| Evidência científica e lacunas | [evidencia.md](evidencia.md) | #527, #529 |
+| Cenários de aceite | [aceite.md](aceite.md) | todas |
+| Ordem, contratos A–F e próximos passos | [plano.md](plano.md) | todas |
 
-## Ao preparar uma PR
+## Ao preparar uma PR de código
 
-1. Leia o guia da frente, a issue e o [roteiro de aceite](aceite.md). Identifique quem produz e quem consome o dado alterado.
-2. Registre na descrição a issue atendida, o vínculo com #527, o antes/depois, os cenários testados e os limites. Feche somente a issue entregue.
-3. Se mudar uma decisão, atualize a fonte correspondente e indique a transição dos registros antigos. Quando a regra passar a valer, atualize o guia operacional vinculado.
-4. Uma PR de documentação não habilita funcionalidades, coleta ou treino de modelos.
+1. Ler o guia da frente, a issue e o [aceite](aceite.md). Identificar quem produz e quem consome o dado.
+2. Descrever issue atendida, vínculo com #527, antes/depois, cenários testados e limites. Fechar só o que foi entregue.
+3. Se uma decisão mudar, atualizar a fonte correspondente e dizer o que acontece com registros antigos.
+4. PR de documentação não habilita funcionalidade, coleta nem piloto.

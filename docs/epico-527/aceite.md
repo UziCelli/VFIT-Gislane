@@ -16,7 +16,29 @@ Uma aluna treina em duas unidades. A tem dois crossovers, Janela em níveis de 1
 | A6 · #529 | Histórico 60/55/50 kg, repetir 3×10 com esforço igual | Uma referência automática para as três séries. Última execução visível à parte. Redução manual identificada |
 | A7 · #534 | Filtrar por datas, máquina e unidade. Incluir registro antigo ambíguo | Mesmo total no painel e na semana para o mesmo recorte. Incerteza explícita, sem falsa equivalência |
 | A8 · #535 | Sincronizar duas vezes uma pendência e corrigir a origem | Uma ocorrência, encerrada no Início e em Tarefas. Sem push duplicado |
-| A9 · #427 | Inverter a ordem dos dados futuros ou retirar tentativa sem desfecho | A previsão passada permanece idêntica. Ausência de tentativa não conta como falha |
+| A9 · motor | Repetir a análise com as mesmas entradas e versões; sincronizar depois um registro atrasado | Mesma saída; a decisão passada não muda |
+
+## Motor, aquecimento e agenda
+
+Cada linha é um teste futuro. **Nenhum foi executado.**
+
+| Caso | Ação | Resultado |
+| --- | --- | --- |
+| M1 | Habitual 50×10, nova sessão elegível 55×10 | Propõe 55 como provisória; consolidada não muda |
+| M2 | 4×10 com cargas anteriores diferentes | Mesma carga nas quatro |
+| M3 | 3×10×50 → 3×8×55 na progressão/hipertrofia | Rejeita a queda e testa as alternativas na ordem |
+| M4 | Queda isolada; depois queda repetida sem parâmetro aprovado | Mantém; não dispara redução |
+| M5 | Dor ou restrição com bom desempenho | Guarda vence, sem aumento |
+| M6 | Escala não comparável ou sem kg | Abstém; não inventa carga |
+| M7 | Sem previsão confiável | Movimentos planejados, sem conclusão em kg·rep |
+| M8 | Offline ou versão vencida | Mostra prescrição confirmada; não confirma nova |
+| M9 | Coach ajusta acima do limite físico | Recusa e explica |
+| W1 | Pular aquecimento e alongamento | Fluxo e duração iguais aos de hoje |
+| W2 | Duas séries em exercícios distintos, depois a terceira | 2/3; aviso na terceira; quarta não é oferecida |
+| W3 | Conferir métricas | Volume total discrimina; média, RM, recorde, metas e tempo de trabalho ignoram |
+| W4 | Recarregar ou dois aparelhos offline | Sem duplicar; conflito não apaga realizado |
+| G1 | Reposição repetida, dois aparelhos, app antigo | Uma por origem; 8 continua 8 |
+| G2 | Trocar o treino A por B e confirmar a aula | Uma presença na ocorrência certa |
 
 ## Antes de considerar a entrega pronta
 

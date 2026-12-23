@@ -7,6 +7,8 @@
 
 **Alunos → Academias** reúne cadastro, edição, vínculos, acervo e arquivamento. Oferecer “Nova academia” na ficha e em Máquinas. Salvar retorna ao formulário preenchido com a nova unidade selecionada. Cancelar conserva o rascunho.
 
+**Publicado ([#560](https://github.com/UziCelli/VFIT-Gislane/pull/560)):** filial, vários vínculos, principal opcional, filtro e arquivamento. A principal segue valendo para máquinas e conector; aplicar máquinas é ação separada que protege passado e sessões iniciadas. **Pendente:** impactos completos ao arquivar/trocar a principal, duplicatas e acervo, vincular aluno pela tela da academia, uso real offline. O parágrafo abaixo é o contrato completo.
+
 Distinguir filiais, sugerir possíveis duplicatas e revisar locais antigos em texto livre. Um vínculo antigo continua válido como principal. Permitir várias academias e treino sem unidade. Ao trocar a principal ou arquivar, listar impactos futuros. Separar “Salvar vínculo” de “Aplicar aos treinos”. Se faltar o acervo, bloquear a reaplicação e preservar as associações.
 
 <a id="localizacao"></a>
@@ -25,11 +27,32 @@ Local previsto pertence ao horário recorrente, com substituição por ocorrênc
 
 Mensal usa padrão recorrente. Pacote permite escolher por atendimento. Online admite treino sem aula. Híbrido separa atendimento e sessão autônoma.
 
+### Contrato de ocorrência — Proposto (#497, #498, #500, #546)
+
+- A **ocorrência** (marca, coach, aluno, origem em São Paulo) tem identidade própria, independente do treino escolhido e do horário atual. Direito contratado, compromisso e execução são coisas distintas.
+- Reposição consome o mesmo direito: pacote de 8 = 7 originais + 1 reposição, nunca 9. Remarcar move a mesma ocorrência. Dupla = uma ocorrência por aluno.
+- Presença é confirmada de forma explícita, uma vez; não vem do relógio nem de abrir um treino (#546).
+- Recomeçar programação preserva passado, pagamentos e execução. Calendário Apple começa como **exportação**, não sincronização (#541).
+
+```mermaid
+flowchart LR
+  A[Ocorrência marcada] --> B[Aula confirmada]
+  A --> C[Falta ou desmarcada]
+  A --> D[Remarcar mesma ocorrência]
+  C --> E[Crédito elegível] --> F[Destino reservado] --> B
+  D --> B
+  B --> G[Histórico e resumo]
+```
+
+**Pendente:** [#544](https://github.com/UziCelli/VFIT-Gislane/pull/544) (rascunho) não garante uma reposição por origem: o app antigo grava sem trava e o legado não tem. Antes de integrar, proteger todas as rotas de escrita, planejar a transição e reconciliar sem apagar créditos.
+
 <a id="maquina"></a>
 ## Máquina · #533
 
 Filtrar o acervo da unidade pelo exercício base ou próprio e requisitos mecânicos. Uma polia admite crossover compatível. Duas requerem duas saídas utilizáveis.
 
 Respeitar escolha compatível. Com uma opção, associar. Com várias, destacar a habitual e pedir confirmação por rótulo reconhecível. Sem opção, permitir registrar sem inventar escala e encaminhar a pendência. GPS identifica o local, nunca o equipamento.
+
+**Proposto — resolução:** exercício/variante → requisitos → academia confirmada na sessão → máquinas compatíveis → escolha ou preferência clara → **cópia por série** (máquina, escala e versão). Nome ou aparência não provam equivalência. Máquina ou escala nova abre nova referência, salvo equivalência validada. Hoje a máquina é resolvida por slot/sessão, não por série (**Pendente**).
 
 Na troca pontual, preservar as séries feitas e resolver novamente [escala](carga.md) e [referência](rm.md) das próximas. Tornar padrão exige ação separada.

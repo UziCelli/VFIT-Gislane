@@ -9,6 +9,7 @@ import { avaliacoesPendentes } from '../../../lib/avaliacao'
 import { docParaMesoSeguro, type MesoSalvo } from '../../../lib/conversores'
 import { useHoje, useLista, useSemInternet, TEXTO_SEM_INTERNET } from '../../../lib/hooks'
 import { OrigemReposta } from '../../../lib/reporAula'
+import { haVersaoNova, TEXTO_RECARREGAR } from '../../../lib/atualizar'
 import { registrarErro } from '../../../lib/log'
 import { reposicoesDoPlano, aulasDoAluno } from '../../../lib/planos'
 import { usePlanos } from '../../../lib/usePlanos'
@@ -363,16 +364,20 @@ export default function Agenda() {
 
     const salvar = () => {
       if (!escolha || !pronta) return
-      const p = (() => {
-        if (escolha.credito) return reporAula(rAluno, 1, escolha.credito.em, em, escolha.credito.id)
-        const origemEm = Number(escolha.chave)
-        const todos = desm.dados.filter((x) => x.alunoId === rAluno)
-        const n = nDoCoach(todos, rAluno, mesDe(origemEm), 'repoe')
-        if (n === null) return Promise.reject(new Error('sem-n'))
-        const pacote = conflitoDePacote(rAluno, origemEm, undefined, em)
-        if (pacote) return Promise.reject(Object.assign(new Error('pacote'), { texto: pacote.em === em ? `Neste horário cairia a aula que o pacote ganha no fim (${rotuloAula(pacote.aula)}). Escolha outro horário.` : textoPacoteEstendido(pacote, 'coach') }))
-        return reporAula(rAluno, n, origemEm, em)
-      })()
+      const p = async () => {
+        if (await haVersaoNova()) return true
+        if (escolha.credito) await reporAula(rAluno, 1, escolha.credito.em, em, escolha.credito.id)
+        else {
+          const origemEm = Number(escolha.chave)
+          const todos = desm.dados.filter((x) => x.alunoId === rAluno)
+          const n = nDoCoach(todos, rAluno, mesDe(origemEm), 'repoe')
+          if (n === null) return Promise.reject(new Error('sem-n'))
+          const pacote = conflitoDePacote(rAluno, origemEm, undefined, em)
+          if (pacote) return Promise.reject(Object.assign(new Error('pacote'), { texto: pacote.em === em ? `Neste horário cairia a aula que o pacote ganha no fim (${rotuloAula(pacote.aula)}). Escolha outro horário.` : textoPacoteEstendido(pacote, 'coach') }))
+          await reporAula(rAluno, n, origemEm, em)
+        }
+        return false
+      }
       const erro = (e: unknown) => {
         registrarErro('gravacao', `agenda: ${(e as { code?: string })?.code ?? e}`, e)
         setRSalvando(false)
@@ -381,7 +386,7 @@ export default function Agenda() {
       }
       setRErro('')
       setRSalvando(true)
-      p.then(fecharRepor).catch(erro)
+      p().then((nova) => (nova ? (setRSalvando(false), setRErro(TEXTO_RECARREGAR)) : fecharRepor())).catch(erro)
     }
     const titulo = rAluno ? `Repor aula · ${nomeDe(rAluno)}` : 'Incluir aula'
     return (

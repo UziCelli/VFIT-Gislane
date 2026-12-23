@@ -11,6 +11,8 @@ const listar = async (colecao: string) => {
   return ((await r.json()).documents ?? []) as { name: string }[]
 }
 
+let biaId = ''
+
 test.beforeAll(async () => {
   await limparEmuladores()
   await criarCoach('Coach', email('coach'), senha)
@@ -20,6 +22,7 @@ test.beforeAll(async () => {
   const bia = await criarAluno('Bia Ficticia', email('bia'), senha)
   await atualizarCampos(`usuarios/${bia}`, { planoId: 'p1' })
   await gravarDoc(`agenda/${bia}`, { fixos: [{ dia: 1, hora: '06:00' }], atualizadoEm: new Date(Date.now() - 100 * DIA) })
+  biaId = bia
   await gravarDoc('config/horarios', { livres: [0, 1, 2, 3, 4, 5, 6].map((d) => ({ dia: d, hora: '10:00' })), duracaoMin: 60 })
   const em = new Date(Date.parse(`${dia(3)}T06:00:00-03:00`))
   await gravarDoc(`desmarcacoes/${bia}_${dia(3).slice(0, 7)}_1`, { alunoId: bia, em, tipo: 'repoe', criadaEm: new Date() })
@@ -82,5 +85,49 @@ test('aluno marca a reposição de um crédito: entra com a trava da aula de ori
   await expect(page.getByText(/Reposição marcada para/)).toBeVisible()
   expect(await listar('reposicoes')).toHaveLength(2)
   expect(await listar('origensReposicao')).toHaveLength(2)
+  await ctx.close()
+})
+
+test('aluno: versão nova pede recarga; rede caída não confirma; resposta perdida não duplica', async ({ browser }) => {
+  await gravarDoc(`desmarcacoes/extra_1`, { alunoId: biaId, em: new Date(Date.parse(`${dia(10)}T06:00:00-03:00`)), tipo: 'repoe', criadaEm: new Date() })
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' })
+  const page = await ctx.newPage()
+  await page.goto('/')
+  await page.getByLabel('E-mail').fill(email('bia'))
+  await page.getByLabel('Senha').fill(senha)
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Menu' }).waitFor()
+  await page.goto('/#/aulas')
+  const antes = (await listar('reposicoes')).length
+  const tocar = async () => {
+    const vaga = page.getByRole('dialog').getByRole('button', { name: /às 10:00/ })
+    await page.getByRole('dialog').getByRole('button', { name: 'Ver a próxima ›' }).or(vaga).first().waitFor()
+    if (await vaga.count() === 0) await page.getByRole('dialog').getByRole('button', { name: 'Ver a próxima ›' }).click()
+    await vaga.last().click()
+  }
+  await page.getByRole('button', { name: 'Marcar reposição' }).click()
+
+  await page.route('**/versao.json?rede=*', (r) => r.fulfill({ json: { versao: '9999' } }))
+  await tocar()
+  await expect(page.getByText('Recarregue a página antes de marcar')).toBeVisible()
+  await page.unroute('**/versao.json?rede=*')
+
+  await page.route('**/*:commit*', (r) => r.abort())
+  await tocar()
+  await expect(page.getByText('Não deu para confirmar')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(/Reposição marcada para/)).toHaveCount(0)
+  expect(await listar('reposicoes')).toHaveLength(antes)
+  await page.unroute('**/*:commit*')
+
+  let perdidas = 0
+  await page.route('**/*:commit*', async (r) => {
+    if (perdidas++) return r.continue()
+    await r.fetch() // o servidor grava
+    await r.abort() // a resposta se perde
+  })
+  await tocar()
+  await expect(page.getByText(/Reposição marcada para/)).toBeVisible({ timeout: 30_000 })
+  expect(perdidas).toBeGreaterThan(0)
+  expect(await listar('reposicoes')).toHaveLength(antes + 1)
   await ctx.close()
 })

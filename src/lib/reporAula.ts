@@ -1,7 +1,8 @@
-// Gravação da reposição (#498). Uma aula de origem tem no máximo UMA reposição: a trava
-// origensReposicao/{alunoId}_{instante da origem} = { alunoId, desmarcacaoId } vai junto, e as regras a exigem.
+// Gravação da reposição (#498). Para não repor duas vezes a mesma aula, a trava
+// origensReposicao/{alunoId}_{instante da origem} = { alunoId, desmarcacaoId } vai junto
+// (as regras só passam a exigi-la na fase 2: docs/plano-reposicao-rollout.md).
 // Recebe o Firestore para o teste usar o emulador com as regras de verdade.
-import { doc, getDoc, runTransaction, serverTimestamp, Timestamp, writeBatch, type Firestore } from 'firebase/firestore'
+import { doc, getDocFromServer, runTransaction, serverTimestamp, Timestamp, type Firestore } from 'firebase/firestore'
 
 export const idOrigem = (alunoId: string, origemEm: number) => `${alunoId}_${origemEm}`
 
@@ -44,16 +45,18 @@ export function reporNaOrigem(db: Firestore, p: { alunoId: string; origemEm: num
   })
 }
 
-// Crédito que já existe (aluno ou coach): reposição + trava num lote. Repetir o mesmo pedido não é erro.
+// Crédito que já existe (aluno ou coach): reposição + trava juntas. Transação sem leitura (o aluno não pode ler o que não
+// existe): só vai ao servidor, nunca fica em fila. Se falhar, só é sucesso se o SERVIDOR já tiver esta mesma reposição
+// (resposta perdida ou pedido repetido); o cache do aparelho não vale.
 export async function reporCredito(db: Firestore, p: { alunoId: string; desmarcacaoId: string; origemEm: number; novoEm: number }) {
   const repo = doc(db, 'reposicoes', p.desmarcacaoId)
-  const lote = writeBatch(db)
-  lote.set(repo, { alunoId: p.alunoId, em: Timestamp.fromMillis(p.novoEm), criadaEm: serverTimestamp() })
-  lote.set(doc(db, 'origensReposicao', idOrigem(p.alunoId, p.origemEm)), { alunoId: p.alunoId, desmarcacaoId: p.desmarcacaoId })
   try {
-    await lote.commit()
+    await runTransaction(db, async (t) => {
+      t.set(repo, { alunoId: p.alunoId, em: Timestamp.fromMillis(p.novoEm), criadaEm: serverTimestamp() })
+      t.set(doc(db, 'origensReposicao', idOrigem(p.alunoId, p.origemEm)), { alunoId: p.alunoId, desmarcacaoId: p.desmarcacaoId })
+    })
   } catch (e) {
-    const r = await getDoc(repo).catch(() => null) // o aluno não lê o que não existe
+    const r = await getDocFromServer(repo).catch(() => null)
     if (!r?.exists() || ms(r.data().em) !== p.novoEm) throw e
   }
 }

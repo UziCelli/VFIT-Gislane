@@ -3790,19 +3790,6 @@ describe('agenda', () => {
         await assertFails(lote('coach', { id: id2 }));
         expect(await ler('reposicoes', id2)).toBeUndefined();
       });
-      it('os dois n no mesmo lote também não passam', async () => {
-        const f = db('coach');
-        const l = writeBatch(f);
-        for (const x of [id, id2]) { l.set(doc(f, 'desmarcacoes', x), desm()); l.set(doc(f, 'reposicoes', x), repo()); }
-        l.set(doc(f, 'origensReposicao', origem()), { alunoId: 'ana', desmarcacaoId: id });
-        await assertFails(l.commit());
-      });
-      it('app antigo (sem trava) não grava reposição, em 1 ou 2 passos', async () => {
-        await assertSucceeds(setDoc(refD('coach', id), desm()));
-        await assertFails(setDoc(refR('coach', id), repo()));
-        await assertFails(setDoc(refR('ana', id), repo()));
-        await assertFails(lote('coach', { id: id2, trava: null }));
-      });
       it('trava tem de ser da própria origem, do próprio aluno e com reposição', async () => {
         await assertFails(lote('coach', { idTrava: origem(DE + H) }));
         await assertFails(lote('coach', { trava: { alunoId: 'bia', desmarcacaoId: id } }));

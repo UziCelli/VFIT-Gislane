@@ -13,7 +13,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       {
         publico: ['coach'],
         titulo: 'Repor aula sem duplicar',
-        texto: 'Cada aula agora tem no máximo uma reposição, salva de uma vez e só com internet. Dá para registrar também uma reposição em dia que já passou.',
+        texto: 'O app agora evita repor a mesma aula duas vezes e só confirma a reposição depois de salvar, com internet. Dá para registrar também um dia que já passou.',
         onde: 'Agenda → toque na aula → Repor aula.',
       },
     ],

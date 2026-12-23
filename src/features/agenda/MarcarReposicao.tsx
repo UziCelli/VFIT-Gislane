@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { criarReposicao } from '../../lib/acoes'
 import { DURACAO_PADRAO, segundaSP, type PacoteBase } from '../../lib/aulas'
+import { haVersaoNova, TEXTO_RECARREGAR } from '../../lib/atualizar'
 import { rotuloAvaliacao } from '../../lib/avaliacaoAgenda'
 import { TEXTO_SEM_INTERNET, useHoje, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
@@ -58,11 +59,16 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, salvar
     }
     setErro('')
     setEnviando(true)
-    criarReposicao(alunoId, alvo, t, porCoach)
-      .then(() => { onSalvou?.({ id: alvo.id, em: t }); onFechar() })
+    haVersaoNova()
+      .then(async (nova) => {
+        if (nova) { setErro(TEXTO_RECARREGAR); return setEnviando(false) }
+        await criarReposicao(alunoId, alvo, t, porCoach)
+        onSalvou?.({ id: alvo.id, em: t })
+        onFechar()
+      })
       .catch((e) => {
         registrarErro('gravacao', `reposicao: ${(e as { code?: string })?.code ?? e}`, e)
-        setErro('Não deu para gravar. Tente de novo.')
+        setErro('Não deu para confirmar. Confira as reposições antes de tentar de novo.')
         setEnviando(false)
       })
   }

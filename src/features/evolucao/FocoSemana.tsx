@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { salvarFocoCarga } from '../../lib/acoes'
 import type { Checkin } from '../../lib/checkin'
 import type { MesoSalvo } from '../../lib/conversores'
-import { kgDaDica } from '../../lib/dicaCarga'
+import { kgDaDica, textoEmUnidade } from '../../lib/dicaCarga'
+import { useUsuarioAtual } from '../../lib/hooks'
 import type { RegistroEvolucao } from '../../lib/evolucao'
 import { lerFoco, preverFoco, type FocoCarga } from '../../lib/focoCarga'
 import { Botao, campoBase } from '../../ui'
@@ -15,6 +16,7 @@ export default function FocoSemana({ doc, mesos, registros, checkins, filtro, at
   filtro: FiltroVolume; atual: number; pronto: boolean
 }) {
   const [aberto, setAberto] = useState(false)
+  const unidade = useUsuarioAtual().perfil?.cargasEmLb === true ? 'lb' as const : 'kg' as const // "Ver cargas em lb" do coach (#450)
   const [escolha, setEscolha] = useState(atual)
   const [erro, setErro] = useState(false)
   const [salvando, setSalvando] = useState(false)
@@ -54,8 +56,8 @@ export default function FocoSemana({ doc, mesos, registros, checkins, filtro, at
             {previa.aviso && <p>{previa.aviso}</p>}
             {previa.linhas.map((l, i) => <div key={i}>
               <p className="font-semibold">T{l.treino} · {l.nome}</p>
-              {l.kg && <p className="text-marca-300">Algoritmo sugere {kgDaDica(l.kg, !!l.dois)}</p>}
-              <p className="text-xs text-slate-400">{l.motivo}</p>
+              {l.kg && <p className="text-marca-300">Algoritmo sugere {kgDaDica(l.kg, !!l.dois, unidade)}</p>}
+              <p className="text-xs text-slate-400">{textoEmUnidade(l.motivo, unidade)}</p>
             </div>)}
             {n > 0 && <Botao tipo="primario" disabled={salvando} onClick={() => salvar(previa.foco)}>
               {ativo ? 'Substituir' : 'Aplicar'} {n === 1 ? '1 sugestão' : `${n} sugestões`} na S{semana}

@@ -7,6 +7,23 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'festas-2026', // #559 (recorte): VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-24',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Clima de fim de ano',
+        texto: 'No Natal (24 e 25/12), gorro no logo e mensagem no Início. No Ano Novo (31/12 e 1/1), mensagem com brilhos. Depois, tudo volta ao normal.',
+        onde: 'Início.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Boas festas no app',
+        texto: 'No Natal e no Ano Novo, o Início mostra uma mensagem de boas festas.',
+      },
+    ],
+  },
+  {
     id: 'unidades-carga', // #528: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-24',
     notas: [

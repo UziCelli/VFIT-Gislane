@@ -44,7 +44,7 @@ flowchart LR
   B --> G[Histórico e resumo]
 ```
 
-**Pendente:** [#544](https://github.com/UziCelli/VFIT-Gislane/pull/544) (rascunho) não garante uma reposição por origem: o app antigo grava sem trava e o legado não tem. Antes de integrar, proteger todas as rotas de escrita, planejar a transição e reconciliar sem apagar créditos.
+**Pendente:** [#544](https://github.com/UziCelli/VFIT-Gislane/pull/544) segue rascunho. Gate: demonstrar uma reposição por origem em todas as versões e registros, com transição planejada e sem apagar créditos.
 
 <a id="maquina"></a>
 ## Máquina · #533

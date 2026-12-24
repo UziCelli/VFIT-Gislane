@@ -41,8 +41,22 @@ Cada linha é um teste futuro. **Nenhum foi executado.**
 | W2 | Duas séries em exercícios distintos, depois a terceira | 2/3; aviso na terceira; quarta não é oferecida |
 | W3 | Conferir métricas | Volume total discrimina; média, RM, recorde, metas e tempo de trabalho ignoram |
 | W4 | Recarregar ou dois aparelhos offline | Sem duplicar; conflito não apaga realizado |
-| G1 | Reposição repetida, dois aparelhos, app antigo | Uma por origem; 8 continua 8 |
+| G1 | Reposição repetida, dois aparelhos, versões diferentes | Uma por origem; 8 continua 8 |
 | G2 | Trocar o treino A por B e confirmar a aula | Uma presença na ocorrência certa |
+
+## Base de contexto e confirmação
+
+Cenários sintéticos para as futuras PRs de código. **Não são testes desta PR.**
+
+| Caso | Recorte | Ação | Resultado |
+| --- | --- | --- | --- |
+| BASE-1 | A1 | Alerta, associação de máquina ou conector altera um plano com sessão passada ou iniciada | A sessão fica como estava |
+| BASE-2 | A1 | O treino começa enquanto outra gravação está em curso | A gravação relê o estado oficial e recalcula ou recusa |
+| BASE-3 | A1, A2 | Exibir contexto inferido ao lado de registrado | Origem distinta; inferido não passa por registrado |
+| BASE-4 | A2 | Ler série antiga, sem o contexto, após trocar a máquina do exercício | Série continua legível; comparação se abstém; não assume a máquina atual |
+| BASE-5 | A3 | Duas máquinas no mesmo exercício, com séries e lados | Cada série conta uma vez; volume e unidade preservados |
+| BASE-6 | A4 | Sem prova de compatibilidade nas duas marcas | Contexto novo não é gravado; nada é migrado |
+| BASE-7 | E | Evidência ou versão muda entre proposta e confirmação | Não confirma a proposta antiga; apresenta de novo ou abstém |
 
 ## Antes de considerar a entrega pronta
 

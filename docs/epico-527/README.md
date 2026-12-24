@@ -27,7 +27,7 @@ Onde um esboço antigo divergir das decisões ou do parecer de 23/12 (Astra, des
 | [#548](https://github.com/UziCelli/VFIT-Gislane/pull/548) · calculadora só para o coach | **Publicado** |
 | [#538](https://github.com/UziCelli/VFIT-Gislane/pull/538) e [#540](https://github.com/UziCelli/VFIT-Gislane/pull/540) · Evolução e foco de carga | **Publicado** |
 | [#557](https://github.com/UziCelli/VFIT-Gislane/pull/557) · avaliações marcadas no Início | **Publicado**, parte de #500 |
-| [#544](https://github.com/UziCelli/VFIT-Gislane/pull/544) · trava de reposição | **Pendente.** Rascunho bloqueado: app antigo e legado não têm a trava. Não integrar |
+| [#544](https://github.com/UziCelli/VFIT-Gislane/pull/544) · trava de reposição | **Pendente.** Rascunho bloqueado: garantia ainda não demonstrada para todas as versões e registros. Não integrar |
 | [#555](https://github.com/UziCelli/VFIT-Gislane/pull/555) · prazos de vídeo | **Pendente.** Rascunho. Não ativar expiração |
 | Motor, referências de força, aquecimento | **Decidido em parte**, sem código |
 
@@ -54,7 +54,7 @@ flowchart TD
 
 | Assunto | Guia | Issues |
 | --- | --- | --- |
-| Motor, fases, decisão do coach, servidor | [motor.md](motor.md) | #527 |
+| Motor, fases e confirmação humana | [motor.md](motor.md) | #527 |
 | Referências de 1RM e séries equivalentes | [rm.md](rm.md) | #529 |
 | Aquecimento e mobilidade | [aquecimento.md](aquecimento.md) | #529 |
 | Carga, unidade e registro | [carga.md](carga.md) | #528 |

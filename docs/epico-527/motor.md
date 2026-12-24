@@ -91,7 +91,9 @@ Quantas sessões, em que janela e quanto reduzir: **Pendente**. Sem isso, o moto
 
 Códigos ilustrativos, não schema aprovado: `SEM_IDENTIDADE`, `SEM_DEGRAU`, `RM_NAO_CONFIAVEL`, `PARAMETRO_INDEFINIDO:nome`, `PENDENTE_SYNC`, `VERSAO_VENCIDA`. "Manter" com contexto válido não é o mesmo que "não sei". RIR ausente não libera aumento que dependa dele.
 
-## Confirmação do coach
+## Confirmação humana
+
+A proposta leva entradas, evidências e versão. Ao confirmar, tudo é revalidado.
 
 ```mermaid
 stateDiagram-v2
@@ -108,15 +110,8 @@ stateDiagram-v2
 
 Repetir o mesmo pedido não duplica. Conflito preserva a evidência e abstém.
 
-## Motor protegido no servidor
+## Execução e offline — Proposto
 
-**Decidido (23/12 08h00):** desenhar um motor modular preparado para rodar no servidor, mantendo a PWA e o registro offline. Antes de escolher o backend, avaliar esforço, autenticação, latência, custo e compatibilidade.
-
-**Proposto:** Worker dedicado e leve na mesma conta Cloudflare, sem mover interface, execução, Firestore ou outros Workers. Rotas de sugestão e de decisão, só para o coach.
-
-- Validar token Firebase, App Check, marca, papel, aluno e MFA quando exigido. O servidor lê o contexto; não aceita papel ou carga "automática" vindos do cliente. Ajuste manual é comando explícito, revalidado.
-- Resposta traz proposta, motivo, versão e corte, sem regras nem pesos. Logs mínimos e limite de consultas.
-- Reaproveitar só utilidades auditadas (ex.: [`push/src/jwt.ts`](../../push/src/jwt.ts)); não copiar privilégios de administração do conector.
+- Onde o motor roda está **em avaliação** (esforço, custo, latência e compatibilidade). Nada foi contratado ou alterado.
+- Onde quer que rode: acesso autorizado, versão conhecida, revalidação ao confirmar e repetição sem duplicar.
 - **Offline:** registrar treino normalmente e mostrar a última prescrição confirmada com data. Sem proposta nem confirmação nova. O motor indisponível não trava o treino.
-
-**Limite:** servidor reduz a exposição do código, mas não impede inferência por consultas. Não prometer sigilo total. Nenhuma infraestrutura foi contratada ou alterada.

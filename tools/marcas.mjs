@@ -120,6 +120,9 @@ export function validarMarcas({ projetos, marcas }) {
     if (twa && twa.host !== dominio) erro('twa-manifest.json: "host" diferente do "dominio"')
   }
 
+  for (const [alias, projeto] of Object.entries(projetos))
+    if (typeof projeto !== 'string' || !projeto.trim()) erros.push(`${alias}: projeto no .firebaserc deve ser um texto não vazio`)
+
   const ids = new Set(marcas.map((m) => m.pasta))
   for (const alias of Object.keys(projetos))
     if (alias !== 'default' && !ids.has(alias)) erros.push(`${alias}: alias no .firebaserc sem pasta em marcas/`)

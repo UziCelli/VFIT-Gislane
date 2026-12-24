@@ -84,6 +84,20 @@ describe('terceira marca fictícia', () => {
   })
 })
 
+describe.each(['', '   ', null, 42])('projeto inválido no .firebaserc: %j', (valor) => {
+  const erros = (...aliases: string[]) => {
+    const inv = tres()
+    for (const alias of aliases) inv.projetos[alias] = valor as never
+    return validarMarcas(inv)
+  }
+
+  test('no alias da marca', () => expect(erros('gislane').join('\n')).toMatch(/gislane: projeto .* texto não vazio/))
+  test('no default', () => expect(erros('default').join('\n')).toMatch(/default: projeto .* texto não vazio/))
+  test('no default e na marca igual a ele', () => {
+    expect(erros('default', 'vfit').join('\n')).toMatch(/default: projeto .* texto não vazio/)
+  })
+})
+
 describe('terceira marca em disco', () => {
   // Cópia temporária das marcas do repositório + a fictícia, registrada só ali.
   const raiz = join(temp, 'tres')

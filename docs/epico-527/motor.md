@@ -45,16 +45,21 @@ A sugestão nunca vira execução. Uma decisão nova nunca reescreve uma decisã
 
 ```mermaid
 flowchart TD
-  A[Intensificar: mais carga, menos reps] --> B{Volume previsto cai?}
-  B -- não --> OK[Propor, se passar nas guardas]
-  B -- sim --> C[Testar mais reps, com carga recalculada para o novo alvo]
-  C --> D{Cabe na faixa, tempo e esforço, sem cair?}
-  D -- sim --> OK
-  D -- não --> E[Manter séries e reps, testar um degrau plausível de carga]
-  E --> F{Degrau existe, é elegível e não reduz o volume?}
-  F -- sim --> OK
-  F -- não --> M[Manter e explicar]
+  G{Guardas globais: dor, restrição ou falta de dado essencial?}
+  G -- "dor ou restrição" --> P[Encerrar: a guarda vence, sem aumento]
+  G -- "falta dado essencial" --> X[Encerrar: abstenção, dizer o que falta]
+  G -- "nenhuma" --> A{"1. Intensificar (mais carga, menos reps): preserva volume e passa nas guardas próprias?"}
+  A -- sim --> OK[Propor esta alternativa ao coach]
+  A -- não --> C{"2. Mais reps, carga recalculada: preserva volume e passa nas guardas próprias?"}
+  C -- sim --> OK
+  C -- não --> E{"3. Degrau de carga, mesmas séries e reps: preserva volume e passa nas guardas próprias?"}
+  E -- sim --> OK
+  E -- não --> M[4. Manter e explicar]
 ```
+
+- **Guardas próprias** de cada alternativa: a carga existe como degrau na máquina, há evidência elegível para ela e cabe na faixa prescrita, no tempo e no esforço. Falhou em qualquer uma, **mesmo preservando volume** → testar a próxima.
+- **Guardas globais** encerram o percurso em qualquer ponto; nenhuma alternativa as contorna.
+- **Manter** = contexto válido, mas nenhuma alternativa passou. **Abstenção** = falta dado essencial para avaliar; não equivale a manter. Falta que atinge só uma alternativa apenas a elimina.
 
 Exemplo sintético, base 3×10×50 = 1500 kg·rep:
 

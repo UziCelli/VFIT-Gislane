@@ -27,6 +27,10 @@ Cada linha é um teste futuro. **Nenhum foi executado.**
 | M1 | Habitual 50×10, nova sessão elegível 55×10 | Propõe 55 como provisória; consolidada não muda |
 | M2 | 4×10 com cargas anteriores diferentes | Mesma carga nas quatro |
 | M3 | 3×10×50 → 3×8×55 na progressão/hipertrofia | Rejeita a queda e testa as alternativas na ordem |
+| M3b | Intensificação preserva volume, mas a carga não existe na máquina ou não tem evidência elegível | Passa para mais reps com carga recalculada; não encerra |
+| M3c | Mais reps preserva volume, mas falha na faixa, tempo, esforço ou outra guarda própria | Passa para o degrau com mesmas séries e reps |
+| M3d | Nenhuma das três alternativas passa, com contexto válido | Mantém e explica; não é abstenção |
+| M3e | Dor/restrição, ou falta dado essencial | Encerra: guarda vence ou abstenção; nenhuma alternativa é proposta |
 | M4 | Queda isolada; depois queda repetida sem parâmetro aprovado | Mantém; não dispara redução |
 | M5 | Dor ou restrição com bom desempenho | Guarda vence, sem aumento |
 | M6 | Escala não comparável ou sem kg | Abstém; não inventa carga |

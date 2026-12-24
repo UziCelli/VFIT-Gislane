@@ -36,28 +36,39 @@ GitHub → **Actions → Testar APK no Android → Run workflow**. Um celular An
 
 ## Aluno diz que o app pede para instalar o Chrome (#565)
 
-Diagnóstico de 24/12/2026. **Causa ainda não confirmada** (falta o print do aluno). Não houve reprodução em aparelho ou emulador.
+Atualizado em 24/12/2026 com o print e o reteste do aluno.
 
-**Verificado no APK publicado** (Release `apk`, `forca.apk`, versionCode 4, build de 29/09/2026, run 36510955113, sha256 `ac48ac73611bf359cb603b4c662e194fde924937dc8dd130a07e41b96baeac5d`), por leitura do arquivo:
+**O que se sabe**
 
-- Manifesto: `br.com.victorcelli.forca`, `app.vfitcoachapp.com`, fallback `customtabs`, `targetSdkVersion` 36 e `<queries>` de `VIEW https` (torna os navegadores visíveis no Android 11+).
-- Assinatura igual à do `assetlinks.json` publicado.
-- O texto `Please install Chrome Stable 72 or later.` existe nos recursos, mas **nenhum código o usa**. O código também não abre a Play Store.
-- O único aviso sobre Chrome é `Please update to Chrome Stable 72 or later.`, um toast só para Chrome anterior ao 72.
-- Escolha do navegador (Android Browser Helper 2.6.2): navegador compatível com TWA (o padrão tem preferência); senão, Custom Tabs ou outro navegador.
+- Antes do site abrir, aparece uma janela do Android: `VFITCOACH — Treino requer o seguinte app: Chrome`, com **FECHAR** e **INSTALAR**.
+- Colar o endereço direto no navegador funcionou.
+- Os textos são os da janela do **WebAPK** (app que o navegador cria no "Instalar app"): [código da janela](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/chrome/android/webapk/shell_apk/src/org/chromium/webapk/shell_apk/InstallHostBrowserDialog.java) e [tradução pt-BR](https://chromium.googlesource.com/chromium/src/+/729256daceae2903dc3ef2fe9e6b3131969fe25b%5E%21/).
 
-**Hipóteses, da mais à menos provável:**
+**WebAPK e nosso APK não são a mesma coisa**
 
-1. O ícone que o aluno abre não é o APK, e sim o atalho criado pelo "Instalar app" do Chrome (WebAPK). Esse atalho tem a janela `<app> requer o seguinte app: Google Chrome — INSTALAR` ([código do Chromium](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/chrome/android/webapk/shell_apk/src/org/chromium/webapk/shell_apk/LaunchHostBrowserSelector.java)). Ela aparece quando o atalho não encontra o Chrome nem outro navegador: por exemplo, Chrome desativado ou ausente no perfil (Pasta Segura, perfil de trabalho).
-2. É uma frase do nosso site: `/instalar` diz "Precisa do Google Chrome instalado" e "Instale pelo Chrome".
-3. É tela do próprio Chrome (primeiro uso ou atualização), aberta pelo app.
-4. O aluno tem outro APK, diferente do publicado hoje.
+| | WebAPK (criado pelo navegador) | APK Bubblewrap (`forca.apk`) |
+|---|---|---|
+| Como chega | "Instalar app" no navegador | Arquivo enviado pelo coach |
+| Nome do app | `VFITCOACH — Treino` (`name` do manifesto do site) | `VFITCOACH` |
+| Pacote | começa com `org.chromium.webapk.` quando criado pelo Chrome | `br.com.victorcelli.forca` |
+| Essa janela | tem | não tem |
 
-**Passos para o aluno** (não desinstalar nem apagar dados antes de confirmar a sincronização):
+O nome na janela coincide com o do manifesto do site, não com o do APK. **A janela vem muito provavelmente de um WebAPK.** Falta confirmar o pacote no aparelho.
 
-1. Mandar print da mensagem inteira, modelo do celular e versão do Android.
-2. Em Configurações → Apps → Chrome: tocar em **Ativar**, se aparecer; atualizar; abrir o Chrome uma vez.
-3. Ver se o ícone usado está na Pasta Segura ou no perfil de trabalho.
-4. Enquanto isso, usar https://app.vfitcoachapp.com/ direto no Chrome.
+**Ainda não se sabe por que o WebAPK não achou o Chrome.** No código atual do Chromium, a janela aparece quando o Chrome está ausente ou desativado e nenhum navegador padrão é encontrado. Possibilidades, sem ordem comprovada: Chrome desativado; o ícone está em outro perfil (Pasta Segura, perfil de trabalho); o endereço foi aberto em outro navegador; versão antiga do atalho, com comportamento diferente.
 
-**Falta testar:** o print acima; Android com Chrome ativado, desativado e ausente, com o APK e com o atalho.
+**Verificado no APK publicado** (Release `apk`, versionCode 4, run 36510955113, sha256 `ac48ac73611bf359cb603b4c662e194fde924937dc8dd130a07e41b96baeac5d`), só por leitura do arquivo: o texto `Please install Chrome Stable 72 or later.` existe nos recursos, mas nenhum código o usa; o único aviso é um toast de atualização para Chrome anterior ao 72; a assinatura confere com o `assetlinks.json`.
+
+**Inspecionar a origem** (só olhar; não desinstalar, não limpar dados)
+
+1. Na janela, tocar em **FECHAR**.
+2. Segurar o ícone → **Informações do app**. Anotar nome, versão, "instalado por" (se aparecer) e se está na Pasta Segura ou no perfil de trabalho. Mandar print.
+3. No Chrome, abrir `chrome://webapks`. Se o VFITCOACH estiver na lista, é WebAPK: mandar print do nome e do pacote. Lista vazia não prova que é o APK (o atalho pode ter sido criado por outro navegador).
+4. Dizer em qual navegador o endereço funcionou.
+
+**Teste seguro**
+
+1. Configurações → Apps → Chrome: anotar se está ativado e a versão. Se estiver desativado, ativar e abrir uma vez.
+2. Abrir o mesmo ícone de novo e anotar se a janela volta.
+
+Não é preciso reinstalar nada para esse teste. Não apagar dados do navegador nem do app: registros ainda não sincronizados ficam guardados no navegador que o app usa, e outro navegador não os mostra. Para treinar enquanto isso, usar o endereço no navegador que funcionou.

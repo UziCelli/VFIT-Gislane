@@ -17,18 +17,28 @@ export function arredondarNoDegrau(kg: number, degrau: Degrau): number {
   return arredondarKg(kg, degrau.kg)
 }
 
-export type Estimativa = { tipo: 'ok'; kg: number } | { tipo: 'fora' } | { tipo: 'vazio' }
+export type Estimativa = { tipo: 'ok'; kg: number; limitado?: true } | { tipo: 'fora' } | { tipo: 'vazio' }
 
 const positivo = (x: number | null | undefined): x is number => x != null && Number.isFinite(x) && x > 0
 
 // Carga para `repsAlvo` a partir de `kg` × `reps` feitas. Mesmas reps: a própria carga. 'fora' = fora da faixa da tabela.
-export function estimarParaReps(kg: number | null, reps: number | null, repsAlvo: number | null, degrau: Degrau): Estimativa {
+export function estimarParaReps(kg: number | null, reps: number | null, repsAlvo: number | null, degrau: Degrau, maximo?: number): Estimativa {
   if (!positivo(kg) || !positivo(reps) || !positivo(repsAlvo)) return { tipo: 'vazio' }
   if (!Number.isInteger(reps) || !Number.isInteger(repsAlvo)) return { tipo: 'fora' }
   const bruto = cargaEquivalente(kg, reps, repsAlvo, PRECISO)
   if (bruto == null) return { tipo: 'fora' }
   const r = reps === repsAlvo ? kg : arredondarNoDegrau(bruto, degrau)
-  return r > 0 ? { tipo: 'ok', kg: r } : { tipo: 'fora' }
+  if (!(r > 0)) return { tipo: 'fora' }
+  // #528: a máquina não passa do máximo dela; a tela avisa que cortou.
+  if (maximo != null && Math.max(reps === repsAlvo ? kg : bruto, r) > maximo + 1e-9) return { tipo: 'ok', kg: Math.min(r, maximo), limitado: true }
+  return { tipo: 'ok', kg: r }
+}
+
+// Maior carga (kg) que cabe no campo: máximo da máquina do exercício. 2 lados sem "por lado": o máximo é do total.
+export function maximoPorCampo(slot: Pick<Slot, 'maquina'>, doisLados: boolean): number | undefined {
+  const m = slot.maquina
+  if (m?.unidade !== 'kg' || m.maximo == null) return undefined
+  return doisLados && !m.porLado ? m.maximo / 2 : m.maximo
 }
 
 // Outras variações do mesmo movimento no catálogo (campo `movimento`), para a troca de implemento. Fora: o próprio

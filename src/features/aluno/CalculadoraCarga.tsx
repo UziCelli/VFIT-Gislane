@@ -1,9 +1,9 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ANILHAS_PADRAO, anilhasPorLado, barraPadrao, CARGA_MAX_BARRA, degrauDasSetas } from '../../engine'
 import { IcCalculadora } from '../../icones'
-import { DEGRAU_LB, type Unidade } from '../../lib/unidade'
+import { DEGRAU_LB, paraUnidade, type Unidade } from '../../lib/unidade'
 import GuiaCalculadora, { guiaCalculadoraNaoVisto } from './GuiaCalculadora'
-import { baseDaTroca, estimarNaVariacao, estimarParaReps, fatorDaTroca, variacoesDoMovimento, type SlotCalculadora } from '../../lib/calculadoraCarga'
+import { baseDaTroca, estimarNaVariacao, estimarParaReps, fatorDaTroca, maximoPorCampo, variacoesDoMovimento, type SlotCalculadora } from '../../lib/calculadoraCarga'
 import { Botao, campoBase, Modal, PilulaSeletora } from '../../ui'
 
 // Calculadora de carga no treino (#426, v2 #445). SÓ ESTIMATIVA: esta tela não grava nada. "Usar essa carga" só passa
@@ -104,7 +104,9 @@ export function Calculadora({ slot, doisLados, kgInicial, repsInicial, repsAlvo,
   const [aba, setAba] = useState<Aba>('reps')
   const refsAbas = useRef<Partial<Record<Aba, HTMLButtonElement | null>>>({})
 
-  const paraReps = estimarParaReps(kg, reps, alvo, degrau)
+  const maximoKg = maximoPorCampo(slot, doisLados)
+  const maximo = maximoKg == null ? undefined : paraUnidade(maximoKg, u)
+  const paraReps = estimarParaReps(kg, reps, alvo, degrau, maximo)
   const [paraId, setParaId] = useState(() => variacoes.find((v) => fatores.get(v.id) != null)?.id ?? '')
   const troca = paraId ? estimarNaVariacao(baseDaTroca(kg, reps, paraReps.tipo === 'ok' ? alvo : null), slot.nome, doisLados, paraId, lb ? DEGRAU_LB : undefined) : null
   const nomePara = variacoes.find((v) => v.id === paraId)?.nome ?? ''
@@ -188,6 +190,7 @@ export function Calculadora({ slot, doisLados, kgInicial, repsInicial, repsAlvo,
               {paraReps.tipo === 'ok' ? <>
                 <span className="text-sm text-slate-400">Para {alvo} reps, use</span>
                 <strong className="text-4xl font-extrabold leading-tight text-slate-100" data-estimativa-reps>{fmt(paraReps.kg)} {unidade}</strong>
+                {paraReps.limitado && <span role="status" className="text-sm text-amber-300" data-limite-maquina>Máximo desta máquina. A conta passava disso.</span>}
               </> : <span className="text-sm text-slate-300">{paraReps.tipo === 'fora' ? 'Fora da faixa: a conta vale com 1 a 15 reps feitas e até 20 desejadas.' : 'Digite a carga e as reps que você fez.'}</span>}
             </Destaque>
             <Passos rotulo="Reps que quero fazer" valor={String(alvo)} podeMenos={alvo > REPS_MIN} podeMais={alvo < REPS_MAX}

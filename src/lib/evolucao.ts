@@ -3,7 +3,7 @@
 import type { Timestamp } from 'firebase/firestore'
 import { nomeAtualizado } from '../data/catalogo'
 import { comPrescricoesRegistradas, lerPrescricaoRegistrada } from './prescricaoRegistrada'
-import { aparelhoDoTreino, chaveMaquina, maquinaUsada } from './maquinas'
+import { aparelhoDoTreino, chaveMaquina, maquinaUsada, foiEmNivel } from './maquinas'
 import { volumeNoAparelho } from '../engine/aparelho'
 import { doisLados, lerCelula } from './lados'
 import { isometrico, metodosDaSessao, metricasExercicio, partesDoExercicio, prescreverSessao, repsParaVolume, type ExercicioPrescrito, type Meso, type Slot, type Registros } from '../engine'
@@ -23,7 +23,8 @@ export type TreinoFeito = { mesoId: string; semana: number; treino: number; dia:
 // aparelho (#395): ref da máquina do slot. Cargas de aparelhos diferentes (ou com e sem máquina definida) não se comparam.
 export type Ocorrencia = TreinoFeito & { conta: boolean; cargaMax: number | null; volume: number | null; movimentos: number; tempoSobTensaoS?: number; aparelho?: string; aparelhoNome?: string
   // #528: `volume` é só kg medido. Nível convertido pela escala do dia fica à parte; série sem conversão segura é contada.
-  volumeEstimado?: number; semEquivalencia?: number; escalaEstimada?: string }
+  volumeEstimado?: number; semEquivalencia?: number; escalaEstimada?: string
+  emNiveis?: true; somaDosLados?: true }
 export type Evolucao = { nome: string; de: number; ate: number; kg: number; pct: number; aparelhoNome?: string }
 export type Conquista = {
   id: string
@@ -177,7 +178,7 @@ function ocorrencias(mesos: MesoEvolucao[], feitos: Feito[]): Record<string, Oco
       const cargas = l.cargas[k]?.[e.slot.slotId] ?? []
       const { cargaMax, movimentos, tempoSobTensaoS } = metricasExercicio(reps, cargas, isometrico(e.slot))
       const v = volumeDaExecucao(l.meso, semana, treino, e.slot, reps, cargas, l.lados[k]?.[e.slot.slotId], lerPc(doc.pc)[e.slot.slotId])
-      ;(out[nomeAtualizado(e.slot.nome)] ??= []).push({ mesoId, semana, treino, dia, conta, cargaMax, volume: v.medido, movimentos, ...(tempoSobTensaoS > 0 && { tempoSobTensaoS }), ...(v.estimado > 0 && { volumeEstimado: v.estimado, escalaEstimada: v.escala }), ...(v.semEquivalencia > 0 && { semEquivalencia: v.semEquivalencia }), ...aparelhoDoTreino(l.meso, semana, treino, e.slot) })
+      ;(out[nomeAtualizado(e.slot.nome)] ??= []).push({ mesoId, semana, treino, dia, conta, cargaMax, volume: v.medido, movimentos, ...(tempoSobTensaoS > 0 && { tempoSobTensaoS }), ...(v.estimado > 0 && { volumeEstimado: v.estimado, escalaEstimada: v.escala }), ...(v.semEquivalencia > 0 && { semEquivalencia: v.semEquivalencia }), ...aparelhoDoTreino(l.meso, semana, treino, e.slot), ...(foiEmNivel(l.meso, semana, treino, e.slot) && { emNiveis: true as const, ...(doisLados(e.slot) && { somaDosLados: true as const }) }) })
     }
   }
   return out
@@ -364,9 +365,12 @@ export function recordeAnterior(historico: Record<string, Ocorrencia[]>, nome: s
   return cs.length ? Math.max(...cs) : null
 }
 
+// `emNiveis` (#528): os números são nível do pino, não kg.
+export type MarcaNivel = { emNiveis?: true; somaDosLados?: true }
+
 // Tela de fim de treino: volume, recordes e cargas que subiram, contra os treinos anteriores a este (ordem do histórico).
 export function resumoTreino(historico: Record<string, Ocorrencia[]>, atual: { mesoId: string; semana: number; treino: number }) {
-  const r: { volumeKg: number; volumeEstimadoKg?: number; semEquivalencia?: number; tempoSobTensaoS?: number; recordes: {nome: string; kg: number; antes: number}[]; subiram: {nome: string; antes: number; agora: number}[] } = { volumeKg: 0, recordes: [] as { nome: string; kg: number; antes: number }[], subiram: [] as { nome: string; antes: number; agora: number }[] }
+  const r: { volumeKg: number; volumeEstimadoKg?: number; semEquivalencia?: number; tempoSobTensaoS?: number; recordes: ({nome: string; kg: number; antes: number} & MarcaNivel)[]; subiram: ({nome: string; antes: number; agora: number} & MarcaNivel)[] } = { volumeKg: 0, recordes: [], subiram: [] }
   const deste = (o: Ocorrencia) => o.mesoId === atual.mesoId && o.semana === atual.semana && o.treino === atual.treino
   for (const [nome, os] of Object.entries(historico)) {
     const i = os.findIndex(deste)
@@ -380,16 +384,18 @@ export function resumoTreino(historico: Record<string, Ocorrencia[]>, atual: { m
     if (tensao > 0) r.tempoSobTensaoS = (r.tempoSobTensaoS ?? 0) + tensao
     // Por aparelho (#262): cada máquina e escala de hoje só contra o seu próprio histórico. Uma linha por exercício:
     // recorde vence "subiu"; entre dois do mesmo tipo, o maior ganho.
-    let recorde: { nome: string; kg: number; antes: number } | null = null
-    let subiu: { nome: string; antes: number; agora: number } | null = null
+    let recorde: ({ nome: string; kg: number; antes: number } & MarcaNivel) | null = null
+    let subiu: ({ nome: string; antes: number; agora: number } & MarcaNivel) | null = null
     for (const ap of new Set(agoras.map((o) => o.aparelho ?? ''))) {
       const mesmo = (o: Ocorrencia) => (o.aparelho ?? '') === ap
       const agora = Math.max(0, ...cargasPositivas(agoras.filter(mesmo)))
       const antes = cargasPositivas(os.slice(0, i).filter(mesmo))
       if (!agora || !antes.length) continue
       const max = Math.max(...antes)
-      if (agora > max) { if (!recorde || agora - max > recorde.kg - recorde.antes) recorde = { nome, kg: agora, antes: max } }
-      else if (agora > antes.at(-1)! && (!subiu || agora - antes.at(-1)! > subiu.agora - subiu.antes)) subiu = { nome, antes: antes.at(-1)!, agora }
+      const o = agoras.find(mesmo)!
+      const nivel: MarcaNivel = { ...(o.emNiveis && { emNiveis: true }), ...(o.somaDosLados && { somaDosLados: true }) }
+      if (agora > max) { if (!recorde || agora - max > recorde.kg - recorde.antes) recorde = { nome, kg: agora, antes: max, ...nivel } }
+      else if (agora > antes.at(-1)! && (!subiu || agora - antes.at(-1)! > subiu.agora - subiu.antes)) subiu = { nome, antes: antes.at(-1)!, agora, ...nivel }
     }
     if (recorde) r.recordes.push(recorde)
     else if (subiu) r.subiram.push(subiu)

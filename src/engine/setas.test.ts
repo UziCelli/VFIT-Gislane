@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { degrauDasSetas, proximaCarga, rotuloDegrau } from './setas'
+import { degrauDasSetas, proximaCarga, rotuloDegrau , nivelValido } from './setas'
 
 const sobe = (nome: string, v: number | null, porLado = false) => proximaCarga(degrauDasSetas({ nome }, porLado), v, 1)
 const desce = (nome: string, v: number | null, porLado = false) => proximaCarga(degrauDasSetas({ nome }, porLado), v, -1)
@@ -71,5 +71,17 @@ describe('setinhas da carga: passo por equipamento (#423)', () => {
   it('campo vazio numa máquina começa na menor carga dela', () => {
     const maquina = { ref: 'r1', nome: 'Extensora', tipo: 'maquina' as const, unidade: 'kg' as const, incremento: 5, minimo: 5 }
     expect(proximaCarga(degrauDasSetas({ nome: 'Cadeira Extensora', maquina }), null, 1)).toBe(5)
+  })
+})
+
+describe('nivelValido (#528)', () => {
+  const nivel = { tipo: 'maquina' as const, maquina: { ref: 'mq-aaaaaaaaaaaaaaaaaaa1', nome: 'W4', tipo: 'maquina' as const, unidade: 'nivel' as const, niveis: 12 } }
+  it('só aceita nível inteiro de 1 até o último', () => {
+    expect([1, 8, 12].every((v) => nivelValido(nivel, v))).toBe(true)
+    expect([0, 8.5, 13].some((v) => nivelValido(nivel, v))).toBe(false)
+  })
+  it('fora de máquina de nível não limita', () => {
+    expect(nivelValido({ tipo: 'fixo', kg: 5 }, 8.5)).toBe(true)
+    expect(nivelValido(null, 999)).toBe(true)
   })
 })

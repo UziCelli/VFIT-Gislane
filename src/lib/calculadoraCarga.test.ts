@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { degrauDasSetas } from '../engine'
-import { baseDaTroca, calculadoraCabe, estimarNaVariacao, fatorDaTroca, estimarParaReps, referenciaInicial, variacoesDoMovimento } from './calculadoraCarga'
+import { baseDaTroca, calculadoraCabe, estimarNaVariacao, fatorDaTroca, estimarParaReps, referenciaInicial, variacoesDoMovimento , maximoPorCampo } from './calculadoraCarga'
 
 const RETA = 'Tríceps Pulley Barra Reta'
 const polia = degrauDasSetas({ nome: RETA })
@@ -99,5 +99,23 @@ describe('referência que abre na calculadora', () => {
 
   it('colunas de drop (depois das n séries) não contam', () => {
     expect(referenciaInicial([null, null, 30], [null, null, 12], [10, 10, 12], 2)).toEqual({ kg: null, reps: 10 })
+  })
+})
+
+describe('limite da máquina (#528)', () => {
+  const degrau = { tipo: 'fixo' as const, kg: 5 }
+  it('passou do máximo: corta e avisa', () => {
+    expect(estimarParaReps(130, 12, 6, degrau, 132.3)).toEqual({ tipo: 'ok', kg: 132.3, limitado: true })
+    expect(estimarParaReps(150, 8, 8, degrau, 132.3)).toEqual({ tipo: 'ok', kg: 132.3, limitado: true })
+  })
+  it('dentro do máximo: sem aviso', () => {
+    expect(estimarParaReps(50, 10, 10, degrau, 132.3)).toEqual({ tipo: 'ok', kg: 50 })
+  })
+  it('máximo por campo: só máquina em kg; 2 lados sem "por lado" divide', () => {
+    const m = { ref: 'mq-aaaaaaaaaaaaaaaaaaa1', nome: 'M', tipo: 'maquina' as const, unidade: 'kg' as const, incremento: 5, maximo: 60 }
+    expect(maximoPorCampo({ maquina: m }, false)).toBe(60)
+    expect(maximoPorCampo({ maquina: m }, true)).toBe(30)
+    expect(maximoPorCampo({ maquina: { ...m, porLado: true } }, true)).toBe(60)
+    expect(maximoPorCampo({}, false)).toBeUndefined()
   })
 })

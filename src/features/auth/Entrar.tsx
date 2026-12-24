@@ -13,6 +13,7 @@ import BoasVindas, { CartaoInstalar, deveMostrarBoasVindas } from './BoasVindas'
 import { emLinkCadastro } from '../../lib/cadastro'
 import { jaInstalado } from '../instalar/Instalar'
 import Logo from '@marca/Logo'
+import { LogoFestivo } from '../festivo/Festivo'
 import { CaixaAceite } from '../privacidade/Politica'
 import { registrarFalha, restanteSeg, zerarFalhas } from '../../lib/tentativas'
 import { AVISO_SAIU, marcar } from '../../lib/inatividade'
@@ -171,7 +172,9 @@ export default function Entrar() {
       <Brilho />
       <m.div animate={tremer}>
         <main className="mx-auto flex min-h-dvh max-w-sm flex-col px-5 pb-6 pt-[calc(1rem+env(safe-area-inset-top))] text-left">
-          <Logo className="h-9 self-start text-white" />
+          <LogoFestivo className="self-start">
+            <Logo className="h-9 self-start text-white" />
+          </LogoFestivo>
           <h1 className="mt-8 text-[30px] leading-tight">{cadastro ? 'Criar conta' : 'Entrar'}</h1>
           {viaQr && cadastro && !jaInstalado() && <CartaoInstalar titulo="Instale o app antes de criar a conta" dica="No iPhone, assim você já entra pelo app instalado" />}
 

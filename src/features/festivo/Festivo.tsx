@@ -6,7 +6,7 @@ import { Quadro } from '../../vidro'
 import { useFesta } from './useFesta'
 
 // Encaixe aprovado do gorro em cada logo, em % da caixa do próprio logo (o wrapper tem o tamanho dele).
-// VFITCOACH: ponta da faixa. Gislane: topo do "G", espelhado, sem cobrir a estrela.
+// `vfit`: ponta da faixa. `gislane`: topo do "G", espelhado, sem cobrir a estrela.
 const GORRO: Record<string, { width: string; left: string; top: string; transform: string }> = {
   vfit: { width: '19.64%', left: '76.9%', top: '-40.77%', transform: 'rotate(8deg)' },
   gislane: { width: '17.86%', left: '0.89%', top: '-33.89%', transform: 'rotate(-16deg) scaleX(-1)' },

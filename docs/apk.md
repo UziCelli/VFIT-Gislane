@@ -33,3 +33,31 @@
 
 ## Testar sem ter Android
 GitHub → **Actions → Testar APK no Android → Run workflow**. Um celular Android virtual instala o APK da Release, abre o app e salva prints em `docs/android/` (sem barra de endereço = tudo certo). Exemplo: `docs/android/apk-login.png`.
+
+## Aluno diz que o app pede para instalar o Chrome (#565)
+
+Diagnóstico de 24/12/2026. **Causa ainda não confirmada** (falta o print do aluno). Não houve reprodução em aparelho ou emulador.
+
+**Verificado no APK publicado** (Release `apk`, `forca.apk`, versionCode 4, build de 29/09/2026, run 36510955113, sha256 `ac48ac73611bf359cb603b4c662e194fde924937dc8dd130a07e41b96baeac5d`), por leitura do arquivo:
+
+- Manifesto: `br.com.victorcelli.forca`, `app.vfitcoachapp.com`, fallback `customtabs`, `targetSdkVersion` 36 e `<queries>` de `VIEW https` (torna os navegadores visíveis no Android 11+).
+- Assinatura igual à do `assetlinks.json` publicado.
+- O texto `Please install Chrome Stable 72 or later.` existe nos recursos, mas **nenhum código o usa**. O código também não abre a Play Store.
+- O único aviso sobre Chrome é `Please update to Chrome Stable 72 or later.`, um toast só para Chrome anterior ao 72.
+- Escolha do navegador (Android Browser Helper 2.6.2): navegador compatível com TWA (o padrão tem preferência); senão, Custom Tabs ou outro navegador.
+
+**Hipóteses, da mais à menos provável:**
+
+1. O ícone que o aluno abre não é o APK, e sim o atalho criado pelo "Instalar app" do Chrome (WebAPK). Esse atalho tem a janela `<app> requer o seguinte app: Google Chrome — INSTALAR` ([código do Chromium](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/chrome/android/webapk/shell_apk/src/org/chromium/webapk/shell_apk/LaunchHostBrowserSelector.java)). Ela aparece quando o atalho não encontra o Chrome nem outro navegador: por exemplo, Chrome desativado ou ausente no perfil (Pasta Segura, perfil de trabalho).
+2. É uma frase do nosso site: `/instalar` diz "Precisa do Google Chrome instalado" e "Instale pelo Chrome".
+3. É tela do próprio Chrome (primeiro uso ou atualização), aberta pelo app.
+4. O aluno tem outro APK, diferente do publicado hoje.
+
+**Passos para o aluno** (não desinstalar nem apagar dados antes de confirmar a sincronização):
+
+1. Mandar print da mensagem inteira, modelo do celular e versão do Android.
+2. Em Configurações → Apps → Chrome: tocar em **Ativar**, se aparecer; atualizar; abrir o Chrome uma vez.
+3. Ver se o ícone usado está na Pasta Segura ou no perfil de trabalho.
+4. Enquanto isso, usar https://app.vfitcoachapp.com/ direto no Chrome.
+
+**Falta testar:** o print acima; Android com Chrome ativado, desativado e ausente, com o APK e com o atalho.

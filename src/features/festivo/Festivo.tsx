@@ -5,11 +5,11 @@ import type { Festa } from '../../lib/festivo'
 import { Quadro } from '../../vidro'
 import { useFesta } from './useFesta'
 
-// Onde o gorro pousa em cada logo (em % da caixa do logo), no canto superior direito e sem cobrir letras:
-// `vfit` na ponta da faixa; `gislane` no espaço livre acima do "e".
-const GORRO: Record<string, { left: string; bottom: string; width: string }> = {
-  vfit: { left: '90%', bottom: '80%', width: '14%' },
-  gislane: { left: '89%', bottom: '68%', width: '14%' },
+// Encaixe aprovado do gorro em cada logo, em % da caixa do próprio logo (o wrapper tem o tamanho dele).
+// VFITCOACH: ponta da faixa. Gislane: topo do "G", espelhado, sem cobrir a estrela.
+const GORRO: Record<string, { width: string; left: string; top: string; transform: string }> = {
+  vfit: { width: '19.64%', left: '76.9%', top: '-40.77%', transform: 'rotate(8deg)' },
+  gislane: { width: '17.86%', left: '0.89%', top: '-33.89%', transform: 'rotate(-16deg) scaleX(-1)' },
 }
 
 // Sobreposição no logo: o arquivo do logo, o favicon e os ícones não mudam.
@@ -18,12 +18,11 @@ export function ComGorro({ festa, marcaId, className = '', children }: { festa: 
   return (
     <span className={`relative inline-block ${className}`}>
       {children}
-      <svg aria-hidden="true" data-festa="gorro" viewBox="0 0 32 28" className="pointer-events-none absolute h-auto" style={GORRO[marcaId] ?? GORRO.vfit}>
-        <g transform="rotate(14 16 16)">
-          <path fill="#D6293E" d="M5 22C6 11 12 4 19 4c5 0 8 4 9 11l-4 1c-.5-3-1.500-5-3-5 1 3 2 7 3 11Z" />
-          <rect x="3" y="20" width="23" height="6" rx="3" fill="#FFF8F3" />
-          <circle cx="27" cy="16" r="3.500" fill="#FFF8F3" />
-        </g>
+      <svg aria-hidden="true" data-festa="gorro" viewBox="0 0 240 200" className="pointer-events-none absolute h-auto" style={{ ...(GORRO[marcaId] ?? GORRO.vfit), transformOrigin: '43.33% 86%' }}>
+        <path fill="#D3202B" d="M27 152C25 122 38 98 58 74C79 49 104 20 138 18C153 17 164 23 172 34C202 42 224 82 224 136L205 138C202 112 190 93 169 84C176 104 180 126 180 152Z" />
+        <path fill="#9C1420" d="M172 34C160 33 150 36 142 42C168 46 198 78 211 138L205 138C202 112 190 93 169 84C160 68 142 55 122 50C135 35 154 27 172 34ZM169 84C176 104 180 126 180 152H157C161 122 152 98 130 77C146 76 158 79 169 84Z" />
+        <path fill="#FFF" stroke="#B8C5D6" strokeWidth="2.5" strokeLinejoin="round" d="M27 137C41 129 53 135 63 134C79 127 93 131 104 133C119 127 134 130 145 132C158 127 174 128 184 134C196 141 197 160 186 167C175 174 161 169 151 170C136 177 121 173 109 173C94 178 79 174 67 172C53 176 38 176 26 171C12 164 13 144 27 137ZM202 130C209 123 221 124 226 131C235 134 239 144 234 152C234 162 224 169 215 166C205 169 195 162 195 153C190 145 194 134 202 130Z" />
+        <path fill="#CDD8E5" d="M18 157C32 165 50 161 64 159C80 164 96 163 108 160C124 163 138 161 150 157C166 160 182 158 191 149C192 158 190 164 186 167C175 174 161 169 151 170C136 177 121 173 109 173C94 178 79 174 67 172C53 176 38 176 26 171C21 168 18 163 18 157ZM196 152C206 160 224 158 235 144C237 147 236 150 234 152C234 162 224 169 215 166C205 169 195 162 195 153Z" />
       </svg>
     </span>
   )

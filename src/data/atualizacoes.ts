@@ -8,7 +8,7 @@ import type { Atualizacao } from '../lib/atualizacoes'
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
     id: 'unidades-carga', // #528: VFIT e Gislane. Data prevista: conferir antes de integrar.
-    data: '2026-12-23',
+    data: '2026-12-24',
     notas: [
       {
         publico: ['coach'],

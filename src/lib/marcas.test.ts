@@ -1,13 +1,16 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, test } from 'vitest'
 import vfit from '../../marcas/vfit/marca.json'
 import gislane from '../../marcas/gislane/marca.json'
-import { criarExemplo, lerMarcas, validarMarcas, type Inventario } from '../../tools/marcas.mjs'
+import { camposDaMarca, criarExemplo, lerMarcas, validarMarcas, type Inventario } from '../../tools/marcas.mjs'
 
 const temp = mkdtempSync(join(tmpdir(), 'marcas-'))
 afterAll(() => rmSync(temp, { recursive: true, force: true }))
+
+const pastas = (raiz: string) =>
+  readdirSync(join(raiz, 'marcas'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort()
 
 const atuais = lerMarcas('.')
 const exemplo = join(temp, 'exemplo')
@@ -26,8 +29,11 @@ const marcaDe = (inv: Inventario, pasta: string) => inv.marcas.find((m) => m.pas
 describe('marcas atuais', () => {
   test('passam na validação', () => expect(validarMarcas(atuais)).toEqual([]))
 
-  test('o leitor devolve o mesmo que os arquivos usados pelo app', () => {
-    expect(atuais.marcas.map((m) => m.pasta)).toEqual(['gislane', 'vfit'])
+  test('o leitor descobre todas as pastas de marcas/', () => {
+    expect(atuais.marcas.map((m) => m.pasta)).toEqual(pastas('.'))
+  })
+
+  test('compatibilidade: vfit e gislane saem iguais aos arquivos usados pelo app', () => {
     expect(marcaDe(atuais, 'vfit').config).toEqual(vfit)
     expect(marcaDe(atuais, 'gislane').config).toEqual(gislane)
     expect(atuais.projetos).toEqual(JSON.parse(readFileSync('.firebaserc', 'utf8')).projects)
@@ -78,6 +84,46 @@ describe('terceira marca fictícia', () => {
   })
 })
 
+describe('terceira marca em disco', () => {
+  // Cópia temporária das marcas do repositório + a fictícia, registrada só ali.
+  const raiz = join(temp, 'tres')
+  cpSync('marcas', join(raiz, 'marcas'), { recursive: true })
+  cpSync(join(exemplo, 'marcas', 'exemplo'), join(raiz, 'marcas', 'exemplo'), { recursive: true })
+  const projetos = { ...atuais.projetos, exemplo: ficticia.projetos.exemplo }
+  writeFileSync(join(raiz, '.firebaserc'), JSON.stringify({ projects: projetos }))
+
+  const arquivo = join(raiz, 'marcas', 'exemplo', 'marca.json')
+  const original = JSON.parse(readFileSync(arquivo, 'utf8'))
+  const lerCom = (mudancas: Record<string, unknown>) => {
+    // JSON.stringify descarta chaves com undefined: é a omissão no arquivo.
+    writeFileSync(arquivo, JSON.stringify({ ...original, ...mudancas }))
+    const inv = lerMarcas(raiz)
+    return { inv, erros: validarMarcas(inv), campos: camposDaMarca(marcaDe(inv, 'exemplo').config!) }
+  }
+
+  test.each<[string, Record<string, unknown>]>([
+    ['avaliarGoogle omitido', { avaliarGoogle: undefined }],
+    ['avaliarGoogle vazio', { avaliarGoogle: '' }],
+    ['avaliarGoogle preenchido e com pix', { avaliarGoogle: 'https://exemplo.invalid/a', pix: { chave: 'x', nome: 'x', cidade: 'x' } }],
+  ])('aceita %s', (_nome, mudancas) => {
+    const { inv, erros, campos } = lerCom(mudancas)
+    expect(inv.marcas.map((m) => m.pasta)).toEqual(pastas(raiz))
+    expect(inv.marcas).toHaveLength(atuais.marcas.length + 1)
+    expect(erros).toEqual([])
+    expect(campos).toEqual(camposDaMarca(vfit))
+  })
+
+  test.each(['http://exemplo.invalid', ' ', 0, null])('recusa avaliarGoogle %j', (avaliarGoogle) => {
+    expect(lerCom({ avaliarGoogle }).erros.join()).toMatch(/exemplo: "avaliarGoogle"/)
+  })
+
+  test('campo obrigatório omitido continua acusado, também na paridade', () => {
+    const { erros, campos } = lerCom({ boasVindas: undefined })
+    expect(erros.join()).toMatch(/exemplo: campo "boasVindas"/)
+    expect(campos).not.toEqual(camposDaMarca(vfit))
+  })
+})
+
 describe('comando de exemplo', () => {
   test('recusa sobrescrever', () => {
     expect(() => criarExemplo(exemplo)).toThrow(/já existe/)
@@ -91,7 +137,7 @@ describe('comando de exemplo', () => {
   })
 
   test('recusa destino fora do diretório temporário', () => {
-    expect(() => criarExemplo('marcas/exemplo')).toThrow(/temporário/)
+    expect(() => criarExemplo('marcas/nao-criar')).toThrow(/temporário/)
     expect(() => criarExemplo(tmpdir())).toThrow(/temporário|já existe/)
   })
 

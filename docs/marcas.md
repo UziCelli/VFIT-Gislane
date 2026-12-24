@@ -13,7 +13,7 @@ Não há catálogo à parte.
 node tools/marcas.mjs
 ```
 
-Confere: pasta ↔ `id` ↔ alias, `default`, projeto e domínio sem repetição, campos e arquivos da marca, cores iguais às do `tema.css` e `host` do `twa-manifest.json` da marca (quando existir). Opcionais: `pix`, `avaliarGoogle`, `twa-manifest.json`; `apk` pode ser `""`. O `npm test` roda essa validação.
+Confere: pasta ↔ `id` ↔ alias, `default`, projeto e domínio sem repetição, campos e arquivos da marca, cores iguais às do `tema.css` e `host` do `twa-manifest.json` da marca (quando existir). Opcionais: `pix`, `twa-manifest.json` e `avaliarGoogle` (ausente ou `""`); `apk` pode ser `""`. O `npm test` roda essa validação.
 
 Não confere o conteúdo de imagens e componentes, nem nada fora do repositório (contas, DNS, segredos).
 

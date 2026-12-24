@@ -18,6 +18,7 @@ export interface Inventario {
   projetos: Record<string, string>
   marcas: Marca[]
 }
+export function camposDaMarca(config: object): string[]
 export function lerMarcas(raiz?: string): Inventario
 export function validarMarcas(inventario: Inventario): string[]
 export function criarExemplo(destino: string): string

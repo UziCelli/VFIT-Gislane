@@ -1,18 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import vfit from '../../marcas/vfit/marca.json'
-import { lerMarcas } from '../../tools/marcas.mjs'
+import { camposDaMarca, lerMarcas } from '../../tools/marcas.mjs'
 
 // O tsc só confere @marca contra a vfit: todo campo lido de marca.json precisa existir em todas as marcas.
-const chaves = (o: object): string[] =>
-  Object.entries(o)
-    .flatMap(([k, v]) => (v && typeof v === 'object' ? chaves(v).map((c) => `${k}.${c}`) : [k]))
-    .sort()
-
-// `pix` é opcional: marca sem ele não mostra a interface do Pix.
-const semPix = (o: object) => chaves(o).filter((c) => !c.startsWith('pix.'))
 test.each(lerMarcas('.').marcas)('$pasta tem os mesmos campos da vfit', ({ config }) => {
-  expect(semPix(config!)).toEqual(semPix(vfit))
+  expect(camposDaMarca(config!)).toEqual(camposDaMarca(vfit))
 })
 
 // Guarda: identidade de uma marca fixa no código quebra a outra marca.

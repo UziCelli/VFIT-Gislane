@@ -28,6 +28,15 @@ const CORES = {
   ...Object.fromEntries([300, 400, 500, 600, 700, 900].map((n) => [`m${n}`, `marca-${n}`])),
 }
 
+// `pix` e `avaliarGoogle` são opcionais: ficam fora da comparação de campos entre marcas.
+const OPCIONAIS = ['pix', 'avaliarGoogle']
+const folhas = (o) =>
+  Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? folhas(v).map((c) => `${k}.${c}`) : [k]))
+
+/** Campos obrigatórios presentes no marca.json, para comparar a paridade entre marcas. */
+export const camposDaMarca = (config) =>
+  folhas(config).filter((c) => !OPCIONAIS.includes(c.split('.')[0])).sort()
+
 const ler = (arquivo) => {
   try {
     return JSON.parse(readFileSync(arquivo, 'utf8'))
@@ -98,8 +107,10 @@ export function validarMarcas({ projetos, marcas }) {
       for (const c of ['pix.atraso.multa', 'pix.atraso.jurosMes'])
         if (valor('pix.atraso') !== undefined && typeof valor(c) !== 'number') erro(`campo "${c}" deve ser número`)
     }
-    if (config.avaliarGoogle !== undefined && !String(config.avaliarGoogle).startsWith('https://'))
-      erro('"avaliarGoogle" deve começar com https://')
+    // Ausente ou "" desativa o atalho (docs/mapa.md).
+    const { avaliarGoogle: link = '' } = config
+    if (link !== '' && !(typeof link === 'string' && link.startsWith('https://')))
+      erro('"avaliarGoogle" deve começar com https:// (ou ficar "")')
 
     for (const [cor, variavel] of Object.entries(CORES)) {
       const hex = temaCss?.match(new RegExp(`--color-${variavel}:\\s*(#[0-9a-fA-F]+)`))?.[1]

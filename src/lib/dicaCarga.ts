@@ -58,6 +58,10 @@ export function dicaDaSugestao(s: SugestaoCarga, base: readonly number[], n: num
 
 const kgTexto = (x: number) => x.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
 
+// Texto da sugestão (engine/sugestaoCarga.ts, sempre em kg) na unidade do coach (#528).
+export const textoEmUnidade = (texto: string, u: Unidade) =>
+  u === 'kg' ? texto : texto.replace(/(\d[\d.]*(?:,\d+)?) kg/g, (_, n: string) => `${kgTexto(paraUnidade(Number(n.replace(/\./g, '').replace(',', '.')), u))} lb`)
+
 // Os kg da dica: "102,5 kg" (todas as séries iguais), "… kg em cada lado" (2 lados) ou "S1 102,5 · S2 82,5 kg".
 // `emNiveis` (#528): os números são níveis do pino, sem kg nem lb.
 export function kgDaDica(kg: readonly number[], doisLados: boolean, u: Unidade = 'kg', emNiveis = false): string {

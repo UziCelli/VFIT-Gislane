@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { degrauEmNiveis, type AlvoDica, type Degrau, type DicaCarga } from '../../../engine'
-import { dicaDaSugestao, kgDaDica, mesmaDica } from '../../../lib/dicaCarga'
+import { dicaDaSugestao, kgDaDica, mesmaDica, textoEmUnidade } from '../../../lib/dicaCarga'
 import type { SugestaoDoExercicio } from '../../../lib/sugestaoCarga'
 import LoadInput from './LoadInput'
 import { rotuloUnidade, type Unidade } from '../../../lib/unidade'
@@ -42,7 +42,7 @@ export default function SugestaoCarga({
   const emNiveis = degrauEmNiveis(passo) // máquina de nível (#528): dica em nível, sem kg
   const nomeUnidade = rotuloUnidade(unidade, emNiveis)
   const s = resultado?.sugestao
-  const texto = s ? (s.tipo === 'subir' ? s.texto : `Manter · ${s.texto}`) : null
+  const texto = s ? textoEmUnidade(s.tipo === 'subir' ? s.texto : `Manter · ${s.texto}`, unidade) : null
   // Campos do ajuste: partem da dica gravada; sem ela, da sugestão. Cada mudança grava a dica inteira.
   const atual = dica?.kg ?? sugerida?.kg ?? []
   const gravarSerie = (k: number) => (v: number | null) => {

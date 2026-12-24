@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { passoPorLado, type Aparelho, type Meso, type Slot } from '../engine'
+import { passoPorLado, prescreverSessao, type Aparelho, type Meso, type Slot } from '../engine'
 import { cargaAnterior, semanaAtual } from './treino'
 
 const sp = (iso: string) => new Date(`${iso}-03:00`)
@@ -328,5 +328,29 @@ describe('cargaAnterior: meso anterior (pelo nome do exercício)', () => {
   it('meso anterior sem registros ou ausente: nada', () => {
     expect(cargaAnterior(mk('Supino Reto Barra'), {}, 1, 1, 1)).toBeNull()
     expect(cargaAnterior(mk('Supino Reto Barra'), {}, 1, 1, 1, undefined, undefined, undefined, { anterior: null })).toBeNull()
+  })
+})
+
+describe('cargaAnterior em máquina de nível (#528)', () => {
+  const maquina = { ref: 'mq-aaaaaaaaaaaaaaaaaaa1', nome: 'W4', tipo: 'maquina' as const, unidade: 'nivel' as const, niveis: 12 }
+  const meso = (m?: Slot['maquina']): Meso => ({
+    ...base,
+    divisao: [[{ slotId: 'a', nome: 'Leg Press Horizontal', maquina: m }]],
+    progressao: { principais: [[10, 10], [6, 6]], auxiliares: [[10, 10], [6, 6]] },
+  })
+
+  it('de 10 para 6 reps o nível 8 continua 8, sem "carga estimada"', () => {
+    // cópia do treino da semana 1: sem ela a máquina daquele dia não é comprovada
+    const m = meso(maquina)
+    const comCopia: Meso = { ...m, prescricoesRegistradas: { '1-1': { versao: 1, sessao: prescreverSessao(m, 1, 1)!, metodos: [] } } }
+    const r = cargaAnterior(comCopia, { '1-1': { a: [8, 8] } }, 2, 1, 1, undefined, undefined, { '1-1': { a: [10, 10] } })
+    expect(r?.series).toEqual([8, 8])
+    expect(r?.estimada).toBeFalsy()
+  })
+
+  it('nível não vira kg em exercício que hoje não tem máquina', () => {
+    const origem = meso(maquina)
+    const r = cargaAnterior(meso(undefined), {}, 1, 1, 1, undefined, undefined, undefined, { anterior: { meso: origem, registros: { '1-1': { a: [8, 8] } } } })
+    expect(r).toBeNull()
   })
 })

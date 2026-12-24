@@ -211,7 +211,7 @@ export default function SessaoCard({
                 {soLeitura ? (
                   <CargaLida unidade={nomeUnidade} valor={dois ? textoLados(cel(coluna), unidade) : kgLido(extra(cs[coluna]), unidade)} rotulo={`${nome}, ${rotulo}, carga registrada`} />
                 ) : dois ? (
-                  <CampoLados className="w-full" unidade={unidade} passo={passo} cel={cel(coluna)} ed={!!ed} placeholder={placeholder} onGravar={gravarLados(coluna)} />
+                  <CampoLados rotulo={`${nome}, ${rotulo}`} className="w-full" unidade={unidade} passo={passo} cel={cel(coluna)} ed={!!ed} placeholder={placeholder} onGravar={gravarLados(coluna)} />
                 ) : (
                   <LoadInput className="w-full" unidade={unidade} passo={passo} ariaLabel={`${nome}, ${rotulo}, carga em ${nomeUnidade}`} valor={extra(cs[coluna])} placeholder={placeholder} onSalvar={gravar(coluna)} />
                 )}

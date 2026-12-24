@@ -12,11 +12,11 @@ Nada abaixo está implementado. Os recortes A1–A4 não são os casos A1–A9 d
 | **A2** | Contexto físico por série | Contrato opcional e retrocompatível de máquina, escala e identidade; leitores defensivos. Origem incerta → abstenção. Histórico nunca é atribuído à máquina atual | A1 |
 | **A3** | Leitores e comparações | Comparam por contexto e série, sem contar duas vezes; preservam volume, unidade, evidência e histórico | A2 |
 | **A4** | Escrita do novo contexto | **Bloqueada** até provar compatibilidade entre versões e proteção nas duas marcas. Sem ativação nem migração | A1–A3 |
-| **B** | Referência de RM | Consolidada, provisória e recorde independentes ([rm.md](rm.md)) | A |
+| **B** | Referência de RM | Consolidada, provisória e recorde independentes ([rm.md](rm.md)). Desenho e testes após A3; escrita e rollout que usem o contexto novo só após A4 | A3 (escrita: A4) |
 | **C** | Guardas e tendência | Restrição, recuperação e retorno → segue, mantém, revisa ou abstém | A, B e parâmetros |
 | **D** | Alternativas | Ordem de hipertrofia e guardas de cada alternativa ([motor.md](motor.md)) | B, C e parâmetros |
 | **E** | Confirmação humana | Proposta mostra entradas, evidências e versão; revalida ao confirmar; repetir não duplica; nunca vira execução | A–D |
-| **F** | Aquecimento | Recorte opcional e separado ([aquecimento.md](aquecimento.md)) | A |
+| **F** | Aquecimento | Recorte opcional e separado ([aquecimento.md](aquecimento.md)). Desenho e testes após A3; escrita e rollout que usem o contexto novo só após A4 | A3 (escrita: A4) |
 
 ```mermaid
 flowchart LR
@@ -27,7 +27,7 @@ flowchart LR
   P --> D
 ```
 
-C e D não recebem limiares universais: sem parâmetro aprovado, abstêm no que depender dele. O desenho de A, B e F pode avançar; o de C e D depende dos parâmetros.
+C e D não recebem limiares universais: sem parâmetro aprovado, abstêm no que depender dele. B e F podem ser desenhados e testados após A3. Qualquer escrita ou rollout que dependa do contexto novo, em qualquer recorte, só depois que A4 comprovar a compatibilidade nas duas marcas. C e D dependem dos parâmetros.
 
 **Simplicidade:** sem banco novo, coleção de referências, segunda fórmula de volume, fila offline paralela ou tela de configuração sem necessidade provada. Campos só somados; nada histórico é regravado.
 

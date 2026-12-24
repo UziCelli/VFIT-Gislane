@@ -4,8 +4,8 @@
 
 ## Estado
 
-- **Publicado:** volume estimado (≈) das máquinas em nível, separado dos kg medidos, pela escala gravada na execução ([#550](https://github.com/UziCelli/VFIT-Gislane/pull/550)); setas e dicas em nível ([#561](https://github.com/UziCelli/VFIT-Gislane/pull/561)).
-- **Pendente:** aviso de recorde ainda pode dizer kg em máquina de nível; nomes acessíveis dos campos do aluno; incremento de máquina em kg vista em lb; reconciliar histórico sem cópia da escala; identidade física (#533).
+- **Publicado:** volume estimado (≈) das máquinas em nível, separado dos kg medidos, pela escala gravada na execução ([#550](https://github.com/UziCelli/VFIT-Gislane/pull/550)); setas e dicas em nível ([#561](https://github.com/UziCelli/VFIT-Gislane/pull/561)); nível, lb e limite da máquina coerentes na dica, na calculadora do coach, no recorde e no fim do treino, com campos de carga nomeados para leitor de tela ([#562](https://github.com/UziCelli/VFIT-Gislane/pull/562)).
+- **Pendente:** corte da semana de volta pode mostrar nível fracionado (decisão do dono); setas em lb de 5 em 5 sem o máximo da máquina (#450); Evolução, relatórios e ranking ainda podem dizer kg em recorde de nível; reconciliar histórico sem cópia da escala; identidade física (#533); uso real no aparelho.
 
 O restante deste guia é o contrato desejado.
 

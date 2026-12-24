@@ -1,6 +1,6 @@
 # Prescrição e gestão integradas da VFitCoach
 
-[Épico #527](https://github.com/UziCelli/VFIT-Gislane/issues/527) · **Desenho, não funcionalidade.** Atualizado em 23/12/2026 sobre a `main` [`f0adee2`](https://github.com/UziCelli/VFIT-Gislane/commit/f0adee277f069a088cd210d4b4c4db82cf02d3a0).
+[Épico #527](https://github.com/UziCelli/VFIT-Gislane/issues/527) · **Desenho, não funcionalidade.** Atualizado em 24/12/2026 sobre a `main` [`9701327`](https://github.com/UziCelli/VFIT-Gislane/commit/9701327f3787cfcde9e01df3288c17e4c58c4078).
 
 **Objetivo** — Ao abrir o treino, aluno e coach entendem qual carga foi sugerida, para qual exercício e equipamento, e com base em qual evidência. O que foi feito continua interpretável depois de trocar de academia, máquina ou plano.
 
@@ -17,12 +17,13 @@
 
 Onde um esboço antigo divergir das decisões ou do parecer de 23/12 (Astra, desenho; Opus, técnica), vale 23/12. Tudo nesta pasta é **Proposto** salvo marca diferente.
 
-## Situação em 23/12
+## Situação em 24/12
 
 | Item | Estado |
 | --- | --- |
 | [#550](https://github.com/UziCelli/VFIT-Gislane/pull/550) · volume estimado de máquinas em nível | **Publicado** |
 | [#561](https://github.com/UziCelli/VFIT-Gislane/pull/561) · setas e dicas em nível | **Publicado**, falta uso real |
+| [#562](https://github.com/UziCelli/VFIT-Gislane/pull/562) · nível, lb e limite da máquina iguais nas telas | **Publicado**, parte de #528; falta uso real |
 | [#560](https://github.com/UziCelli/VFIT-Gislane/pull/560) · vários vínculos de academia, principal opcional | **Publicado**, parte de #530 |
 | [#548](https://github.com/UziCelli/VFIT-Gislane/pull/548) · calculadora só para o coach | **Publicado** |
 | [#538](https://github.com/UziCelli/VFIT-Gislane/pull/538) e [#540](https://github.com/UziCelli/VFIT-Gislane/pull/540) · Evolução e foco de carga | **Publicado** |

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, test } from 'vitest'
 import vfit from '../../marcas/vfit/marca.json'
 import gislane from '../../marcas/gislane/marca.json'
-import { camposDaMarca, criarExemplo, lerMarcas, validarMarcas, type Inventario } from '../../tools/marcas.mjs'
+import { camposDaMarca, criarExemplo, lerMarcas, marcaDoDev, validarMarcas, type Inventario } from '../../tools/marcas.mjs'
 
 const temp = mkdtempSync(join(tmpdir(), 'marcas-'))
 afterAll(() => rmSync(temp, { recursive: true, force: true }))
@@ -135,6 +135,25 @@ describe('terceira marca em disco', () => {
     const { erros, campos } = lerCom({ boasVindas: undefined })
     expect(erros.join()).toMatch(/exemplo: campo "boasVindas"/)
     expect(campos).not.toEqual(camposDaMarca(vfit))
+  })
+})
+
+describe('marca do app em modo de teste (dev:emuladores)', () => {
+  test.each<[string | undefined, string, string[]]>([
+    [undefined, 'vfit', []],
+    ['vfit', 'vfit', []],
+    ['gislane', 'gislane', ['--mode', 'gislane']],
+    ['exemplo', 'exemplo', ['--mode', 'exemplo']],
+    ['inexistente', 'vfit', []],
+  ])('pedido %s abre %s', (pedida, id, args) => {
+    const marca = marcaDoDev(tres(), pedida)
+    expect(marca).toEqual({ id, nome: marcaDe(tres(), id).config!.nome, args })
+  })
+
+  test('pasta sem marca.json não vale como marca', () => {
+    const inv = tres()
+    marcaDe(inv, 'exemplo').config = undefined
+    expect(marcaDoDev(inv, 'exemplo').id).toBe('vfit')
   })
 })
 

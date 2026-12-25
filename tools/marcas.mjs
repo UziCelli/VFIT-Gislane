@@ -132,6 +132,12 @@ export function validarMarcas({ projetos, marcas }) {
   return erros
 }
 
+/** Marca do app local (dev:emuladores). Mesma regra do vite.config.ts: sem pasta correspondente, vfit. */
+export function marcaDoDev({ marcas }, pedida) {
+  const { pasta: id, config } = marcas.find((m) => m.pasta === pedida && m.config) ?? marcas.find((m) => m.pasta === 'vfit')
+  return { id, nome: config.nome, args: id === 'vfit' ? [] : ['--mode', id] }
+}
+
 /** Marca fictícia, só com valores inventados, numa pasta nova dentro do diretório temporário. */
 export function criarExemplo(destino) {
   if (!destino) throw new Error('informe o destino (pasta nova no diretório temporário)')

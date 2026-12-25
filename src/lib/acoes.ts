@@ -71,7 +71,7 @@ import { proximoMesoId } from './proximoMesoId'
 import { VERSAO_PRIVACIDADE } from './privacidade'
 import { problemaSenha } from './senha'
 import { deDoc as deDocMaquina, novaRef, type DocMaquina } from './maquinas'
-import { planoDeMaquinas, vinculosAluno } from './academias'
+import { LIMITES_ACADEMIA, planoDeMaquinas, vinculosAluno } from './academias'
 import { avisarCoach, avisarPagamentoConfirmado, desinscreverAvisos } from './push'
 import { totalLados } from './lados'
 import marca from '@marca/marca.json'
@@ -1127,16 +1127,44 @@ export function aplicarAcademiaNoMeso(mesoId: string, alunoId: string, academiaI
   })
 }
 
+// #527/#533 A1: "Aplicar" dos Alertas. A tela lê só 14 dias de registros e pode vir do cache, então a gravação relê no
+// servidor o meso e TODOS os registros possíveis dele (mesma transação de cima). `visto` = o meso sobre o qual a
+// sugestão foi montada: se o servidor tiver outro, nada é gravado. Sem internet rejeita, sem gravar.
+export const TREINO_MUDOU = 'O treino mudou ou não pode ser lido. Atualize a tela e confira de novo.'
+
+export function aplicarSugestaoNoMeso(mesoId: string, alunoId: string, visto: Meso, ajustar: (original: Meso, registros: RegistroDoc[]) => Protecao | Promise<Protecao>) {
+  const ref = doc(db, 'mesos', mesoId)
+  // Chaves em ordem: o Firestore devolve os mapas em outra ordem.
+  const estavel = (v: unknown) =>
+    JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x))
+  return runTransaction(db, async (tx): Promise<Protecao> => {
+    const dados = (await tx.get(ref)).data() as (MesoDoc & { alunoId: string; nome: string }) | undefined
+    const original = dados?.alunoId === alunoId ? docParaMesoSeguro(dados) : null
+    if (!original || estavel(original) !== estavel(visto)) return { bloqueio: TREINO_MUDOU }
+    const ids = Array.from({ length: original.semanas }, (_, w) => Array.from({ length: original.frequencia }, (_, t) => registroId(mesoId, w + 1, t + 1))).flat()
+    const registros = (await Promise.all(ids.map((id) => tx.get(doc(db, 'registros', id))))).flatMap((r) => (r.exists() ? [r.data() as RegistroDoc] : []))
+    const r = await ajustar(original, registros)
+    // O aviso "treino adaptado" do aluno sai junto: ou os dois, ou nenhum.
+    if ('meso' in r) tx.update(ref, { ...camposDeEdicao(dados!.nome, r.meso), adaptadoEm: serverTimestamp() })
+    return r
+  })
+}
+
 // Vínculos do aluno (#530). Vincular soma a nova e a principal que está no servidor (cadastro antigo não a tem na lista).
 // A academia entra na mesma transação: arquivada em outro aparelho (ou inexistente) não ganha vínculo novo.
 export const ACADEMIA_INDISPONIVEL = 'academia-indisponivel'
 export function vincularAcademia(uid: string, id: string) {
   const ref = doc(db, 'usuarios', uid)
   return runTransaction(db, async (tx) => {
+    const atual = (await tx.get(ref)).data() as Usuario | undefined
+    if (!atual || atual.papel !== 'aluno') throw new Error(ACADEMIA_MUDOU)
+    const ids = vinculosAluno(atual)
+    // Uma solicitação repetida não cria vínculo e continua idempotente mesmo se o aluno foi arquivado.
+    if (ids.includes(id)) return
     const academia = await tx.get(doc(db, 'academias', id))
     if (!academia.exists() || academia.data().arquivada === true) throw new Error(ACADEMIA_INDISPONIVEL)
-    const principal = (await tx.get(ref)).data()?.academiaId as string | undefined
-    tx.update(ref, { academiaIds: arrayUnion(...[principal, id].filter((x): x is string => !!x)) })
+    if (atual.status === 'arquivado' || ids.length >= LIMITES_ACADEMIA.porAluno) throw new Error(ACADEMIA_MUDOU)
+    tx.update(ref, { academiaIds: arrayUnion(...[atual.academiaId, id].filter((x): x is string => !!x)) })
   })
 }
 // Desvincular e trocar a principal leem o perfil no servidor (transação): a tela pode estar atrasada em relação a outro

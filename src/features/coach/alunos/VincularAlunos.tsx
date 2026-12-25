@@ -30,6 +30,7 @@ export default function VincularAlunos({ academia, alunos, pronto, onVoltar }: {
     setFeito('')
     const falhas: string[] = []
     let feitos = 0
+    let academiaIndisponivel = false
     for (const a of escolhidos) {
       try {
         await vincularAcademia(a.id, academia.id)
@@ -38,14 +39,18 @@ export default function VincularAlunos({ academia, alunos, pronto, onVoltar }: {
       } catch (e) {
         registrarErro('gravacao', `academias: ${(e as { code?: string })?.code ?? e}`, e)
         if ((e as Error)?.message === ACADEMIA_INDISPONIVEL) {
-          setErro('Academia arquivada ou removida. Confira a lista.')
+          academiaIndisponivel = true
           break
         }
         falhas.push(a.nome)
       }
     }
     if (feitos) setFeito(`${plural(feitos)}.`)
-    if (falhas.length) setErro(`Não vinculou: ${falhas.join(' · ')}. Confira a internet e repita.`)
+    const avisos = [
+      ...(academiaIndisponivel ? ['Academia arquivada ou removida. Confira a lista.'] : []),
+      ...(falhas.length ? [`Não vinculou: ${falhas.join(' · ')}. Confira a lista e a internet.`] : []),
+    ]
+    if (avisos.length) setErro(avisos.join(' '))
     emCurso.current = false
     setGravando(false)
   }

@@ -2,7 +2,7 @@
 // cadastro antigo e recusa do servidor. Só com o emulador: `npm run test:rules`.
 import { readFileSync } from 'node:fs'
 import { assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { doc, getDoc, setDoc, type Firestore } from 'firebase/firestore'
+import { doc, getDoc, setDoc, updateDoc, type Firestore } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const atual = vi.hoisted(() => ({ db: null as unknown }))
@@ -93,6 +93,28 @@ describe('vincular aluno pela tela da academia', () => {
     await expect(vincularAcademia('ana', 'a-velha')).rejects.toThrow(ACADEMIA_INDISPONIVEL)
     await expect(vincularAcademia('ana', 'a-nada')).rejects.toThrow(ACADEMIA_INDISPONIVEL)
     expect(await ana()).toEqual(antes)
+  })
+
+  it('aluno arquivado depois da seleção: rejeita um vínculo novo, mas repetir vínculo existente não grava', async () => {
+    await vincularAcademia('ana', 'a-dois')
+    await updateDoc(doc(coach, 'usuarios', 'ana'), { status: 'arquivado' })
+    const antes = await ana()
+    await expect(vincularAcademia('ana', 'a-tres')).rejects.toThrow(ACADEMIA_MUDOU)
+    await vincularAcademia('ana', 'a-dois')
+    expect(await ana()).toEqual(antes)
+  })
+
+  it('duas seleções concorrentes no limite: só uma chega a 20, contando a principal legada', async () => {
+    const ids = Array.from({ length: 18 }, (_, i) => `a-outra-${i}`)
+    await updateDoc(doc(coach, 'usuarios', 'ana'), { academiaIds: ids })
+    const resultados = await Promise.allSettled([vincularAcademia('ana', 'a-dois'), vincularAcademia('ana', 'a-tres')])
+    expect(resultados.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected'])
+    const depois = await ana()
+    expect(depois.academiaIds).toHaveLength(20)
+    expect(depois.academiaIds).toContain('a-um')
+    expect(depois.academiaId).toBe('a-um')
+    await vincularAcademia('ana', 'a-um')
+    expect(await ana()).toEqual(depois)
   })
 })
 

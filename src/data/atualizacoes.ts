@@ -19,6 +19,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: 'alertas-passado', // #527/#533 (A1, só Alertas): VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-25',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Alertas não mexem no que já passou',
+        texto: 'Aplicar a sugestão de tempo não muda semanas passadas nem treinos iniciados. Precisa de internet; se o treino tiver mudado, nada é gravado e a tela explica.',
+        onde: 'Alertas → Treinos acima do tempo → Ver sugestão → Aplicar.',
+      },
+    ],
+  },
+  {
     id: 'festas-2026', // #559 (recorte): VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-24',
     notas: [

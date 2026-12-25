@@ -4,7 +4,7 @@
 
 ## Contratos A–F — Proposto, revisado por Astra 6.3 e Opus
 
-Nada abaixo está implementado. Os recortes A1–A4 não são os casos A1–A9 do [aceite](aceite.md).
+Implementado só o recorte de Alertas do A1 ([estado](#a1--estado-por-escritor-de-prescrição)). Os recortes A1–A4 não são os casos A1–A9 do [aceite](aceite.md).
 
 | | Recorte | Contrato | Depende de |
 | --- | --- | --- | --- |
@@ -30,6 +30,23 @@ flowchart LR
 C e D não recebem limiares universais: sem parâmetro aprovado, abstêm no que depender dele. B e F podem ser desenhados e testados após A3. Qualquer escrita ou rollout que dependa do contexto novo, em qualquer recorte, só depois que A4 comprovar a compatibilidade nas duas marcas. C e D dependem dos parâmetros.
 
 **Simplicidade:** sem banco novo, coleção de referências, segunda fórmula de volume, fila offline paralela ou tela de configuração sem necessidade provada. Campos só somados; nada histórico é regravado.
+
+## A1 · estado por escritor de prescrição
+
+Triagem de 25/12/2026. **A1 não está concluído.**
+
+| Escritor | Passado e iniciados | Concorrência |
+| --- | --- | --- |
+| Alertas → Aplicar (`aplicarSugestaoNoMeso`) | Protegidos (regra do editor, #551) | Transação: relê meso e registros; offline ou versão diferente não grava |
+| Editor do meso (inclui abas e proposta Físio) | Protegidos | Só aviso de conflito na tela; grava sem transação |
+| Máquinas após proposta do conector (`associarMaquinasDaProposta`) | **Sem proteção** | Lê do servidor, sem transação |
+| Conector, editar ciclo | Guarda cópia dos dias com registro; **semana passada vazia pode mudar** | Condições de versão no commit |
+| Presencial (`salvarSessaoEditada`, `voltarAoPlanejado`) | **Sem trava na gravação** | Grava só o campo da sessão |
+| Início do próximo ciclo (`MesosDoAluno`) | Ciclo ainda não visível ao aluno | Grava o meso inteiro da tela |
+| Dica e foco de carga | **Sem trava na gravação**; não mudam séries nem reps | Grava só o campo |
+| Novo, cópia, próximo, importação, demo | Criam documento; não alteram passado | — |
+
+Limites da rota de Alertas: treino iniciado só no aparelho do aluno (offline) não é visível ao servidor; versões antigas do app aberto continuam gravando sem a proteção; a data vem do relógio do aparelho do coach.
 
 ## Gates antes de qualquer PR de código
 

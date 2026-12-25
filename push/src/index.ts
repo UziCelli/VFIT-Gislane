@@ -1237,6 +1237,7 @@ async function publicarPeloWorker(projeto: Projeto, mid: string, uid: string, to
     else ({ fim, editadoEm } = meso)
   }
   if ((await arquivo.confirmar(f.prontoEm!, fim, orientacao ? f.mesoId : undefined, editadoEm)) !== 'ok') return semResposta()
+  if ((await arquivo.meta())?.quarentena) return semResposta() // só a conferência do alarme tira da quarentena
   if (!orientacao && f.primeiraRespostaEm !== undefined) await arquivo.responder(f.primeiraRespostaEm) // respondido antes de confirmar
   let vinculada = false
   if (orientacao && f.respondeA) {

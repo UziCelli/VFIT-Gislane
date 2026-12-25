@@ -740,6 +740,7 @@ describe.each(MARCAS)('quarentena: $projeto', (m) => {
     // O link assinado antes e o prazo guardado ainda valeriam: a quarentena é que recusa.
     expect((await mf.dispatchFetch(url)).status).toBe(404)
     expect((await pedirLink(m, aluno, ori)).status).toBe(503)
+    expect((await concluir(m, coach, ori)).status, 'em quarentena não há ok').toBe(503)
     await insts[1].ajustarCiclo(base + 100 * DIA_MS, fim - 1000, Date.now())
     expect(await toca(m, ori), 'mudar o prazo não libera').toBe(false)
     const trilha = JSON.stringify(await (await cota()).trilha())

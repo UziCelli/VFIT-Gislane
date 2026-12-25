@@ -1,7 +1,7 @@
 import { collection, query, where } from 'firebase/firestore'
 import { useMemo, useRef, useState } from 'react'
 import type { Usuario } from '../../../lib/acesso'
-import { ACADEMIA_MUDOU, aplicarAcademiaNoMeso, definirAcademiaPrincipal, desvincularAcademia, vincularAcademia } from '../../../lib/acoes'
+import { ACADEMIA_INDISPONIVEL, ACADEMIA_MUDOU, aplicarAcademiaNoMeso, definirAcademiaPrincipal, desvincularAcademia, vincularAcademia } from '../../../lib/acoes'
 import { juntarResumos, LIMITES_ACADEMIA, planoDeMaquinas, rotuloAcademia, vinculosAluno, type Academia } from '../../../lib/academias'
 import { docParaMesoSeguro, mesoDocUsavel, type MesoSalvo } from '../../../lib/conversores'
 import { db } from '../../../lib/firebase'
@@ -15,8 +15,11 @@ import { protegerPassado } from '../meso/protegerPassado'
 
 type Aluno = Usuario & { id: string }
 
-const textoErro = (e: unknown) =>
-  (e as Error)?.message === ACADEMIA_MUDOU ? 'Os vínculos mudaram em outro aparelho. Confira e tente de novo.' : 'Não deu para gravar. Confira a internet e tente de novo.'
+const textoErro = (e: unknown) => {
+  const m = (e as Error)?.message
+  if (m === ACADEMIA_MUDOU) return 'Os vínculos mudaram em outro aparelho. Confira e tente de novo.'
+  return m === ACADEMIA_INDISPONIVEL ? 'Academia arquivada ou removida. Escolha outra.' : 'Não deu para gravar. Confira a internet e tente de novo.'
+}
 
 // Folha "Aplicar academia": mostra o que muda nas máquinas do treino atual e dos próximos (planoDeMaquinas) e, com 2+
 // máquinas servindo ao mesmo exercício, pede a escolha (vale para todos os treinos do aluno com esse exercício).

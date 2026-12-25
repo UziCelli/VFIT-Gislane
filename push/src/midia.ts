@@ -40,7 +40,7 @@ export type Meta = {
   cicloEditadoEm?: number // updateTime da leitura do ciclo já aplicada
   mesoId?: string
   publicando?: number[] // tentativas de :commit que mexem neste arquivo e ainda sem desfecho
-  reservado?: boolean // cota reservada com marcador próprio (identidade técnica)
+  geracao?: string // identifica este envio: cota e limpeza atrasada não alcançam o próximo (identidade técnica)
   selado?: boolean // partes fechadas, aguardando a publicação
   apagando?: boolean
   conferirEm?: number // reler o Firestore (publicação que pode ter ficado sem confirmar aqui)

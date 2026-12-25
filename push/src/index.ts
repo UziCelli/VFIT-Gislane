@@ -368,6 +368,11 @@ export class Descanso extends DurableObject<Env> {
   }
 }
 
+// Reserva de cota anotada antes de pedir à '__cota' (identidade técnica).
+type Reserva = { geracao: string; chave: string; bytes: number; em: number }
+// Registro anterior à geração: distingue pela hora de criação.
+const geracaoDe = (m: Meta) => m.geracao ?? String(m.criadoEm)
+
 // Um vídeo privado por instância (nome: nomeMidia). Guarda `meta` e as partes `p:<n>` de 1 MiB.
 // Instâncias especiais: '__chave' (chave HMAC dos links) e '__cota' (bytes guardados no total, teto TETO_TOTAL).
 export class Midia extends DurableObject<Env> {
@@ -398,14 +403,16 @@ export class Midia extends DurableObject<Env> {
     return conferir(await this.#hmac(), p, id, exp, sig, agora)
   }
 
-  // Só em '__cota'. `chave` = projeto:id; o marcador 'l:' faz a limpeza repetida descontar uma vez só. Com a
-  // identidade técnica, 'r:' guarda os bytes reservados: reservar de novo não soma e só desconta o que foi somado.
+  // Só em '__cota'. `chave` = projeto:id (identidade técnica: projeto:id:geração); o marcador 'l:' faz a limpeza
+  // repetida descontar uma vez só. 'r:' guarda os bytes reservados: reservar de novo só ajusta a diferença.
   async reservar(chave: string, bytes: number, marcar = false): Promise<boolean> {
-    if (marcar && (await this.ctx.storage.get(`r:${chave}`)) !== undefined) return true
+    const antes = marcar ? await this.ctx.storage.get<number>(`r:${chave}`) : undefined
+    if (antes === bytes) return true
     const total = (await this.ctx.storage.get<number>('total')) ?? 0
-    if (total + bytes > TETO_TOTAL) return false
+    const novo = total + bytes - (antes ?? 0)
+    if (novo > TETO_TOTAL && novo > total) return false
     await this.ctx.storage.delete(`l:${chave}`)
-    await this.ctx.storage.put({ total: total + bytes, ...(marcar ? { [`r:${chave}`]: bytes } : {}) }) // um put só: atômico
+    await this.ctx.storage.put({ total: novo, ...(marcar ? { [`r:${chave}`]: bytes } : {}) }) // um put só: atômico
     return true
   }
 
@@ -437,32 +444,66 @@ export class Midia extends DurableObject<Env> {
   }
 
   // Começa ou retoma. Devolve as partes que faltam; 'conflito' = outro arquivo com o mesmo id; 'cheio' = sem espaço.
-  // Identidade técnica: a reserva de cota é anotada antes (queda no meio: o alarme devolve) e um registro já
-  // publicado sem arquivo não é recriado.
+  // Identidade técnica: a reserva de cota é anotada antes (queda no meio: o alarme devolve), cada envio tem a sua
+  // geração e um registro já publicado sem arquivo não é recriado.
   async iniciar(m: Pick<Meta, 'projeto' | 'id' | 'autor' | 'alunoId' | 'tipo' | 'bytes' | 'mime'>, publicado = false): Promise<{ faltam: number[] } | 'conflito' | 'cheio'> {
     const atual = await this.meta()
     if (atual) return atual.apagando ? 'conflito' : retomar(atual, m)
-    const tecnico = this.#tecnico
-    const chave = `${m.projeto}:${m.id}`
-    if (tecnico) {
+    let reserva: Reserva | undefined
+    if (this.#tecnico) {
       if (publicado) return 'conflito'
-      await this.ctx.storage.put('reserva', { chave, bytes: m.bytes })
-      await this.ctx.storage.setAlarm(Date.now() + ORFAO_MS)
+      // "iniciar" concorrente usa a mesma geração: uma reserva só.
+      const aberta = await this.ctx.storage.get<Reserva>('reserva')
+      const geracao = aberta?.geracao ?? crypto.randomUUID()
+      reserva = { geracao, chave: `${m.projeto}:${m.id}:${geracao}`, bytes: m.bytes, em: Date.now() }
+      await this.ctx.storage.put('reserva', reserva)
+      await this.#alarmeAte(reserva.em + ORFAO_MS)
     }
-    if (!(await this.cota().reservar(chave, m.bytes, tecnico))) return 'cheio'
-    if (tecnico) {
-      // Durante a reserva pode ter rodado outro "iniciar" ou um apagar.
+    if (!(await this.cota().reservar(reserva?.chave ?? `${m.projeto}:${m.id}`, m.bytes, !!reserva))) return 'cheio'
+    if (reserva) {
+      // Durante a reserva pode ter rodado outro "iniciar" ou um apagar: se esta geração já não vale, devolve.
       const depois = await this.meta()
-      if (depois) return depois.apagando ? 'conflito' : retomar(depois, m)
-      if (!(await this.ctx.storage.get('reserva'))) {
-        await this.cota().liberar(chave, m.bytes, true)
-        return 'conflito'
+      const vale = depois
+        ? !depois.apagando && depois.geracao === reserva.geracao
+        : (await this.ctx.storage.get<Reserva>('reserva'))?.geracao === reserva.geracao
+      if (!vale) {
+        await this.ctx.storage.put(`dev:${reserva.chave}`, reserva.bytes)
+        await this.#esvaziar(reserva.geracao)
       }
+      if (depois) return depois.apagando ? 'conflito' : retomar(depois, m)
+      if (!vale) return 'conflito'
     }
-    const meta: Meta = { ...m, partes: partesDe(m.bytes), recebidas: [], criadoEm: Date.now(), completo: false, avisado: false, ...(tecnico ? { reservado: true } : {}) }
+    const meta: Meta = { ...m, partes: partesDe(m.bytes), recebidas: [], criadoEm: Date.now(), completo: false, avisado: false, ...(reserva ? { geracao: reserva.geracao } : {}) }
     await Promise.all([this.ctx.storage.put('meta', meta), this.ctx.storage.delete('reserva')])
     await this.ctx.storage.setAlarm(prazoDe(meta)) // envio largado no meio some em 24 h
     return { faltam: faltando(meta) }
+  }
+
+  // Antecipa o alarme, nunca adia o que já está programado.
+  async #alarmeAte(quando: number) {
+    const atual = await this.ctx.storage.getAlarm()
+    if (atual === null || atual > quando) await this.ctx.storage.setAlarm(quando)
+  }
+
+  // Cota a devolver ('dev:<chave>'): fica anotada, com alarme, até a devolução dar certo.
+  async #devolver() {
+    const pendentes = await this.ctx.storage.list<number>({ prefix: 'dev:' })
+    if (!pendentes.size) return
+    await this.#alarmeAte(Date.now() + 60_000)
+    for (const [k, bytes] of pendentes) {
+      await this.cota().liberar(k.slice(4), bytes, true)
+      await this.ctx.storage.delete(k)
+    }
+  }
+
+  // Fim do envio `geracao` (identidade técnica). Se durante as esperas começou outro, não toca nele.
+  async #esvaziar(geracao: string | undefined) {
+    await this.#devolver()
+    const meta = await this.meta()
+    if (meta ? geracaoDe(meta) !== geracao : await this.ctx.storage.get('reserva')) return
+    if ((await this.ctx.storage.list({ prefix: 'dev:', limit: 1 })).size) return // o alarme resolve
+    await this.ctx.storage.deleteAll()
+    await this.ctx.storage.deleteAlarm()
   }
 
   async parte(uid: string, n: number, dados: ArrayBuffer): Promise<200 | 400 | 403 | 404 | 409> {
@@ -479,7 +520,8 @@ export class Midia extends DurableObject<Env> {
   // Grava a meta e programa o alarme no menor prazo. Registro antigo (sem prontoEm) mantém o alarme que já tem.
   async #salvar(m: Meta) {
     await this.ctx.storage.put('meta', m)
-    const quando = Math.min(prazoDe(m), m.conferirEm ?? Infinity)
+    const devendo = (await this.ctx.storage.list({ prefix: 'dev:', limit: 1 })).size
+    const quando = Math.min(prazoDe(m), m.conferirEm ?? Infinity, devendo ? Date.now() + 60_000 : Infinity)
     if (Number.isFinite(quando)) await this.ctx.storage.setAlarm(quando)
   }
 
@@ -548,10 +590,15 @@ export class Midia extends DurableObject<Env> {
   }
 
   // Primeira resposta vinculada: só conta antes do corte e uma vez só.
-  async responder(em: number): Promise<'ok' | 'ausente'> {
+  // 'incompleto' = a publicação deste vídeo ainda não foi adotada aqui; a reconciliação aplica a resposta depois.
+  async responder(em: number): Promise<'ok' | 'ausente' | 'incompleto'> {
     const m = await this.meta()
     if (!m || m.apagando) return 'ausente'
-    if (!m.completo || m.prontoEm === undefined || m.primeiraRespostaEm !== undefined || !(em < m.prontoEm + SEM_RESPOSTA_MS)) return 'ok'
+    if (!m.completo) {
+      await this.#salvar({ ...m, conferirEm: m.conferirEm ?? Date.now() + CONFERIR_MS }) // garante o alarme
+      return 'incompleto'
+    }
+    if (m.prontoEm === undefined || m.primeiraRespostaEm !== undefined || !(em < m.prontoEm + SEM_RESPOSTA_MS)) return 'ok'
     const { conferirEm: _, publicando: _p, tentativas: _t, ...resto } = m
     await this.#salvar({ ...resto, primeiraRespostaEm: em })
     return 'ok'
@@ -605,25 +652,31 @@ export class Midia extends DurableObject<Env> {
   // Apagar pedido por uma pessoa (autor ou coach).
   async remover(): Promise<'ok' | 'publicando'> {
     if ((await this.meta())?.publicando?.length) return 'publicando'
-    await this.apagar()
+    await this.#apagar()
     return 'ok'
   }
 
-  // Incondicional (Limpeza LGPD).
+  // Incondicional (Limpeza LGPD): leva também um envio que tenha começado durante a própria limpeza.
   async apagar() {
+    await this.#apagar()
+    if (this.#tecnico && ((await this.meta()) || (await this.ctx.storage.get('reserva')))) await this.apagar()
+  }
+
+  async #apagar() {
     const m = await this.meta()
     if (m) return this.#limpar(m, Date.now())
-    const r = await this.ctx.storage.get<{ chave: string; bytes: number }>('reserva')
-    if (r) await this.cota().liberar(r.chave, r.bytes, true)
-    await this.ctx.storage.deleteAlarm()
-    await this.ctx.storage.deleteAll()
+    const r = await this.ctx.storage.get<Reserva>('reserva')
+    // A reserva vira devolução antes de qualquer espera: o "iniciar" em curso desiste em vez de gravar a meta.
+    if (r) await Promise.all([this.ctx.storage.put(`dev:${r.chave}`, r.bytes), this.ctx.storage.delete('reserva')])
+    await this.#esvaziar(undefined)
   }
 
   // Pode parar em qualquer passo e rodar de novo: a marca e o alarme de segurança vêm antes de tudo.
   async #limpar(m: Meta, agora: number) {
     await this.ctx.storage.put('meta', { ...m, apagando: true })
     await this.ctx.storage.setAlarm(agora + 60_000)
-    await this.cota().liberar(`${m.projeto}:${m.id}`, m.bytes, m.reservado)
+    await this.cota().liberar(`${m.projeto}:${m.id}${m.geracao ? `:${m.geracao}` : ''}`, m.bytes, !!m.geracao)
+    if (this.#tecnico) return this.#esvaziar(geracaoDe(m))
     await this.ctx.storage.deleteAll()
     await this.ctx.storage.deleteAlarm()
   }
@@ -636,8 +689,14 @@ export class Midia extends DurableObject<Env> {
   // O alarme, com o relógio de fora (testes). Sem identidade técnica não há releitura: só o prazo guardado vale.
   // Com ela, só apaga com o estado oficial confirmado; na incerteza guarda (vencido não toca) e tenta de novo.
   async vencer(agora: number) {
+    await this.#devolver()
     let m = await this.meta()
-    if (!m) return this.apagar()
+    if (!m) {
+      // Reserva recente é um "iniciar" em curso (o alarme pode ter vindo antes, por outra devolução).
+      const r = await this.ctx.storage.get<Reserva>('reserva')
+      if (r && agora < r.em + ORFAO_MS) return this.#alarmeAte(r.em + ORFAO_MS)
+      return this.#apagar()
+    }
     // Registro antigo (sem prontoEm): o alarme gravado no concluir É o prazo.
     if (m.apagando || (m.completo && m.prontoEm === undefined)) return this.#limpar(m, agora)
     if (!this.#tecnico) return prazoDe(m) > agora ? this.#salvar(m) : this.#limpar(m, agora)
@@ -695,7 +754,9 @@ export class Midia extends DurableObject<Env> {
       // Ciclo confirmado como apagado: vence agora.
       const ciclo = meso === 'inexistente' ? { fim: agora, editadoEm: agora } : meso
       await this.confirmar(publicada.prontoEm!, ciclo?.fim, m.tipo === 'orientacao' ? publicada.mesoId : undefined, ciclo?.editadoEm)
-    } else if (d && d !== 'inexistente' && d.primeiraRespostaEm !== undefined) await this.responder(d.primeiraRespostaEm)
+    }
+    // Depois de adotar: a primeira resposta pode ter chegado antes de a publicação ser confirmada aqui.
+    if (d && d !== 'inexistente' && d.primeiraRespostaEm !== undefined) await this.responder(d.primeiraRespostaEm)
     atual = await this.meta()
     if (!atual) return true
     const { publicando, conferirEm: _, tentativas, ...resto } = atual
@@ -1084,6 +1145,7 @@ async function publicarPeloWorker(projeto: Projeto, mid: string, uid: string, to
     else ({ fim, editadoEm } = meso)
   }
   if ((await arquivo.confirmar(f.prontoEm!, fim, orientacao ? f.mesoId : undefined, editadoEm)) !== 'ok') return semResposta()
+  if (!orientacao && f.primeiraRespostaEm !== undefined) await arquivo.responder(f.primeiraRespostaEm) // respondido antes de confirmar
   let vinculada = false
   if (orientacao && f.respondeA) {
     const x = await oficial(f.respondeA)
@@ -1208,12 +1270,16 @@ async function atenderMidia(req: Request, env: Env, pathname: string, token: str
     if (d.status !== 'pronto' || !m?.completo) return json({ erro: 'vídeo indisponível' }, 404)
     // Identidade técnica (só emulador): o prazo acompanha o que o Firestore diz agora.
     if (env.TECNICO_EMULADOR === '1') {
-      if (d.primeiraRespostaEm !== undefined) await inst.responder(d.primeiraRespostaEm)
+      // O prazo sai da leitura oficial; o token de quem chama só decidiu quem pode.
+      const o = await midiaOficial(projeto, mid, tokenTecnicoEmulador(projeto, agora), fetch, appCheck)
+      if (o === 'inexistente') return json({ erro: 'vídeo indisponível' }, 404)
+      if (!o || o.status !== 'pronto' || o.tipo !== m.tipo || o.autor !== m.autor || o.bytes !== m.bytes) return json({ erro: 'não foi possível verificar o vídeo' }, 503)
+      if (o.primeiraRespostaEm !== undefined) await inst.responder(o.primeiraRespostaEm)
       if (m.fimCiclo !== undefined && m.mesoId) {
         // Com a identidade técnica: o aluno recebe 403 (ambíguo) num meso apagado. Quem pode tocar já foi decidido acima.
         const meso = await mesoOficial(projeto, m.mesoId, tokenTecnicoEmulador(projeto, agora), fetch, appCheck)
         // Ciclo incerto: não dá para saber se ainda vale. Não serve (e nada é cortado).
-        if (meso === null || meso === 'malformado' || (meso !== 'inexistente' && meso.alunoId !== d.alunoId)) return json({ erro: 'não foi possível verificar o vídeo' }, 503)
+        if (meso === null || meso === 'malformado' || (meso !== 'inexistente' && meso.alunoId !== o.alunoId)) return json({ erro: 'não foi possível verificar o vídeo' }, 503)
         if (meso === 'inexistente') await inst.ajustarCiclo(null, Date.now(), Date.now())
         else await inst.ajustarCiclo(meso.fim, meso.editadoEm, Date.now())
       }

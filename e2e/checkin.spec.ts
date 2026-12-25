@@ -1,5 +1,5 @@
 import { devices, expect, test, type Page } from '@playwright/test'
-import { criarAluno, criarCoach, criarMeso, gravarDoc, hojeSaoPaulo, limparEmuladores, listarDocs } from './seed'
+import { apagarDoc, criarAluno, criarCoach, criarMeso, gravarDoc, hojeSaoPaulo, limparEmuladores, listarDocs } from './seed'
 
 test.use({ ...devices['Pixel 7'] })
 test.describe.configure({ mode: 'serial' })
@@ -208,4 +208,72 @@ test('pergunta de dor anterior permanece à vista no início', async ({ page }) 
   await expect(pergunta).toBeVisible()
   await expect(pergunta.getByRole('button', { name: 'Sim, passou' })).toHaveAttribute('aria-pressed', 'false')
   await expect(cartao.getByRole('button', { name: 'Responder', exact: true })).toHaveCount(0)
+})
+
+// #572: a consulta de dores pode entregar o relato depois do cartão já estar na tela.
+for (const largura of [360, 820]) test(`dor que chega depois não tira o foco nem empurra a carga (${largura}px)`, async ({ page }) => {
+  await page.setViewportSize({ width: largura, height: 900 })
+  const email = `nina${largura}.checkin@exemplo.com`
+  const nina = await criarAluno('Nina Exemplo', email, senha)
+  const w = { w1: [8, 8, 8, null, null, null] }
+  const novo = await criarMeso({
+    alunoId: nina, nome: 'Meso Tardio', frequencia: 1, semanas: 1, inicio: hojeSaoPaulo(), pausaS: 60,
+    divisao: { t1: [{ slotId: 'a', nome: 'Supino Reto Barra' }] },
+    progressao: { principais: w, auxiliares: w },
+  })
+  const dor = (doc: string) => gravarDoc(`fisioDores/${doc}`, {
+    alunoId: nina, exercicio: 'Supino Reto Barra', articulacao: 'cotovelo',
+    tipo: 'dor', intensidade: 2, momento: 'durante', em: new Date(Date.now() - 86_400_000),
+  })
+  await entrar(page, email, /Olá, Nina/)
+  await page.goto(`/#/treino/${novo}/1/1`)
+  await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  const cartao = page.getByRole('region', { name: 'Como você está?' })
+  const responder = cartao.getByRole('button', { name: 'Responder', exact: true })
+  const carga = page.locator('[data-treino-cartao] input[inputmode="decimal"]').first()
+  const pergunta = cartao.getByRole('group', { name: 'A dor do último treino passou em até 1 dia?' })
+  const topo = async () => Math.round((await carga.boundingBox())!.y + await page.evaluate(() => scrollY))
+  await responder.focus()
+  const antes = await topo()
+
+  // Recolhido: o botão continua o mesmo (com foco) e nada abaixo se mexe; o cartão avisa da pergunta.
+  await dor(`dor-tardia-1-${largura}`)
+  await expect(cartao.getByText('1 min · pergunta sobre dor')).toBeVisible()
+  await expect(responder).toBeFocused()
+  await expect(responder).toHaveAttribute('aria-expanded', 'false')
+  expect(await topo()).toBe(antes)
+  await responder.press('Enter')
+  await expect(pergunta).toBeVisible()
+  await expect(cartao.getByRole('button', { name: 'Recolher', exact: true })).toBeFocused()
+
+  // Aberto: a dor some e volta a chegar; foco e o que já foi respondido ficam.
+  await cartao.getByRole('button', { name: 'Como você dormiu esta noite? 4', exact: true }).click()
+  const comentario = cartao.getByLabel('Quer contar algo mais? (opcional)')
+  await comentario.fill('Cotovelo.')
+  await apagarDoc(`fisioDores/dor-tardia-1-${largura}`)
+  await expect(pergunta).toHaveCount(0)
+  await dor(`dor-tardia-2-${largura}`)
+  await expect(pergunta).toBeVisible()
+  await expect(comentario).toBeFocused()
+  await expect(comentario).toHaveValue('Cotovelo.')
+  await expect(cartao.getByRole('button', { name: 'Como você dormiu esta noite? 4', exact: true })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('sem internet, o cartão inicial ainda aparece recolhido e abre', async ({ page, context }) => {
+  const otto = await criarAluno('Otto Exemplo', 'otto.checkin@exemplo.com', senha)
+  const w = { w1: [8, 8, 8, null, null, null] }
+  const novo = await criarMeso({
+    alunoId: otto, nome: 'Meso Offline', frequencia: 1, semanas: 1, inicio: hojeSaoPaulo(), pausaS: 60,
+    divisao: { t1: [{ slotId: 'a', nome: 'Supino Reto Barra' }] },
+    progressao: { principais: w, auxiliares: w },
+  })
+  await entrar(page, 'otto.checkin@exemplo.com', /Olá, Otto/)
+  await page.goto(`/#/treino/${novo}/1/1`)
+  await expect(page.getByRole('button', { name: 'Iniciar treino' })).toBeVisible()
+  await context.setOffline(true)
+  await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  const cartao = page.getByRole('region', { name: 'Como você está?' })
+  await cartao.getByRole('button', { name: 'Responder', exact: true }).click({ timeout: 20_000 })
+  await expect(cartao.getByRole('button', { name: 'Como você dormiu esta noite? 4', exact: true })).toBeVisible()
+  await context.setOffline(false)
 })

@@ -47,6 +47,11 @@ export async function gravarDoc(caminho: string, dados: Record<string, unknown>)
   if (!r.ok) throw new Error(`gravar ${caminho} falhou: ${r.status} ${await r.text()}`)
 }
 
+export async function apagarDoc(caminho: string) {
+  const r = await fetch(`${FIRESTORE}/v1/projects/${PROJETO}/databases/(default)/documents/${caminho}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } })
+  if (!r.ok) throw new Error(`apagar ${caminho} falhou: ${r.status} ${await r.text()}`)
+}
+
 // Atualiza só os campos dados (updateMask), sem apagar o resto do documento.
 export async function atualizarCampos(caminho: string, dados: Record<string, unknown>) {
   const mascara = Object.keys(dados).map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&')

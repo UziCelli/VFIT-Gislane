@@ -38,6 +38,7 @@ export default function CheckinFim({ uid, exercicios, sessao, slots, momento = '
   const chavePulo = momento === 'inicio' ? `${chave}-inicio` : chave
   const idFormulario = useId()
   const [expandido, setExpandido] = useState(false)
+  const [jaRecolhivel, setJaRecolhivel] = useState(false)
   const [comentario, setComentario] = useState('')
   const [estado, setEstado] = useState<Estado>('form')
   const [dor, setDor] = useState<boolean | null>(null)
@@ -52,7 +53,9 @@ export default function CheckinFim({ uid, exercicios, sessao, slots, momento = '
   const offline = useSemInternet()
   const lido = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
   const respondido = lista.todos.some((c) => c.id === id)
-  const escondido = estado === 'pulado' || (estado === 'form' && (lista.carregando || (!forcar && (!!lido(chave) || !!lido(chavePulo))) || respondido))
+  // Só o começo do treino do aluno recolhe; ele também espera as dores, para o cartão já nascer na forma certa.
+  const inicioAluno = momento === 'inicio' && !voz.coach
+  const escondido = estado === 'pulado' || (estado === 'form' && (lista.carregando || (inicioAluno && dores.carregando) || (!forcar && (!!lido(chave) || !!lido(chavePulo))) || respondido))
   // Lembrete: uma notificação por sessão, só no aparelho do aluno (no presencial o coach está do lado).
   useEffect(() => {
     if (momento !== 'lembrete' || escondido || voz.coach || lido(`${chave}-aviso`)) return
@@ -76,14 +79,16 @@ export default function CheckinFim({ uid, exercicios, sessao, slots, momento = '
   if (estado !== 'form' && estado !== 'erro') return <section aria-label={t.checkinTitulo} role="status" className="rounded-2xl border border-slate-800 bg-slate-900 p-4 text-sm">
     {estado === 'recebido' ? t.checkinRecebido : estado === 'ja' ? t.checkinJa : offline ? t.checkinOffline : 'Enviando…'}
   </section>
-  // Só o começo do treino do aluno recolhe. Se já há pergunta de dor, ela segue à vista.
-  const recolhivel = momento === 'inicio' && !voz.coach && !doeuAntes
+  // Se já há pergunta de dor, ela nasce à vista. Se o relato chegar depois, o cartão não se abre sozinho (o botão
+  // sumiria com o foco e a carga iria para baixo): só avisa na linha de baixo.
+  const recolhivel = inicioAluno && (jaRecolhivel || !doeuAntes)
+  if (recolhivel && !jaRecolhivel) setJaRecolhivel(true)
   const recolhido = recolhivel && !expandido
   return <section aria-label={t.checkinTitulo} className={`rounded-2xl border border-slate-800 bg-slate-900 ${recolhido ? 'p-3' : 'space-y-4 p-4'}`}>
     <div className={recolhivel ? 'flex flex-wrap items-center justify-between gap-x-3 gap-y-2' : undefined}>
       <div>
         <h2 className={recolhido ? 'text-base font-bold' : 'text-lg font-bold'}>{momento === 'lembrete' ? t.checkinLembrete : t.checkinTitulo}</h2>
-        <p className={recolhido ? 'text-xs text-slate-400' : 'text-sm text-slate-400'}>{recolhido ? 'Check-in opcional · 1 min' : momento === 'inicio' ? t.checkinSubInicio : t.checkinSub}</p>
+        <p className={recolhido ? 'text-xs text-slate-400' : 'text-sm text-slate-400'}>{recolhido ? (doeuAntes ? '1 min · pergunta sobre dor' : 'Check-in opcional · 1 min') : momento === 'inicio' ? t.checkinSubInicio : t.checkinSub}</p>
       </div>
       {recolhivel && <Botao aria-expanded={!recolhido} aria-controls={idFormulario} onClick={() => setExpandido((v) => !v)}>
         {recolhido ? 'Responder' : 'Recolher'}

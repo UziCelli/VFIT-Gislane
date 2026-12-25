@@ -1,66 +1,16 @@
 // Prazos e publicação da #275 no motor real (workerd), com a identidade técnica FICTÍCIA (TECNICO_EMULADOR, que só
 // existe aqui). Firestore falso com estado; contas, vídeo e horários fictícios; nada sai da máquina.
-import { createSign, generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Miniflare, Response, type MiniflareOptions, type Request } from 'miniflare'
-import { rolldown } from 'rolldown'
+import { Miniflare, type MiniflareOptions } from 'miniflare'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { DIA_MS, fimCiclo, RESPOSTA_MS } from '../../push/src/prazos'
+import { DONO, empacotarWorker, firestoreFalso, MARCAS, s, token, VIDEO, type Marca } from './apoio'
 
-const MARCAS = [
-  { projeto: 'forca--app', origem: 'https://app.vfitcoachapp.com', m: 'V' },
-  { projeto: 'gislane-personal-trainer', origem: 'https://app.gislanepersonaltrainer.com', m: 'G' },
-] as const
-type Marca = (typeof MARCAS)[number]
-const DONO = 'alunoficticio'
-const VIDEO = Uint8Array.from({ length: 1000 }, (_, i) => i % 251)
-
-const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
-const b64 = (x: object) => Buffer.from(JSON.stringify(x)).toString('base64url')
-function token(projeto: string, uid: string, fator = true) {
-  const agora = Math.floor(Date.now() / 1000)
-  const corpo = `${b64({ alg: 'RS256', kid: 'teste' })}.${b64({ aud: projeto, iss: `https://securetoken.google.com/${projeto}`, sub: uid, iat: agora, exp: agora + 3600, firebase: fator ? { sign_in_second_factor: 'totp' } : {} })}`
-  return `${corpo}.${createSign('RSA-SHA256').update(corpo).sign(privateKey, 'base64url')}`
-}
-
-// ---- Firestore falso: documentos com updateTime; o :commit é atômico e faz o papel das regras no que importa aqui ----
-type Campos = Record<string, any>
-const docs = new Map<string, { fields: Campos; updateTime: string }>()
-const commits: string[][] = []
-const falha = new Set<string>() // caminhos que respondem 500
-const s = (v: string) => ({ stringValue: v })
-const gravar = (chave: string, fields: Campos, updateTime = new Date().toISOString()) => docs.set(chave, { fields: { ...docs.get(chave)?.fields, ...fields }, updateTime })
-
-const firestore = async (r: Request) => {
-  const url = new URL(r.url)
-  if (url.pathname.includes('/jwk/')) return Response.json({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'teste' }] })
-  const [, projeto, caminho] = /projects\/([^/]+)\/databases\/\(default\)\/documents\/?(.*)$/.exec(url.pathname.replace(':commit', ''))!
-  const [h, p] = r.headers.get('Authorization')!.slice(7).split('.').slice(0, 2).map((x) => JSON.parse(Buffer.from(x, 'base64url').toString()))
-  const tecnico = h.alg === 'none' && p.sub === 'servico-midia' && p.servicoMidia === true && p.aud === projeto
-  if (h.alg === 'none' && !tecnico) return new Response('', { status: 401 })
-  if (url.pathname.endsWith(':commit')) {
-    const corpo = (await r.json()) as { writes: { update: { name: string; fields: Campos }; updateTransforms: { fieldPath: string }[] }[] }
-    const writes = corpo.writes.map((w) => ({ chave: `${projeto}/${w.update.name.split('/documents/')[1]}`, fields: w.update.fields, hora: w.updateTransforms[0].fieldPath }))
-    for (const w of writes) {
-      const d = docs.get(w.chave)
-      if (!d) return new Response('', { status: 404 })
-      if (w.hora === 'primeiraRespostaEm' && d.fields.primeiraRespostaId) return new Response('', { status: 409 })
-      if (w.hora === 'prontoEm' && d.fields.status.stringValue !== 'enviando') return new Response('', { status: 403 })
-    }
-    const em = new Date().toISOString()
-    for (const w of writes) gravar(w.chave, { ...w.fields, [w.hora]: { timestampValue: em } }, em)
-    commits.push(writes.map((w) => w.chave))
-    return Response.json({ commitTime: em })
-  }
-  const chave = `${projeto}/${caminho}`
-  if (falha.has(chave)) return new Response('', { status: 500 })
-  if (!tecnico && !p.sub.startsWith('coach') && p.sub !== DONO) return new Response('', { status: 403 })
-  const d = docs.get(chave)
-  // Como as regras reais: o aluno não distingue meso apagado (403); coach e identidade técnica recebem 404.
-  return d ? Response.json(d) : new Response('', { status: p.sub === DONO ? 403 : 404 })
-}
+const fsFalso = firestoreFalso()
+const { docs, commits, gravar } = fsFalso
+const falha = { add: (chave: string) => fsFalso.falhas.set(chave, '500'), clear: () => fsFalso.falhas.clear() }
 
 let pasta = ''
 let script = ''
@@ -68,14 +18,12 @@ let mf: Miniflare
 const opcoes = (codigo: string, extra: Record<string, string> = { TECNICO_EMULADOR: '1' }): MiniflareOptions => ({
   name: 'vfit-descanso', modules: true, script: codigo, compatibilityDate: '2026-06-01', bindings: { VIDEOS: '1', ...extra },
   durableObjects: { DESCANSO: { className: 'Descanso', useSQLite: true }, MIDIA: { className: 'Midia', useSQLite: true } },
-  durableObjectsPersist: pasta, outboundService: firestore,
+  durableObjectsPersist: pasta, outboundService: fsFalso.atender,
 })
 
 const ANTIGO = 'VideoAntigo000000001'
 beforeAll(async () => {
-  const pacote = await rolldown({ input: 'push/src/index.ts', external: ['cloudflare:workers'], logLevel: 'silent' })
-  script = (await pacote.generate({ format: 'esm' })).output[0].code
-  await pacote.close()
+  script = await empacotarWorker()
   pasta = mkdtempSync(join(tmpdir(), 'midia-prazos-'))
   // Registro como o Worker gravava antes dos prazos: completo, sem prontoEm, criado há 61 dias.
   const semeador = new Miniflare(opcoes(`
@@ -230,7 +178,7 @@ describe.each(MARCAS)('prazos no workerd: $projeto', (m) => {
     expect(await inst.meta()).toBeUndefined()
   })
 
-  it('meso apagado vence; resposta ambígua tenta de novo e, passado o teto de 7 dias, apaga', async () => {
+  it('meso apagado vence; resposta ambígua guarda o arquivo (sem tocar) e tenta de novo, sem teto', async () => {
     const a = await doFimDeAno()
     docs.delete(`${m.projeto}/mesos/${a.mesoId}`)
     await a.inst.vencer(a.fim)
@@ -240,9 +188,11 @@ describe.each(MARCAS)('prazos no workerd: $projeto', (m) => {
     await b.inst.vencer(b.fim)
     expect((await b.inst.meta()).tentativas).toBe(1)
     expect(await b.inst.ler(0, 1, b.fim)).toBeNull()
-    await b.inst.vencer(b.fim + 7 * DIA_MS)
-    expect(await b.inst.meta()).toBeUndefined()
+    await b.inst.vencer(b.fim + 30 * DIA_MS)
+    expect((await b.inst.meta()).tentativas).toBe(2)
     falha.clear()
+    await b.inst.vencer(b.fim + 31 * DIA_MS)
+    expect(await b.inst.meta()).toBeUndefined()
   })
 
   it('ciclo encurtado: o link antigo vale até o próximo pedido de link, que recusa e corta', async () => {

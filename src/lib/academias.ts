@@ -46,6 +46,13 @@ export function contarVinculos(alunos: readonly Vinculos[], id: string) {
   return { ligados: alunos.filter((a) => vinculosAluno(a).includes(id)).length, principal: alunos.filter((a) => a.academiaId === id).length }
 }
 
+// Quem ainda pode ser vinculado pela tela da academia: nem vinculado, nem arquivado, nem no limite de academias.
+export function candidatosAoVinculo<T extends Vinculos & { nome: string; status?: string }>(alunos: readonly T[], id: string): T[] {
+  return alunos
+    .filter((a) => a.status !== 'arquivado' && !vinculosAluno(a).includes(id) && vinculosAluno(a).length < LIMITES_ACADEMIA.porAluno)
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+}
+
 // Máquinas sem academia que têm `local` (texto antigo), agrupadas por local (sem acento/caixa). Base do botão "Criar academias a partir dos locais".
 export function locaisSemAcademia(maquinas: readonly Maquina[]): { local: string; maquinas: Maquina[] }[] {
   const g = new Map<string, { local: string; maquinas: Maquina[] }>()

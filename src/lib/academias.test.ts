@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mesoPadrao } from '../features/coach/meso/mesoPadrao'
 import type { Meso } from '../engine/tipos'
-import { academiasDosLocais, contarVinculos, juntarResumos, locaisSemAcademia, maquinaUnica, planoDeMaquinas, possiveisDuplicatas, rotuloAcademia, validarAcademia, vinculosAluno } from './academias'
+import { academiasDosLocais, candidatosAoVinculo, contarVinculos, juntarResumos, locaisSemAcademia, maquinaUnica, planoDeMaquinas, possiveisDuplicatas, rotuloAcademia, validarAcademia, vinculosAluno } from './academias'
 import { paraSlot, validarMaquina, type EntradaMaquina, type Maquina } from './maquinas'
 
 const EXT = 'Cadeira Extensora Tradicional'
@@ -215,5 +215,20 @@ describe('vínculos e filiais (#530)', () => {
     const l = [maq('1', undefined, [], { local: 'Smart' }), maq('2', undefined, [], { local: 'Velha' }), maq('3', undefined, [], { local: 'Smart · Centro' })]
     const ex = [{ id: 'a-c', nome: 'Smart', filial: 'Centro' }, { id: 'a-b', nome: 'Smart', filial: 'Bairro' }, { id: 'a-v', nome: 'Velha', arquivada: true }]
     expect(academiasDosLocais(l, ex).map((g) => [g.id, g.maquinas.map((m) => m.id)])).toEqual([['a-c', ['3']]])
+  })
+})
+
+describe('candidatos a vincular numa academia (#530)', () => {
+  it('fora os já vinculados (inclusive principal antiga), os arquivados e os cheios; por nome', () => {
+    const cheio = Array.from({ length: 20 }, (_, i) => `a-${i}`)
+    const alunos = [
+      { nome: 'Zeca', status: 'ativo' },
+      { nome: 'Legado', status: 'ativo', academiaId: 'a-x' },
+      { nome: 'Ligado', status: 'ativo', academiaIds: ['a-x'] },
+      { nome: 'Saiu', status: 'arquivado' },
+      { nome: 'Cheio', status: 'ativo', academiaIds: cheio },
+      { nome: 'Ana', status: 'pendente', academiaId: 'a-y' },
+    ]
+    expect(candidatosAoVinculo(alunos, 'a-x').map((a) => a.nome)).toEqual(['Ana', 'Zeca'])
   })
 })

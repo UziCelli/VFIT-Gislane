@@ -459,7 +459,16 @@ export class Midia extends DurableObject<Env> {
       await this.ctx.storage.put('reserva', reserva)
       await this.#alarmeAte(reserva.em + ORFAO_MS)
     }
-    if (!(await this.cota().reservar(reserva?.chave ?? `${m.projeto}:${m.id}`, m.bytes, !!reserva))) return 'cheio'
+    try {
+      if (!(await this.cota().reservar(reserva?.chave ?? `${m.projeto}:${m.id}`, m.bytes, !!reserva))) return 'cheio'
+    } catch (e) {
+      // Pode ter reservado e perdido a resposta. Se um apagar já levou a anotação desta geração, anota a devolução.
+      if (reserva && (await this.meta())?.geracao !== reserva.geracao && (await this.ctx.storage.get<Reserva>('reserva'))?.geracao !== reserva.geracao) {
+        await this.ctx.storage.put(`dev:${reserva.chave}`, reserva.bytes)
+        await this.#alarmeAte(Date.now() + 60_000)
+      }
+      throw e
+    }
     if (reserva) {
       // Durante a reserva pode ter rodado outro "iniciar" ou um apagar: se esta geração já não vale, devolve.
       const depois = await this.meta()
@@ -474,8 +483,8 @@ export class Midia extends DurableObject<Env> {
       if (!vale) return 'conflito'
     }
     const meta: Meta = { ...m, partes: partesDe(m.bytes), recebidas: [], criadoEm: Date.now(), completo: false, avisado: false, ...(reserva ? { geracao: reserva.geracao } : {}) }
-    await Promise.all([this.ctx.storage.put('meta', meta), this.ctx.storage.delete('reserva')])
-    await this.ctx.storage.setAlarm(prazoDe(meta)) // envio largado no meio some em 24 h
+    await this.#salvar(meta) // envio largado no meio some em 24 h
+    await this.ctx.storage.delete('reserva') // só depois da meta: uma queda no meio não perde a reserva
     return { faltam: faltando(meta) }
   }
 
@@ -590,12 +599,12 @@ export class Midia extends DurableObject<Env> {
   }
 
   // Primeira resposta vinculada: só conta antes do corte e uma vez só.
-  // 'incompleto' = a publicação deste vídeo ainda não foi adotada aqui; a reconciliação aplica a resposta depois.
+  // 'incompleto' = a publicação deste vídeo ainda não foi adotada aqui: guarda a hora, que passa a valer no `confirmar`.
   async responder(em: number): Promise<'ok' | 'ausente' | 'incompleto'> {
     const m = await this.meta()
     if (!m || m.apagando) return 'ausente'
     if (!m.completo) {
-      await this.#salvar({ ...m, conferirEm: m.conferirEm ?? Date.now() + CONFERIR_MS }) // garante o alarme
+      await this.#salvar({ ...m, primeiraRespostaEm: m.primeiraRespostaEm ?? em, conferirEm: m.conferirEm ?? Date.now() + CONFERIR_MS }) // garante o alarme
       return 'incompleto'
     }
     if (m.prontoEm === undefined || m.primeiraRespostaEm !== undefined || !(em < m.prontoEm + SEM_RESPOSTA_MS)) return 'ok'

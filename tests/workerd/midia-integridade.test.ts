@@ -36,7 +36,9 @@ for (const nome of ['reservar', 'liberar']) {
     const passo = this.plano?.[nome]?.shift()
     if (passo === 'erro') throw new Error('cota fora')
     if (passo && passo !== 'erro') { this.presas++; while (!this.soltas.includes(passo)) await new Promise((r) => setTimeout(r, 5)) }
-    return original.apply(this, a)
+    const r = await original.apply(this, a)
+    if (passo?.endsWith?.('!')) throw new Error('aplicou e perdeu a resposta')
+    return r
   }
 }
 Midia.prototype.planejar = function (p) { this.plano = p; this.soltas = []; this.presas = 0 }
@@ -477,6 +479,51 @@ describe.each(MARCAS)('integridade: $projeto', (m) => {
     expect(await inst.disparar(Date.now() + 2 * MIN)).toBe('ok')
     expect(await saldo()).toBe(antes)
     expect(await inst.estado()).toEqual({ alarme: null, conteudo: [] })
+  })
+
+  it('reserva aplicada com a resposta perdida, depois do apagar: a cota volta', async () => {
+    const antes = await saldo()
+    const id = novoId(m)
+    const inst = await video(m, id)
+    const { cota, presa } = await cotaCom({ reservar: ['reserva!'] })
+    const iniciando = inst.tentarIniciar(arquivoDe(id))
+    await presa()
+    await inst.apagar()
+    await cota.soltar('reserva!')
+    expect(await iniciando).toBe('erro')
+    if ((await saldo()) !== antes) {
+      await comAlarme(inst, 'devolução pendente')
+      expect(await inst.disparar(Date.now() + 2 * MIN)).toBe('ok')
+    }
+    expect(await saldo()).toBe(antes)
+    expect(await inst.estado()).toEqual({ alarme: null, conteudo: [] })
+  })
+
+  it('devolução pendente não é adiada por um envio novo', async () => {
+    const antes = await saldo()
+    const id = novoId(m)
+    const inst = await video(m, id)
+    await inst.interromper(arquivoDe(id))
+    await cotaCom({ liberar: ['erro'] })
+    expect(await inst.disparar(Date.now() + DIA_MS)).toBe('erro')
+    expect(await inst.tentarIniciar(arquivoDe(id))).toHaveProperty('faltam')
+    expect((await inst.estado()).alarme).toBeLessThanOrEqual(Date.now() + MIN)
+    expect(await inst.disparar(Date.now() + MIN)).toBe('ok')
+    expect(await saldo()).toBe(antes + VIDEO.length)
+    expect((await inst.estado()).alarme).toBeGreaterThan(Date.now() + DIA_MS - MIN)
+    await inst.apagar()
+    expect(await saldo()).toBe(antes)
+  })
+
+  it('resposta que chega entre a leitura e a adoção não se perde', async () => {
+    const ex = await subir(m, aluno, 'execucao', meso(m))
+    const inst = await video(m, ex)
+    const em = Date.now()
+    expect(await inst.selar(aluno, em)).toBe('ok')
+    expect(await inst.responder(em)).toBe('incompleto')
+    expect(await toca(m, ex, em)).toBe(false)
+    expect(await inst.confirmar(em - MIN)).toBe('ok')
+    expect((await inst.estado()).alarme).toBe(em + RESPOSTA_MS)
   })
 
   it('reservar de novo com outro tamanho ajusta a diferença e respeita o teto', async () => {

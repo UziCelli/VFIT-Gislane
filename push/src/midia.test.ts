@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assinar, conferir, faixa, faltando, idOk, LINK_MS, lerCampos, lerMidia, limitarFaixa, marcarPronto, MAX_BYTES, MAX_RESPOSTA, PARTE, partesDe, podeApagar, retomar, tamanhoParte, validarInicio, lerMeso, publicarOrientacao, tokenTecnicoEmulador, type Meta } from './midia'
+import { assinar, conferir, faixa, faltando, idOk, LINK_MS, lerCampos, lerMidia, limitarFaixa, marcarPronto, MAX_BYTES, MAX_RESPOSTA, PARTE, partesDe, podeApagar, retomar, tamanhoParte, validarInicio, mesoOficial, midiaOficial, publicarOrientacao, tokenTecnicoEmulador, type Meta } from './midia'
 
 const ID = 'AbCdEfGhIjKlMnOpQrSt'
 const chave = () => crypto.subtle.importKey('raw', new Uint8Array(32).fill(7), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify'])
@@ -121,16 +121,31 @@ describe('prazos no Firestore', () => {
     })
   })
 
-  it('lerMeso: fim do ciclo e updateTime; 404 é inexistente; o resto é ambíguo', async () => {
-    const doc = { fields: { alunoId: s('ana'), inicio: s('2026-12-07'), semanas: { integerValue: '3' } }, updateTime: '2026-12-10T00:00:00.123456Z' }
-    let url = ''
-    const f = (async (u: string) => ((url = u), Response.json(doc))) as unknown as typeof fetch
-    expect(await lerMeso('forca--app', 'm 1', 'tok', f)).toEqual({ alunoId: 'ana', fim: Date.parse('2026-12-28T03:00:00Z'), editadoEm: Date.parse(doc.updateTime) })
-    expect(url).toMatch(/\/mesos\/m%201$/)
-    expect(await lerMeso('forca--app', 'm1', 'tok', responde(() => new Response('', { status: 404 })))).toBe('inexistente')
-    for (const status of [401, 403, 500]) expect(await lerMeso('forca--app', 'm1', 'tok', responde(() => new Response('', { status })))).toBeNull()
-    expect(await lerMeso('forca--app', 'm1', 'tok', responde(() => Promise.reject(new Error('rede'))))).toBeNull()
-    expect(await lerMeso('forca--app', 'm1', 'tok', responde(() => Response.json({ fields: { alunoId: s('ana') }, updateTime: doc.updateTime })))).toMatchObject({ fim: null })
+  const nome = (c: string) => `projects/forca--app/databases/(default)/documents/${c}`
+  const achado = (c: string, fields: object) => responde(() => Response.json([{ found: { name: nome(c), fields, updateTime: '2026-12-10T00:00:00.123456Z' } }]))
+
+  it('leitura oficial: só `missing` com o nome exato é inexistente; o resto é incerto', async () => {
+    let corpo: any
+    const f = (async (_u: string, i: RequestInit) => ((corpo = JSON.parse(i.body as string)), Response.json([{ missing: nome('mesos/m1') }]))) as unknown as typeof fetch
+    expect(await mesoOficial('forca--app', 'm1', 'tok', f)).toBe('inexistente')
+    expect(corpo).toEqual({ documents: [nome('mesos/m1')] })
+    for (const status of [401, 403, 404, 500]) expect(await mesoOficial('forca--app', 'm1', 'tok', responde(() => new Response('', { status })))).toBeNull()
+    for (const j of [{}, [], [{ missing: nome('mesos/m2') }], [{ found: { name: nome('mesos/m2'), fields: {} } }]])
+      expect(await mesoOficial('forca--app', 'm1', 'tok', responde(() => Response.json(j)))).toBeNull()
+    expect(await mesoOficial('forca--app', 'm1', 'tok', responde(() => Promise.reject(new Error('rede'))))).toBeNull()
+  })
+
+  it('mesoOficial: fim do ciclo e updateTime; sem aluno ou data válida é malformado', async () => {
+    const fields = { alunoId: s('ana'), inicio: s('2026-12-07'), semanas: { integerValue: '3' } }
+    expect(await mesoOficial('forca--app', 'm1', 'tok', achado('mesos/m1', fields))).toEqual({ alunoId: 'ana', fim: Date.parse('2026-12-28T03:00:00Z'), editadoEm: Date.parse('2026-12-10T00:00:00.123456Z') })
+    for (const ruim of [{ alunoId: s('ana') }, { ...fields, alunoId: s('') }]) expect(await mesoOficial('forca--app', 'm1', 'tok', achado('mesos/m1', ruim))).toBe('malformado')
+  })
+
+  it('midiaOficial: "pronto" sem hora, resposta pela metade ou status estranho são incertos', async () => {
+    const base = { tipo: s('execucao'), alunoId: s('ana'), autor: s('ana'), status: s('enviando'), bytes: { integerValue: '10' } }
+    const ler = (fields: object) => midiaOficial('forca--app', ID, 'tok', achado(`midias/${ID}`, fields))
+    expect(await ler(base)).toMatchObject({ status: 'enviando' })
+    for (const ruim of [{ status: s('pronto') }, { status: s('outro') }, { primeiraRespostaId: s(ID) }, { respondeA: s('../x') }]) expect(await ler({ ...base, ...ruim })).toBeNull()
   })
 
   it('publicarOrientacao: um commit só, com a primeira resposta junto quando há execução', async () => {

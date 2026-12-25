@@ -6,7 +6,7 @@ import { rotuloAvaliacao } from '../../lib/avaliacaoAgenda'
 import { TEXTO_SEM_INTERNET, useHoje, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
 import type { PlanoComId } from '../../lib/planos'
-import { horariosParaReposicao, SEMANAS_REPOSICAO, semReposicao } from '../../lib/reposicoes'
+import { horariosParaReposicao, SEMANAS_REPOSICAO, semReposicao, origemDoCredito, origensEmConflito, textoCreditoRepetido } from '../../lib/reposicoes'
 import { outrosNoHorario, rotuloOcupantes } from '../../lib/ocupacao'
 import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach, useLivreDeOutros, useOcupacaoGeral } from '../../lib/useAgenda'
 import { Aviso, Botao } from '../../ui'
@@ -42,7 +42,10 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, salvar
 
   const { todas, fixos, desm, repos, carregando } = useAulasDoAluno(alunoId, plano ?? null, base, agora, SEMANAS_REPOSICAO + 1)
   const pendentes = semReposicao(desm.dados, repos.dados)
-  const alvo = pendentes[0]
+  const conflito = origensEmConflito(desm.dados)
+  const alvo = pendentes.find((d) => !conflito.has(origemDoCredito(d)))
+  const repetido = pendentes.find((d) => conflito.has(origemDoCredito(d)))
+  const avisoRepetido = repetido && <Aviso>{textoCreditoRepetido(rotuloAvaliacao(repetido.em), porCoach)}</Aviso>
   const livreDeOutros = useLivreDeOutros(alunoId, !porCoach, duracao, [...todas.map((a) => a.inicio), ...ags.dados.map((v) => v.em)])
   const todos = horariosParaReposicao(horarios.dados?.livres ?? [], todas, ags.dados, fixos.dados, agora, SEMANAS_REPOSICAO, duracao, !porCoach).filter(livreDeOutros)
   const ini = segundaSP(agora) + semana * 7 * DIA
@@ -74,10 +77,11 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, salvar
   }
 
   if (carregando || geral.carregando || livreDeOutros.carregando || ags.carregando || horarios.carregando) return <p className="text-sm text-slate-400">Carregando…</p>
-  if (!alvo) return <div className="space-y-3"><p className="text-sm text-slate-400">Nenhuma reposição para marcar.</p><Botao onClick={onFechar}>Fechar</Botao></div>
+  if (!alvo) return <div className="space-y-3">{avisoRepetido || <p className="text-sm text-slate-400">Nenhuma reposição para marcar.</p>}<Botao onClick={onFechar}>Fechar</Botao></div>
   return (
     <div className="space-y-3">
       {erro && <Aviso>{erro}</Aviso>}
+      {avisoRepetido}
       <p className="text-sm text-slate-300">Reposição da aula de {rotuloAvaliacao(alvo.em)}.</p>
       {(horarios.dados?.livres.length ?? 0) === 0 ? (
         <p className="text-sm text-slate-400">O coach ainda não cadastrou horários livres.</p>

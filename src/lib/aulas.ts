@@ -280,9 +280,11 @@ export function aulasDoPacote(fixos: Horario[], remarcacoes: Remarcacao[], desde
       if (r.length >= restantes) break
       // `substituidas`: a reposição ocupa o lugar da aula perdida (mesmo número de aulas no pacote, nunca uma a mais).
       // Só vale para origem dentro do pacote atual: crédito de pacote anterior (origem antes de `desde`) não tira vaga do pacote novo.
-      const efetivo = (t >= desde ? substituidas.get(t) : undefined) ?? porDe.get(t) ?? t
+      const reposta = t >= desde ? substituidas.get(t) : undefined
+      const efetivo = reposta ?? porDe.get(t) ?? t
       // `pulos` guarda o instante da aula ORIGINAL: compara com `t`, não com o destino (outra aula remarcada para esse instante conta).
-      if (efetivo < desde || usados.has(efetivo) || pulos.has(t)) continue
+      // Reposição registrada antes de `desde` (o coach lança um dia passado): continua ocupando a vaga da aula perdida.
+      if ((efetivo < desde && reposta === undefined) || usados.has(efetivo) || pulos.has(t)) continue
       usados.add(efetivo)
       r.push(efetivo)
     }

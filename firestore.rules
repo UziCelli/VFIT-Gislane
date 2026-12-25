@@ -881,7 +881,10 @@ service cloud.firestore {
         && (request.resource.data.tipo == 'repoe'
             ? semOutraTravaViva(id, resource.data.alunoId + '_' + string(resource.data.em.toMillis()))
             : !existsAfter(/databases/$(database)/documents/reposicoes/$(id)));
-      allow delete: if (isCoach() && !existsAfter(/databases/$(database)/documents/reposicoes/$(id)))
+      // Com o pedido de exclusão do aluno (só o coach grava), o crédito pode sair antes da reposição: o app já publicado apaga
+      // nessa ordem, em lotes grandes (o `exists` do pedido é o mesmo documento no lote todo, não estoura o limite de leituras).
+      allow delete: if (isCoach() && (exists(/databases/$(database)/documents/exclusoes/$(resource.data.alunoId))
+            || !existsAfter(/databases/$(database)/documents/reposicoes/$(id))))
         || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.tipo == 'repoe'
             && resource.data.em > request.time + duration.value(24, 'h')
             && !exists(/databases/$(database)/documents/reposicoes/$(id)));

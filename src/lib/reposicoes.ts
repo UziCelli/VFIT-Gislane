@@ -87,14 +87,21 @@ export const temVagaNoMes = (desm: Desmarcacao[], uid: string, mes: string, repo
 // Desmarcações `repoe` que ainda não têm reposição marcada (o id da reposição é o da desmarcação), da mais antiga para a mais nova.
 export const semReposicao = (desm: Desmarcacao[], repos: Reposicao[]): Desmarcacao[] => {
   const com = new Set(repos.map((r) => r.id))
-  const origem = (d: Desmarcacao) => `${d.alunoId}_${d.em}`
-  // Uma aula de origem = um crédito: marcação repetida (outro n) não vira segunda reposição.
-  const vistas = new Set(desm.filter((d) => com.has(d.id)).map(origem))
-  return desm
-    .filter((d) => d.tipo === 'repoe' && !com.has(d.id))
-    .sort((a, b) => a.em - b.em)
-    .filter((d) => !vistas.has(origem(d)) && !!vistas.add(origem(d)))
+  return desm.filter((d) => d.tipo === 'repoe' && !com.has(d.id)).sort((a, b) => a.em - b.em)
 }
+// A mesma aula com 2+ créditos (legado, outro `n`). Nada é escondido nem apagado: o saldo mostra todos, e nenhum deles pode ser
+// marcado (seria uma aula a mais) até alguém desfazer a marcação repetida.
+export const origemDoCredito = (d: Pick<Desmarcacao, 'alunoId' | 'em'>) => `${d.alunoId}_${d.em}`
+export function origensEmConflito(desm: Desmarcacao[]): Set<string> {
+  const vistas = new Set<string>()
+  const r = new Set<string>()
+  for (const d of desm) if (d.tipo === 'repoe') (vistas.has(origemDoCredito(d)) ? r : vistas).add(origemDoCredito(d))
+  return r
+}
+export const textoCreditoRepetido = (quando: string, porCoach: boolean) =>
+  porCoach
+    ? `A aula de ${quando} está desmarcada mais de uma vez. Abra essa aula na Agenda e toque em Desfazer para tirar a repetida.`
+    : `A aula de ${quando} está desmarcada mais de uma vez. Fale com seu coach antes de marcar essa reposição.`
 // Saldo: quantas reposições o aluno tem para marcar. Não vence e não tem teto (o limite é por mês, na hora de desmarcar).
 export const saldoReposicao = (desm: Desmarcacao[], repos: Reposicao[]) => semReposicao(desm, repos).length
 

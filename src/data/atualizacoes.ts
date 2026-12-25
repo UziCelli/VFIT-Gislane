@@ -13,7 +13,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       {
         publico: ['coach'],
         titulo: 'Confirmar reposição',
-        texto: 'A tela nova só confirma depois de salvar, com internet. Dá para repor também uma aula de dia passado. Versões antigas ainda podem gerar duplicações.',
+        texto: 'A reposição só é confirmada depois de salvar, com internet, e pode ser registrada em um dia que já passou. Aula desmarcada duas vezes aparece com aviso para você desfazer a repetida. Versões antigas ainda podem gerar duplicações.',
         onde: 'Agenda → toque na aula → Repor aula.',
       },
     ],

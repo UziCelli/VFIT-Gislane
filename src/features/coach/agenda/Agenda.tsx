@@ -15,7 +15,7 @@ import { reposicoesDoPlano, aulasDoAluno } from '../../../lib/planos'
 import { usePlanos } from '../../../lib/usePlanos'
 import { mesDe, nomeDoMes } from '../../../lib/avaliacaoAgenda'
 import { useDesmarcacoes, useHorariosCoach, useReposicoes, useSincronizarOcupacao, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
-import { conflitosDaMudanca, SEMANAS_SIMULACAO, semReposicao, textoPacoteEstendido, conflitoNoHorario, nDoCoach, textoConflito, saldoReposicao, TIPOS_DESMARCACAO, usadasNoMes, type Desmarcacao, type TipoDesmarcacao } from '../../../lib/reposicoes'
+import { conflitosDaMudanca, SEMANAS_SIMULACAO, semReposicao, textoPacoteEstendido, conflitoNoHorario, nDoCoach, textoConflito, saldoReposicao, origemDoCredito, origensEmConflito, textoCreditoRepetido, TIPOS_DESMARCACAO, usadasNoMes, type Desmarcacao, type TipoDesmarcacao } from '../../../lib/reposicoes'
 import { IcChevron } from '../../../icones'
 import { BotaoVoltar } from '../../../voltar'
 import { DIAS_SEMANA, horasDoPeriodo, PERIODOS, soCheias, type PeriodoId } from '../../../lib/painelHorarios'
@@ -106,6 +106,9 @@ export default function Agenda() {
       return { id: al.id, nome: al.nome, n, usadas: N > 0 ? ` (já usou ${usadasNoMes(mine, mesAgora)} de ${N} em ${nomeDoMes(mesAgora)})` : '' }
     })
     .filter((x) => x.n > 0)
+  // Mesma aula com 2+ créditos: aparece sempre, mesmo com saldo zero, para o coach conciliar.
+  const repetidas = ativos.flatMap((al) => [...origensEmConflito(desm.dados.filter((x) => x.alunoId === al.id))]
+    .map((o) => ({ chave: o, nome: primeiro(al.nome), em: Number(o.slice(al.id.length + 1)) })))
   // Só deixa gravar com tudo carregado.
   const pronto = !fixos.carregando && !remarcacoes.carregando && !avaliacoes.carregando && !desm.carregando && !repos.carregando && !horarios.carregando
   const carregando = (fixos.carregando || alunos.carregando) && fixos.dados.size === 0
@@ -205,6 +208,9 @@ export default function Agenda() {
           ))}
         </Cartao>
       )}
+      {repetidas.map((x) => (
+        <Cartao key={x.chave} className="mb-2 !p-3 text-sm text-amber-300">{x.nome}: {textoCreditoRepetido(diaHora(x.em), true)}</Cartao>
+      ))}
       {avisos.map((a) => (
         <Cartao key={a.alunoId} className="mb-2 !p-3 text-sm text-amber-300">
           {nomeDe(a.alunoId)} tem horários salvos, mas {a.motivo === 'semAulas' ? 'o plano dele não tem aulas presenciais' : 'o pacote dele fechou'}. Por isso não aparece aqui.
@@ -346,10 +352,13 @@ export default function Agenda() {
 
   // Reposição pelo coach. Origem: um crédito já existente (desmarcada sem reposição) ou uma aula passada sem marca (vira desmarcação `repoe` + reposição).
   function folhaRepor() {
-    const creditos = semReposicao(desm.dados.filter((x) => x.alunoId === rAluno), repos.dados)
+    const doAluno = desm.dados.filter((x) => x.alunoId === rAluno)
+    const conflito = origensEmConflito(doAluno)
+    // Uma opção por aula: créditos repetidos aparecem juntos e não podem ser salvos.
+    const creditos = semReposicao(doAluno, repos.dados).filter((c, i, l) => l.findIndex((x) => x.em === c.em) === i)
     const aulasPassadas = rAluno ? aulasParaRepor(dados, rAluno, agora).filter((a) => !creditos.some((cr) => cr.em === origemDaAula(a))) : []
     const opcoesOrigem = [
-      ...creditos.map((cr) => ({ chave: String(cr.em), texto: `Desmarcada ${diaHora(cr.em)} (crédito)`, credito: cr })),
+      ...creditos.map((cr) => ({ chave: String(cr.em), texto: `Desmarcada ${diaHora(cr.em)} (${conflito.has(origemDoCredito(cr)) ? 'repetida' : 'crédito'})`, credito: cr })),
       ...aulasPassadas.map((a) => ({ chave: String(origemDaAula(a)), texto: `Aula de ${diaHora(origemDaAula(a))}`, credito: undefined })),
     ]
     const escolha = opcoesOrigem.find((o) => o.chave === rOrigem)
@@ -360,7 +369,8 @@ export default function Agenda() {
     const proprias = volta.filter((o) => o.tipo === 'aula' && o.alunoId === rAluno).map((o) => ({ inicio: o.inicio, remarcada: false, reposicao: o.reposicao }))
     const cf = Number.isNaN(em) || !rAluno ? null : conflitoNoHorario(em, { aulas: proprias, ags: avaliacoes.dados.filter((v) => v.alunoId === rAluno) }, duracaoAula)
     const outros = [...new Set(volta.filter((o) => o.alunoId !== rAluno && sobrepoe(em, o.inicio, duracaoAula)).map((o) => nomeDe(o.alunoId)))]
-    const pronta = !!rAluno && !!escolha && !Number.isNaN(em) && !cf && !rSalvando && !semInternet && pronto
+    const repetida = !!escolha?.credito && conflito.has(origemDoCredito(escolha.credito))
+    const pronta = !!rAluno && !!escolha && !repetida && !Number.isNaN(em) && !cf && !rSalvando && !semInternet && pronto
 
     const salvar = () => {
       if (!escolha || !pronta) return
@@ -420,6 +430,7 @@ export default function Agenda() {
             <input type="time" step={900} className={`${campoBase} min-h-11 px-2`} value={rHora} onChange={(e) => setRHora(e.target.value)} />
           </label>
         </div>
+        {repetida && <Aviso>{textoCreditoRepetido(diaHora(escolha!.credito!.em), true)}</Aviso>}
         {passou && <p className="text-sm text-slate-300">Dia que já passou: fica registrada como reposição feita.</p>}
         {semInternet && <Aviso>Sem internet. A reposição só é salva com conexão.</Aviso>}
         {cf && <Aviso>{textoConflito(cf)}</Aviso>}

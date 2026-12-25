@@ -200,6 +200,60 @@ test('academias: legado vira principal, vincula 2ª filial, filtra, arquiva e ca
     expect(JSON.stringify(await lerDoc(`mesos/${mesoId}`))).toBe(mesoAntes)
   })
 
+  await test.step('pela academia: mudanças de outro aparelho no meio da gravação', async () => {
+    const novo = (id: string, nome: string, extra: Record<string, unknown> = {}) =>
+      gravarDoc(`usuarios/${id}`, { papel: 'aluno', nome, email: '', status: 'ativo', presencial: true, ...extra })
+    const outras = (n: number) => Array.from({ length: n }, (_, i) => `a-x${i}`)
+    await novo('duda', 'Duda Arquiva')
+    await novo('edu', 'Edu Limite', { academiaIds: outras(19) })
+    await novo('fabi', 'Fabi Repete')
+    await novo('gil', 'Gil Fechada')
+    await novo('lotado', 'Hugo Lotado', { academiaIds: outras(20) })
+    await novo('saiu', 'Ivo Arquivado', { status: 'arquivado' })
+    const aluno = (nome: string) => page.getByRole('checkbox', { name: nome })
+    await page.getByLabel('Buscar aluno').fill('')
+    await expect(aluno('Duda Arquiva')).toBeVisible()
+    await expect(aluno('Hugo Lotado')).toHaveCount(0)
+    await expect(aluno('Ivo Arquivado')).toHaveCount(0)
+
+    // Segura o commit da transação, muda o servidor como outro aparelho faria e só então deixa passar.
+    const vincularCom = async (nome: string, mudar: () => Promise<unknown>) => {
+      let mudou = false
+      await page.route('**/documents:commit*', async (rota) => {
+        if (!mudou) {
+          mudou = true
+          await mudar()
+        }
+        await rota.continue()
+      })
+      await aluno(nome).check()
+      await page.getByRole('button', { name: 'Vincular (1)' }).click()
+      await expect.poll(() => mudou).toBe(true)
+      await expect(page.getByRole('button', { name: 'Voltar' })).toBeEnabled({ timeout: 15_000 })
+      await page.unroute('**/documents:commit*')
+    }
+
+    await vincularCom('Duda Arquiva', () => atualizarCampos('usuarios/duda', { status: 'arquivado' }))
+    await expect(page.getByText('Não vinculou: Duda Arquiva.')).toBeVisible()
+    expect((await perfil('duda')).ids).toEqual([])
+
+    await vincularCom('Edu Limite', () => atualizarCampos('usuarios/edu', { academiaIds: outras(20) }))
+    await expect(page.getByText('Não vinculou: Edu Limite.')).toBeVisible()
+    expect((await perfil('edu')).ids).toEqual(outras(20).sort())
+    await expect(aluno('Edu Limite')).toHaveCount(0)
+
+    await vincularCom('Fabi Repete', () => atualizarCampos('usuarios/fabi', { academiaIds: [bairro] }))
+    await expect(page.getByText('1 aluno vinculado.')).toBeVisible()
+    await expect(page.getByText(/Não vinculou/)).toHaveCount(0)
+    expect((await perfil('fabi')).ids).toEqual([bairro])
+
+    await vincularCom('Gil Fechada', () => atualizarCampos(`academias/${bairro}`, { arquivada: true }))
+    await expect(page.getByText('Academia arquivada ou removida. Confira a lista.')).toBeVisible()
+    await expect(page.getByText('Academia arquivada. Reative para vincular.')).toBeVisible()
+    expect((await perfil('gil')).ids).toEqual([])
+    await atualizarCampos(`academias/${bairro}`, { arquivada: false })
+  })
+
   await test.step('desvincular a principal mantém a outra', async () => {
     await abrirAcademias()
     await page.getByRole('listitem', { name: 'Smart · Bairro' }).getByRole('button', { name: 'Desvincular' }).click()

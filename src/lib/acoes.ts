@@ -1128,9 +1128,13 @@ export function aplicarAcademiaNoMeso(mesoId: string, alunoId: string, academiaI
 }
 
 // Vínculos do aluno (#530). Vincular soma a nova e a principal que está no servidor (cadastro antigo não a tem na lista).
+// A academia entra na mesma transação: arquivada em outro aparelho (ou inexistente) não ganha vínculo novo.
+export const ACADEMIA_INDISPONIVEL = 'academia-indisponivel'
 export function vincularAcademia(uid: string, id: string) {
   const ref = doc(db, 'usuarios', uid)
   return runTransaction(db, async (tx) => {
+    const academia = await tx.get(doc(db, 'academias', id))
+    if (!academia.exists() || academia.data().arquivada === true) throw new Error(ACADEMIA_INDISPONIVEL)
     const principal = (await tx.get(ref)).data()?.academiaId as string | undefined
     tx.update(ref, { academiaIds: arrayUnion(...[principal, id].filter((x): x is string => !!x)) })
   })

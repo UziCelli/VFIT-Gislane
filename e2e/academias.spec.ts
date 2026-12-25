@@ -178,6 +178,28 @@ test('academias: legado vira principal, vincula 2ª filial, filtra, arquiva e ca
     await expect.poll(async () => ((await listarDocs('usuarios')) as Doc[]).find((d) => d.fields.nome.stringValue === 'Caio Novo')?.fields.academiaId?.stringValue ?? null).toMatch(/^a-/)
   })
 
+  await test.step('pela academia: vincula aluno existente sem tocar a principal nem os treinos', async () => {
+    const nomeDe = async (nome: string) => ((await listarDocs('usuarios')) as Doc[]).find((d) => d.fields.nome.stringValue === nome)!.name.split('/').pop()!
+    const caio = await nomeDe('Caio Novo')
+    const antes = await perfil(caio)
+    const mesoAntes = JSON.stringify(await lerDoc(`mesos/${mesoId}`))
+    await page.goto('/#/alunos')
+    await page.reload()
+    await page.getByRole('button', { name: 'Gerenciar' }).click()
+    await page.getByRole('button', { name: 'Academias', exact: true }).click()
+    await page.getByRole('listitem', { name: 'Smart · Bairro' }).getByRole('button', { name: 'Vincular alunos' }).click()
+    await expect(page.getByRole('checkbox', { name: ALUNO.nome })).toHaveCount(0) // já vinculada
+    await page.getByLabel('Buscar aluno').fill('caio')
+    await page.getByRole('checkbox', { name: 'Caio Novo' }).check()
+    await page.getByRole('button', { name: 'Vincular (1)' }).click()
+    await expect(page.getByText('1 aluno vinculado.')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('checkbox', { name: 'Caio Novo' })).toHaveCount(0)
+    const depois = await perfil(caio)
+    expect(depois.principal).toBe(antes.principal)
+    expect(depois.ids).toHaveLength(2)
+    expect(JSON.stringify(await lerDoc(`mesos/${mesoId}`))).toBe(mesoAntes)
+  })
+
   await test.step('desvincular a principal mantém a outra', async () => {
     await abrirAcademias()
     await page.getByRole('listitem', { name: 'Smart · Bairro' }).getByRole('button', { name: 'Desvincular' }).click()

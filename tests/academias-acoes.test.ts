@@ -10,7 +10,7 @@ vi.mock('../src/lib/firebase', () => ({ get db() { return atual.db }, auth: { cu
 
 import { mesoPadrao } from '../src/features/coach/meso/mesoPadrao'
 import { protegerPassado } from '../src/features/coach/meso/protegerPassado'
-import { ACADEMIA_MUDOU, aplicarAcademiaNoMeso, arquivarAcademia, definirAcademiaPrincipal, desvincularAcademia, gravarAcademia, vincularAcademia } from '../src/lib/acoes'
+import { ACADEMIA_INDISPONIVEL, ACADEMIA_MUDOU, aplicarAcademiaNoMeso, arquivarAcademia, definirAcademiaPrincipal, desvincularAcademia, gravarAcademia, vincularAcademia } from '../src/lib/acoes'
 import { planoDeMaquinas } from '../src/lib/academias'
 import { docParaMeso, mesoParaDoc, registroId, type RegistroDoc } from '../src/lib/conversores'
 import type { Maquina } from '../src/lib/maquinas'
@@ -28,6 +28,7 @@ beforeEach(async () => {
     const db = c.firestore() as unknown as Firestore
     await setDoc(doc(db, 'usuarios', 'coach'), { papel: 'coach', nome: 'Coach', email: 'c@x.com', status: 'ativo' })
     await setDoc(doc(db, 'usuarios', 'ana'), { papel: 'aluno', nome: 'Ana', email: 'a@x.com', status: 'ativo', academiaId: 'a-um' }) // cadastro antigo
+    for (const id of ['a-um', 'a-dois', 'a-tres']) await setDoc(doc(db, 'academias', id), { nome: id })
   })
   coach = env.authenticatedContext('coach', { firebase: { sign_in_provider: 'password', sign_in_second_factor: 'totp' } } as never).firestore() as unknown as Firestore
   atual.db = coach
@@ -69,6 +70,29 @@ describe('vínculos de academia', () => {
   it('academia recusada pelo servidor rejeita e não deixa documento', async () => {
     await expect(gravarAcademia('a-nova', { nome: '' })).rejects.toMatchObject({ code: 'permission-denied' })
     expect((await assertSucceeds(getDoc(doc(coach, 'academias', 'a-nova')))).exists()).toBe(false)
+  })
+})
+
+describe('vincular aluno pela tela da academia', () => {
+  const ana = async () => (await getDoc(doc(coach, 'usuarios', 'ana'))).data()!
+  const semearAcademia = (id: string, extra: object = {}) =>
+    env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore() as unknown as Firestore, 'academias', id), { nome: id, ...extra }))
+
+  it('repetido e simultâneo: soma sem duplicar, sem trocar a principal', async () => {
+    await Promise.all([semearAcademia('a-tres'), semearAcademia('a-quatro')])
+    await Promise.all([vincularAcademia('ana', 'a-tres'), vincularAcademia('ana', 'a-quatro'), vincularAcademia('ana', 'a-tres')])
+    await vincularAcademia('ana', 'a-tres')
+    const d = await ana()
+    expect(d.academiaId).toBe('a-um')
+    expect([...d.academiaIds].sort()).toEqual(['a-quatro', 'a-tres', 'a-um'])
+  })
+
+  it('academia arquivada em outro aparelho ou inexistente: recusa sem mudar o perfil', async () => {
+    await semearAcademia('a-velha', { arquivada: true })
+    const antes = await ana()
+    await expect(vincularAcademia('ana', 'a-velha')).rejects.toThrow(ACADEMIA_INDISPONIVEL)
+    await expect(vincularAcademia('ana', 'a-nada')).rejects.toThrow(ACADEMIA_INDISPONIVEL)
+    expect(await ana()).toEqual(antes)
   })
 })
 

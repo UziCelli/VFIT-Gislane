@@ -2,7 +2,7 @@
 // origensReposicao/{alunoId}_{instante da origem} = { alunoId, desmarcacaoId } vai junto
 // (as regras só passam a exigi-la na fase 2: docs/plano-reposicao-rollout.md).
 // Recebe o Firestore para o teste usar o emulador com as regras de verdade.
-import { doc, getDocFromServer, runTransaction, serverTimestamp, Timestamp, type Firestore } from 'firebase/firestore'
+import { doc, runTransaction, serverTimestamp, Timestamp, type Firestore } from 'firebase/firestore'
 
 export const idOrigem = (alunoId: string, origemEm: number) => `${alunoId}_${origemEm}`
 
@@ -11,7 +11,13 @@ export class OrigemReposta extends Error {
   constructor(public em: number) { super('origem-reposta') }
 }
 
-const ms = (v: unknown) => (v as Timestamp).toMillis()
+const ms = (v: unknown) => v instanceof Timestamp ? v.toMillis() : undefined
+
+type Origem = { alunoId: string; origemEm: number }
+const creditoDaOrigem = (d: Record<string, unknown> | undefined, p: Origem) =>
+  d?.alunoId === p.alunoId && d.tipo === 'repoe' && ms(d.em) === p.origemEm
+const destinoDoAluno = (r: Record<string, unknown> | undefined, p: Origem) =>
+  r?.alunoId === p.alunoId ? ms(r.em) : undefined
 
 // Coach: repõe a aula de `origemEm` em `novoEm`, numa transação (só com o servidor: offline falha sem gravar nada).
 // `ids`: ids de desmarcação candidatos, em ordem (o primeiro livre, ou o que já é crédito desta mesma aula).
@@ -25,18 +31,33 @@ export function reporNaOrigem(db: Firestore, p: { alunoId: string; origemEm: num
       return { id, ja: true }
     }
     const g = await t.get(trava)
-    if (g.exists()) {
-      const r = await jaEm(g.data().desmarcacaoId)
-      if (r.exists()) return repetido(ms(r.data().em), r.id)
+    if (g.exists() && g.data().alunoId === p.alunoId && typeof g.data().desmarcacaoId === 'string') {
+      const id = g.data().desmarcacaoId as string
+      const d = await t.get(doc(db, 'desmarcacoes', id))
+      if (creditoDaOrigem(d.data(), p)) {
+        const r = await jaEm(id)
+        if (r.exists()) {
+          const em = destinoDoAluno(r.data(), p)
+          if (em === undefined) throw new Error('reposicao-inconsistente')
+          return repetido(em, id)
+        }
+        // O crédito original ainda vale depois de cancelar o destino, mesmo se a tela viu um n livre diferente.
+        t.set(doc(db, 'reposicoes', id), { alunoId: p.alunoId, em: Timestamp.fromMillis(p.novoEm), criadaEm: serverTimestamp() })
+        return { id, ja: false }
+      }
     }
     for (const id of p.ids) {
       const desm = doc(db, 'desmarcacoes', id)
       const d = await t.get(desm)
-      if (d.exists() && !(d.data().alunoId === p.alunoId && d.data().tipo === 'repoe' && ms(d.data().em) === p.origemEm)) continue // id de outra marcação
-      if (d.exists()) {
-        const r = await jaEm(id) // reposição anterior à trava
-        if (r.exists()) return repetido(ms(r.data().em), id)
-      } else t.set(desm, { alunoId: p.alunoId, em: Timestamp.fromMillis(p.origemEm), tipo: 'repoe', criadaEm: serverTimestamp() })
+      if (d.exists() && !creditoDaOrigem(d.data(), p)) continue // id de outra marcação
+      const r = await jaEm(id)
+      if (r.exists()) {
+        if (!d.exists()) throw new Error('reposicao-inconsistente')
+        const em = destinoDoAluno(r.data(), p)
+        if (em === undefined) throw new Error('reposicao-inconsistente')
+        return repetido(em, id) // reposição anterior à trava
+      }
+      if (!d.exists()) t.set(desm, { alunoId: p.alunoId, em: Timestamp.fromMillis(p.origemEm), tipo: 'repoe', criadaEm: serverTimestamp() })
       t.set(doc(db, 'reposicoes', id), { alunoId: p.alunoId, em: Timestamp.fromMillis(p.novoEm), criadaEm: serverTimestamp() })
       t.set(trava, { alunoId: p.alunoId, desmarcacaoId: id })
       return { id, ja: false }
@@ -56,7 +77,13 @@ export async function reporCredito(db: Firestore, p: { alunoId: string; desmarca
       t.set(doc(db, 'origensReposicao', idOrigem(p.alunoId, p.origemEm)), { alunoId: p.alunoId, desmarcacaoId: p.desmarcacaoId })
     })
   } catch (e) {
-    const r = await getDocFromServer(repo).catch(() => null)
-    if (!r?.exists() || ms(r.data().em) !== p.novoEm) throw e
+    // O n pode ter sido reaproveitado para outra aula. A confirmação é uma leitura consistente do servidor
+    // (sem cache) da desmarcação e do destino, com a identidade completa. Sem as duas provas, falha.
+    const confirmado = await runTransaction(db, async (t) => {
+      const d = await t.get(doc(db, 'desmarcacoes', p.desmarcacaoId))
+      const r = await t.get(repo)
+      return creditoDaOrigem(d.data(), p) && destinoDoAluno(r.data(), p) === p.novoEm
+    }).catch(() => false)
+    if (!confirmado) throw e
   }
 }

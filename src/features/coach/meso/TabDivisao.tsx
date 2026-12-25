@@ -14,6 +14,7 @@ import { doisLados, doisLadosPadrao } from '../../../lib/lados'
 import { comProgressaoIsometrica, agruparTrocas, aplicarAdicao, confirmarSemMetodos, aplicarTroca, copiarTreino, grupoTemCarga, moverEditado, moverExercicio, posicoesDoGrupo, removerExercicio, removerGrupo, semanasComHistorico, trocarExercicio, type GrupoTroca } from './util'
 import { IcSubir } from '../../../icones'
 import type { contextoDoMeso } from './protegerPassado'
+import { emNivelDoPino } from '../../../lib/unidade'
 
 type Contexto = ReturnType<typeof contextoDoMeso>
 type Protegido = (semana: number, treino: number) => boolean
@@ -331,7 +332,8 @@ export default function TabDivisao({
                 )}
                 {slot && <PilulasExercicio nome={slot.nome} resumo={slot.resumo} className="basis-full pl-[3.5rem]" />}
                 {slot && <SeletorMaquina nome={slot.nome} atual={slot.maquina} maquinas={maquinas} academiaId={academiaId} mudar={(m) => mudarMaquina(t, p, m)} className="basis-full pl-[3.5rem]" />}
-                {slot && (
+                {slot && !emNivelDoPino(slot) && (
+                  // Máquina de nível anda de 1 em 1 nível (#528): não há passo em kg para escolher.
                   // Linha própria: o select ocupa o que sobra e corta o texto longo, sem empurrar nada para fora da tela.
                   <label className="flex min-h-11 min-w-0 basis-full items-center gap-2 pl-[3.5rem] text-xs text-slate-400">
                     <span className="shrink-0">Setas ▲▼</span>

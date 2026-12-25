@@ -1,42 +1,37 @@
-# Reposição única por aula: rollout em duas fases (#498)
+# Proteção de reposições por aula e transição (#498)
 
-Estado: **fase 1 na PR, não publicada. Fase 2 desligada e sem aprovação.**
+Estado: **fase 1 em rascunho, não publicada. Fase 2 desligada, incompleta e sem aprovação.** Não há garantia global de unicidade nem autorização de migração.
 
 ## O que cada fase garante
-| | Fase 1 | Fase 2 |
+| | Fase 1 (candidata) | Fase 2 (desenho futuro) |
 |---|---|---|
-| Telas novas não repõem a mesma aula duas vezes | sim | sim |
-| App antigo marca reposição | sim (sem trava) | não: recusado, o crédito fica |
-| Mesma aula nunca duas vezes | **não** | só para gravações novas; legado depende da conferência |
-| Duas aulas diferentes no mesmo horário | **não** | **não** |
+| Origem com trava viva não ganha outro crédito/destino por outro n | sim, inclusive de tela antiga | sim, após conferir todas as rotas |
+| App antigo cria reposição sem trava em origem ainda não protegida | sim | não, após barreira compatível e autorizada |
+| Mesma aula nunca duas vezes | **não**: legado e origem sem trava | só depois de barrar escritas antigas, reconciliar e provar as invariantes |
+| Duas aulas diferentes no mesmo horário | **não** | **não** (escopo separado) |
 
 ## Fase 1 (esta PR)
-Hosting e regras juntos. Telas novas gravam a trava `origensReposicao`; as regras ainda não a exigem.
-Antes de gravar, a tela confere a versão publicada e pede para recarregar se estiver velha (sem resposta em 3 s, segue). Isso só existe em telas desta versão em diante.
+Hosting e regras juntos, apenas depois dos gates de revisão e integração. Telas novas gravam a trava `origensReposicao`; a regra recusa outro crédito ou reposição por n diferente se a origem já tiver uma trava viva. Uma trava é viva só quando a desmarcação ainda é `repoe` da mesma origem/aluno e existe uma reposição do mesmo aluno. Um n reaproveitado em outra aula não mantém a trava viva anterior. Repetir a requisição só confirma o destino se o servidor verificar a identidade da origem, do crédito e do aluno; tomar a mesma decisão em outra aula não é replay.
 
-## Conferência do legado (antes da fase 2; precisa de autorização própria)
-1. `reconciliarReposicoes` (`src/lib/reconciliarReposicoes.ts`) só relata: `criar` (trava que falta), `duplicadas` (mesma aula, 2+ reposições), `semDesmarcacao`.
-2. Registro auditável: guardar o relatório (ids, data, quem rodou) e a contagem de `desmarcacoes` e `reposicoes` antes e depois.
-3. A única escrita permitida é criar trava. Não apagar nem alterar desmarcação ou reposição. Duplicada: o coach decide uma a uma, pelo app.
-4. Não há script que leia ou grave dados reais; fazer um é outra tarefa.
+Cancelar só o destino devolve o crédito. Para desfazer a desmarcação ou convertê-la em falta/cancelada, a reposição ligada precisa estar ausente após a operação; se a tela não viu uma reposição concorrente, a regra recusa a ação e nada parcial é salvo. A exclusão do aluno retira reposições antes de desmarcações e travas, com lotes menores nas três coleções para respeitar o orçamento de leituras das regras. Não altera contratos nem cotas: oito aulas = sete originais + uma reposição.
 
-## Portão para ligar a fase 2 (todos)
-- Pelo menos 14 dias da fase 1.
-- Nenhuma reposição sem trava criada nos últimos 7 dias (sinal de app antigo ainda em uso).
-- Coach confirmou a versão nos próprios aparelhos (Conta → Sobre o app).
-- Conferência feita, `criar` vazio, `duplicadas` decididas.
-- O dono aceitou que app antigo seja recusado.
+Antes de gravar, a tela confere a versão publicada e pede recarga se estiver velha (sem resposta em 3 s, segue). Isso só existe em telas desta versão em diante. Um legado sem trava ou crédito duplicado por ids diferentes continua possível na fase 1. Não esconda duplicatas nem some créditos contraditórios por inferência.
 
-Ligar: descomentar a linha `//FASE2` em `firestore.rules`. Teste: `tests/rollout.test.ts` roda as duas fases.
+## Transição a desenhar antes de publicar uma garantia integral (autorização própria)
+1. Identificar **todas** as escritas de crédito e reposição (incluindo cliente antigo, coach/aluno, troca de tipo, exclusão e reconciliação) e exigir proteção canônica por origem para ambas, mantendo o n mensal como cota. A linha comentada `//FASE2` em `firestore.rules` é só uma demonstração parcial: protege novas reposições, não a criação duplicada de crédito nem todo o legado. Não descomentar isoladamente.
+2. Planejar uma barreira compatível e explícita às rotas antigas. Testar que crédito existente fica intacto se a versão for recusada, com mensagem de recarga/recusa clara. Não inventar garantias a partir do fail-open na consulta de versão.
+3. Depois de barrar a fonte de novas inconsistências, reconciliar o legado com autorização específica. `reconciliarReposicoes` (`src/lib/reconciliarReposicoes.ts`) só relata `criar` (trava que falta), `duplicadas` (mesma aula, 2+ reposições), `semDesmarcacao`. A inspeção precisa também abranger créditos duplicados/sem reposição e travas obsoletas ou inválidas. Registrar contagem de créditos e reposições antes/depois, data, responsáveis e decisão por origem sem expor dados pessoais.
+4. Não apagar nem transformar dados históricos por heurística. O coach resolve conflitos explicitamente em fluxo autorizado; o relatório sozinho não altera nada. Só propor preenchimento de índices/travas após prova de identidade e revalidação concorrente. Nenhum script de dados reais nesta PR.
+5. Revalidar após a barreira e a reconciliação, inclusive tentativas antigas simultâneas, cliente novo/antigo, coach/aluno, replay, cancelamento/reuso de n, falha intermediária, crédito existente, migração permitida e 8=8. Ausência de duplicatas observadas, 14 dias de teste ou 7 dias sem criação antiga são sinais, não provas. Revisão independente, CI e aceite de transição obrigatórios; não ligar fase 2 só porque passou prazo.
 
 ## Parar (não avançar, ou voltar uma fase)
-- Contagem de desmarcações ou reposições diminuiu sem ação do coach.
-- Aula com 2 reposições criada depois da fase 1.
+- Qualquer contagem de desmarcações ou reposições diminuir sem ação do coach.
+- Duplicação de origem, destino confirmado sem crédito correspondente ou crédito inesperadamente negado.
 - Erros `reposicao`/`agenda` com `permission-denied` após publicar.
 
 ## Reverter
-- Fase 2 → 1: comentar de novo a linha `//FASE2` e publicar. Nada a migrar.
-- Fase 1 → antes: reverter só o app. **Manter o bloco `match /origensReposicao` nas regras**: sem ele, telas novas ainda abertas passam a falhar. Travas que sobram não atrapalham.
+- Fase 2 → 1: só com plano de reversão aprovado, sem manter promessa global após reabrir escritas antigas.
+- Fase 1 → antes: reverter só o app, preservando compatibilidade de telas que ainda tenham a trava. Não apagar travas. A reversão das regras exige testar todas as versões e reconciliar as operações pendentes.
 
 ## Lacuna: mesmo horário (portão separado, sem código)
 O conflito de horário é conferido só na tela. Uma trava por instante não cobre aulas que se sobrepõem, horário fixo, remarcação nem avaliação, e criaria um segundo índice da agenda.

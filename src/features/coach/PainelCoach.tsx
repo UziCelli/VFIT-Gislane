@@ -2,6 +2,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react'
 import { collection, query, where } from 'firebase/firestore'
 import { AnimatePresence } from 'motion/react'
 import Logo from '@marca/Logo'
+import { LogoFestivo } from '../festivo/Festivo'
 import OnboardingReport, { onboardingBetaNaoVisto } from '../report/OnboardingReport'
 import ReportBeta from '../report/ReportBeta'
 import { aoPedirOnboardingBeta } from '../../lib/reports'
@@ -109,7 +110,9 @@ function Menu({ rota, propostas }: { rota: string; propostas: number }) {
     <>
       <aside className="vidro-escuro sticky top-0 hidden self-start h-dvh w-64 shrink-0 flex-col p-5 lg:flex">
         <a href="#/" className="mb-8 text-white" aria-label={marca.nome}>
-          <Logo className="h-5" />
+          <LogoFestivo>
+            <Logo className="h-5" />
+          </LogoFestivo>
         </a>
         <nav aria-label="Menu lateral" className="flex-1 space-y-1">
           {itens.map(({ id, rotulo, href, Icone, selo }) => (
@@ -211,7 +214,9 @@ export default function Coach({ uid, email, nome }: { uid: string; email: string
         <header hidden={presencial} className="pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-topo lg:hidden">
           <div className="mx-auto flex max-w-6xl items-center justify-between px-4 pb-3">
             <a href="#/" className="inline-block text-white" aria-label={marca.nome}>
-              <Logo className="h-5" />
+              <LogoFestivo>
+                <Logo className="h-5" />
+              </LogoFestivo>
             </a>
             <BotaoSair />
           </div>

@@ -8,13 +8,88 @@ import type { Atualizacao } from '../lib/atualizacoes'
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
     id: 'reposicao-unica', // #498: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-25',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Confirmar reposição',
+        texto: 'A tela nova só confirma depois de salvar, com internet. Dá para repor também uma aula de dia passado. Versões antigas ainda podem gerar duplicações.',
+        onde: 'Agenda → toque na aula → Repor aula.',
+      },
+    ],
+  },
+  {
+    id: 'alertas-passado', // #527/#533 (A1, só Alertas): VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-25',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Alertas não mexem no que já passou',
+        texto: 'Aplicar a sugestão de tempo não muda semanas passadas nem treinos iniciados. Precisa de internet; se o treino tiver mudado, nada é gravado e a tela explica.',
+        onde: 'Alertas → Treinos acima do tempo → Ver sugestão → Aplicar.',
+      },
+    ],
+  },
+  {
+    id: 'festas-2026', // #559 (recorte): VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-24',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Clima de fim de ano',
+        texto: 'No Natal (24 e 25/12), gorro no logo e mensagem no Início. No Ano Novo (31/12 e 1/1), mensagem com brilhos. Depois, tudo volta ao normal.',
+        onde: 'Início.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Boas festas no app',
+        texto: 'No Natal e no Ano Novo, o Início mostra uma mensagem de boas festas.',
+      },
+    ],
+  },
+  {
+    id: 'unidades-carga', // #528: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-24',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Carga: nível, lb e limite da máquina',
+        texto: 'Nível fora da escala não é salvo. O número cinza, o recorde e o fim do treino falam em nível. A calculadora respeita o máximo da máquina e a sugestão aparece em lb.',
+        onde: 'Alunos → abra o aluno → semana do treino, presencial ou Evolução.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Máquina de nível sem confusão',
+        texto: 'O número cinza não muda mais o seu nível, e o recorde aparece em nível. Nível que não existe na máquina não é salvo.',
+      },
+    ],
+  },
+  {
+    id: 'academias-vinculos', // #530: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-23',
     notas: [
       {
         publico: ['coach'],
-        titulo: 'Repor aula sem duplicar',
-        texto: 'O app agora evita repor a mesma aula duas vezes e só confirma a reposição depois de salvar, com internet. Dá para registrar também um dia que já passou.',
-        onde: 'Agenda → toque na aula → Repor aula.',
+        titulo: 'Várias academias por aluno',
+        texto: 'Vincule mais de uma academia e escolha a principal, se quiser. Crie filiais também no cadastro do aluno, filtre alunos por academia e arquive as que não usa. Aplicar a principal às máquinas não muda semanas passadas nem treinos iniciados. Precisa de internet para criar academia e trocar a principal.',
+        onde: 'Alunos → engrenagem do aluno → Academias. Lista: Alunos → Gerenciar → Academias.',
+      },
+    ],
+  },
+  {
+    id: 'setas-niveis', // #528: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-23',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Máquina de nível: setas e dica em nível',
+        texto: 'Em máquina de nível, as setas andam de 1 em 1 e param no último nível. A dica e o leitor de tela falam em nível, não em kg.',
+        onde: 'Alunos → abra o aluno → semana do treino → campo de carga.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Setas em máquina de nível',
+        texto: 'Em máquina de nível, as setas andam um nível por vez e param no último.',
       },
     ],
   },

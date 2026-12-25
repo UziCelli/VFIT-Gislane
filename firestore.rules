@@ -100,6 +100,12 @@ service cloud.firestore {
       return v is string && v.matches('a-[a-z0-9-]{1,78}');
     }
 
+    // Academias vinculadas ao aluno (#530): lista de ids (≤ 20), inclusive a principal. join() recusa item que não é texto.
+    function academiaIdsValidos(v) {
+      return v is list && v.size() <= 20
+        && (v.size() == 0 || v.join(',').matches('a-[a-z0-9-]{1,78}(,a-[a-z0-9-]{1,78})*'));
+    }
+
     // Pacote de aulas no perfil (fase 5a): pacoteDesde = instante a partir do qual as aulas contam; pacoteFeitas = aulas já
     // consumidas antes dele (inteiro 0..200). Só o coach grava (o update do aluno é hasOnly).
     function pacoteDesdeValido(v) {
@@ -129,6 +135,7 @@ service cloud.firestore {
         && (!('mensalidade' in request.resource.data) || mensalidadeValida(request.resource.data.mensalidade))
         && (!('planoId' in request.resource.data) || planoIdValido(request.resource.data.planoId))
         && (!('academiaId' in request.resource.data) || academiaIdValido(request.resource.data.academiaId))
+        && (!('academiaIds' in request.resource.data) || academiaIdsValidos(request.resource.data.academiaIds))
         && (!('pacoteDesde' in request.resource.data) || pacoteDesdeValido(request.resource.data.pacoteDesde))
         && (!('pacoteFeitas' in request.resource.data) || pacoteFeitasValido(request.resource.data.pacoteFeitas))
         && (!('nascimento' in request.resource.data) || nascimentoValido(request.resource.data.nascimento))
@@ -837,8 +844,8 @@ service cloud.firestore {
     // usam 50..99, para não gastar as vagas do aluno, que só passa com n <= reposicoesMes).
     // reposicoes/{mesmo id}: a aula de reposição de UMA desmarcação `repoe` (o id amarra: uma reposição por desmarcação).
     // Fora da regra (só no app): a mesma aula não ser desmarcada duas vezes (o id não leva a data da aula), a reposição não cair em
-    // aula/avaliação do aluno nem na janela de 4 semanas, o saldo, apagar a reposição antes de o coach trocar a desmarcação para
-    // `cancelada`/`falta`, e a aula remarcada/reposição não ser desmarcada; sem controle de vagas.
+    // aula/avaliação do aluno nem na janela de 4 semanas, o saldo e a aula remarcada/reposição não ser desmarcada; sem controle
+    // de vagas. A desmarcação que deixa de ser crédito não pode conservar uma reposição ligada.
     function desmarcacaoBasica(d, id) {
       let prefixo = d.alunoId + '_' + mesSP(d.em) + '_';
       let n = int(id[prefixo.size():id.size()]);
@@ -849,6 +856,7 @@ service cloud.firestore {
         && d.tipo in ['repoe', 'cancelada', 'falta']
         && id.size() > prefixo.size() && id[0:prefixo.size()] == prefixo
         && n >= 1 && n <= 99 && id == prefixo + string(n)
+        && (d.tipo != 'repoe' || semOutraTravaViva(id, d.alunoId + '_' + string(d.em.toMillis())))
         && d.criadaEm == request.time;
     }
     function desmarcacaoDoAluno(d, id) {
@@ -869,8 +877,11 @@ service cloud.firestore {
         || (signedIn() && desmarcacaoDoAluno(request.resource.data, id));
       // O coach só troca o tipo (campos fechados e id intactos); o aluno não altera.
       allow update: if isCoach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tipo'])
-        && request.resource.data.tipo in ['repoe', 'cancelada', 'falta'];
-      allow delete: if isCoach()
+        && request.resource.data.tipo in ['repoe', 'cancelada', 'falta']
+        && (request.resource.data.tipo == 'repoe'
+            ? semOutraTravaViva(id, resource.data.alunoId + '_' + string(resource.data.em.toMillis()))
+            : !existsAfter(/databases/$(database)/documents/reposicoes/$(id)));
+      allow delete: if (isCoach() && !existsAfter(/databases/$(database)/documents/reposicoes/$(id)))
         || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.tipo == 'repoe'
             && resource.data.em > request.time + duration.value(24, 'h')
             && !exists(/databases/$(database)/documents/reposicoes/$(id)));
@@ -884,6 +895,8 @@ service cloud.firestore {
         && d.em is timestamp && d.em.seconds() == 0 && d.em.nanos() == 0
         && existsAfter(/databases/$(database)/documents/desmarcacoes/$(id))
         && desm.tipo == 'repoe' && desm.alunoId == d.alunoId
+        // Enquanto a trava de uma origem está viva, nem uma tela antiga pode criar outra reposição para ela.
+        && semOutraTravaViva(id, d.alunoId + '_' + string(desm.em.toMillis()))
         // FASE 2 (docs/plano-reposicao-rollout.md), desligada: descomentar passa a exigir a trava e recusa o app antigo.
         //FASE2 && getAfter(/databases/$(database)/documents/origensReposicao/$(d.alunoId + '_' + string(desm.em.toMillis()))).data.desmarcacaoId == id
         && d.criadaEm == request.time;
@@ -907,15 +920,25 @@ service cloud.firestore {
         || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.em > request.time + duration.value(24, 'h'));
     }
 
-    // origensReposicao/{alunoId}_{ms da aula de origem} = { alunoId, desmarcacaoId }: trava por aula (o id da desmarcação leva
-    // um n, não a aula). Só nasce junto de uma reposição e só muda de dono quando a anterior não tem mais reposição.
-    // Fase 1: vale entre telas que gravam a trava; o app antigo ainda cria reposição sem ela.
+    // origensReposicao/{alunoId}_{ms da aula de origem} = { alunoId, desmarcacaoId }. Um n pode ser reutilizado para outra
+    // aula: só existe trava viva quando desmarcação e reposição ainda correspondem à identidade completa da origem.
+    // Fase 1: protege origens com trava viva; o app antigo ainda cria reposição sem trava em origens não protegidas.
+    function travaViva(d, id) {
+      let desm = /databases/$(database)/documents/desmarcacoes/$(d.desmarcacaoId);
+      let repo = /databases/$(database)/documents/reposicoes/$(d.desmarcacaoId);
+      return existsAfter(desm) && existsAfter(repo)
+        && getAfter(desm).data.alunoId == d.alunoId && getAfter(desm).data.tipo == 'repoe'
+        && id == d.alunoId + '_' + string(getAfter(desm).data.em.toMillis())
+        && getAfter(repo).data.alunoId == d.alunoId;
+    }
+    function semOutraTravaViva(id, origem) {
+      let trava = /databases/$(database)/documents/origensReposicao/$(origem);
+      return !exists(trava) || get(trava).data.desmarcacaoId == id
+        || !travaViva(get(trava).data, origem);
+    }
     function travaValida(d, id) {
-      let desm = getAfter(/databases/$(database)/documents/desmarcacoes/$(d.desmarcacaoId)).data;
       return d.keys().hasOnly(['alunoId', 'desmarcacaoId']) && d.keys().hasAll(['alunoId', 'desmarcacaoId'])
-        && d.alunoId is string && d.desmarcacaoId is string
-        && existsAfter(/databases/$(database)/documents/reposicoes/$(d.desmarcacaoId))
-        && desm.alunoId == d.alunoId && id == d.alunoId + '_' + string(desm.em.toMillis());
+        && d.alunoId is string && d.desmarcacaoId is string && travaViva(d, id);
     }
     match /origensReposicao/{id} {
       allow read: if isCoach() || (signedIn() && resource.data.alunoId == request.auth.uid);
@@ -924,8 +947,8 @@ service cloud.firestore {
       allow update: if (isCoach() || (signedIn() && request.resource.data.alunoId == request.auth.uid))
         && travaValida(request.resource.data, id)
         && (request.resource.data == resource.data
-            || !existsAfter(/databases/$(database)/documents/reposicoes/$(resource.data.desmarcacaoId)));
-      allow delete: if isCoach() && !existsAfter(/databases/$(database)/documents/reposicoes/$(resource.data.desmarcacaoId));
+            || !travaViva(resource.data, id));
+      allow delete: if isCoach() && !travaViva(resource.data, id);
     }
 
     match /maquinas/{id} {
@@ -935,11 +958,13 @@ service cloud.firestore {
         && (!('ref' in resource.data) || request.resource.data.ref == resource.data.ref);
     }
 
-    // Academias do coach: academias/{id} = { nome (1..60), obs? (≤140), em }. Só o coach com 2º fator lê e grava; o aluno
-    // não lê (o treino recebe só a projeção da máquina). `maquinas.academiaId` e `usuarios.academiaId` apontam para cá.
+    // Academias do coach: academias/{id} = { nome (1..60), filial? (≤40), obs? (≤140), arquivada?, em }. Só o coach com
+    // 2º fator lê e grava; o aluno não lê (o treino recebe só a projeção da máquina). `maquinas.academiaId` e
+    // `usuarios.academiaId`/`academiaIds` apontam para cá. Arquivar não mexe em vínculos, máquinas nem histórico.
     function academiaValida(d) {
-      return d.keys().hasOnly(['nome', 'obs', 'em']) && d.keys().hasAll(['nome', 'em'])
-        && textoAte(d.nome, 1, 60) && opcionalTexto(d, 'obs', 140)
+      return d.keys().hasOnly(['nome', 'filial', 'obs', 'arquivada', 'em']) && d.keys().hasAll(['nome', 'em'])
+        && textoAte(d.nome, 1, 60) && opcionalTexto(d, 'filial', 40) && opcionalTexto(d, 'obs', 140)
+        && (!('arquivada' in d) || d.arquivada is bool)
         && d.em == request.time;
     }
     match /academias/{id} {

@@ -67,8 +67,10 @@ export default function FimTreino({
   const compTxt = comp ? `≈ ${comp.qtd} ${comp.qtd === 1 ? comp.objeto : comp.plural}` : undefined
   const temVolume = volumeKg > 0 || semEquivalencia > 0 // só série sem equivalência: "—", nunca 0 kg
   const volTxt = temVolume ? textoVolume(resumo, (kg) => `${fmt(Math.round(kg))} kg`) : null
-  const recTxt = recordes.map((r) => `${r.nome}: ${fmt(r.kg)} kg (antes ${fmt(r.antes)})`)
-  const subTxt = subiram.map((s) => `${s.nome}: ${fmt(s.antes)} → ${fmt(s.agora)} kg`)
+  // #528: máquina de nível fala em nível; em 2 lados o número é a soma deles.
+  const nivel = (m: { emNiveis?: true; somaDosLados?: true }) => m.somaDosLados ? 'nível (soma dos lados)' : 'nível'
+  const recTxt = recordes.map((r) => r.emNiveis ? `${r.nome}: ${nivel(r)} ${fmt(r.kg)} (antes ${fmt(r.antes)})` : `${r.nome}: ${fmt(r.kg)} kg (antes ${fmt(r.antes)})`)
+  const subTxt = subiram.map((s) => s.emNiveis ? `${s.nome}: ${nivel(s)} ${fmt(s.antes)} → ${fmt(s.agora)}` : `${s.nome}: ${fmt(s.antes)} → ${fmt(s.agora)} kg`)
   const [foto, setFoto] = useState<string>()
   const [previa, setPrevia] = useState<string>()
   const [erro, setErro] = useState(false)

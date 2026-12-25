@@ -1,29 +1,50 @@
-// Academias do coach (aluno treina em 1) e a associação das máquinas ao treino. Funções puras.
-// Firestore: academias/{id} = { nome (1..60), obs? (≤140), em }. Só o coach lê e grava; id 'a-' + 20 sorteados.
-// `maquinas/{id}.academiaId` e `usuarios/{uid}.academiaId` apontam para cá. `local` (texto livre) segue nos cadastros antigos.
+// Academias do coach, vínculos do aluno e a associação das máquinas ao treino. Funções puras.
+// Firestore: academias/{id} = { nome (1..60), filial? (≤40), obs? (≤140), arquivada?, em }. Só o coach lê e grava; id 'a-' + 20 sorteados.
+// Aluno (usuarios/{uid}): `academiaIds` = todas as vinculadas; `academiaId` = a principal, opcional (cadastro antigo só tem ela).
+// Só a principal aplica máquinas ao treino. `maquinas/{id}.academiaId` aponta para cá; `local` (texto livre) segue nos cadastros antigos.
 import type { Meso, Slot } from '../engine/tipos'
 import { idDoExercicio, paraSlot, sorteio, type Maquina } from './maquinas'
 
-export const LIMITES_ACADEMIA = { nome: 60, obs: 140 } as const
-export interface Academia { id: string; nome: string; obs?: string }
-export type DocAcademia = { nome: string; obs?: string }
+export const LIMITES_ACADEMIA = { nome: 60, filial: 40, obs: 140, porAluno: 20 } as const
+export interface Academia { id: string; nome: string; filial?: string; obs?: string; arquivada?: boolean }
+export type DocAcademia = Omit<Academia, 'id'>
 
 export const novoIdAcademia = () => `a-${sorteio()}`
 const chave = (s = '') => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
 const limpar = (s = '') => s.replace(/\s+/g, ' ').trim()
 
-export function validarAcademia(e: { nome: string; obs?: string }, existentes: readonly Academia[], idAtual?: string, gerar = novoIdAcademia) {
+export const rotuloAcademia = (a: Pick<Academia, 'nome' | 'filial'>) => (a.filial ? `${a.nome} · ${a.filial}` : a.nome)
+
+export function validarAcademia(e: { nome: string; filial?: string; obs?: string }, existentes: readonly Academia[], idAtual?: string, gerar = novoIdAcademia) {
   const nome = limpar(e.nome)
+  const filial = limpar(e.filial)
   const obs = limpar(e.obs).slice(0, LIMITES_ACADEMIA.obs)
   if (!nome) return { erro: 'Escreva o nome da academia.' } as const
   if (nome.length > LIMITES_ACADEMIA.nome) return { erro: `Use até ${LIMITES_ACADEMIA.nome} letras no nome.` } as const
-  const dup = existentes.find((a) => a.id !== idAtual && chave(a.nome) === chave(nome))
-  if (dup) return { erro: `Já existe: ${dup.nome}.` } as const
-  const dados: DocAcademia = { nome, ...(obs ? { obs } : {}) }
+  if (filial.length > LIMITES_ACADEMIA.filial) return { erro: `Use até ${LIMITES_ACADEMIA.filial} letras na filial.` } as const
+  const dup = existentes.find((a) => a.id !== idAtual && chave(a.nome) === chave(nome) && chave(a.filial) === chave(filial))
+  if (dup) return { erro: `Já existe: ${rotuloAcademia(dup)}${dup.arquivada ? ' (arquivada: reative)' : ''}.` } as const
+  const dados: DocAcademia = { nome, ...(filial ? { filial } : {}), ...(obs ? { obs } : {}) }
   return { id: idAtual ?? gerar(), dados } as const
 }
 
-export const deDoc = (d: DocAcademia & { id: string }): Academia => ({ id: d.id, nome: d.nome, ...(d.obs ? { obs: d.obs } : {}) })
+// Aviso enquanto o coach digita: nomes iguais ou um contido no outro (3+ letras). Não bloqueia: pode ser outra filial.
+export function possiveisDuplicatas(nome: string, existentes: readonly Academia[], idAtual?: string) {
+  const k = chave(nome)
+  if (k.length < 3) return []
+  return existentes.filter((a) => a.id !== idAtual && chave(a.nome).length >= 3 && (chave(a.nome).includes(k) || k.includes(chave(a.nome))))
+}
+
+export const deDoc = ({ id, nome, filial, obs, arquivada }: DocAcademia & { id: string }): Academia =>
+  ({ id, nome, ...(filial ? { filial } : {}), ...(obs ? { obs } : {}), ...(arquivada ? { arquivada: true } : {}) })
+
+type Vinculos = { academiaId?: string; academiaIds?: readonly string[] }
+// Principal primeiro. A principal conta como vinculada mesmo em cadastro antigo ou app desatualizado que só grava `academiaId`.
+export const vinculosAluno = (a: Vinculos): string[] => [...new Set([...(a.academiaId ? [a.academiaId] : []), ...(a.academiaIds ?? [])])]
+
+export function contarVinculos(alunos: readonly Vinculos[], id: string) {
+  return { ligados: alunos.filter((a) => vinculosAluno(a).includes(id)).length, principal: alunos.filter((a) => a.academiaId === id).length }
+}
 
 // Máquinas sem academia que têm `local` (texto antigo), agrupadas por local (sem acento/caixa). Base do botão "Criar academias a partir dos locais".
 export function locaisSemAcademia(maquinas: readonly Maquina[]): { local: string; maquinas: Maquina[] }[] {
@@ -36,12 +57,15 @@ export function locaisSemAcademia(maquinas: readonly Maquina[]): { local: string
   return [...g.values()]
 }
 
-// Plano do botão "Criar academias a partir dos locais": uma academia por local distinto (reaproveita a de mesmo nome que já existe).
+// Plano do botão "Criar academias a partir dos locais": uma academia por local distinto. Reaproveita a de mesmo rótulo
+// (ou a única de mesmo nome). Com 2+ filiais possíveis ou só arquivada, o local fica de fora: o coach revisa a máquina.
 export function academiasDosLocais(maquinas: readonly Maquina[], existentes: readonly Academia[], gerar = novoIdAcademia) {
-  return locaisSemAcademia(maquinas).map(({ local, maquinas: ms }) => {
-    const igual = existentes.find((a) => chave(a.nome) === chave(local))
-    const id = igual?.id ?? gerar()
-    return { id, ...(igual ? {} : { dados: { nome: local.slice(0, LIMITES_ACADEMIA.nome) } }), maquinas: ms.map((m) => ({ id: m.id, ref: m.ref })) }
+  return locaisSemAcademia(maquinas).flatMap(({ local, maquinas: ms }) => {
+    const porRotulo = existentes.filter((a) => chave(rotuloAcademia(a)) === chave(local))
+    const iguais = porRotulo.length ? porRotulo : existentes.filter((a) => chave(a.nome) === chave(local))
+    if (iguais.length > 1 || iguais[0]?.arquivada) return []
+    const id = iguais[0]?.id ?? gerar()
+    return [{ id, ...(iguais[0] ? {} : { dados: { nome: local.slice(0, LIMITES_ACADEMIA.nome) } }), maquinas: ms.map((m) => ({ id: m.id, ref: m.ref })) }]
   })
 }
 

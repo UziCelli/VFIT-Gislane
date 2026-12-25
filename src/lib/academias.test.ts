@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mesoPadrao } from '../features/coach/meso/mesoPadrao'
 import type { Meso } from '../engine/tipos'
-import { academiasDosLocais, juntarResumos, locaisSemAcademia, maquinaUnica, planoDeMaquinas, validarAcademia } from './academias'
+import { academiasDosLocais, contarVinculos, juntarResumos, locaisSemAcademia, maquinaUnica, planoDeMaquinas, possiveisDuplicatas, rotuloAcademia, validarAcademia, vinculosAluno } from './academias'
 import { paraSlot, validarMaquina, type EntradaMaquina, type Maquina } from './maquinas'
 
 const EXT = 'Cadeira Extensora Tradicional'
@@ -180,5 +180,40 @@ describe('academias', () => {
     expect(validarMaquina(e, [existente], 'G')).toHaveProperty('erro')
     // Sem academia, vale o local antigo.
     expect(validarMaquina({ ...e, academiaId: undefined }, [maq('y', undefined, [], { nome: 'Extensora', local: 'Centro' })], 'G')).toHaveProperty('erro')
+  })
+})
+
+describe('vínculos e filiais (#530)', () => {
+  it('cadastro antigo (só academiaId) vale como vínculo e principal; sem repetir', () => {
+    expect(vinculosAluno({ academiaId: A })).toEqual([A])
+    expect(vinculosAluno({ academiaId: A, academiaIds: [B, A, B] })).toEqual([A, B])
+    expect(vinculosAluno({ academiaIds: [B] })).toEqual([B]) // vinculada sem principal
+    expect(vinculosAluno({})).toEqual([])
+  })
+
+  it('contarVinculos: alunos ligados e quantos a têm como principal', () => {
+    const alunos = [{ academiaId: A }, { academiaIds: [A, B], academiaId: B }, {}]
+    expect(contarVinculos(alunos, A)).toEqual({ ligados: 2, principal: 1 })
+  })
+
+  it('filial distingue a unidade; mesmo nome e filial é duplicata (inclusive arquivada)', () => {
+    const ex = [{ id: 'a-1', nome: 'Smart', filial: 'Centro' }, { id: 'a-2', nome: 'Velha', arquivada: true }]
+    expect(validarAcademia({ nome: 'Smart', filial: 'Bairro' }, ex, undefined, () => 'a-n')).toEqual({ id: 'a-n', dados: { nome: 'Smart', filial: 'Bairro' } })
+    expect(validarAcademia({ nome: 'smart', filial: ' CENTRO ' }, ex)).toHaveProperty('erro', 'Já existe: Smart · Centro.')
+    expect(validarAcademia({ nome: 'Velha' }, ex)).toHaveProperty('erro', 'Já existe: Velha (arquivada: reative).')
+    expect(validarAcademia({ nome: 'Smart', filial: 'x'.repeat(41) }, ex)).toHaveProperty('erro')
+  })
+
+  it('possiveisDuplicatas: mesmo nome, ou um contido no outro; ignora a própria', () => {
+    const ex = [{ id: 'a-1', nome: 'Smart Fit', filial: 'Centro' }, { id: 'a-2', nome: 'Outra' }]
+    expect(possiveisDuplicatas('smart', ex).map(rotuloAcademia)).toEqual(['Smart Fit · Centro'])
+    expect(possiveisDuplicatas('Smart Fit', ex, 'a-1')).toEqual([])
+    expect(possiveisDuplicatas('sm', ex)).toEqual([]) // curto demais para sugerir
+  })
+
+  it('locais antigos: não adivinha entre duas filiais de mesmo nome nem usa arquivada', () => {
+    const l = [maq('1', undefined, [], { local: 'Smart' }), maq('2', undefined, [], { local: 'Velha' }), maq('3', undefined, [], { local: 'Smart · Centro' })]
+    const ex = [{ id: 'a-c', nome: 'Smart', filial: 'Centro' }, { id: 'a-b', nome: 'Smart', filial: 'Bairro' }, { id: 'a-v', nome: 'Velha', arquivada: true }]
+    expect(academiasDosLocais(l, ex).map((g) => [g.id, g.maquinas.map((m) => m.id)])).toEqual([['a-c', ['3']]])
   })
 })

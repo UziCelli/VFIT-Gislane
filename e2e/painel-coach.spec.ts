@@ -216,7 +216,8 @@ test('ficha: atalhos à vista, ação principal pela modalidade e exclusão reco
   const ctx = await browser.newContext({ viewport: { width: 320, height: 700 }, hasTouch: true, isMobile: true })
   const page = await ctx.newPage()
   await entrar(page)
-  const destaque = async (nome: string) => (await page.getByRole('button', { name: nome, exact: true }).first().getAttribute('class')) ?? ''
+  // O destaque depende dos planos, que chegam depois do cartão: as asserções abaixo repetem até a tela assentar.
+  const botao = (nome: string) => page.getByRole('button', { name: nome, exact: true }).first()
   await page.goto('/#/aluno/ana-mensal')
   await expect(page.getByRole('button', { name: 'Histórico', exact: true })).toBeVisible()
   await expect(page.getByText('CICLO ATUAL', { exact: true })).toBeVisible() // #510: ciclo atual em destaque, com a semana
@@ -225,8 +226,8 @@ test('ficha: atalhos à vista, ação principal pela modalidade e exclusão reco
   await expect(page.getByRole('button', { name: 'Evolução', exact: true })).toHaveCount(0) // saiu do topo: está no cartão
   await expect(page.getByRole('button', { name: 'Ver e editar a semana' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Excluir' })).toHaveCount(0)
-  expect(await destaque('Treino presencial')).toContain('bg-amber-400') // presencial: Treino presencial em destaque
-  expect(await destaque('Editar treino')).not.toMatch(/bg-amber-400|bg-marca-500/) // e o editor fica neutro
+  await expect(botao('Treino presencial')).toHaveClass(/bg-amber-400/) // presencial: Treino presencial em destaque
+  await expect(botao('Editar treino')).not.toHaveClass(/bg-amber-400|bg-marca-500/) // e o editor fica neutro
   await print(page, 'ficha-presencial-320')
   await page.getByRole('button', { name: 'Mais ações' }).last().click()
   await expect(page.getByRole('button', { name: 'Excluir' })).toBeVisible()
@@ -243,8 +244,8 @@ test('ficha: atalhos à vista, ação principal pela modalidade e exclusão reco
   await expect(page).toHaveURL(urlEditor)
   await page.goto('/#/aluno/caio-online')
   await expect(page.getByRole('button', { name: 'Editar treino' })).toBeVisible()
-  expect(await destaque('Editar treino')).toContain('bg-marca-500') // online: o editor é a ação principal
-  expect(await destaque('Treino presencial')).not.toContain('bg-amber-400')
+  await expect(botao('Editar treino')).toHaveClass(/bg-marca-500/) // online: o editor é a ação principal
+  await expect(botao('Treino presencial')).not.toHaveClass(/bg-amber-400/)
   expect(await semRolagemLateral(page)).toBe(true)
   await ctx.close()
 })

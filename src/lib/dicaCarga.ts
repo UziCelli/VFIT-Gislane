@@ -58,16 +58,22 @@ export function dicaDaSugestao(s: SugestaoCarga, base: readonly number[], n: num
 
 const kgTexto = (x: number) => x.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
 
+// Texto da sugestão (engine/sugestaoCarga.ts, sempre em kg) na unidade do coach (#528).
+export const textoEmUnidade = (texto: string, u: Unidade) =>
+  u === 'kg' ? texto : texto.replace(/(\d[\d.]*(?:,\d+)?) kg/g, (_, n: string) => `${kgTexto(paraUnidade(Number(n.replace(/\./g, '').replace(',', '.')), u))} lb`)
+
 // Os kg da dica: "102,5 kg" (todas as séries iguais), "… kg em cada lado" (2 lados) ou "S1 102,5 · S2 82,5 kg".
-export function kgDaDica(kg: readonly number[], doisLados: boolean, u: Unidade = 'kg'): string {
+// `emNiveis` (#528): os números são níveis do pino, sem kg nem lb.
+export function kgDaDica(kg: readonly number[], doisLados: boolean, u: Unidade = 'kg', emNiveis = false): string {
   const lado = doisLados ? ' em cada lado' : ''
   const t = (x: number) => kgTexto(paraUnidade(x, u)) // a dica fica em kg; em lb (#450) só a tela converte
+  if (emNiveis) return new Set(kg).size === 1 ? `nível ${kgTexto(kg[0])}${lado}` : `${kg.map((x, i) => `S${i + 1} ${kgTexto(x)}`).join(' · ')} (nível)${lado}`
   if (new Set(kg).size === 1) return `${t(kg[0])} ${u}${lado}`
   return `${kg.map((x, i) => `S${i + 1} ${t(x)}`).join(' · ')} ${u}${lado}`
 }
 
 // Linha do aluno: "Coach sugeriu 102,5 kg".
-export const textoDica = (d: DicaCarga, doisLados: boolean, u: Unidade = 'kg') => `Coach sugeriu ${kgDaDica(d.kg, doisLados, u)}`
+export const textoDica = (d: DicaCarga, doisLados: boolean, u: Unidade = 'kg', emNiveis = false) => `Coach sugeriu ${kgDaDica(d.kg, doisLados, u, emNiveis)}`
 
 // O coach mudou algo em relação à sugestão? (`aceitou` só fica true com os mesmos números.)
 export const mesmaDica = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((x, i) => x === b[i])

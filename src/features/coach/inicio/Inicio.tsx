@@ -31,6 +31,7 @@ import AgendaHoje from './AgendaHoje'
 import { usePlanos } from '../../../lib/usePlanos'
 import { MODALIDADES } from '../../../lib/modalidade'
 import { useDores } from '../../fisio/useDores'
+import FitaFesta from '../../festivo/Festivo'
 import { useOrientacoes } from '../../fisio/useOrientacoes'
 import { prioridadesTreino } from './prioridades'
 import { confirmada, estadoFontes, filtrarFila, marcadasIsoladas, montarFila, semBase, visiveisDaFila, type EntradaFila, type LinhaFila, type Marcada, type Modalidade } from './fila'
@@ -87,6 +88,7 @@ export default function Inicio({ nome }: { nome: string }) {
             Cadastrar primeiro aluno
           </Botao>
         </Cartao>
+        <FitaFesta />
       </Pagina>
     )
 
@@ -163,6 +165,7 @@ export default function Inicio({ nome }: { nome: string }) {
           <IcPlay className="size-5 shrink-0" /> Treino presencial
         </Botao>
       </div>
+      <div className="mb-3 empty:hidden lg:max-w-md"><FitaFesta /></div>
       {/* Alerta do treino: a faixa inteira abre os alertas e já diz quem e qual exercício (nada de link pequeno). */}
       {alertas.total > 0 && (() => {
         const a = alertas.abaixo[0]

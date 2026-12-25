@@ -20,9 +20,11 @@ const ANILHA = ['barra', 'barra_w', 'barra_hexagonal', 'smith', 'smith_dual', 'm
 
 // Degrau das setas do exercício. `porLado`: o campo anota um lado só (2 halteres, articulada por lado).
 export function degrauDasSetas(slot: Pick<Slot, 'nome' | 'maquina' | 'passoKg'>, porLado = false): Degrau {
+  // Máquina por níveis (#528): o campo anota o número do pino (#473). Anda de 1 nível dentro da escala dela; o passo
+  // em kg do coach e a tabela por equipamento não valem para nível.
+  if (slot.maquina?.unidade === 'nivel') return { tipo: 'maquina', maquina: slot.maquina }
   if (slot.passoKg != null && slot.passoKg > 0) return { tipo: 'fixo', kg: slot.passoKg }
   // Máquina do slot: a escala dela manda. Em 2 lados, só se ela anota por lado (senão o incremento é do total).
-  // Máquina por níveis fica de fora: o campo grava kg, e as setas não podem gravar o número do nível como kg.
   if (slot.maquina && slot.maquina.unidade === 'kg' && (!porLado || slot.maquina.porLado)) return { tipo: 'maquina', maquina: slot.maquina }
   const cat = equipamentoDoCatalogo(slot.nome)
   if (cat) {
@@ -49,12 +51,19 @@ function halter(v: number, dir: 1 | -1): number | null {
   return v <= 12 + 1e-9 ? 10 : Math.ceil(v / 2 - 1e-9) * 2 - 2
 }
 
+export const degrauEmNiveis = (d: Degrau | null | undefined) => d?.tipo === 'maquina' && d.maquina.unidade === 'nivel'
+
+// Número digitado que existe no aparelho de nível: inteiro de 1 ao último (#528). Fora dele, sem limite aqui.
+export const nivelValido = (d: Degrau | null | undefined, v: number) =>
+  d?.tipo !== 'maquina' || d.maquina.unidade !== 'nivel' || (Number.isInteger(v) && v >= 1 && v <= d.maquina.niveis)
+
 // Próxima carga com um toque. `valor` = o que está no campo; vazio começa da `base` (a referência cinza, ex.: semana
 // passada) sem andar, ou, sem base, de um degrau (▲) ou de nada (▼). Fora da grade cai no degrau seguinte na direção.
 // null = não anda (vazio sem base no ▼, ou já no limite).
 export function proximaCarga(degrau: Degrau, valor: number | null, dir: 1 | -1, base: number | null = null): number | null {
   if (valor == null) {
-    if (base != null && base > 0) return base
+    // Nível: o número cinza também respeita o limite do aparelho.
+    if (base != null && base > 0) return degrauEmNiveis(degrau) && degrau.tipo === 'maquina' ? arredondarNoAparelho(degrau.maquina as unknown as Aparelho, base) : base
     if (dir < 0) return null
     if (degrau.tipo === 'halter') return 1
     if (degrau.tipo === 'maquina') return arredondarNoAparelho(degrau.maquina as unknown as Aparelho, 0)

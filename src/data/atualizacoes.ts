@@ -19,6 +19,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: 'academias-vincular-alunos', // #530: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-25',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Vincular alunos pela academia',
+        texto: 'Marque vários alunos e vincule de uma vez. A principal e os treinos de cada um não mudam. Precisa de internet.',
+        onde: 'Alunos → Gerenciar → Academias → Vincular alunos.',
+      },
+    ],
+  },
+  {
     id: 'alertas-passado', // #527/#533 (A1, só Alertas): VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-25',
     notas: [

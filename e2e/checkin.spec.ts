@@ -131,7 +131,15 @@ test('envio offline mostra pendente e, online, "Recebido pelo seu coach"', async
 })
 
 // 01/12/2026: o check-in passou para o começo do treino (com comentário opcional); o do fim fica só se faltar.
-test('check-in no começo do treino, com comentário', async ({ page }) => {
+test('check-in inicial recolhido libera a carga e preserva respostas e comentário', async ({ page, context }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  // Aluno recorrente da prévia: os avisos de permissão e de novidades não fazem parte do check-in.
+  await context.grantPermissions(['notifications'])
+  await page.addInitScript(() => {
+    localStorage.setItem('forca-novidades-pc', '2')
+    // Chromium headless nem sempre reflete grantPermissions em Notification.permission.
+    Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' })
+  })
   const caio = await criarAluno('Caio Exemplo', 'caio.checkin@exemplo.com', senha)
   const w = { w1: [8, 8, 8, null, null, null], w2: [8, 8, 8, null, null, null], w3: [8, 8, 8, null, null, null], w4: [8, 8, 8, null, null, null] }
   mesoId = await criarMeso({ alunoId: caio, nome: 'Meso Caio', frequencia: 3, semanas: 4, inicio: hojeSaoPaulo(), pausaS: 60, divisao: { t1: [{ slotId: 'a', nome: 'Agachamento Livre Halter' }], t2: [{ slotId: 'a', nome: 'Levantamento Terra Barra' }], t3: [{ slotId: 'a', nome: 'Rosca Direta Barra' }] }, progressao: { principais: w, auxiliares: w } })
@@ -140,14 +148,64 @@ test('check-in no começo do treino, com comentário', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Treino 1' })).toBeVisible()
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
   const cartao = page.getByRole('region', { name: 'Como você está?' })
+  const responder = cartao.getByRole('button', { name: 'Responder', exact: true })
+  const recolher = cartao.getByRole('button', { name: 'Recolher', exact: true })
+  const primeiraCarga = page.locator('[data-treino-cartao] input[inputmode="decimal"]').first()
+  await expect(cartao.getByText('Check-in opcional · 1 min')).toBeVisible()
+  await expect(responder).toHaveAttribute('aria-expanded', 'false')
+  await expect(responder).toHaveAttribute('aria-controls', /.+/)
+  await expect(cartao.getByRole('button', { name: 'Como você dormiu esta noite? 4' })).toHaveCount(0)
+  await expect(primeiraCarga).toBeInViewport({ ratio: 1 })
+  expect((await responder.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+
+  await responder.focus()
+  await responder.press('Enter')
+  await expect(recolher).toHaveAttribute('aria-expanded', 'true')
+  await expect(recolher).toBeFocused()
   await expect(cartao.getByText(/Antes de começar/)).toBeVisible()
   await expect(cartao.getByText('Sentiu dor hoje?')).toHaveCount(0)
   for (const p of ['Como você dormiu esta noite?', 'Como está o seu estresse?', 'Cansaço ou dor muscular no corpo', 'Como você se alimentou hoje?'])
     await cartao.getByRole('button', { name: `${p} 4`, exact: true }).click()
   await cartao.getByLabel('Quer contar algo mais? (opcional)').fill('Dormi pouco.')
+  await recolher.click()
+  await expect(responder).toBeFocused()
+  await expect(responder).toHaveAttribute('aria-expanded', 'false')
+  expect((await listarDocs('fisioCheckins')).filter((d) => d.fields.mesoId?.stringValue === mesoId)).toHaveLength(0)
+
+  // Retomar pela bolha mantém a sessão e o que já estava digitado, sem enviar o check-in.
+  await page.goto('/#/evolucao')
+  await page.getByRole('button', { name: /^Voltar ao treino/ }).click()
+  await expect(responder).toHaveAttribute('aria-expanded', 'false')
+  await page.setViewportSize({ width: 820, height: 1000 })
+  await expect(responder).toBeVisible()
+  await responder.click()
+  await expect(cartao.getByRole('button', { name: 'Como você dormiu esta noite? 4', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(cartao.getByLabel('Quer contar algo mais? (opcional)')).toHaveValue('Dormi pouco.')
   await cartao.getByRole('button', { name: 'Enviar', exact: true }).click()
   await expect(page.getByText('Recebido pelo seu coach.')).toBeVisible()
   await expect.poll(async () => (await listarDocs('fisioCheckins')).filter((d) => d.fields.mesoId?.stringValue === mesoId).length).toBe(1)
   const d = (await listarDocs('fisioCheckins')).find((x) => x.fields.mesoId?.stringValue === mesoId)!.fields
   expect(d.comentario.stringValue).toBe('Dormi pouco.')
+})
+
+test('pergunta de dor anterior permanece à vista no início', async ({ page }) => {
+  const leo = await criarAluno('Leo Exemplo', 'leo.checkin@exemplo.com', senha)
+  await gravarDoc('fisioDores/dor-anterior-checkin', {
+    alunoId: leo, exercicio: 'Supino Reto Barra', articulacao: 'cotovelo',
+    tipo: 'dor', intensidade: 2, momento: 'durante', em: new Date(Date.now() - 86_400_000),
+  })
+  const w = { w1: [8, 8, 8, null, null, null] }
+  const novo = await criarMeso({
+    alunoId: leo, nome: 'Meso Dor', frequencia: 1, semanas: 1, inicio: hojeSaoPaulo(), pausaS: 60,
+    divisao: { t1: [{ slotId: 'a', nome: 'Supino Reto Barra' }] },
+    progressao: { principais: w, auxiliares: w },
+  })
+  await entrar(page, 'leo.checkin@exemplo.com', /Olá, Leo/)
+  await page.goto(`/#/treino/${novo}/1/1`)
+  await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  const cartao = page.getByRole('region', { name: 'Como você está?' })
+  const pergunta = cartao.getByRole('group', { name: 'A dor do último treino passou em até 1 dia?' })
+  await expect(pergunta).toBeVisible()
+  await expect(pergunta.getByRole('button', { name: 'Sim, passou' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(cartao.getByRole('button', { name: 'Responder', exact: true })).toHaveCount(0)
 })

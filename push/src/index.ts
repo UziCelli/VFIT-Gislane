@@ -8,8 +8,8 @@ import { acaoConviteOk, aplicarAcao, contar, decidirApp, decidirPush, noPublico,
 import { chaveDaConta, chaveDoGoogle, PROJETOS, verificarAviso, verificarIdToken, type Projeto } from './jwt'
 import { alvosDe, campanhaLigada, comAparelho, endpointOk, semAparelho, type Fixa, inicioDoDiaBrasilia, nomeAgenda, nomeCoaches, nomeDO, nomeTarefas, nomeCampanha, ehCampanha, filtrarCampanha, mudarCampanha, mudarPublico, respostaCampanha, validarCampanha, type EstadoCampanha, ehTarefa, pularTarefa, chavesDoDia, passoAgenda, prefixoAgenda, tipoCoachOk, uidOk, validarDetalhe, validarAvisos, validarDesligados, validarEsquecer, validarFimEm, validarInscricao, validarRecado, validarAlunoIds, type Aviso, type Inscricao, type ItemAgenda, type Tipo, type TipoCoach } from './validar'
 import { enviarPush, gerarParVapid, type ParVapid } from './webpush'
-import { assinar, conferir, faixa, faltando, idOk, LINK_MS, limitarFaixa, lerMidia, mesoOficial, midiaOficial, marcarPronto, nomeMidia, PARTE, partesDe, podeApagar, publicarOrientacao, retomar, tamanhoParte, TETO_TOTAL, tokenTecnicoEmulador, validarInicio, type Meta } from './midia'
-import { espera, ORFAO_MS, prazoDe, prazoDoCiclo, SEM_RESPOSTA_MS } from './prazos'
+import { assinar, conferir, faixa, faltando, idOk, LINK_MS, limitarFaixa, desfazerTransacao, iniciarTransacao, lerMidia, mesoOficial, midiaOficial, marcarPronto, nomeMidia, PARTE, partesDe, podeApagar, publicarOrientacao, retomar, tamanhoParte, TETO_TOTAL, tokenTecnicoEmulador, validarInicio, type Meta, type Quarentena, type Tentativa } from './midia'
+import { ESPERA_MAX, espera, ORFAO_MS, prazoDe, prazoDoCiclo, SEM_RESPOSTA_MS } from './prazos'
 
 // VIDEOS = "1" liga as rotas /midia/* (vídeos privados, #253). Desligado por padrão em wrangler.toml.
 // TECNICO_EMULADOR = "1" liga a publicação com a identidade técnica fictícia (#275). Só no Miniflare dos testes: nunca
@@ -18,6 +18,8 @@ type Env = { DESCANSO: DurableObjectNamespace<Descanso>; MIDIA: DurableObjectNam
 
 const DEZ_MIN = 10 * 60_000
 const CONFERIR_MS = 5 * 60_000 // depois de publicar, confere se a confirmação chegou ao objeto
+const MAX_TENTATIVAS = 5 // publicações sem desfecho por arquivo; acima disso espera a conferência
+const MAX_EVENTOS = 200 // trilha da quarentena na '__cota' (os mais antigos saem)
 const MAX_COACHES = 5
 
 // Uma instância por aluno (nome: veja nomeDO): guarda a inscrição e dispara o alarme.
@@ -370,6 +372,10 @@ export class Descanso extends DurableObject<Env> {
 
 // Reserva de cota anotada antes de pedir à '__cota' (identidade técnica).
 type Reserva = { geracao: string; chave: string; bytes: number; em: number }
+// Quarentena vista pela '__cota': só o necessário para contar e auditar, sem uid, id de vídeo ou conteúdo.
+type Retido = { projeto: Projeto; geracao?: string; bytes: number; motivo: Quarentena['motivo']; escaladoEm?: number }
+type Rastro = { evento: 'entrou' | 'escalou' | 'recuperou' | 'apagou' | 'esquecido'; em: number; projeto: Projeto; geracao?: string; motivo: Quarentena['motivo'] }
+const chaveCota = (m: Meta) => `${m.projeto}:${m.id}${m.geracao ? `:${m.geracao}` : ''}`
 // Registro anterior à geração: distingue pela hora de criação.
 const geracaoDe = (m: Meta) => m.geracao ?? String(m.criadoEm)
 
@@ -417,14 +423,48 @@ export class Midia extends DurableObject<Env> {
   }
 
   // `nova` = reserva com marcador: sem ele, não há o que descontar.
-  async liberar(chave: string, bytes: number, nova = false) {
+  async liberar(chave: string, bytes: number, nova = false, motivo: 'apagou' | 'esquecido' = 'apagou') {
+    await this.soltarQuarentena(chave, motivo)
     const reservado = await this.ctx.storage.get<number>(`r:${chave}`)
     if (reservado === undefined && (nova || (await this.ctx.storage.get(`l:${chave}`)))) return
     const total = (await this.ctx.storage.get<number>('total')) ?? 0
+    // Com marcador não precisa do 'l:' (nem sobra o id do vídeo aqui).
     await Promise.all([
-      this.ctx.storage.put({ total: Math.max(0, total - (reservado ?? bytes)), [`l:${chave}`]: 1 }),
+      this.ctx.storage.put({ total: Math.max(0, total - (reservado ?? bytes)), ...(nova ? {} : { [`l:${chave}`]: 1 }) }),
       this.ctx.storage.delete(`r:${chave}`),
     ])
+  }
+
+  // Quarentena, contada à parte do total (que continua incluindo os bytes: ocupam espaço). Repetir não soma, e um
+  // aviso atrasado de um arquivo já liberado é ignorado.
+  async reter(chave: string, r: Retido) {
+    if (r.geracao ? (await this.ctx.storage.get(`r:${chave}`)) === undefined : await this.ctx.storage.get(`l:${chave}`)) return
+    const antes = await this.ctx.storage.get<Retido>(`q:${chave}`)
+    const novos: Rastro['evento'][] = [...(antes ? [] : ['entrou' as const]), ...(r.escaladoEm && !antes?.escaladoEm ? ['escalou' as const] : [])]
+    await this.ctx.storage.put({ [`q:${chave}`]: r, ...(await this.#anotar(r, novos)) }) // um put só: registro e trilha
+  }
+
+  async soltarQuarentena(chave: string, evento: 'recuperou' | 'apagou' | 'esquecido') {
+    const r = await this.ctx.storage.get<Retido>(`q:${chave}`)
+    if (!r) return
+    const trilha = await this.#anotar(r, [evento])
+    await Promise.all([this.ctx.storage.delete(`q:${chave}`), this.ctx.storage.put(trilha)])
+  }
+
+  // A trilha já com os eventos novos (quem chama grava junto com a mudança).
+  async #anotar({ projeto, geracao, motivo }: Retido, novos: Rastro['evento'][]) {
+    const eventos = [...(await this.trilha()), ...novos.map((evento) => ({ evento, em: Date.now(), projeto, geracao, motivo }))]
+    return { eventos: eventos.slice(-MAX_EVENTOS) }
+  }
+
+  // Só leitura interna (RPC): nenhuma rota.
+  async trilha(): Promise<Rastro[]> {
+    return (await this.ctx.storage.get<Rastro[]>('eventos')) ?? []
+  }
+
+  async quarentena(projeto: Projeto): Promise<{ itens: number; bytes: number }> {
+    const todos = [...(await this.ctx.storage.list<Retido>({ prefix: 'q:' })).values()].filter((r) => r.projeto === projeto)
+    return { itens: todos.length, bytes: todos.reduce((s, r) => s + r.bytes, 0) }
   }
 
   async saldo(): Promise<number> {
@@ -530,7 +570,8 @@ export class Midia extends DurableObject<Env> {
   async #salvar(m: Meta) {
     await this.ctx.storage.put('meta', m)
     const devendo = (await this.ctx.storage.list({ prefix: 'dev:', limit: 1 })).size
-    const quando = Math.min(prazoDe(m), m.conferirEm ?? Infinity, devendo ? Date.now() + 60_000 : Infinity)
+    // Em quarentena o prazo não programa nada: só a próxima consulta.
+    const quando = Math.min(m.quarentena ? Infinity : prazoDe(m), m.conferirEm ?? Infinity, devendo ? Date.now() + 60_000 : Infinity)
     if (Number.isFinite(quando)) await this.ctx.storage.setAlarm(quando)
   }
 
@@ -562,31 +603,37 @@ export class Midia extends DurableObject<Env> {
     if (!m || m.apagando) return 'ausente'
     if (faltando(m).length) return 'faltam'
     if (this.#tecnico && m.completo) return 'ok'
-    const { selado: _s, conferirEm: _c, publicando: _p, tentativas: _t, ...resto } = m
-    await this.#salvar({ ...resto, completo: true, prontoEm, fimCiclo: m.fimCiclo ?? fimCiclo, mesoId: m.mesoId ?? mesoId, ...(editadoEm ? { cicloEditadoEm: editadoEm } : {}) })
+    const { selado: _s, conferirEm, publicando, tentativas: _t, quarentena: _q, ...resto } = m
+    // Publicado: as tentativas de publicar acabaram. A de primeira resposta segue aberta.
+    const abertas = m.primeiraRespostaEm === undefined ? publicando?.filter((t) => t.resposta) : undefined
+    await this.#salvar({ ...resto, ...(abertas?.length ? { publicando: abertas, conferirEm } : {}), completo: true, prontoEm, fimCiclo: m.fimCiclo ?? fimCiclo, mesoId: m.mesoId ?? mesoId, ...(editadoEm ? { cicloEditadoEm: editadoEm } : {}) })
+    await this.#contabilizar()
     return 'ok'
   }
 
-  // Identidade técnica: marca a tentativa logo antes do :commit. Enquanto houver tentativa sem desfecho, nada apaga o
-  // arquivo (menos o /esquecer). Cada uma tem a sua marca: resolver uma não libera a outra.
-  async #marcar(m: Meta, agora: number): Promise<number> {
+  // Identidade técnica: marca a tentativa (com a transação dela) logo antes do :commit. Enquanto houver tentativa sem
+  // desfecho, nada apaga o arquivo (menos o /esquecer). Cada uma tem a sua marca: resolver uma não libera a outra.
+  async #marcar(m: Meta, agora: number, transacao: string, resposta?: boolean): Promise<number | 'cheio'> {
     const abertas = m.publicando ?? []
-    const marca = Math.max(agora, ...abertas.map((x) => x + 1))
-    await this.#salvar({ ...m, publicando: [...abertas, marca], conferirEm: marca + CONFERIR_MS })
+    if (abertas.length >= MAX_TENTATIVAS) return 'cheio'
+    const marca = Math.max(agora, ...abertas.map((t) => t.marca + 1))
+    await this.#salvar({ ...m, publicando: [...abertas, { marca, transacao, ...(resposta ? { resposta } : {}) }], conferirEm: marca + CONFERIR_MS })
     return marca
   }
 
-  // null = não publicar (apagado, cancelado ou já confirmado).
-  async comecarPublicacao(agora: number): Promise<number | null> {
+  // null = não publicar (apagado, cancelado, já confirmado ou tentativas demais em aberto).
+  async comecarPublicacao(agora: number, transacao: string): Promise<number | null> {
     const m = await this.meta()
-    return !m || m.apagando || !m.selado || m.completo ? null : this.#marcar(m, agora)
+    if (!m || m.apagando || !m.selado || m.completo) return null
+    const r = await this.#marcar(m, agora, transacao)
+    return r === 'cheio' ? null : r
   }
 
-  // Execução: a primeira resposta está sendo gravada.
-  async aguardarResposta(agora: number): Promise<number | null> {
+  // Execução: a primeira resposta está sendo gravada. null = nada a proteger aqui; 'cheio' = não gravar.
+  async aguardarResposta(agora: number, transacao: string): Promise<number | 'cheio' | null> {
     const m = await this.meta()
-    if (!m?.completo || m.apagando || m.prontoEm === undefined || m.primeiraRespostaEm !== undefined) return null
-    return this.#marcar(m, agora)
+    if (!m || m.apagando || m.primeiraRespostaEm !== undefined || (m.completo && m.prontoEm === undefined)) return null
+    return this.#marcar(m, agora, transacao, true)
   }
 
   // Recusa definitiva conferida na leitura oficial: aquela tentativa não grava mais nada.
@@ -594,7 +641,7 @@ export class Midia extends DurableObject<Env> {
     const m = await this.meta()
     if (!m?.publicando) return
     const { publicando, ...resto } = m
-    const abertas = publicando.filter((x) => x !== marca)
+    const abertas = publicando.filter((t) => t.marca !== marca)
     await this.ctx.storage.put('meta', { ...resto, ...(abertas.length ? { publicando: abertas } : {}) })
   }
 
@@ -608,8 +655,9 @@ export class Midia extends DurableObject<Env> {
       return 'incompleto'
     }
     if (m.prontoEm === undefined || m.primeiraRespostaEm !== undefined || !(em < m.prontoEm + SEM_RESPOSTA_MS)) return 'ok'
-    const { conferirEm: _, publicando: _p, tentativas: _t, ...resto } = m
+    const { conferirEm: _, publicando: _p, tentativas: _t, quarentena: _q, ...resto } = m
     await this.#salvar({ ...resto, primeiraRespostaEm: em })
+    await this.#contabilizar()
     return 'ok'
   }
 
@@ -631,7 +679,7 @@ export class Midia extends DurableObject<Env> {
 
   async ler(inicio: number, fim: number, agora: number): Promise<Uint8Array | null> {
     const m = await this.meta()
-    if (!m?.completo || m.apagando || agora >= prazoDe(m)) return null
+    if (!m?.completo || m.apagando || m.quarentena || agora >= prazoDe(m)) return null
     const de = Math.floor(inicio / PARTE)
     const ate = Math.floor(fim / PARTE)
     const chaves = Array.from({ length: ate - de + 1 }, (_, k) => `p:${de + k}`)
@@ -667,13 +715,13 @@ export class Midia extends DurableObject<Env> {
 
   // Incondicional (Limpeza LGPD): leva também um envio que tenha começado durante a própria limpeza.
   async apagar() {
-    await this.#apagar()
+    await this.#apagar(true)
     if (this.#tecnico && ((await this.meta()) || (await this.ctx.storage.get('reserva')))) await this.apagar()
   }
 
-  async #apagar() {
+  async #apagar(esquecido = false) {
     const m = await this.meta()
-    if (m) return this.#limpar(m, Date.now())
+    if (m) return this.#limpar(esquecido && this.#tecnico ? { ...m, esquecido } : m, Date.now())
     const r = await this.ctx.storage.get<Reserva>('reserva')
     // A reserva vira devolução antes de qualquer espera: o "iniciar" em curso desiste em vez de gravar a meta.
     if (r) await Promise.all([this.ctx.storage.put(`dev:${r.chave}`, r.bytes), this.ctx.storage.delete('reserva')])
@@ -684,7 +732,7 @@ export class Midia extends DurableObject<Env> {
   async #limpar(m: Meta, agora: number) {
     await this.ctx.storage.put('meta', { ...m, apagando: true })
     await this.ctx.storage.setAlarm(agora + 60_000)
-    await this.cota().liberar(`${m.projeto}:${m.id}${m.geracao ? `:${m.geracao}` : ''}`, m.bytes, !!m.geracao)
+    await this.cota().liberar(chaveCota(m), m.bytes, !!m.geracao, m.esquecido ? 'esquecido' : 'apagou')
     if (this.#tecnico) return this.#esvaziar(geracaoDe(m))
     await this.ctx.storage.deleteAll()
     await this.ctx.storage.deleteAlarm()
@@ -698,6 +746,11 @@ export class Midia extends DurableObject<Env> {
   // O alarme, com o relógio de fora (testes). Sem identidade técnica não há releitura: só o prazo guardado vale.
   // Com ela, só apaga com o estado oficial confirmado; na incerteza guarda (vencido não toca) e tenta de novo.
   async vencer(agora: number) {
+    await this.#vencer(agora)
+    await this.#contabilizar()
+  }
+
+  async #vencer(agora: number) {
     await this.#devolver()
     let m = await this.meta()
     if (!m) {
@@ -709,72 +762,91 @@ export class Midia extends DurableObject<Env> {
     // Registro antigo (sem prontoEm): o alarme gravado no concluir É o prazo.
     if (m.apagando || (m.completo && m.prontoEm === undefined)) return this.#limpar(m, agora)
     if (!this.#tecnico) return prazoDe(m) > agora ? this.#salvar(m) : this.#limpar(m, agora)
-    let certo = true
-    if ((m.conferirEm ?? Infinity) <= agora || (!m.completo && m.selado && prazoDe(m) <= agora)) certo = await this.#reconciliar(agora)
-    m = await this.meta()
-    if (!m) return
-    if (m.apagando) return this.#limpar(m, agora)
-    if (prazoDe(m) > agora) return this.#salvar(m)
-    if (!certo) return // a reconciliação já programou a próxima tentativa
-    if (m.publicando?.length) return this.#adiar(agora)
-    const incerto = m.completo && !(await this.#conferirPrazo(m, agora))
+    let vencido = prazoDe(m) <= agora
+    const conferir = !!m.quarentena || (m.conferirEm ?? Infinity) <= agora || (vencido && ((!m.completo && m.selado) || !!m.publicando?.length))
+    if (!conferir && !vencido) return this.#salvar(m)
+    let certo = conferir ? await this.#reconciliar(agora) : true
     m = await this.meta() // durante a leitura o registro pode ter mudado
     if (!m) return
-    if (!m.apagando) {
-      if (prazoDe(m) > agora) {
-        const { tentativas: _, ...resto } = m
-        return this.#salvar(resto)
-      }
-      if (incerto || m.publicando?.length) return this.#adiar(agora)
+    if (m.apagando) return this.#limpar(m, agora)
+    if (certo && m.completo && !m.publicando?.length && (prazoDe(m) <= agora || m.quarentena)) {
+      certo = await this.#conferirPrazo(m, agora)
+      m = await this.meta()
+      if (!m) return
+      if (m.apagando) return this.#limpar(m, agora)
     }
-    await this.#limpar(m, agora)
+    vencido = prazoDe(m) <= agora
+    const pendente = !certo || !!m.publicando?.length
+    if (pendente && (vencido || m.quarentena)) return this.#reter(agora)
+    if (vencido) return this.#limpar(m, agora)
+    const { quarentena: _, tentativas, conferirEm: _c, ...resto } = m
+    if (!pendente) return this.#salvar(resto)
+    // Ainda no prazo, com algo em aberto: confere de novo, cada vez mais espaçado.
+    const t = tentativas ?? 0
+    await this.#salvar({ ...resto, tentativas: t + 1, conferirEm: agora + Math.max(CONFERIR_MS, espera(t)) })
   }
 
-  // Vencido que não dá para apagar agora: espera crescente (até 6 h), sem limite de vezes.
-  async #adiar(agora: number) {
+  // Vencido que não dá para decidir: quarentena. Espera crescente (até ESPERA_MAX), sem limite de vezes; quando chega
+  // ao teto, marca a escalada uma vez.
+  async #reter(agora: number) {
     const m = await this.meta()
     if (!m || m.apagando) return
     const t = m.tentativas ?? 0
-    await this.ctx.storage.put('meta', { ...m, tentativas: t + 1 })
+    const q = m.quarentena
+    const escaladoEm = q?.escaladoEm ?? (espera(t) >= ESPERA_MAX ? agora : undefined)
+    const quarentena: Quarentena = { desde: q?.desde ?? agora, motivo: m.publicando?.length ? 'tentativa' : 'leitura', consultas: (q?.consultas ?? 0) + 1, ...(escaladoEm ? { escaladoEm } : {}) }
+    await this.ctx.storage.put('meta', { ...m, quarentena, tentativas: t + 1, conferirEm: agora + espera(t) })
     await this.ctx.storage.setAlarm(agora + espera(t))
   }
 
+  // Reflete a quarentena na '__cota'. 'contabil' = pode haver registro lá. Falha não apaga nada nem tira o alarme: a
+  // próxima consulta repete.
+  async #contabilizar() {
+    if (!this.#tecnico) return
+    const m = await this.meta()
+    if (!m || m.apagando) return // a liberação da cota tira o registro
+    try {
+      if (m.quarentena) {
+        await this.ctx.storage.put('contabil', true)
+        const { motivo, escaladoEm } = m.quarentena
+        await this.cota().reter(chaveCota(m), { projeto: m.projeto, geracao: m.geracao, bytes: m.bytes, motivo, escaladoEm })
+      } else if (await this.ctx.storage.get('contabil')) {
+        await this.cota().soltarQuarentena(chaveCota(m), 'recuperou')
+        if (!(await this.meta())?.quarentena) await this.ctx.storage.delete('contabil')
+      }
+    } catch {
+      if (!m.quarentena) await this.#alarmeAte(Date.now() + 60_000)
+    }
+  }
+
   // A publicação foi confirmada no Firestore e não chegou aqui? Adota o que está lá; nunca publica um rascunho.
-  // Tentativa antiga (mais que CONFERIR_MS, lida antes da consulta) sem 'pronto' no Firestore deixa de estar pendente.
-  // false = leitura incerta (nada muda, fica para depois).
+  // Uma tentativa só deixa a lista com prova: registro apagado; 'pronto' (ou, na de resposta, a primeira resposta já
+  // gravada); ou rollback aceito ANTES desta leitura. O rollback só é pedido depois de CONFERIR_MS.
+  // false = leitura incerta (nada muda).
   async #reconciliar(agora: number): Promise<boolean> {
     const m = (await this.meta())!
-    const antigas = (m.publicando ?? []).filter((x) => agora - x >= CONFERIR_MS)
+    const abertas = m.publicando ?? []
     const token = tokenTecnicoEmulador(m.projeto, Math.floor(agora / 1000))
+    const invalidas = new Set<number>()
+    for (const t of abertas) if (agora - t.marca >= CONFERIR_MS && (await desfazerTransacao(m.projeto, t.transacao, token))) invalidas.add(t.marca)
     const d = await midiaOficial(m.projeto, m.id, token)
-    const confere = d === 'inexistente' || (!!d && d.autor === m.autor && d.tipo === m.tipo && d.bytes === m.bytes)
-    const publicada = confere && d !== 'inexistente' && m.selado && d!.status === 'pronto' ? d! : null
+    if (d === null || (d !== 'inexistente' && !(d.autor === m.autor && d.tipo === m.tipo && d.bytes === m.bytes))) return false
+    const publicada = d !== 'inexistente' && m.selado && d.status === 'pronto' ? d : null
     const meso = publicada?.mesoId && m.tipo === 'orientacao' ? await mesoOficial(m.projeto, publicada.mesoId, token) : undefined
-    let atual = await this.meta()
-    if (!atual || atual.apagando) return true
-    if (!confere || meso === null || meso === 'malformado' || (typeof meso === 'object' && meso.alunoId !== publicada!.alunoId)) {
-      const t = atual.tentativas ?? 0
-      const conferirEm = agora + espera(t)
-      await this.ctx.storage.put('meta', { ...atual, conferirEm, tentativas: t + 1 })
-      await this.ctx.storage.setAlarm(conferirEm)
-      return false
-    }
+    if (meso === null || meso === 'malformado' || (typeof meso === 'object' && meso.alunoId !== publicada!.alunoId)) return false
     if (publicada) {
       // Ciclo confirmado como apagado: vence agora.
       const ciclo = meso === 'inexistente' ? { fim: agora, editadoEm: agora } : meso
       await this.confirmar(publicada.prontoEm!, ciclo?.fim, m.tipo === 'orientacao' ? publicada.mesoId : undefined, ciclo?.editadoEm)
     }
     // Depois de adotar: a primeira resposta pode ter chegado antes de a publicação ser confirmada aqui.
-    if (d && d !== 'inexistente' && d.primeiraRespostaEm !== undefined) await this.responder(d.primeiraRespostaEm)
-    atual = await this.meta()
-    if (!atual) return true
-    const { publicando, conferirEm: _, tentativas, ...resto } = atual
-    const abertas = (publicando ?? []).filter((x) => !antigas.includes(x))
-    await this.ctx.storage.put('meta', {
-      ...resto,
-      ...(abertas.length ? { publicando: abertas, conferirEm: agora + CONFERIR_MS } : {}),
-      ...(tentativas && prazoDe(atual) <= agora ? { tentativas } : {}), // vencido: a espera continua crescendo
-    })
+    if (d !== 'inexistente' && d.primeiraRespostaEm !== undefined) await this.responder(d.primeiraRespostaEm)
+    const provadas = new Set(abertas.filter((t) => d === 'inexistente' || invalidas.has(t.marca) || (t.resposta ? !!d.primeiraRespostaId : d.status === 'pronto')).map((t) => t.marca))
+    const atual = await this.meta()
+    if (!atual?.publicando) return true
+    const { publicando, ...resto } = atual
+    const restam = publicando.filter((t) => !provadas.has(t.marca))
+    await this.ctx.storage.put('meta', { ...resto, ...(restam.length ? { publicando: restam } : {}) })
     return true
   }
 
@@ -1101,8 +1173,9 @@ async function publicarPeloWorker(projeto: Projeto, mid: string, uid: string, to
     const x = await oficial(mid)
     return x && x !== 'inexistente' && x.tipo === m.tipo && x.autor === m.autor && x.bytes === m.bytes ? x : null
   }
-  const d = await ler()
-  if (!d) return semResposta()
+  const lido = await ler()
+  if (!lido) return semResposta()
+  let d = lido
   const ciclo = () => mesoOficial(projeto, d.mesoId!, tecnico, fetch, appCheck)
 
   if (d.status === 'enviando') {
@@ -1125,13 +1198,23 @@ async function publicarPeloWorker(projeto: Projeto, mid: string, uid: string, to
       if (exec === null) return semResposta()
     }
     // true = recusa definitiva: o Firestore recusou e a leitura seguinte mostra que nada foi gravado.
+    // Cada tentativa tem a sua transação (um rollback depois a invalida) e vale sobre a versão lida do registro.
     const tentar = async (execId: string | null) => {
-      const marca = await arquivo.comecarPublicacao(Date.now())
+      const autor = orientacao ? tecnico : token
+      const transacao = await iniciarTransacao(projeto, autor, fetch, appCheck)
+      if (!transacao) return false
+      const marca = await arquivo.comecarPublicacao(Date.now(), transacao)
       if (marca === null) return false
       const original = execId ? midia(projeto, execId) : null
-      const marcaExec = original ? await original.aguardarResposta(Date.now()) : null
-      if ((await publicarOrientacao(projeto, mid, execId, orientacao ? tecnico : token, fetch, appCheck)) !== 'recusado') return false
-      if ((await ler())?.status !== 'enviando') return false
+      const marcaExec = original ? await original.aguardarResposta(Date.now(), transacao) : null
+      if (marcaExec === 'cheio') {
+        await arquivo.desistir(marca) // nada foi enviado
+        return false
+      }
+      if ((await publicarOrientacao(projeto, mid, execId, autor, fetch, appCheck, { transacao, versao: d!.versao! })) !== 'recusado') return false
+      const depois = await ler()
+      if (depois?.status !== 'enviando') return false
+      d = depois
       await arquivo.desistir(marca)
       if (original && marcaExec !== null) await original.desistir(marcaExec)
       return true
@@ -1186,7 +1269,7 @@ async function atenderMidia(req: Request, env: Env, pathname: string, token: str
     const inst = midia(projeto, q.get('id')!)
     const m = await inst.meta()
     // Vencido não toca, mesmo com link válido e a limpeza atrasada.
-    if (!m?.completo || m.apagando || Date.now() >= prazoDe(m)) return new Response('vídeo indisponível', { status: 404, headers: { 'Cache-Control': 'no-store' } })
+    if (!m?.completo || m.apagando || m.quarentena || Date.now() >= prazoDe(m)) return new Response('vídeo indisponível', { status: 404, headers: { 'Cache-Control': 'no-store' } })
     const f = faixa(req.headers.get('Range'), m.bytes)
     if (f === 'invalida') return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${m.bytes}` } })
     const r = limitarFaixa(f ?? { inicio: 0, fim: m.bytes - 1 })
@@ -1279,6 +1362,8 @@ async function atenderMidia(req: Request, env: Env, pathname: string, token: str
     if (d.status !== 'pronto' || !m?.completo) return json({ erro: 'vídeo indisponível' }, 404)
     // Identidade técnica (só emulador): o prazo acompanha o que o Firestore diz agora.
     if (env.TECNICO_EMULADOR === '1') {
+      // Em quarentena só a conferência do alarme libera.
+      if (m.quarentena) return json({ erro: 'não foi possível verificar o vídeo' }, 503)
       // O prazo sai da leitura oficial; o token de quem chama só decidiu quem pode.
       const o = await midiaOficial(projeto, mid, tokenTecnicoEmulador(projeto, agora), fetch, appCheck)
       if (o === 'inexistente') return json({ erro: 'vídeo indisponível' }, 404)

@@ -37,4 +37,5 @@ export function prazoDoCiclo(guardado: number, novo: number | null, editadoEm: n
 }
 
 // Nova tentativa quando o Firestore não responde com clareza.
-export const espera = (tentativa: number) => Math.min(60_000 * 2 ** tentativa, 6 * 3600_000)
+export const ESPERA_MAX = 6 * 3600_000
+export const espera = (tentativa: number) => Math.min(60_000 * 2 ** tentativa, ESPERA_MAX)

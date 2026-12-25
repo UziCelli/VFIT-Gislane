@@ -20,6 +20,11 @@ export const LINK_MS = 10 * 60_000
 export const TETO_TOTAL = 4 * 1024 * 1024 * 1024
 
 export type TipoMidia = 'execucao' | 'orientacao'
+// Publicação em andamento (identidade técnica). Só sai da lista com prova; tempo decorrido não é prova.
+export type Tentativa = { marca: number; transacao: string; resposta?: boolean } // resposta: a 1ª resposta desta execução
+// Vencido que não dá para decidir: conteúdo guardado e INACESSÍVEL até uma conferência certa. Sem prazo máximo no
+// código: quanto tempo pode ficar assim é decisão do dono (não é promessa de retenção permanente).
+export type Quarentena = { desde: number; motivo: 'leitura' | 'tentativa'; consultas: number; escaladoEm?: number }
 export type Meta = {
   projeto: Projeto
   id: string
@@ -39,7 +44,9 @@ export type Meta = {
   fimCiclo?: number // orientação: fim do mesociclo
   cicloEditadoEm?: number // updateTime da leitura do ciclo já aplicada
   mesoId?: string
-  publicando?: number[] // tentativas de :commit que mexem neste arquivo e ainda sem desfecho
+  publicando?: Tentativa[] // tentativas de :commit que mexem neste arquivo e ainda sem desfecho
+  quarentena?: Quarentena
+  esquecido?: boolean // apagando por pedido LGPD
   geracao?: string // identifica este envio: cota e limpeza atrasada não alcançam o próximo (identidade técnica)
   selado?: boolean // partes fechadas, aguardando a publicação
   apagando?: boolean
@@ -113,6 +120,7 @@ export type CamposMidia = {
 export type DocMidia = {
   alunoId: string; autor: string; tipo: TipoMidia; status: string; bytes: number
   exercicioId?: string; mesoId?: string; respondeA?: string; prontoEm?: number; primeiraRespostaEm?: number; primeiraRespostaId?: string
+  versao?: string // updateTime da leitura oficial
 }
 
 const base = (projeto: Projeto) => `https://firestore.googleapis.com/v1/projects/${projeto}/databases/(default)/documents`
@@ -183,10 +191,11 @@ export async function midiaOficial(projeto: Projeto, id: string, token: string, 
   if (r === null || r === 'inexistente') return r
   const c = r.fields as CamposMidia
   const d = lerCampos(c)
+  if (!r.updateTime) return null // sem versão não dá para cercar o commit
   if (!d || d.bytes < 1 || (d.status !== 'enviando' && d.status !== 'pronto') || (c.respondeA && !d.respondeA)) return null
   if (d.status === 'pronto' && !Number.isFinite(d.prontoEm)) return null
   if ((c.primeiraRespostaId || c.primeiraRespostaEm) && !(d.primeiraRespostaId && Number.isFinite(d.primeiraRespostaEm))) return null
-  return d
+  return { ...d, versao: r.updateTime }
 }
 
 export type Meso = { alunoId: string; fim: number; editadoEm: number }
@@ -209,12 +218,12 @@ const escrita = (projeto: Projeto, id: string, fields: Record<string, Valor>, ho
 })
 
 // Um :commit é atômico. Devolve o commitTime (ms); 'recusado' = regras ou precondição; null = sem resposta.
-async function gravar(projeto: Projeto, writes: object[], token: string, buscar: typeof fetch, appCheck?: string, signal?: AbortSignal): Promise<number | 'recusado' | null> {
+async function gravar(projeto: Projeto, writes: object[], token: string, buscar: typeof fetch, appCheck?: string, signal?: AbortSignal, transacao?: string): Promise<number | 'recusado' | null> {
   try {
     const r = await buscar(`${base(projeto)}:commit`, {
       method: 'POST',
       headers: { ...cabecalhos(token, appCheck), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ writes }),
+      body: JSON.stringify({ writes, transaction: transacao }),
       signal,
     })
     if ([400, 403, 404, 409].includes(r.status)) return 'recusado'
@@ -235,10 +244,36 @@ export async function marcarPronto(projeto: Projeto, id: string, token: string, 
 }
 
 // 'pronto' e, na orientação que é a primeira resposta, a marca na execução: no mesmo commit (identidade técnica).
-export async function publicarOrientacao(projeto: Projeto, oriId: string, execId: string | null, token: string, buscar: typeof fetch = fetch, appCheck?: string): Promise<number | 'recusado' | null> {
-  const writes = [escrita(projeto, oriId, { status: { stringValue: 'pronto' } }, 'prontoEm')]
+// `cerca`: o commit só vale dentro da transação (que um rollback invalida) e sobre a versão lida do documento.
+export async function publicarOrientacao(projeto: Projeto, oriId: string, execId: string | null, token: string, buscar: typeof fetch = fetch, appCheck?: string, cerca?: { transacao: string; versao: string }): Promise<number | 'recusado' | null> {
+  const writes: object[] = [{ ...escrita(projeto, oriId, { status: { stringValue: 'pronto' } }, 'prontoEm'), ...(cerca ? { currentDocument: { updateTime: cerca.versao } } : {}) }]
   if (execId) writes.push(escrita(projeto, execId, { primeiraRespostaId: { stringValue: oriId }, respondida: { booleanValue: true } }, 'primeiraRespostaEm'))
-  return gravar(projeto, writes, token, buscar, appCheck, AbortSignal.timeout(PRAZO_FIRESTORE_MS))
+  return gravar(projeto, writes, token, buscar, appCheck, AbortSignal.timeout(PRAZO_FIRESTORE_MS), cerca?.transacao)
+}
+
+async function chamarTransacao(projeto: Projeto, metodo: 'beginTransaction' | 'rollback', corpo: object, token: string, buscar: typeof fetch, appCheck?: string): Promise<Response | null> {
+  try {
+    const r = await buscar(`${base(projeto)}:${metodo}`, {
+      method: 'POST',
+      headers: { ...cabecalhos(token, appCheck), 'Content-Type': 'application/json' },
+      body: JSON.stringify(corpo),
+      signal: AbortSignal.timeout(PRAZO_FIRESTORE_MS),
+    })
+    return r.ok ? r : null
+  } catch {
+    return null
+  }
+}
+
+export async function iniciarTransacao(projeto: Projeto, token: string, buscar: typeof fetch = fetch, appCheck?: string): Promise<string | null> {
+  const r = await chamarTransacao(projeto, 'beginTransaction', { options: { readWrite: {} } }, token, buscar, appCheck)
+  const t = r ? ((await r.json().catch(() => null)) as { transaction?: unknown } | null)?.transaction : null
+  return typeof t === 'string' && t ? t : null
+}
+
+// true = a transação não aplica mais nada (dali em diante). Não diz se já tinha aplicado: isso é a leitura DEPOIS.
+export async function desfazerTransacao(projeto: Projeto, transacao: string, token: string, buscar: typeof fetch = fetch): Promise<boolean> {
+  return !!(await chamarTransacao(projeto, 'rollback', { transaction: transacao }, token, buscar))
 }
 
 // Identidade técnica FICTÍCIA (#275): JWT sem assinatura, que só o emulador aceita. Só é criado com

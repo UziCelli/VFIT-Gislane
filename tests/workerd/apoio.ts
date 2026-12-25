@@ -31,7 +31,8 @@ export const s = (v: string) => ({ stringValue: v })
 
 // 'nome' e 'ausente' só afetam a leitura em lote (a oficial).
 export type Falha = '401' | '403' | '404' | '500' | 'json' | 'campos' | 'nome' | 'rede' | 'ausente'
-export type ModoCommit = 'perde' | 'falha' | 'recusa' // aplica e perde a resposta | não aplica e falha | 409 sem aplicar
+// aplica e perde a resposta | não aplica e falha | 409 sem aplicar | perde a resposta e aplica só em `entregar()`
+export type ModoCommit = 'perde' | 'falha' | 'recusa' | 'atrasa'
 function barreira() {
   let chegar!: () => void
   let soltar!: () => void
@@ -49,7 +50,15 @@ export function firestoreFalso() {
   const barreiras = new Map<string, ReturnType<typeof barreira>>()
   let depois: (() => void) | undefined
   let hora: number | undefined // hora do servidor do próximo commit
-  const gravar = (chave: string, fields: Record<string, any>, updateTime = new Date().toISOString()) => docs.set(chave, { fields: { ...docs.get(chave)?.fields, ...fields }, updateTime })
+  let versao = 0 // updateTime único, mesmo no mesmo milissegundo
+  // Transações como o emulador real mostrou: rollback repetido ou depois do commit dá 200; id desconhecido, 400;
+  // commit com transação desfeita ou já usada, 409; sobre versão velha, 400.
+  const transacoes = new Map<string, 'aberta' | 'morta'>()
+  const chamadas = { begin: 0, rollback: 0 }
+  const fora: { begin?: boolean; rollback?: 'falha' | 'perde' } = {}
+  const atrasados: (() => Response)[] = []
+  const agoraUnica = () => new Date().toISOString().replace('Z', `${String(++versao % 1000).padStart(3, '0')}Z`)
+  const gravar = (chave: string, fields: Record<string, any>, updateTime = agoraUnica()) => docs.set(chave, { fields: { ...docs.get(chave)?.fields, ...fields }, updateTime })
   // Segura o próximo pedido desta chave ('commit' ou o caminho do documento); a resposta já fica decidida.
   const segurar = (chave: string) => {
     const b = barreira()
@@ -76,30 +85,55 @@ export function firestoreFalso() {
       avisos.push(url.pathname.slice(1))
       return new Response('', { status: 201 })
     }
-    const [, projeto, caminho] = /projects\/([^/]+)\/databases\/\(default\)\/documents\/?(.*)$/.exec(url.pathname.replace(/:(commit|batchGet)$/, ''))!
+    const [, projeto, caminho] = /projects\/([^/]+)\/databases\/\(default\)\/documents\/?(.*)$/.exec(url.pathname.replace(/:(commit|batchGet|beginTransaction|rollback)$/, ''))!
     const [h, p] = r.headers.get('Authorization')!.slice(7).split('.').slice(0, 2).map((x) => JSON.parse(Buffer.from(x, 'base64url').toString()))
     const tecnico = h.alg === 'none' && p.sub === 'servico-midia' && p.servicoMidia === true && p.aud === projeto
     if (h.alg === 'none' && !tecnico) return new Response('', { status: 401 })
+    if (url.pathname.endsWith(':beginTransaction')) {
+      chamadas.begin++
+      if (fora.begin) return new Response('', { status: 500 })
+      const transaction = randomBytes(12).toString('base64')
+      transacoes.set(transaction, 'aberta')
+      return Response.json({ transaction })
+    }
+    if (url.pathname.endsWith(':rollback')) {
+      chamadas.rollback++
+      const { transaction } = (await r.json()) as { transaction: string }
+      await esperar('rollback')
+      if (fora.rollback === 'falha') return new Response('', { status: 500 })
+      if (!transacoes.has(transaction)) return new Response('', { status: 400 })
+      transacoes.set(transaction, 'morta')
+      return fora.rollback === 'perde' ? new Response('', { status: 503 }) : Response.json({})
+    }
     if (url.pathname.endsWith(':commit')) {
-      const corpo = (await r.json()) as { writes: { update: { name: string; fields: Record<string, any> }; updateTransforms: { fieldPath: string }[] }[] }
-      const writes = corpo.writes.map((w) => ({ chave: `${projeto}/${w.update.name.split('/documents/')[1]}`, fields: w.update.fields, hora: w.updateTransforms[0].fieldPath }))
+      const corpo = (await r.json()) as { transaction?: string; writes: { update: { name: string; fields: Record<string, any> }; updateTransforms: { fieldPath: string }[]; currentDocument?: { updateTime?: string } }[] }
+      const writes = corpo.writes.map((w) => ({ chave: `${projeto}/${w.update.name.split('/documents/')[1]}`, fields: w.update.fields, hora: w.updateTransforms[0].fieldPath, versao: w.currentDocument?.updateTime }))
       await esperar('commit')
       const modo = modos.shift()
       if (modo === 'falha') return new Response('', { status: 500 })
       if (modo === 'recusa') return new Response('', { status: 409 })
+      const aplicar = () => {
+      const tx = corpo.transaction
+      if (tx !== undefined && transacoes.get(tx) !== 'aberta') return new Response('', { status: transacoes.has(tx) ? 409 : 400 })
       for (const w of writes) {
         const d = docs.get(w.chave)
+        if (w.versao && d?.updateTime !== w.versao) return new Response('', { status: 400 })
         if (!d) return new Response('', { status: 404 })
         if (w.hora === 'primeiraRespostaEm' && d.fields.primeiraRespostaId) return new Response('', { status: 409 })
         if (w.hora === 'prontoEm' && d.fields.status.stringValue !== 'enviando') return new Response('', { status: 403 })
       }
       const em = new Date(hora ?? Date.now()).toISOString()
       hora = undefined
-      for (const w of writes) gravar(w.chave, { ...w.fields, [w.hora]: { timestampValue: em } }, em)
+      if (tx !== undefined) transacoes.set(tx, 'morta')
+      for (const w of writes) gravar(w.chave, { ...w.fields, [w.hora]: { timestampValue: em } })
       commits.push(writes.map((w) => w.chave))
       depois?.()
       depois = undefined
       return modo === 'perde' ? new Response('', { status: 503 }) : Response.json({ commitTime: em })
+      }
+      if (modo !== 'atrasa') return aplicar()
+      atrasados.push(aplicar)
+      return new Response('', { status: 503 })
     }
     if (caminho.startsWith('usuarios/coach')) return Response.json({ fields: { papel: s('coach') } })
     const lote = url.pathname.endsWith(':batchGet')
@@ -121,8 +155,12 @@ export function firestoreFalso() {
     modos.length = 0
     barreiras.clear()
     depois = hora = undefined
+    fora.begin = fora.rollback = undefined
+    atrasados.length = 0
   }
-  return { horaDoCommit: (ms: number) => (hora = ms), docs, commits, avisos, falhas, modos, gravar, segurar, atender, limpar, depoisDoCommit: (f: () => void) => (depois = f) }
+  // Chegam agora os commits que ficaram no caminho.
+  const entregar = () => atrasados.splice(0).map((f) => f().status)
+  return { chamadas, fora, entregar, horaDoCommit: (ms: number) => (hora = ms), docs, commits, avisos, falhas, modos, gravar, segurar, atender, limpar, depoisDoCommit: (f: () => void) => (depois = f) }
 }
 
 // Inscrição de push fictícia, com chaves válidas: o aviso sai para https://push.test/<nome> e é contado.

@@ -30,7 +30,7 @@ Midia.prototype.interromper = async function (m) {
   this.ctx.storage.put = function (k, ...v) { if (k === 'meta') throw new Error('queda'); return put.call(this, k, ...v) }
   try { await this.iniciar(m) } catch {} finally { this.ctx.storage.put = put }
 }
-for (const nome of ['reservar', 'liberar']) {
+for (const nome of ['reservar', 'liberar', 'reter', 'soltarQuarentena']) {
   const original = Midia.prototype[nome]
   Midia.prototype[nome] = async function (...a) {
     const passo = this.plano?.[nome]?.shift()
@@ -406,10 +406,10 @@ describe.each(MARCAS)('integridade: $projeto', (m) => {
     await inst.iniciar(arquivoDe(id))
     expect(await inst.parte(aluno, 0, VIDEO.slice().buffer)).toBe(200)
     expect(await inst.selar(aluno, Date.now())).toBe('ok')
-    await inst.comecarPublicacao(Date.now())
+    await inst.comecarPublicacao(Date.now(), 'tx')
     await cota.soltar('segundo')
     await b
-    expect(await inst.meta()).toMatchObject({ selado: true, publicando: [expect.any(Number)] })
+    expect(await inst.meta()).toMatchObject({ selado: true, publicando: [expect.any(Object)] })
     expect((await comAlarme(inst, 'novo envio')).conteudo).toContain('p:0')
     expect(await saldo()).toBe(antes + VIDEO.length)
     await inst.apagar()
@@ -593,6 +593,254 @@ describe.each(MARCAS)('integridade: $projeto', (m) => {
   })
 })
 
+// ---- Tentativa inconclusiva e quarentena (etapa 4) ----
+describe.each(MARCAS)('quarentena: $projeto', (m) => {
+  const H = 3600_000
+  let coach = ''
+  beforeEach(() => {
+    coach = `coach${m.m}${++n}`
+    aluno = `aluno${m.m}${n}`
+  })
+  const cota = () => objeto('__cota')
+  const retidos = async (marca: Marca = m): Promise<{ itens: number; bytes: number }> => (await cota()).quarentena(marca.projeto)
+  const trilhaDe = async (geracao: string): Promise<string[]> => (await (await cota()).trilha()).filter((e: any) => e.geracao === geracao).map((e: any) => e.evento)
+  const contaDoAluno = () => objeto(m.projeto === 'forca--app' ? aluno : `${m.projeto}:${aluno}`, mf, 'DESCANSO')
+  // Publicação cujo commit fica no caminho: o Worker não recebe resposta e o Firestore ainda não aplicou.
+  async function emVoo(tipo: 'execucao' | 'orientacao') {
+    const uid = tipo === 'execucao' ? aluno : coach
+    const id = await subir(m, uid, tipo, meso(m))
+    fs.modos.push('atrasa')
+    expect((await concluir(m, uid, id)).status).toBe(503)
+    return { id, uid, inst: await video(m, id) }
+  }
+  const nuncaProntoSemArquivo = async (id: string) => {
+    if (campos(m, id).status.stringValue === 'pronto') expect(await meta(m, id), '"pronto" sem arquivo').toBeDefined()
+  }
+
+  describe.each(['orientacao', 'execucao'] as const)('commit tardio (%s)', (tipo) => {
+    it('rollback aceito: o commit é recusado e só então a limpeza acontece', async () => {
+      const { id, inst } = await emVoo(tipo)
+      await inst.vencer(Date.now() + 6 * MIN)
+      expect((await inst.meta()).publicando).toBeUndefined()
+      await inst.vencer(Date.now() + 25 * H)
+      expect(await inst.meta()).toBeUndefined()
+      expect(fs.entregar()).toEqual([409])
+      expect(campos(m, id).status.stringValue).toBe('enviando')
+    })
+
+    it('rollback indisponível: o arquivo fica, o commit entra e a conferência seguinte adota', async () => {
+      const antes = await retidos()
+      const { id, inst } = await emVoo(tipo)
+      fs.fora.rollback = 'falha'
+      for (const depois of [6 * MIN, 25 * H, 26 * H]) await inst.vencer(Date.now() + depois)
+      expect(await inst.meta()).toMatchObject({ completo: false, publicando: [expect.any(Object)], quarentena: { motivo: 'tentativa' } })
+      expect(await retidos()).toEqual({ itens: antes.itens + 1, bytes: antes.bytes + VIDEO.length })
+      expect(await toca(m, id)).toBe(false)
+      expect(fs.entregar()).toEqual([200])
+      await nuncaProntoSemArquivo(id)
+      await inst.vencer(Date.now() + 27 * H)
+      expect((await inst.meta()).quarentena).toBeUndefined()
+      expect(await toca(m, id)).toBe(true)
+      expect(await retidos()).toEqual(antes)
+      expect(await trilhaDe((await inst.meta()).geracao)).toEqual(['entrou', 'recuperou'])
+    })
+  })
+
+  it('rollback com a resposta perdida: repetir dá a prova; sem rollback, repetir o "concluir" também resolve', async () => {
+    const a = await emVoo('orientacao')
+    fs.fora.rollback = 'perde'
+    await a.inst.vencer(Date.now() + 6 * MIN)
+    expect((await a.inst.meta()).publicando).toHaveLength(1)
+    fs.fora.rollback = undefined
+    await a.inst.vencer(Date.now() + 12 * MIN)
+    expect((await a.inst.meta()).publicando).toBeUndefined()
+    expect(fs.entregar()).toEqual([409])
+
+    const b = await emVoo('orientacao')
+    fs.fora.rollback = 'falha'
+    await b.inst.vencer(Date.now() + 25 * H)
+    expect((await concluir(m, coach, b.id)).status).toBe(200)
+    expect((await b.inst.meta()).publicando).toBeUndefined()
+    expect((await b.inst.meta()).quarentena).toBeUndefined()
+    expect(fs.entregar()).not.toContain(200)
+  })
+
+  it('sem transação não há commit; repetir não faz a lista crescer sem limite', async () => {
+    const ori = await subir(m, coach, 'orientacao', meso(m))
+    fs.fora.begin = true
+    const antes = fs.commits.length
+    expect((await concluir(m, coach, ori)).status).toBe(503)
+    expect((await meta(m, ori)).publicando).toBeUndefined()
+    expect(fs.commits.length).toBe(antes)
+    fs.fora.begin = undefined
+    fs.fora.rollback = 'falha'
+    for (let i = 0; i < 8; i++) {
+      fs.modos.push('atrasa')
+      expect((await concluir(m, coach, ori)).status).toBe(503)
+    }
+    expect((await meta(m, ori)).publicando).toHaveLength(5)
+    expect(fs.entregar()).toHaveLength(5)
+  })
+
+  it('1ª resposta em voo no corte: com rollback, vence; sem ele, o original fica retido e o commit que entra é adotado', async () => {
+    for (const rollback of [undefined, 'falha'] as const) {
+      const mesoId = meso(m)
+      fs.horaDoCommit(Date.now() - 60 * DIA_MS + MIN) // o corte cai daqui a 1 min
+      const ex = await publicado(m, aluno, 'execucao', mesoId)
+      const ori = await subir(m, coach, 'orientacao', mesoId, ex)
+      fs.modos.push('atrasa')
+      expect((await concluir(m, coach, ori)).status).toBe(503)
+      const inst = await video(m, ex)
+      fs.fora.rollback = rollback
+      await inst.vencer(Date.now() + 2 * MIN)
+      expect((await inst.meta()).quarentena).toMatchObject({ motivo: 'tentativa' })
+      await inst.vencer(Date.now() + 10 * MIN)
+      if (!rollback) {
+        expect(await inst.meta()).toBeUndefined()
+        expect(fs.entregar()).toEqual([409])
+        expect(campos(m, ori).status.stringValue).toBe('enviando')
+      } else {
+        expect(await inst.meta()).toBeDefined()
+        expect(await toca(m, ex)).toBe(false)
+        expect(fs.entregar()).toEqual([200])
+        await inst.vencer(Date.now() + 20 * MIN)
+        expect(await inst.meta()).toMatchObject({ primeiraRespostaEm: Date.parse(campos(m, ex).primeiraRespostaEm.timestampValue) })
+        expect(await toca(m, ex, Date.now() + 20 * MIN)).toBe(true)
+      }
+      fs.fora.rollback = undefined
+    }
+  })
+
+  it('indisponibilidade de muitos dias: retido, inacessível, contado e escalado uma vez; volta e resolve', async () => {
+    const antes = await retidos()
+    const mesoId = meso(m)
+    const exec = await publicado(m, aluno, 'execucao', meso(m))
+    const ori = await publicado(m, coach, 'orientacao', mesoId)
+    const selado = await subir(m, coach, 'orientacao', meso(m))
+    fs.modos.push('perde')
+    fs.depoisDoCommit(() => fs.falhas.set(chaveDoc(m, selado), '500'))
+    expect((await concluir(m, coach, selado)).status).toBe(503)
+    const url = ((await (await pedirLink(m, aluno, ori)).json()) as { url: string }).url
+    const insts = [await video(m, exec), await video(m, ori), await video(m, selado)]
+    const { fimCiclo: fim, prontoEm } = await insts[1].meta()
+    const base = prontoEm + 61 * DIA_MS
+    fs.falhas.set(chaveDoc(m, exec), '500')
+    fs.falhas.set(chaveMeso(m, mesoId), '403')
+    for (let dia = 0; dia < 40; dia++)
+      for (const inst of insts) {
+        expect(await inst.disparar(base + dia * DIA_MS)).toBe('ok')
+        expect((await inst.estado()).alarme).not.toBeNull()
+      }
+    expect(await retidos()).toEqual({ itens: antes.itens + 3, bytes: antes.bytes + 3 * VIDEO.length })
+    for (const inst of insts) {
+      const mt = await inst.meta()
+      expect(mt.quarentena).toMatchObject({ consultas: 40, desde: base, escaladoEm: expect.any(Number) })
+      expect(await trilhaDe(mt.geracao)).toEqual(['entrou', 'escalou'])
+    }
+    // O link assinado antes e o prazo guardado ainda valeriam: a quarentena é que recusa.
+    expect((await mf.dispatchFetch(url)).status).toBe(404)
+    expect((await pedirLink(m, aluno, ori)).status).toBe(503)
+    await insts[1].ajustarCiclo(base + 100 * DIA_MS, fim - 1000, Date.now())
+    expect(await toca(m, ori), 'mudar o prazo não libera').toBe(false)
+    const trilha = JSON.stringify(await (await cota()).trilha())
+    for (const segredo of [aluno, coach, exec, ori, selado]) expect(trilha).not.toContain(segredo)
+
+    // Volta a leitura: publicado no prazo toca; extensão gravada antes do corte volta; vencido confirmado é apagado.
+    fs.falhas.clear()
+    const depois = base + 41 * DIA_MS
+    fs.gravar(chaveMeso(m, mesoId), { semanas: { integerValue: '20' } }, new Date(fim - DIA_MS).toISOString())
+    const geracoes = await Promise.all(insts.map(async (i) => (await i.meta()).geracao))
+    for (const inst of insts) await inst.vencer(depois)
+    expect(await insts[0].meta()).toBeUndefined()
+    expect((await insts[1].meta()).quarentena).toBeUndefined()
+    expect(await toca(m, ori, depois)).toBe(true)
+    // Publicado há mais de 60 dias no relógio do teste e com o ciclo encerrado: adota e vence.
+    expect(await insts[2].meta()).toBeUndefined()
+    expect(await retidos()).toEqual(antes)
+    expect((await trilhaDe(geracoes[0])).at(-1)).toBe('apagou')
+    expect((await trilhaDe(geracoes[1])).at(-1)).toBe('recuperou')
+  })
+
+  it('apagar durante a conferência: cancelar e coach recusam; /esquecer vence e nada volta', async () => {
+    await (await contaDoAluno()).inscrever(inscricaoFicticia(`aluno${m.m}`))
+    const avisos = fs.avisos.length
+    for (const onde of ['rollback', 'leitura'] as const) {
+      const antes = [await saldo(), await retidos()] as const
+      const { id, inst } = await emVoo('orientacao')
+      const b = fs.segurar(onde === 'rollback' ? 'rollback' : chaveDoc(m, id))
+      const v = inst.vencer(Date.now() + 25 * H)
+      await b.chegou
+      expect((await apagar(m, coach, id)).status).toBe(409)
+      expect((await apagar(m, `coach2${m.m}`, id)).status).toBe(409)
+      await inst.apagar()
+      b.soltar()
+      await v
+      fs.entregar()
+      expect(await inst.estado()).toEqual({ alarme: null, conteudo: [] })
+      expect([await saldo(), await retidos()]).toEqual(antes)
+      expect((await concluir(m, coach, id)).status).not.toBe(200)
+    }
+    expect(fs.avisos.length).toBe(avisos)
+  })
+
+  it('em quarentena: /esquecer (tentativa) e coach (leitura) tiram da conta; o mesmo id com geração nova não é afetado', async () => {
+    const antes = [await saldo(), await retidos()] as const
+    const a = await emVoo('orientacao')
+    fs.fora.rollback = 'falha'
+    await a.inst.vencer(Date.now() + 25 * H)
+    expect((await apagar(m, coach, a.id)).status).toBe(409)
+    const velha = (await a.inst.meta()).geracao
+    await a.inst.apagar()
+    expect([await saldo(), await retidos()]).toEqual(antes)
+    expect(await trilhaDe(velha)).toEqual(['entrou', 'esquecido'])
+    fs.entregar()
+    expect(await a.inst.estado()).toEqual({ alarme: null, conteudo: [] })
+
+    fs.fora.rollback = undefined
+    const ex = await publicado(m, aluno, 'execucao')
+    const inst = await video(m, ex)
+    fs.falhas.set(chaveDoc(m, ex), '500')
+    await inst.vencer((await inst.meta()).prontoEm + 61 * DIA_MS)
+    const g1 = (await inst.meta()).geracao
+    fs.falhas.clear()
+    expect((await apagar(m, coach, ex)).status).toBe(200)
+    expect(await trilhaDe(g1)).toEqual(['entrou', 'apagou'])
+    await subir(m, aluno, 'execucao', meso(m), undefined, mf, ex)
+    // Aviso atrasado da geração apagada não recria o registro.
+    await (await cota()).reter(`${m.projeto}:${ex}:${g1}`, { projeto: m.projeto, geracao: g1, bytes: VIDEO.length, motivo: 'leitura' })
+    expect(await retidos()).toEqual(antes[1])
+    expect((await concluir(m, aluno, ex)).status).toBe(200)
+    expect(await toca(m, ex)).toBe(true)
+  })
+
+  it('contagem da quarentena sobrevive a falhas da cota e não vaza para a outra marca', async () => {
+    const outra = MARCAS.find((x) => x !== m)!
+    const [antes, daOutra] = [await retidos(), await retidos(outra)]
+    const ex = await publicado(m, aluno, 'execucao')
+    const inst = await video(m, ex)
+    const fim = (await inst.meta()).prontoEm + 61 * DIA_MS
+    fs.falhas.set(chaveDoc(m, ex), '500')
+    await (await cota()).planejar({ reter: ['erro'] })
+    expect(await inst.disparar(fim)).toBe('ok')
+    expect((await inst.estado()).alarme).not.toBeNull()
+    expect(await retidos()).toEqual(antes)
+    await inst.vencer(fim + DIA_MS)
+    await inst.vencer(fim + 2 * DIA_MS)
+    expect(await retidos()).toEqual({ itens: antes.itens + 1, bytes: antes.bytes + VIDEO.length })
+    expect(await retidos(outra)).toEqual(daOutra)
+    // Recupera (resposta registrada), mas a baixa na conta falha: fica um alarme e a próxima vez acerta.
+    fs.falhas.clear()
+    fs.gravar(chaveDoc(m, ex), { primeiraRespostaId: s('x'), primeiraRespostaEm: { timestampValue: new Date().toISOString() } })
+    await (await cota()).planejar({ soltarQuarentena: ['erro', 'erro'] })
+    expect(await inst.disparar(Date.now() + MIN)).toBe('ok')
+    expect((await inst.estado()).alarme).toBeLessThanOrEqual(Date.now() + MIN)
+    expect((await retidos()).itens).toBe(antes.itens + 1)
+    expect(await inst.disparar(Date.now() + 2 * MIN)).toBe('ok')
+    expect(await retidos()).toEqual(antes)
+    await inst.apagar()
+  })
+})
+
 it('mesmo id nas duas marcas: publicar, apagar e vencer em uma não toca arquivo, cota nem documento da outra', async () => {
   const [v, g] = MARCAS
   const id = 'MesmoIdNasDuasMarcas'
@@ -618,6 +866,7 @@ it('mesmo id nas duas marcas: publicar, apagar e vencer em uma não toca arquivo
 
 it('sem TECNICO_EMULADOR, tudo como antes (inclusive sem leitura em lote)', async () => {
   const [m] = MARCAS
+  const transacoes = { ...fs.chamadas }
   const ex = await subir(m, DONO, 'execucao', 'mesoqualquer', undefined, legado)
   fs.modos.push('falha')
   expect((await concluir(m, DONO, ex, legado)).status).toBe(503)
@@ -628,4 +877,5 @@ it('sem TECNICO_EMULADOR, tudo como antes (inclusive sem leitura em lote)', asyn
   expect(Object.entries(await inst.meta()).filter(([, v]) => v !== undefined).map(([k]) => k).sort()).toEqual(['alunoId', 'autor', 'avisado', 'bytes', 'completo', 'criadoEm', 'id', 'mime', 'partes', 'projeto', 'prontoEm', 'recebidas', 'tipo'])
   expect((await apagar(m, 'coachV', ex, legado)).status).toBe(200)
   expect((await iniciar(m, DONO, ex, legado)).status, 'recria como hoje').toBe(200)
+  expect(fs.chamadas).toEqual(transacoes)
 })

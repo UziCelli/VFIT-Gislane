@@ -246,7 +246,7 @@ describe.each(MARCAS)('prazos no workerd: $projeto', (m) => {
     const em = Date.now()
     gravar(`${m.projeto}/midias/${ex}`, { primeiraRespostaId: s('x'), primeiraRespostaEm: { timestampValue: new Date(em).toISOString() } })
     const inst = await video(m, ex)
-    await inst.aguardarResposta(em)
+    await inst.aguardarResposta(em, 'tx')
     await inst.vencer(em + 6 * 60_000)
     expect((await inst.meta()).primeiraRespostaEm).toBe(em)
     // Orientação selada: só é adotada se o Firestore já diz 'pronto'; rascunho nunca é publicado.

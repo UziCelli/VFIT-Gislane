@@ -277,3 +277,71 @@ test('sem internet, o cartão inicial ainda aparece recolhido e abre', async ({ 
   await expect(cartao.getByRole('button', { name: 'Como você dormiu esta noite? 4', exact: true })).toBeVisible()
   await context.setOffline(false)
 })
+
+// O aberto/recolhido vale só para uma sessão de um aluno: trocar de treino ou de aluno recomeça do zero.
+test('trocar de sessão ou de aluno recomeça o cartão, sem esconder dor já conhecida', async ({ page }) => {
+  const w = { w1: [8, 8, 8, null, null, null] }
+  const criar = async (nome: string, email: string) => {
+    const id = await criarAluno(`${nome} Exemplo`, email, senha)
+    const meso = await criarMeso({
+      alunoId: id, nome: `Meso ${nome}`, frequencia: 2, semanas: 1, inicio: hojeSaoPaulo(), pausaS: 60,
+      divisao: { t1: [{ slotId: 'a', nome: 'Supino Reto Barra' }], t2: [{ slotId: 'a', nome: 'Rosca Direta Barra' }] },
+      progressao: { principais: w, auxiliares: w },
+    })
+    return { id, meso }
+  }
+  const rui = await criar('Rui', 'rui.checkin@exemplo.com')
+  const sol = await criar('Sol', 'sol.checkin@exemplo.com')
+  const cartao = page.getByRole('region', { name: 'Como você está?' })
+  const responder = cartao.getByRole('button', { name: 'Responder', exact: true })
+  const recolher = cartao.getByRole('button', { name: 'Recolher', exact: true })
+  const pergunta = cartao.getByRole('group', { name: 'A dor do último treino passou em até 1 dia?' })
+  const abrir = async (meso: string, treino: number) => {
+    await page.goto(`/#/treino/${meso}/1/${treino}`)
+    await expect(page.getByRole('heading', { name: `Treino ${treino}` })).toBeVisible()
+    const iniciar = page.getByRole('button', { name: 'Iniciar treino' })
+    await expect(iniciar.or(cartao).first()).toBeVisible()
+    if (await iniciar.isVisible()) await iniciar.click()
+    await expect(cartao).toBeVisible()
+  }
+
+  await entrar(page, 'rui.checkin@exemplo.com', /Olá, Rui/)
+  await abrir(rui.meso, 1)
+  await responder.click()
+  await expect(recolher).toBeVisible()
+  await abrir(rui.meso, 2)
+  await expect(responder).toHaveAttribute('aria-expanded', 'false') // expandido não vaza
+  await abrir(rui.meso, 1)
+  await expect(responder).toHaveAttribute('aria-expanded', 'false')
+  await gravarDoc('fisioDores/dor-troca', {
+    alunoId: rui.id, exercicio: 'Supino Reto Barra', articulacao: 'cotovelo',
+    tipo: 'dor', intensidade: 2, momento: 'durante', em: new Date(Date.now() - 86_400_000),
+  })
+  await expect(cartao.getByText('1 min · pergunta sobre dor')).toBeVisible()
+  // Outra sessão com a dor já conhecida: nasce aberta, com a pergunta à vista e sem resposta marcada.
+  await abrir(rui.meso, 2)
+  await expect(pergunta).toBeVisible()
+  await expect(responder).toHaveCount(0)
+  await expect(pergunta.getByRole('button', { pressed: true })).toHaveCount(0)
+  // Dispensar não vale como "sem dor": nada é gravado e o fim do treino ainda pergunta.
+  await cartao.getByRole('button', { name: 'Responder depois' }).click()
+  await expect(cartao).toHaveCount(0)
+  expect((await listarDocs('fisioCheckins')).filter((d) => d.fields.alunoId?.stringValue === rui.id)).toHaveLength(0)
+  const kg = page.locator('input[inputmode="decimal"]:visible').first()
+  await kg.fill('40')
+  await kg.blur()
+  await page.getByRole('button', { name: 'Concluir treino' }).click()
+  await page.getByRole('button', { name: 'Sim, concluir' }).click()
+  await expect(page.getByRole('heading', { name: /Treino concluído/ })).toBeVisible()
+  await expect(pergunta).toBeVisible()
+
+  // Outro aluno no mesmo aparelho: cartão recolhido, sem herdar a dor nem o aberto do anterior.
+  await page.goto('/#/conta')
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: 'Sair' }).click()
+  await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible({ timeout: 15_000 })
+  await entrar(page, 'sol.checkin@exemplo.com', /Olá, Sol/)
+  await abrir(sol.meso, 1)
+  await expect(responder).toHaveAttribute('aria-expanded', 'false')
+  await expect(cartao.getByText('Check-in opcional · 1 min')).toBeVisible()
+})

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filtrarFila, montarFila, type EntradaFila } from './fila'
+import { estadoFontes, filtrarFila, marcadasIsoladas, montarFila, visiveisDaFila, type EntradaFila } from './fila'
 
 const aluno = (id: string, extra: Partial<EntradaFila['alunos'][number]> = {}) => ({ id, nome: id, status: 'ativo', ...extra })
 const base = (e: Partial<EntradaFila>): EntradaFila => ({ alunos: [], planos: [], pausados: [], anamnesesNovas: [], anamnesesPendentes: [], semCiclo: [], acabando: [], pixAtivo: true, ...e })
@@ -74,10 +74,48 @@ describe('avaliação na fila', () => {
     expect(f).toHaveLength(1)
     expect(f[0].acoes.map((a) => a.rotulo)).toEqual(['Montar próximo', 'Avaliar'])
   })
-  it('avaliação marcada só informa: não cria linha e vai no fim da linha existente', () => {
-    const marcadas = [{ alunoId: 'ana', texto: 'Avaliação qua 23/12 07:00' }, { alunoId: 'bia', texto: 'Avaliação qui 24/12 07:00' }]
+  it('aluno com ação leva a própria data (a mais próxima), sem criar linha', () => {
+    const marcadas = [{ id: 'a2', alunoId: 'ana', em: 20 }, { id: 'a1', alunoId: 'ana', em: 10 }, { id: 'b1', alunoId: 'bia', em: 5 }]
     const f = montarFila({ ...base, semCiclo: ['ana'], marcadas })
     expect(f).toHaveLength(1)
-    expect(f[0].marcada).toBe('Avaliação qua 23/12 07:00')
+    expect(f[0].marcada).toBe(10)
+  })
+})
+
+describe('seção "Avaliações marcadas"', () => {
+  const e: EntradaFila = {
+    alunos: [aluno('Ana'), aluno('Bia'), aluno('Caio', { presencial: true }), aluno('Davi', { status: 'arquivado' })],
+    planos: [], pausados: [], anamnesesNovas: [], anamnesesPendentes: [], semCiclo: ['Ana'], acabando: [], pixAtivo: false,
+    marcadas: [
+      { id: 'bia-2', alunoId: 'Bia', em: 40 }, { id: 'bia-1', alunoId: 'Bia', em: 30 }, { id: 'bia-1', alunoId: 'Bia', em: 30 },
+      { id: 'caio-1', alunoId: 'Caio', em: 20 }, { id: 'ana-1', alunoId: 'Ana', em: 10 }, { id: 'davi-1', alunoId: 'Davi', em: 1 },
+    ],
+  }
+  const fila = montarFila(e)
+  it('só quem não tem ação, em ordem de data, um por aluno e sem arquivado', () => {
+    expect(marcadasIsoladas(e, fila).map((m) => m.id)).toEqual(['caio-1', 'bia-1'])
+  })
+  it('não entra na contagem de pendências', () => {
+    expect(fila.map((l) => l.alunoId)).toEqual(['Ana'])
+  })
+  it('filtra pela mesma modalidade', () => {
+    expect(filtrarFila(marcadasIsoladas(e, fila), 'presencial').map((m) => m.alunoId)).toEqual(['Caio'])
+  })
+  it('mostra no máximo 3 alunos no conjunto, ações primeiro; "Ver todas" abre os dois', () => {
+    const l = ['a', 'b']
+    const m = ['c', 'd']
+    expect(visiveisDaFila(l, m, false)).toEqual({ linhas: ['a', 'b'], marcadas: ['c'] })
+    expect(visiveisDaFila(['a', 'b', 'x', 'y'], m, false)).toEqual({ linhas: ['a', 'b', 'x'], marcadas: [] })
+    expect(visiveisDaFila(l, m, true)).toEqual({ linhas: l, marcadas: m })
+  })
+})
+
+describe('estado das fontes', () => {
+  const ok = { carregando: false, erro: null, cache: false }
+  it('só é "ok" com tudo lido e confirmado pelo servidor', () => {
+    expect(estadoFontes([ok, ok])).toBe('ok')
+    expect(estadoFontes([ok, { ...ok, cache: true }])).toBe('conferindo')
+    expect(estadoFontes([ok, { ...ok, erro: new Error('x') }])).toBe('conferindo')
+    expect(estadoFontes([{ ...ok, cache: true }, { ...ok, carregando: true }])).toBe('carregando')
   })
 })

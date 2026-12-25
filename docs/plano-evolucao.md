@@ -74,7 +74,7 @@ Avaliação física e relatórios escritos ficam para depois (Fase 3).
 
 ## XP e nível (ranking do coach)
 Calculado no aparelho do coach (`src/lib/xp.ts`, pesos em `PESOS_XP`); o aluno só vê o ranking se optar (próxima seção). Janela = semana atual ou 4 últimas semanas.
-- XP = 10 × treinos concluídos + floor(volume de carga em kg ÷ 500) + 25 × recordes + 20 × semanas seguidas (sequência atual) + 5 × check-ins respondidos + 3 × cardios registrados.
+- XP = 10 × treinos concluídos + floor(volume de carga em kg medidos ÷ 500; estimativa de nível não conta, #528) + 25 × recordes + 20 × semanas seguidas (sequência atual) + 5 × check-ins respondidos + 3 × cardios registrados.
 - Volume, recordes e treinos usam as fórmulas do motor (`metricasExercicio`, `recordesDe`) e só contam o que caiu na janela.
 - Nível = floor(√(XP ÷ 50)) + 1; o nível n começa em 50 × (n − 1)² XP. A barra mostra o XP no nível sobre o que falta para o próximo.
 - Check-in é dado de saúde: só se conta o número de respostas; nenhuma nota é lida ou mostrada. Cardios e check-ins são lidos só das 4 últimas semanas, por data.

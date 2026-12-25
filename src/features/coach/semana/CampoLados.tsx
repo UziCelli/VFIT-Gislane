@@ -1,8 +1,8 @@
 import type { CelulaLados } from '../../../lib/lados'
 import { fmt } from './format'
 import LoadInput from './LoadInput'
-import type { Degrau } from '../../../engine'
-import { paraUnidade, type Unidade } from '../../../lib/unidade'
+import { degrauEmNiveis, type Degrau } from '../../../engine'
+import { paraUnidade, rotuloUnidade, type Unidade } from '../../../lib/unidade'
 
 // Carga de um exercício de 2 lados. Um campo ("kg cada lado": esq = dir) ou, com `ed`, dois campos E | D.
 // Célula antiga (só o número inteiro, sem lados) nunca é reescrita: o campo fica vazio, o número aparece em
@@ -23,7 +23,9 @@ export default function CampoLados({
   proximo,
   passo,
   unidade = 'kg',
+  rotulo,
 }: {
+  rotulo: string // "Exercício, S1": nome acessível dos campos (#528)
   unidade?: Unidade // #450: campos em lb (o LoadInput converte); a gravação continua em kg
   passo?: Degrau | null // setinhas ▲▼ (#423): degrau de UM lado
   proximo?: boolean // Enter ("Próximo") pula para o campo seguinte (ver LoadInput)
@@ -40,6 +42,7 @@ export default function CampoLados({
   className?: string
   disabled?: boolean
 }) {
+  const nome = `${rotulo}, carga em ${rotuloUnidade(unidade, degrauEmNiveis(passo))}`
   const salvar = (esq: number | null, dir: number | null) => {
     if (esq == null && dir == null) {
       if (cel.esq == null && cel.antigo != null) return // vazio sobre célula antiga: não apaga
@@ -54,17 +57,17 @@ export default function CampoLados({
         <div className="flex flex-col gap-1">
           <label className="flex items-center gap-1">
             <span className="w-3 text-xs font-bold text-slate-400">E</span>
-            <LoadInput className="min-w-0 flex-1" unidade={unidade} passo={passo} disabled={disabled} proximo={proximo} valor={cel.esq} placeholder={placeholder} referencia={referencia} baseSetas={baseSetas} aoConferir={aoConferir} onSalvar={(v) => salvar(v, cel.dir)} />
+            <LoadInput className="min-w-0 flex-1" ariaLabel={`${nome}, lado esquerdo`} unidade={unidade} passo={passo} disabled={disabled} proximo={proximo} valor={cel.esq} placeholder={placeholder} referencia={referencia} baseSetas={baseSetas} aoConferir={aoConferir} onSalvar={(v) => salvar(v, cel.dir)} />
           </label>
           <label className="flex items-center gap-1">
             <span className="w-3 text-xs font-bold text-slate-400">D</span>
-            <LoadInput className="min-w-0 flex-1" unidade={unidade} passo={passo} disabled={disabled} proximo={proximo} valor={cel.dir} placeholder={placeholderD} referencia={referenciaD} baseSetas={baseSetasD} aoConferir={aoConferir} onSalvar={(v) => salvar(cel.esq, v)} />
+            <LoadInput ariaLabel={`${nome}, lado direito`} className="min-w-0 flex-1" unidade={unidade} passo={passo} disabled={disabled} proximo={proximo} valor={cel.dir} placeholder={placeholderD} referencia={referenciaD} baseSetas={baseSetasD} aoConferir={aoConferir} onSalvar={(v) => salvar(cel.esq, v)} />
           </label>
         </div>
       ) : (
-        <LoadInput className="w-full" unidade={unidade} passo={passo} disabled={disabled} proximo={proximo} valor={cel.esq} placeholder={placeholder} referencia={referencia} baseSetas={baseSetas} aoConferir={aoConferir} onSalvar={(v) => salvar(v, v)} />
+        <LoadInput className="w-full" ariaLabel={`${nome}, cada lado`} unidade={unidade} passo={passo} disabled={disabled} proximo={proximo} valor={cel.esq} placeholder={placeholder} referencia={referencia} baseSetas={baseSetas} aoConferir={aoConferir} onSalvar={(v) => salvar(v, v)} />
       )}
-      {cel.antigo != null && <span className="block text-[10px] leading-tight text-slate-500">anotado antes: {fmt(paraUnidade(cel.antigo, unidade))} {unidade}</span>}
+      {cel.antigo != null && <span className="block text-[10px] leading-tight text-slate-500">anotado antes: {fmt(paraUnidade(cel.antigo, unidade))} {rotuloUnidade(unidade, degrauEmNiveis(passo))}</span>}
     </div>
   )
 }

@@ -41,7 +41,7 @@ import { cargaAnterior, semanaAtual, type Fonte } from '../../lib/treino'
 import { fonteDe, mesoAnterior } from '../../lib/fonteAnterior'
 import { dicaAutomatica, lerFoco } from '../../lib/focoCarga'
 import { dicaDe, kgDaDica, lerDicasCarga, textoDica } from '../../lib/dicaCarga'
-import { calculadoraCabe, referenciaInicial } from '../../lib/calculadoraCarga'
+import { calculadoraCabe, referenciaInicial, maximoPorCampo } from '../../lib/calculadoraCarga'
 import { modelosPorExercicio } from '../../lib/rmPessoal'
 import { cargaVolta, comVolta, semanaAbreEm, semanaDeVolta, travado as travadoAgenda } from '../../lib/agenda'
 import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../lib/notas'
@@ -56,7 +56,7 @@ import { acimaDoLimite, fmtMin } from '../../lib/tempo'
 import { diaCurto } from './mesoAtual'
 import { fmt, fmtData } from '../coach/semana/format'
 import LoadInput from '../coach/semana/LoadInput'
-import { paraUnidade, paraUnidadeOuNulo, deUnidade, unidadeDoExercicio, unidadeNoExercicio, emNivelDoPino, kgParaLb, type Unidade } from '../../lib/unidade'
+import { paraUnidade, paraUnidadeOuNulo, deUnidade, unidadeDoExercicio, unidadeNoExercicio, emNivelDoPino, kgDoCampo, kgParaLb, rotuloUnidade, type Unidade } from '../../lib/unidade'
 import CampoLados, { BotaoLadosDiferentes } from '../coach/semana/CampoLados'
 import { doisLados, ladosDiferentes, lerCelula } from '../../lib/lados'
 import { Chave } from '../conta/ChavesAvisos'
@@ -432,7 +432,7 @@ function RelogioTreino({ inicio, fim, realizado, quieto, previsto, coach, onInic
   )
 }
 
-type Festa = { n: number; exercicio: string; kg: number; ganho: number; unidade: Unidade } // kg e ganho em kg, ganho sem arredondar; a tela converte e só então arredonda (#473)
+type Festa = { n: number; exercicio: string; kg: number; ganho: number; unidade: Unidade; emNiveis: boolean; soma: boolean } // kg e ganho em kg, ganho sem arredondar; a tela converte e só então arredonda (#473)
 
 // Aviso de recorde sem caixa: "Recorde!" + o ganho contando de 0 até "+3 kg". Some sozinho em 4 s (o pai troca a `key` a cada recorde).
 // Fica a 30% da área visível: no iPhone o app passa por baixo da barra de status (black-translucent) e,
@@ -447,11 +447,13 @@ const topoVisivel = () => {
 function FestaRecorde({ festa, quieto, fechar }: { festa: Festa; quieto: boolean | null; fechar: () => void }) {
   const [topo, setTopo] = useState(topoVisivel)
   const u = festa.unidade
+  // #528: em máquina de nível o número é do pino; em 2 lados o recorde é a soma deles.
+  const em = (n: number, ganhou = false) => festa.emNiveis ? `${ganhou ? '' : 'nível '}${fmt(n)}${ganhou ? (n === 1 ? ' nível' : ' níveis') : festa.soma ? ' (soma dos lados)' : ''}` : `${fmt(n)} ${u}`
   const alvo = u === 'lb' ? kgParaLb(festa.ganho) : Math.round(festa.ganho * 10) / 10 // converte antes de arredondar: 50→55 lb dá +5 lb, não +5,1 (#473)
   const total = paraUnidade(festa.kg, u)
   const inteiro = Number.isInteger(alvo)
   const ganho = useMotionValue(quieto ? alvo : 0)
-  const texto = useTransform(ganho, (v) => `+${fmt(inteiro ? Math.round(v) : Math.round(v * 10) / 10)} ${u}`)
+  const texto = useTransform(ganho, (v) => `+${em(inteiro ? Math.round(v) : Math.round(v * 10) / 10, true)}`)
   useEffect(() => {
     const t = setTimeout(fechar, 4000)
     return () => clearTimeout(t)
@@ -484,14 +486,14 @@ function FestaRecorde({ festa, quieto, fechar }: { festa: Festa; quieto: boolean
       transition={elastico}
       className="pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top)+25vh)] z-40 mx-auto max-w-sm text-center [text-shadow:0_2px_16px_rgb(2_6_23/0.9)]"
     >
-      <span className="sr-only">Novo recorde! {festa.exercicio}: {fmt(total)} {u}, mais {fmt(alvo)} {u}</span>
+      <span className="sr-only">Novo recorde! {festa.exercicio}: {em(total)}, mais {em(alvo, true)}</span>
       {/* Halo, não caixa: escurece o que está atrás e some nas pontas, para o texto ler sobre qualquer tela. */}
       <span aria-hidden className="absolute -inset-x-6 -inset-y-14 -z-10 bg-[radial-gradient(closest-side,rgb(2_6_23/0.92)_50%,transparent)]" />
       <span aria-hidden className="block">
         <span className="block text-sm font-bold uppercase tracking-[0.3em] text-amber-300">Recorde!</span>
         <m.span className="block text-6xl font-black tabular-nums leading-tight text-amber-200">{texto}</m.span>
         <span className="block text-base font-bold text-slate-100">pra conta</span>
-        <span className="mt-0.5 block text-xs text-slate-300">{festa.exercicio} · {fmt(total)} {u}</span>
+        <span className="mt-0.5 block text-xs text-slate-300">{festa.exercicio} · {em(total)}</span>
       </span>
     </m.div>
   )
@@ -808,7 +810,9 @@ const CartaoExercicio = memo(function CartaoExercicio({
               const ref = referenciaInicial(cargasEsq, colunasReps, e.reps, e.n)
               const livre = travado ? undefined : Array.from({ length: e.n }, (_, k) => k).find((k) => colunasCargas[k] == null && ok[k] !== true) // pelo total: série antiga sem divisão de lados já tem carga
               const aoUsar = livre == null ? undefined : (v: number) => {
-                const kg = deUnidade(v, unidade) // a calculadora conta na unidade da tela; grava em kg
+                const max = maximoPorCampo(e.slot, dois) ?? null
+                // A calculadora conta na unidade da tela; grava em kg. No máximo da máquina, grava o kg exato dela (sem reconverter lb).
+                const kg = kgDoCampo(v, unidade, paraUnidadeOuNulo(max, unidade), max)!
                 if (dois) registrarCargaLados(mesoId, uid, semana, treino, e.slot.slotId, livre, kg, kg, corpo)
                 else registrarCarga(mesoId, uid, semana, treino, e.slot.slotId, livre, Math.round((kg + corpo) * 100) / 100)
                 vivo.current.aoGravar(e.slot.nome, Math.round(((dois ? 2 * kg : kg) + corpo) * 100) / 100, e.slot.slotId)
@@ -925,6 +929,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
             if (temDrop && total != null && dropsAbertos[chaveDrop] === undefined) vivo.current.setDropsAbertos((p) => ({ ...p, [chaveDrop]: true })) // série feita: o drop vem logo depois
             vivo.current.aoGravar(e.slot.nome, total, e.slot.slotId)
           }
+          const nomeCampo = `${e.slot.nome}, ${rotuloCol}` // nome acessível dos campos da linha (#528)
           // OK da série (#370): o rótulo S1, S2… é o botão (checkbox de alvo ≥ 44 px). Drop não tem OK: vale o da série.
           const feita = !dropStage && ok[k] === true
           const rotulo = mini ? (
@@ -971,6 +976,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
               ) : iso ? <span aria-hidden /> : null}
               {dois ? (
                 <CampoLados
+                  rotulo={nomeCampo}
                   className="min-w-0"
                   unidade={unidade}
                   passo={passo}
@@ -997,7 +1003,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   passo={passo}
                   proximo
                   disabled={travado}
-                  ariaLabel={mini ? `Carga da ${rotuloCol}: ${e.slot.nome}` : undefined}
+                  ariaLabel={mini ? `Carga da ${rotuloCol}: ${e.slot.nome}` : `${nomeCampo}, carga${corpo > 0 ? ' extra' : ''} em ${rotuloUnidade(unidade, emNivelDoPino(e.slot))}`}
                   valor={colunasCargas[k] != null ? Math.max(0, Math.round((colunasCargas[k]! - corpo) * 100) / 100) : null}
                   placeholder={placeholderKg}
                   baseSetas={mini ? cargaPrincipal : null}
@@ -1407,7 +1413,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
       if (comecou && !festejados.current.has(nome) && ehRecorde(anterior, total) && ganho > 0) {
         festejados.current.add(nome)
         navigator.vibrate?.([80, 40, 120])
-        setFesta({ n: festejados.current.size, exercicio: nome, kg: total!, ganho: (total ?? 0) - (anterior ?? 0), unidade: slot ? unidadeDe(slot) : 'kg' })
+        setFesta({ n: festejados.current.size, exercicio: nome, kg: total!, ganho: (total ?? 0) - (anterior ?? 0), unidade: slot ? unidadeDe(slot) : 'kg', emNiveis: !!slot && emNivelDoPino(slot), soma: !!slot && doisLados(slot) })
       }
     },
     setPcLocal,
@@ -1509,7 +1515,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               colunasLados={ladosFeitos[chave]?.[slot] ?? SEM}
               ok={okDia[slot] ?? SEM_OK}
               reaberto={!!reabertos[chaveReaberto(slot)]}
-              dicaCoach={manual ? textoDica(manual, doisLados(e.slot), unidadeDe(e.slot)) : ''}
+              dicaCoach={manual ? textoDica(manual, doisLados(e.slot), unidadeDe(e.slot), emNivelDoPino(e.slot)) : ''}
               dicaAlgoritmo={automatica ? kgDaDica(automatica.kg, automatica.doisLados, unidadeDe(e.slot)) : ''}
               unidade={unidadeDe(e.slot)}
               anterior={cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, estimarRm ? repsFeitas : undefined, { anterior: estimarRm ? fonteAnterior : null, modelos: estimarRm ? modelosRm : null })} // só o extra, com o corpo do registro de origem

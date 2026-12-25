@@ -21,7 +21,10 @@ import { Avatar } from '../../../avatar'
 import type { Foto } from '../../../lib/acesso'
 import { contaDoDia, PIX, reais } from '../../aluno/PagarPix'
 import EnviarAviso from './EnviarAviso'
-import EscolherAcademia from './AcademiaAluno'
+import AcademiasDoAluno from './AcademiaAluno'
+import ListaAcademias from './ListaAcademias'
+import { rotuloAcademia, vinculosAluno } from '../../../lib/academias'
+import { useAcademias } from '../../catalogo/useAcademias'
 import EditorFixos from '../agenda/EditorFixos'
 import AgendarAvaliacao from '../../agenda/AgendarAvaliacao'
 import { IcEngrenagem, IcFiltros, IcPlay } from '../../../icones'
@@ -107,7 +110,7 @@ const ORDENS: [Ordem, string][] = [['vencimento', 'Vencimento'], ['nome', 'A–Z
 const diasMeso = (f: FimMeso | undefined) => (!f || f.proximo || f.dias == null ? Infinity : f.dias)
 
 export default function Alunos() {
-  const { dados, carregando } = useLista<Usuario>(query(collection(db, 'usuarios'), where('papel', '==', 'aluno')))
+  const { dados, carregando, erro: erroAlunos, cache: alunosDoCache } = useLista<Usuario>(query(collection(db, 'usuarios'), where('papel', '==', 'aluno')))
   // Leads da demo grátis (status 'demo') ficam na tela Leads; aqui entram quando viram aluno.
   const alunos = (dados as Aluno[]).filter((a) => a.status !== 'demo')
   const nLeads = dados.length - alunos.length
@@ -192,6 +195,10 @@ export default function Alunos() {
   const [busca, setBusca] = useState('')
   const [aberto, setAberto] = useState<string | null>(null)
   const [arquivados, setArquivados] = useState(false)
+  const academias = useAcademias()
+  const [academia, setAcademia] = useState('') // filtro por vínculo (principal ou não)
+  const [listaAcademias, setListaAcademias] = useState(false)
+  const [academiasDe, setAcademiasDe] = useState<string | null>(null) // id do aluno com o painel de academias aberto
   // Toque no aviso "Já paguei" ('#/alunos?aluno=<uid>'): abre a linha do aluno, rola até ela e limpa o endereço.
   const alvo = useConsulta().get('aluno')
   const alvoAluno = alvo ? alunos.find((a) => a.id === alvo) : undefined
@@ -203,6 +210,7 @@ export default function Alunos() {
     setBusca('')
     setFiltro(null)
     setModalidade('todos')
+    setAcademia('')
     setArquivados(alvoArquivado)
     setAberto(alvo)
     trocarRota('/alunos')
@@ -242,11 +250,13 @@ export default function Alunos() {
   for (const a of alunos) if (a.status !== 'arquivado') { contagemModalidade.todos++; contagemModalidade[modalidadeDe(a)]++ }
   const filtroAtivo = !arquivados && !(mesos.carregando && filtro && ehMeso(filtro)) ? filtro : null
   const modalidadeAtiva = arquivados ? 'todos' : modalidade
-  const nFiltros = (filtroAtivo ? 1 : 0) + (modalidadeAtiva !== 'todos' ? 1 : 0)
+  const academiaAtiva = !arquivados && academias.lista.some((x) => x.id === academia) ? academia : ''
+  const nFiltros = (filtroAtivo ? 1 : 0) + (modalidadeAtiva !== 'todos' ? 1 : 0) + (academiaAtiva ? 1 : 0)
   const filtrados = alunos
     .filter((a) => (a.status === 'arquivado') === arquivados)
     .filter((a) => modalidadeAtiva === 'todos' || modalidadeDe(a) === modalidadeAtiva)
     .filter((a) => !filtroAtivo || marcaPendencia(a, filtroAtivo))
+    .filter((a) => !academiaAtiva || vinculosAluno(a).includes(academiaAtiva))
     .filter((a) => !termo || a.nome.toLowerCase().includes(termo) || a.email.toLowerCase().includes(termo))
     .sort((a, b) => ordenar === 'nome' ? a.nome.localeCompare(b.nome, 'pt-BR')
       : ordenar === 'meso' ? diasMeso(fimDe.get(a.id)) - diasMeso(fimDe.get(b.id)) || a.nome.localeCompare(b.nome, 'pt-BR')
@@ -326,6 +336,7 @@ export default function Alunos() {
     setHorarios(null)
     setAvaliando(null)
     setRepondo(null)
+    setAcademiasDe(null)
   }
 
   const ativosApp = alunos.filter((a) => a.status === 'ativo' && !a.presencial).map((a) => a.id)
@@ -350,6 +361,7 @@ export default function Alunos() {
         {!a.presencial && a.planoId && temAulas(tipoDoPlano(planos.find((p) => p.id === a.planoId))) && <button className={linhaAcao} onClick={() => setHorarios(a.id)}>Horários das aulas</button>}
         {!a.presencial && a.status === 'ativo' && <button className={linhaAcao} onClick={() => setAvaliando(a.id)}>Agendar avaliação</button>}
         {!a.presencial && saldoDe(a.id) > 0 && <button className={linhaAcao} onClick={() => setRepondo(a.id)}>Marcar reposição</button>}
+        <button className={linhaAcao} onClick={() => setAcademiasDe(a.id)}>Academias</button>
         {a.ajustePrioritario && <button className={linhaAcao} onClick={() => { abrir(null); concluirAjustePrioritario(a.id).catch((e) => registrarErro('gravacao', `ajuste: ${e?.code ?? e}`, e)) }}>Ajuste feito</button>}
         {!a.presencial && a.status !== 'bloqueado' && (
           <button className={`${linhaAcao} text-red-400`} onClick={() => setConfirmando({ id: a.id, tipo: 'bloquear' })}>Bloquear</button>
@@ -404,6 +416,8 @@ export default function Alunos() {
                 <p className="text-sm font-semibold">Avaliação física de {a.nome}</p>
                 <AgendarAvaliacao alunoId={a.id} plano={planos.find((p) => p.id === a.planoId)} base={lerPacote(a)} porCoach onFechar={() => setAvaliando(null)} />
               </div>
+            ) : academiasDe === a.id ? (
+              <AcademiasDoAluno a={a} />
             ) : repondo === a.id ? (
               <div className="space-y-2 pb-2">
                 <p className="text-sm font-semibold">Reposição de {a.nome}</p>
@@ -415,7 +429,6 @@ export default function Alunos() {
               <div className="w-full space-y-3 pb-2">
                 <FormularioData padrao={dataPadrao(a)} onConfirmar={(v) => liberar(a.id, v)} onCancelar={() => setEditando(null)} />
                 {a.status === 'ativo' && !a.presencial && <EscolherPlano a={a} planos={planos} onErro={() => setErro('Não deu para gravar. Tente de novo.')} bloqueio={(p) => bloqueioPlano(a, p, 'trocar o plano')} onBloqueio={setErro} />}
-                <EscolherAcademia a={a} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />
                 {PIX && <Mensalidade key={a.mensalidade ?? 'sem'} a={a} onSalvo={() => abrir(null)} onErro={() => setErro('Não deu para gravar. Tente de novo.')} />}
               </div>
             ) : (
@@ -429,6 +442,7 @@ export default function Alunos() {
       {gerenciar && (
         <Cartao className="mb-4 flex flex-wrap gap-2">
           <Botao onClick={() => ir('/planos')}>Planos</Botao>
+          <Botao onClick={() => { setListaAcademias(true); setGerenciar(false) }}>Academias</Botao>
           <Botao onClick={() => ir('/leads')}>{nLeads > 0 ? `Leads (${nLeads})` : 'Leads e demo grátis'}</Botao>
           {!arquivados && ativosApp.length > 0 && <Botao onClick={() => { setAvisando('todos'); setGerenciar(false) }}>Aviso para todos</Botao>}
         </Cartao>
@@ -457,6 +471,15 @@ export default function Alunos() {
                 ))}
               </div>
             </div>
+            {academias.lista.length > 0 && (
+              <label className="flex flex-col gap-1 text-xs text-slate-400">
+                Academia
+                <select aria-label="Filtrar por academia" value={academia} onChange={(e) => setAcademia(e.target.value)} className={`${campoBase} min-h-11 px-2 text-sm outline-none focus:border-marca-500`}>
+                  <option value="">Todas</option>
+                  {academias.lista.map((x) => <option key={x.id} value={x.id}>{rotuloAcademia(x)}{x.arquivada ? ' (arquivada)' : ''}</option>)}
+                </select>
+              </label>
+            )}
             <div>
               <p className="mb-1 text-xs text-slate-400">Pendência</p>
               <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por pendência">
@@ -522,7 +545,7 @@ export default function Alunos() {
       ) : filtrados.length === 0 ? (
         <Cartao className="space-y-3 text-slate-400">
           <p>Nenhum aluno encontrado.</p>
-          {(filtroAtivo || modalidadeAtiva !== 'todos') && <Botao onClick={() => { setFiltro(null); setModalidade('todos') }}>Ver todos</Botao>}
+          {(filtroAtivo || modalidadeAtiva !== 'todos' || academiaAtiva) && <Botao onClick={() => { setFiltro(null); setModalidade('todos'); setAcademia('') }}>Ver todos</Botao>}
         </Cartao>
       ) : (
         <>
@@ -606,6 +629,7 @@ export default function Alunos() {
         const a = alunos.find((x) => x.id === aberto)
         return a ? <Folha titulo={a.nome} onFechar={() => abrir(null)}>{erro && <Aviso>{erro}</Aviso>}{painel(a)}</Folha> : null // o erro também vale aqui: a folha cobre o aviso do topo da página
       })()}
+      {listaAcademias && <ListaAcademias alunos={alunos} contagemConfirmada={!carregando && !erroAlunos && !alunosDoCache} onFechar={() => setListaAcademias(false)} />}
     </Pagina>
   )
 }

@@ -35,7 +35,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
 // Valor de cada quadro novo: número para ordenar e texto com unidade.
 const QUADROS: Record<'xp' | 'volume' | 'frequencia' | 'sequencia' | 'recordes', { valor: (l: LinhaXp) => number; texto: (l: LinhaXp) => string }> = {
   xp: { valor: (l) => l.xp, texto: (l) => `${l.xp.toLocaleString('pt-BR')} XP` },
-  volume: { valor: (l) => l.volumeKg, texto: (l) => kgTexto(l.volumeKg) },
+  volume: { valor: (l) => l.volumeKg, texto: (l) => (l.volumeDesconhecido ? '— sem kg medido' : kgTexto(l.volumeKg)) },
   frequencia: { valor: (l) => l.treinos, texto: (l) => plural(l.treinos, 'treino', 'treinos') },
   sequencia: { valor: (l) => l.semanasSeguidas, texto: (l) => plural(l.semanasSeguidas, 'semana', 'semanas') },
   recordes: { valor: (l) => l.recordes, texto: (l) => plural(l.recordes, 'recorde', 'recordes') },

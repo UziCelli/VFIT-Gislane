@@ -242,6 +242,12 @@ export function maquinaUsada(meso: Pick<Meso, 'prescricoesRegistradas' | 'sessoe
   return s ? { maquina: s.maquina ?? null } : 'legado'
 }
 
+// O número anotado naquele treino é nível do pino (#528)? Vale a cópia da execução; treino sem cópia, o plano.
+export function foiEmNivel(meso: Pick<Meso, 'prescricoesRegistradas' | 'sessoes'>, semana: number, treino: number, slot: { slotId: string; maquina?: MaquinaTreino }): boolean {
+  const u = maquinaUsada(meso, semana, treino, slot.slotId)
+  return (u === 'legado' ? slot.maquina : u.maquina)?.unidade === 'nivel'
+}
+
 // Aparelho de um treino para comparar cargas (#395): só a máquina comprovada pela cópia do treino (ou pelo ajuste
 // presencial). Treino antigo sem cópia cujo plano tem máquina fica num grupo à parte ("não confirmado"): a máquina do plano
 // não é atribuída a ele e ele nunca se compara com um aparelho comprovado. Sem cópia e sem máquina no plano (histórico de

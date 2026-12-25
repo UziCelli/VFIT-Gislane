@@ -7,6 +7,93 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'alertas-passado', // #527/#533 (A1, só Alertas): VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-25',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Alertas não mexem no que já passou',
+        texto: 'Aplicar a sugestão de tempo não muda semanas passadas nem treinos iniciados. Precisa de internet; se o treino tiver mudado, nada é gravado e a tela explica.',
+        onde: 'Alertas → Treinos acima do tempo → Ver sugestão → Aplicar.',
+      },
+    ],
+  },
+  {
+    id: 'festas-2026', // #559 (recorte): VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-24',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Clima de fim de ano',
+        texto: 'No Natal (24 e 25/12), gorro no logo e mensagem no Início. No Ano Novo (31/12 e 1/1), mensagem com brilhos. Depois, tudo volta ao normal.',
+        onde: 'Início.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Boas festas no app',
+        texto: 'No Natal e no Ano Novo, o Início mostra uma mensagem de boas festas.',
+      },
+    ],
+  },
+  {
+    id: 'unidades-carga', // #528: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-24',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Carga: nível, lb e limite da máquina',
+        texto: 'Nível fora da escala não é salvo. O número cinza, o recorde e o fim do treino falam em nível. A calculadora respeita o máximo da máquina e a sugestão aparece em lb.',
+        onde: 'Alunos → abra o aluno → semana do treino, presencial ou Evolução.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Máquina de nível sem confusão',
+        texto: 'O número cinza não muda mais o seu nível, e o recorde aparece em nível. Nível que não existe na máquina não é salvo.',
+      },
+    ],
+  },
+  {
+    id: 'academias-vinculos', // #530: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-23',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Várias academias por aluno',
+        texto: 'Vincule mais de uma academia e escolha a principal, se quiser. Crie filiais também no cadastro do aluno, filtre alunos por academia e arquive as que não usa. Aplicar a principal às máquinas não muda semanas passadas nem treinos iniciados. Precisa de internet para criar academia e trocar a principal.',
+        onde: 'Alunos → engrenagem do aluno → Academias. Lista: Alunos → Gerenciar → Academias.',
+      },
+    ],
+  },
+  {
+    id: 'setas-niveis', // #528: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-23',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Máquina de nível: setas e dica em nível',
+        texto: 'Em máquina de nível, as setas andam de 1 em 1 e param no último nível. A dica e o leitor de tela falam em nível, não em kg.',
+        onde: 'Alunos → abra o aluno → semana do treino → campo de carga.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Setas em máquina de nível',
+        texto: 'Em máquina de nível, as setas andam um nível por vez e param no último.',
+      },
+    ],
+  },
+  {
+    id: 'avaliacoes-marcadas-inicio', // #499/#500: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-23',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Avaliações marcadas no Início',
+        texto: 'Avaliação marcada aparece no Início mesmo sem outra pendência; se marcada além do prazo, a fila avisa. Sugestões consideram a agenda VFIT.',
+        onde: 'Início → O que fazer agora.',
+      },
+    ],
+  },
+  {
     id: 'orientacao-por-ciclo', // #275 (etapa 1): VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-22',
     notas: [
@@ -15,6 +102,47 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
         titulo: 'Orientação em vídeo fica no ciclo em que foi feita',
         texto: 'A orientação em vídeo de um exercício aparece só nos treinos do mesmo ciclo. O vídeo do aluno fica como "Aguardando análise" até o coach responder aquele envio.',
         onde: 'Treino → cartão do exercício → Vídeos.',
+      },
+    ],
+  },
+  {
+    id: 'copiar-metodos', // #549 (PR2): VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Copiar método para outro treino',
+        texto: 'Copie um método, ou os métodos de um treino, para o mesmo exercício em outra posição do mesociclo. O app mostra antes o que entra e o que fica de fora, só mexe em semanas ainda abertas e só substitui se você marcar.',
+        onde: 'Editar treino → Métodos → ícone de copiar no método.',
+      },
+    ],
+  },
+  {
+    id: 'volume-com-niveis', // #528: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Níveis de máquina entram no volume',
+        texto: 'Quando a máquina do dia tem os kg cadastrados, o nível vira kg estimado (≈) no volume. O que não dá para converter fica de fora e aparece como parcial. Treinos antigos sem a máquina registrada não são convertidos.',
+        onde: 'Alunos → abra o aluno → Evolução → Volume de carga.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Volume com máquinas de nível',
+        texto: 'Você continua anotando o nível. Quando o app sabe o peso aproximado, o volume aparece com ≈.',
+      },
+    ],
+  },
+  {
+    id: 'editor-semana-atual', // #549 (PR1): VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-22',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Editor do meso na semana atual',
+        texto: 'O editor do meso abre na semana atual. Nele, semanas encerradas e treinos já iniciados não mudam, mesmo sem execução; uma mudança que não dá para aplicar só daqui em diante é recusada com o motivo. Trocas e adições começam na próxima ocorrência editável, a aba Métodos mostra o exercício que vale em cada semana e o app pergunta antes de tirar um método.',
+        onde: 'Alunos → abra o aluno → Editar treino → Visualizando ‹ S ›.',
       },
     ],
   },

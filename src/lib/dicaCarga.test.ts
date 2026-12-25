@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AlvoDica, MaquinaTreino, Slot, SugestaoCarga } from '../engine'
-import { alvoDaDica, dicaDaSugestao, dicaDe, dicaValeParaSlot, lerDicasCarga, textoDica } from './dicaCarga'
+import { alvoDaDica, dicaDaSugestao, dicaDe, dicaValeParaSlot, lerDicasCarga, textoDica , textoEmUnidade } from './dicaCarga'
 
 const supino: AlvoDica = { exercicio: 'Supino Reto Barra', maquina: null, doisLados: false }
 const rosca: AlvoDica = { exercicio: 'Rosca Direta Halter', maquina: null, doisLados: true }
@@ -74,5 +74,17 @@ describe('textoDica', () => {
     expect(textoDica({ kg: [1.25], aceitou: true, ...supino }, false)).toBe('Coach sugeriu 1,25 kg')
     // #450: em lb, a mesma dica (gravada em kg) aparece convertida.
     expect(textoDica({ kg: [22.68, 22.68], aceitou: true, ...rosca }, true, 'lb')).toBe('Coach sugeriu 50 lb em cada lado')
+  })
+  it('máquina por níveis (#528): o número é o nível, nunca kg nem lb', () => {
+    expect(textoDica({ kg: [8, 8], aceitou: true, ...supino }, false, 'kg', true)).toBe('Coach sugeriu nível 8')
+    expect(textoDica({ kg: [8, 9], aceitou: true, ...supino }, true, 'lb', true)).toBe('Coach sugeriu S1 8 · S2 9 (nível) em cada lado')
+  })
+})
+
+describe('textoEmUnidade (#528)', () => {
+  it('converte os kg do texto da sugestão; % e check-ins ficam', () => {
+    expect(textoEmUnidade('Subir 2,5% (102,5 kg a 105 kg): recuperação 12/15.', 'lb')).toBe('Subir 2,5% (226 lb a 231,5 lb): recuperação 12/15.')
+    expect(textoEmUnidade('O menor degrau (1.000 kg, +5%)', 'lb')).toBe('O menor degrau (2.204,6 lb, +5%)')
+    expect(textoEmUnidade('Subir 5% (20 kg)', 'kg')).toBe('Subir 5% (20 kg)')
   })
 })

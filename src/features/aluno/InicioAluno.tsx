@@ -34,6 +34,7 @@ import { FaixaFeedback } from '../feedback/ConviteFeedback'
 import { useAnamnese } from '../anamnese/useAnamnese'
 import BotaoSair from '../auth/BotaoSair'
 import { useOrientacoes } from '../fisio/useOrientacoes'
+import FitaFesta from '../festivo/Festivo'
 
 const Msg = ({ children }: { children: string }) => <p className="py-6 text-center text-slate-400">{children}</p>
 
@@ -101,6 +102,7 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
       {atual?.estado.estado === 'depois' && <Msg>Mesociclo concluído — fale com seu coach.</Msg>}
       {atual?.estado.estado === 'durante' && <Treinos mesoId={atual.doc.id} meso={atual.meso} registros={registros} hoje={hoje} />}
       </>}
+      {(erro || erroReg || atual?.estado.estado !== 'durante') && <FitaFesta />}
       <FaixaFeedback />
       <CardioHoje uid={uid} hoje={hoje} />
       <RelatorioPronto relatorios={relatorios.dados} mesos={mesos} />
@@ -128,7 +130,7 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
 
 function Treinos({ mesoId, meso, registros, hoje }: { mesoId: string; meso: Meso; registros: RegistroAlerta[]; hoje: Date }) {
   const h = treinoDeHoje(meso, registros, hoje)
-  if (!h) return null
+  if (!h) return <FitaFesta />
   const feitos = new Set(registros.filter((r) => r.realizado).map((r) => `${r.semana}-${r.treino}`))
   const hojeISO = dataSP(hoje)
   const treinoProx = 'treino' in h ? h.treino : null
@@ -202,6 +204,7 @@ function Treinos({ mesoId, meso, registros, hoje }: { mesoId: string; meso: Meso
           )}
         </section>
       )}
+      <FitaFesta />
 
       <Quadro>
         <div className="mb-3 flex items-center justify-between">

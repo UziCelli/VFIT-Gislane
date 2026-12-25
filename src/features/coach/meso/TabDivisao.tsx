@@ -11,8 +11,13 @@ import { useMaquinas } from '../../catalogo/useMaquinas'
 import type { MaquinaTreino } from '../../../engine/aparelho'
 import { atributosDoCadastro } from '../../../lib/catalogoProprio'
 import { doisLados, doisLadosPadrao } from '../../../lib/lados'
-import { comProgressaoIsometrica, agruparTrocas, aplicarAdicao, aplicarTroca, copiarTreino, grupoTemCarga, moverEditado, moverExercicio, posicoesDoGrupo, removerExercicio, removerGrupo, semanasComHistorico, trocarExercicio, type GrupoTroca } from './util'
+import { comProgressaoIsometrica, agruparTrocas, aplicarAdicao, confirmarSemMetodos, aplicarTroca, copiarTreino, grupoTemCarga, moverEditado, moverExercicio, posicoesDoGrupo, removerExercicio, removerGrupo, semanasComHistorico, trocarExercicio, type GrupoTroca } from './util'
 import { IcSubir } from '../../../icones'
+import type { contextoDoMeso } from './protegerPassado'
+import { emNivelDoPino } from '../../../lib/unidade'
+
+type Contexto = ReturnType<typeof contextoDoMeso>
+type Protegido = (semana: number, treino: number) => boolean
 
 
 export default function TabDivisao({
@@ -20,16 +25,23 @@ export default function TabDivisao({
   registros,
   onAtualizar,
   academiaId,
+  semana,
+  contexto,
+  protegido,
 }: {
   meso: Meso
+  semana: number
+  contexto: Contexto
+  protegido: Protegido
   registros: Registros
-  onAtualizar: (patch: Partial<Meso>) => void
+  onAtualizar: (patch: Partial<Meso>) => boolean | void // false = recusado (reescreveria o passado)
   academiaId?: string // academia do aluno: máquinas dela primeiro; com 1 só servindo ao exercício, associa sozinho
 }) {
   const maquinas = useMaquinas().lista
   const [aviso, setAviso] = useState<string | null>(null)
   const [hint, setHint] = useState<string | null>(null)
   const [treinoSel, setTreinoSel] = useState(1)
+  const [recusas, setRecusas] = useState(0) // troca desistida: o campo volta a mostrar o nome atual
   const [foco, setFoco] = useState<{ t: number; p: number; para: 'exercicio' | 'treino' | 'ir' } | null>(null)
 
   // Foca depois do re-render (com o meso já novo), nunca dentro do handler de tecla.
@@ -80,10 +92,14 @@ export default function TabDivisao({
 
     if (nome === atual.nome) return
 
+    // Só as semanas em que a troca vai valer: editáveis e sem troca própria nesta posição.
+    const afetadas = Array.from({ length: meso.semanas }, (_, i) => i + 1).filter((w) => !protegido(w, t) && !meso.trocas?.[`${w}-${t}-${p}`])
+    const metodos = confirmarSemMetodos(meso.metodos, t, p, afetadas, meso.semanas, atual.nome, (mensagem) => window.confirm(mensagem))
+    if (!metodos) return setRecusas((n) => n + 1)
     const r = trocarExercicio(meso, registros, t, p, nome)
     const { trocas, preservou, progressaoExercicio } = r
     const divisao = r.divisao.map((tr, i) => (i === t - 1 ? tr.map((x, j) => (j === p - 1 ? comMaquinaUnica(x) : x)) : tr))
-    onAtualizar({ divisao, trocas, progressaoExercicio })
+    if (onAtualizar({ divisao, trocas, progressaoExercicio, metodos }) === false) return setRecusas((n) => n + 1)
     if (preservou) {
       setAviso(
         `"${atual.nome}" foi trocado por "${nome}" no treino ${t}, posição ${p}. As semanas já com carga registrada continuam mostrando "${atual.nome}".`,
@@ -174,7 +190,7 @@ export default function TabDivisao({
   function soltarArrasto() {
     const a = medidas.current
     medidas.current = null
-    if (a && a.para !== a.de) onAtualizar(moverExercicio(meso, a.t, a.de, a.para))
+    if (a && a.para !== a.de && onAtualizar(moverExercicio(meso, a.t, a.de, a.para)) === false) limparTransform(a.t)
     setArrasto(null) // mesmo lote do onAtualizar: ordem nova e `transform` limpo no mesmo render
   }
 
@@ -293,7 +309,7 @@ export default function TabDivisao({
                 )}
                 <span className="w-4 shrink-0 text-slate-500">{p}</span>
                 <CampoExercicio
-                  key={slot?.slotId ?? `novo-${t}-${p}`}
+                  key={`${slot?.slotId ?? `novo-${t}-${p}`}-${recusas}`}
                   inicial={slot?.nome ?? ''}
                   placeholder={p === arr.length + 1 ? 'Adicionar…' : ''}
                   onConfirmar={(nome) => commit(t, p, nome)}
@@ -316,7 +332,8 @@ export default function TabDivisao({
                 )}
                 {slot && <PilulasExercicio nome={slot.nome} resumo={slot.resumo} className="basis-full pl-[3.5rem]" />}
                 {slot && <SeletorMaquina nome={slot.nome} atual={slot.maquina} maquinas={maquinas} academiaId={academiaId} mudar={(m) => mudarMaquina(t, p, m)} className="basis-full pl-[3.5rem]" />}
-                {slot && (
+                {slot && !emNivelDoPino(slot) && (
+                  // Máquina de nível anda de 1 em 1 nível (#528): não há passo em kg para escolher.
                   // Linha própria: o select ocupa o que sobra e corta o texto longo, sem empurrar nada para fora da tela.
                   <label className="flex min-h-11 min-w-0 basis-full items-center gap-2 pl-[3.5rem] text-xs text-slate-400">
                     <span className="shrink-0">Setas ▲▼</span>
@@ -391,7 +408,7 @@ export default function TabDivisao({
         <p className="mt-3 text-xs text-slate-400">⠿ Arraste para mudar a ordem · Tab: próximo exercício · Enter no campo vazio: próximo treino · Pausa em branco = pausa do mesociclo.</p>
       </Cartao>
       <Msg>{hint && <Aviso>{hint}</Aviso>}</Msg>
-      <TrocasEAdicoes meso={meso} registros={registros} onAtualizar={onAtualizar} />
+      <TrocasEAdicoes meso={meso} semana={semana} contexto={contexto} protegido={protegido} registros={registros} onAtualizar={onAtualizar} />
     </div>
   )
 }
@@ -408,24 +425,27 @@ function LinhaTroca({ children }: { children: ReactNode }) {
   )
 }
 
-function TrocasEAdicoes({ meso, registros, onAtualizar }: { meso: Meso; registros: Registros; onAtualizar: (patch: Partial<Meso>) => void }) {
+function TrocasEAdicoes({ meso, registros, onAtualizar, semana, contexto, protegido }: { meso: Meso; registros: Registros; onAtualizar: (patch: Partial<Meso>) => boolean | void; semana: number; contexto: Contexto; protegido: Protegido }) {
   const [tipo, setTipo] = useState<'troca' | 'adicao'>('troca')
   const [treino, setTreino] = useState(1)
   const [pos, setPos] = useState(1)
-  const [de, setDe] = useState(1)
-  const [ate, setAte] = useState(1)
+  const [deEscolhido, setDe] = useState<number | null>(null)
+  const [ateEscolhido, setAte] = useState<number | null>(null)
   const [nome, setNome] = useState('')
   const [chaveCampo, setChaveCampo] = useState(0)
   const divisaoTreino = meso.divisao[treino - 1] ?? []
   const semPosicao = tipo === 'troca' && divisaoTreino.length === 0 // treino vazio: nada para trocar
 
-  function mudarDe(v: number) {
-    setDe(v)
-    if (ate < v) setAte(v)
-  }
+  // Primeira ocorrência editável deste treino (semana encerrada ou treino já iniciado ficam de fora).
+  let primeira = contexto.primeiraEditavel
+  while (primeira <= meso.semanas && protegido(primeira, treino)) primeira++
+  const semSemana = primeira > meso.semanas
+  const de = Math.max(primeira, Math.min(deEscolhido ?? Math.max(primeira, semana), meso.semanas))
+  const ate = Math.max(de, Math.min(ateEscolhido ?? de, meso.semanas))
+  const atualNaPosicao = (meso.trocas?.[`${de}-${treino}-${pos}`] ?? divisaoTreino[pos - 1])?.nome
 
   function salvar() {
-    if (!nome.trim() || semPosicao) return
+    if (!nome.trim() || semPosicao || semSemana) return
     // Semanas ou dias podem ter diminuído depois da escolha: grava só dentro do meso.
     const t = Math.min(treino, meso.frequencia)
     const a = Math.min(ate, meso.semanas)
@@ -437,13 +457,23 @@ function TrocasEAdicoes({ meso, registros, onAtualizar }: { meso: Meso; registro
         return antiga && registros[`${w}-${t}`]?.[antiga.slotId]?.some((c) => c != null)
       })
       if (escondeCarga && !confirm('Uma troca anterior nessas semanas já tem cargas registradas. Elas ficam guardadas, mas deixam de aparecer. Continuar?')) return
-      onAtualizar({ trocas: aplicarTroca(meso, t, pos, d, a, slot) })
+      const semanas = Array.from({ length: a - d + 1 }, (_, i) => d + i).filter((w) => !protegido(w, t))
+      const metodos = confirmarSemMetodos(meso.metodos, t, pos, semanas, meso.semanas, atualNaPosicao ?? 'O exercício atual', (mensagem) => window.confirm(mensagem))
+      if (!metodos) return
+      onAtualizar({ trocas: aplicarTroca(meso, t, pos, d, a, slot), metodos })
     } else onAtualizar({ adicoes: aplicarAdicao(meso, t, d, a, slot) })
     setNome('')
     setChaveCampo((k) => k + 1)
   }
 
   function remover(g: GrupoTroca) {
+    if (g.tipo === 'troca') {
+      const semanas = Array.from({ length: g.ate - g.de + 1 }, (_, i) => g.de + i).filter((w) => !protegido(w, g.t))
+      const metodos = confirmarSemMetodos(meso.metodos, g.t, g.p, semanas, meso.semanas, g.slot.nome, (mensagem) => window.confirm(mensagem))
+      if (!metodos) return
+      if (grupoTemCarga(g, registros) && !confirm('Este exercício já tem cargas registradas. Elas ficam guardadas, mas deixam de aparecer. Continuar?')) return
+      return onAtualizar({ ...removerGrupo(meso, g), metodos })
+    }
     if (grupoTemCarga(g, registros) && !confirm('Este exercício já tem cargas registradas. Elas ficam guardadas, mas deixam de aparecer. Continuar?')) return
     onAtualizar(removerGrupo(meso, g))
   }
@@ -470,22 +500,23 @@ function TrocasEAdicoes({ meso, registros, onAtualizar }: { meso: Meso; registro
             const ordem = nums.length === 1 ? `${nums[0]}º no treino` : `${Math.min(...nums)}º–${Math.max(...nums)}º no treino`
             const podeSubir = lugares.some((x) => x.pos > 1)
             const desce = lugares.some((x) => x.pos < x.total)
+            const fechado = Array.from({ length: g.ate - g.de + 1 }, (_, i) => g.de + i).every((w) => protegido(w, g.t))
             return (
               <m.li key={`${g.tipo}-${g.t}-${g.p}-${g.slot.slotId}-${g.de}`} className="pointer-events-none" layout="position" transition={agil}>
                 <LinhaTroca>
                   <span className="min-w-0">
                     {g.tipo === 'troca' ? `Treino ${g.t} · Pos. ${g.p}: ${antes} → ` : `Treino ${g.t} · + `}
                     <b className="text-base">{g.slot.nome}</b>
-                    <span className="block text-slate-400">{semanas}{nums.length > 0 && ` · ${ordem}`}</span>
+                    <span className="block text-slate-400">{semanas}{nums.length > 0 && ` · ${ordem}`}{fechado && ' · encerrada, só leitura'}</span>
                   </span>
                   <span className="flex gap-2">
-                    <Botao className="min-w-11 px-0" aria-label={`Subir ${g.slot.nome}`} title="Subir" disabled={!podeSubir} onClick={() => onAtualizar(moverEditado(meso, g, -1))}>
+                    <Botao className="min-w-11 px-0" aria-label={`Subir ${g.slot.nome}`} title="Subir" disabled={fechado || !podeSubir} onClick={() => onAtualizar(moverEditado(meso, g, -1))}>
                       <IcSubir className="mx-auto size-5" />
                     </Botao>
-                    <Botao className="min-w-11 px-0" aria-label={`Descer ${g.slot.nome}`} title="Descer" disabled={!desce} onClick={() => onAtualizar(moverEditado(meso, g, 1))}>
+                    <Botao className="min-w-11 px-0" aria-label={`Descer ${g.slot.nome}`} title="Descer" disabled={fechado || !desce} onClick={() => onAtualizar(moverEditado(meso, g, 1))}>
                       <IcSubir className="mx-auto size-5 rotate-180" />
                     </Botao>
-                    <Botao tipo="perigo" onClick={() => remover(g)}>
+                    <Botao tipo="perigo" disabled={fechado} onClick={() => remover(g)}>
                       Remover
                     </Botao>
                   </span>
@@ -502,7 +533,7 @@ function TrocasEAdicoes({ meso, registros, onAtualizar }: { meso: Meso; registro
         {botaoTipo('adicao', 'Adicionar exercício')}
       </div>
       <div className="flex flex-wrap items-end gap-2">
-        <Seletor rotulo="Treino" valor={treino} max={meso.frequencia} onChange={(v) => { setTreino(v); setPos(1) }} />
+        <Seletor rotulo="Treino" valor={treino} max={meso.frequencia} onChange={(v) => { setTreino(v); setPos(1); setDe(null); setAte(null) }} />
         {tipo === 'troca' && (
           <Seletor
             rotulo="Posição"
@@ -518,25 +549,35 @@ function TrocasEAdicoes({ meso, registros, onAtualizar }: { meso: Meso; registro
         </label>
       </div>
       <div className="flex flex-wrap items-end gap-2">
-        <Seletor rotulo="Semana de" valor={de} max={meso.semanas} onChange={mudarDe} />
-        <Seletor rotulo="até" valor={ate} max={meso.semanas} onChange={(v) => setAte(Math.max(v, de))} />
-        <Botao onClick={() => setAte(meso.semanas)}>
-          Até o fim
-        </Botao>
-        <Botao tipo="primario" disabled={semPosicao} onClick={salvar}>
+        {semSemana ? (
+          <p className="text-sm text-amber-300">Não há semana editável neste treino.</p>
+        ) : (
+          <>
+            <Seletor rotulo="Semana de" valor={de} min={primeira} max={meso.semanas} onChange={setDe} />
+            <Seletor rotulo="até" valor={ate} min={de} max={meso.semanas} onChange={setAte} />
+            <Botao onClick={() => setAte(de)}>Só essa semana</Botao>
+            <Botao onClick={() => setAte(meso.semanas)}>Até o fim</Botao>
+          </>
+        )}
+        <Botao tipo="primario" disabled={semPosicao || semSemana} onClick={salvar}>
           {tipo === 'troca' ? 'Salvar troca' : 'Adicionar'}
         </Botao>
       </div>
+      {!semSemana && (
+        <p className="text-sm text-slate-300" data-testid="resumo-troca">
+          Vai salvar no T{treino}: {tipo === 'troca' ? `posição ${pos}, ${atualNaPosicao ?? '—'} → ${nome.trim() || '…'}` : `acrescentar ${nome.trim() || '…'}`} · {de === ate ? `só S${de}` : `S${de} a S${ate}`}
+        </p>
+      )}
     </Cartao>
   )
 }
 
-function Seletor({ rotulo, valor, max, onChange, texto }: { rotulo: string; valor: number; max: number; onChange: (v: number) => void; texto?: (n: number) => string }) {
+function Seletor({ rotulo, valor, min = 1, max, onChange, texto }: { rotulo: string; valor: number; min?: number; max: number; onChange: (v: number) => void; texto?: (n: number) => string }) {
   return (
     <label className="flex min-w-0 flex-col gap-1 text-sm">
       <span className="text-slate-400">{rotulo}</span>
       <select value={valor} onChange={(e) => onChange(Number(e.target.value))} className={`${campoBase} min-h-11 max-w-full px-2 py-2`}>
-        {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
+        {Array.from({ length: max - min + 1 }, (_, i) => i + min).map((n) => (
           <option key={n} value={n}>
             {texto ? texto(n) : n}
           </option>

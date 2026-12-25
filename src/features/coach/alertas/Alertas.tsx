@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { collection, query, where, type Timestamp } from 'firebase/firestore'
+import type { Meso } from '../../../engine'
 import type { Usuario } from '../../../lib/acesso'
-import { arquivarAlerta, consultaRegistrosRecentes, desarquivarAlerta, limparArquivadosAntigos, marcarAdaptado, salvarMeso } from '../../../lib/acoes'
+import { aplicarSugestaoNoMeso, arquivarAlerta, consultaRegistrosRecentes, desarquivarAlerta, limparArquivadosAntigos } from '../../../lib/acoes'
 import type { MesoSalvo } from '../../../lib/conversores'
 import { db } from '../../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet } from '../../../lib/hooks'
@@ -18,6 +19,7 @@ import { mesoAtual } from '../../aluno/mesoAtual'
 import marca from '@marca/marca.json'
 import { calcularAlertas, chavesAtuais, type AlertaAbaixo, type AlertaAcima, type AlertaDemorado, type Reg } from './calcularAlertas'
 import { IcCheck, IcVoltar } from '../../../icones'
+import { sugestaoProtegida } from './sugestaoProtegida'
 
 export { calcularAlertas, type Reg }
 
@@ -125,6 +127,37 @@ function CartaoAbaixo({ x }: { x: AlertaAbaixo }) {
   )
 }
 
+const SEM_INTERNET_APLICAR = 'Sem internet: nada foi alterado. Conecte e toque em Aplicar de novo.'
+
+// Aplicar passa pelo servidor (#527/#533): semana passada e treino iniciado não mudam.
+function CartaoAcima({ x }: { x: AlertaAcima }) {
+  const semInternet = useSemInternet()
+  const [recado, setRecado] = useState('')
+  const aplicando = useRef(false) // toque duplo
+  async function aplicar(novo: Meso) {
+    if (semInternet) return setRecado(SEM_INTERNET_APLICAR)
+    if (aplicando.current) return
+    aplicando.current = true
+    setRecado('Conferindo o treino…')
+    try {
+      const r = await aplicarSugestaoNoMeso(x.d.id, x.d.alunoId, x.meso, (original, registros) => sugestaoProtegida(original, novo, registros, new Date()))
+      if ('bloqueio' in r) setRecado(r.bloqueio)
+      else setRecado(r.meso === novo ? 'Aplicado.' : 'Aplicado só nos próximos treinos: semanas passadas e treinos iniciados não mudaram.')
+    } catch {
+      setRecado('Não foi possível conferir o treino, então nada foi confirmado. Verifique a internet e tente de novo.')
+    } finally {
+      aplicando.current = false
+    }
+  }
+  return (
+    <div className="mb-2 space-y-2 rounded-xl border-2 border-amber-500 bg-amber-950 p-4 text-amber-100">
+      <LinhaAcima meso={x.meso} acima={x.a} prefixo={x.aluno} onAplicar={aplicar} />
+      {recado && <p role="status" className="text-sm font-semibold">{recado}</p>}
+      <Acoes chave={x.chave} email={x.email} assunto={`Treino ${x.a.treino} ajustado`} texto={textoAcima(x)} />
+    </div>
+  )
+}
+
 const rotulo = {
   abaixo: (x: AlertaAbaixo) => `Reps abaixo da meta · ${x.alerta.abaixo} de ${x.alerta.feitas} séries`,
   acima: (x: AlertaAcima) => `Treino ${x.a.treino} acima do tempo`,
@@ -165,19 +198,7 @@ export default function Alertas() {
           </Grupo>
           <Grupo titulo="Treinos acima do tempo" n={a.acima.length} cor="text-amber-300">
             {a.acima.map((x) => (
-              <Saindo key={x.chave}>
-                <div className="mb-2 space-y-2 rounded-xl border-2 border-amber-500 bg-amber-950 p-4 text-amber-100">
-                  <LinhaAcima
-                    meso={x.meso}
-                    acima={x.a}
-                    prefixo={x.aluno}
-                    onAplicar={(novo) => {
-                      salvarMeso(x.d.id, x.d.alunoId, x.d.nome, novo).gravado.then(() => marcarAdaptado(x.d.id)).catch(() => {})
-                    }}
-                  />
-                  <Acoes chave={x.chave} email={x.email} assunto={`Treino ${x.a.treino} ajustado`} texto={textoAcima(x)} />
-                </div>
-              </Saindo>
+              <Saindo key={x.chave}><CartaoAcima x={x} /></Saindo>
             ))}
           </Grupo>
           <Grupo titulo="Treinos que demoraram" n={a.demorados.length} cor="text-sky-300">

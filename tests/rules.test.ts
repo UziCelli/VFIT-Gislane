@@ -9,7 +9,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import {
+import { arrayRemove, arrayUnion,
   collection,
   deleteDoc,
   deleteField,
@@ -2703,6 +2703,27 @@ describe('academias', () => {
     await assertFails(updateDoc(ana, { academiaId: 'centro' }));
     await assertFails(updateDoc(ana, { academiaId: 5 }));
     await assertSucceeds(updateDoc(ana, { academiaId: deleteField() }));
+  });
+
+  it('#530: filial e arquivada na academia (tipos conferidos)', async () => {
+    await assertSucceeds(setDoc(acad('coach'), dados({ filial: 'Bairro', arquivada: true })));
+    await assertFails(setDoc(acad('coach'), dados({ filial: '' })));
+    await assertFails(setDoc(acad('coach'), dados({ filial: 'x'.repeat(41) })));
+    await assertFails(setDoc(acad('coach'), dados({ arquivada: 'sim' })));
+  });
+
+  it('#530: academiaIds no perfil: só o coach; lista de ids válidos, pode ficar vazia', async () => {
+    const meu = doc(db('ana'), 'usuarios', 'ana');
+    const ana = doc(db('coach'), 'usuarios', 'ana');
+    await assertFails(updateDoc(meu, { academiaIds: ['a-centro'] }));
+    await assertFails(updateDoc(meu, { academiaIds: arrayUnion('a-centro') }));
+    await assertSucceeds(updateDoc(ana, { academiaIds: arrayUnion('a-centro', 'a-bairro') }));
+    await assertFails(updateDoc(meu, { academiaIds: deleteField() }));
+    await assertSucceeds(updateDoc(meu, { nome: 'Ana Maria' }));
+    for (const ruim of ['a-centro', [''], ['centro'], [5], ['a-ok', 'x'], Array.from({ length: 21 }, (_, i) => `a-${i}`)]) {
+      await assertFails(updateDoc(ana, { academiaIds: ruim }));
+    }
+    await assertSucceeds(updateDoc(ana, { academiaIds: arrayRemove('a-centro', 'a-bairro') })); // fica vazia
   });
 });
 

@@ -59,7 +59,7 @@ export function SeletorAvaliacao({ d, props, trocar, onFechar }: { d: DadosAvali
   const livresSug = porCoach && !d.semAgenda ? sugeridosParaAvaliacao(todos, { alvo, ultima, ocupado: (t) => outrosEm(t).length > 0 }) : []
   const rec = porCoach ? livresSug : recomendados(todos, ultima)
   const sugestao = porCoach
-    ? livresSug.length ? `Horários livres sugeridos: ${livresSug.map(rotuloAvaliacao).join(', ')}.` : null
+    ? livresSug.length ? `Horários livres na agenda VFIT: ${livresSug.map(rotuloAvaliacao).join(', ')}.` : null
     : textoSugeridos(rec)
   const nSemanas = semanasAvaliacao(agora)
   const primeiroDaTela = livresSug.length ? Math.min(...livresSug) : todos[0]

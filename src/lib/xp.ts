@@ -23,6 +23,7 @@ export type ExtrasXp = { checkins: number; cardios: number; cardioMin: number }
 export type MetricasXp = ExtrasXp & {
   treinos: number
   volumeKg: number
+  volumeDesconhecido?: true // nenhum kg medido e há série de nível: não mostrar como 0 (#528)
   recordes: number
   semanasSeguidas: number
 }
@@ -63,9 +64,12 @@ export function metricasJanela(mesos: MesoEvolucao[], registros: RegistroEvoluca
   const hist = historicoExercicios(mesos, registros)
   const ocorrencias = Object.values(hist).flat()
   const semanas = new Set(feitos.flatMap((f) => (f.dia == null ? [] : [segunda(f.dia)])))
+  const naJanela = ocorrencias.filter((o) => o.conta && na(o.dia, janela))
+  const volumeKg = Math.round(naJanela.reduce((s, o) => s + (o.volume ?? 0), 0) * 100) / 100
   return {
     treinos: feitos.filter((f) => na(f.dia, janela)).length,
-    volumeKg: Math.round(ocorrencias.filter((o) => o.conta && na(o.dia, janela)).reduce((s, o) => s + (o.volume ?? 0), 0) * 100) / 100,
+    volumeKg,
+    ...(!volumeKg && naJanela.some((o) => o.volumeEstimado || o.semEquivalencia) && { volumeDesconhecido: true as const }),
     recordes: recordesDe(hist).filter((o) => o.conta && na(o.dia, janela)).length,
     semanasSeguidas: contarSeguidas(semanas, segunda(hoje)),
     ...extras,

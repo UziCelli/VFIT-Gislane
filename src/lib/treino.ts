@@ -6,7 +6,8 @@ import { diaSP } from './acesso'
 import { chaveExercicio } from '../data/catalogo'
 import { doisLados, lerCelula } from './lados'
 import { chaveModelo } from './rmPessoal'
-import { aparelhoDeHoje, aparelhoDoTreino } from './maquinas'
+import { aparelhoDeHoje, aparelhoDoTreino, foiEmNivel } from './maquinas'
+import { emNivelDoPino } from './unidade'
 
 // Semana w cobre os dias [inicio + 7(w−1), inicio + 7w), contados no calendário de São Paulo.
 export function semanaAtual(meso: Meso, hoje: Date) {
@@ -67,7 +68,7 @@ export function cargaAnterior(
   // plano atual); legado sem cópia não ganha máquina por inferência. Sem máquina hoje, o fluxo de antes (qualquer registro).
   const hojeAp = opcoes?.qualquerMaquina ? '' : aparelhoDeHoje(meso, semana, treino, alvo)
   const modelo = ajusta ? opcoes?.modelos?.get(chaveModelo(alvo.nome, dois, iso, hojeAp)) : undefined
-  const emNivel = opcoes?.aparelho?.unidade === 'nivel'
+  const emNivel = emNivelDoPino(alvo) || opcoes?.aparelho?.unidade === 'nivel'
   // 2 lados: o aparelho do catálogo só vale se for por lado (`porLado`); senão, o degrau por lado do tipo (passoPorLado).
   // SUPOSIÇÃO: aparelho de 2 lados cadastrado sem `porLado` tem incremento do total, que não serve para um lado só.
   const ap = opcoes?.aparelho && (!dois || opcoes.aparelho.porLado) ? opcoes.aparelho : null
@@ -82,6 +83,8 @@ export function cargaAnterior(
     if (!reg) return null // sem registro: nem monta a sessão daquele dia
     const exs = prescreverSessao(f.meso, w, t)?.exercicios ?? []
     const mesmo = (e: (typeof exs)[number]) => mesmoExercicio(e.slot, alvo, doAnterior) && (!hojeAp || aparelhoDoTreino(f.meso, w, t, e.slot).aparelho === hojeAp)
+      // #528: nível não vira kg (nem o contrário). `qualquerMaquina` só pergunta se há histórico: não mostra o número.
+      && (!!opcoes?.qualquerMaquina || foiEmNivel(f.meso, w, t, e.slot) === emNivelDoPino(alvo))
     // 2 lados: só vale célula no formato novo (a antiga não diz se o número era por lado ou total).
     const comCarga = (e: (typeof exs)[number]) => {
       const cs = reg[e.slot.slotId]

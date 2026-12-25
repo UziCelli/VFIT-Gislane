@@ -5,9 +5,9 @@ import { IcCheck } from '../../../icones'
 import { cargaSuspeita } from '../../../lib/conferirCarga'
 import { fmt } from './format'
 import { mexe } from '../../../ui'
-import { proximaCarga, rotuloDegrau, type Degrau } from '../../../engine'
+import { degrauEmNiveis, nivelValido, proximaCarga, rotuloDegrau, type Degrau } from '../../../engine'
 import { useModoCarga } from './modoCarga'
-import { DEGRAU_LB, kgDoCampo, paraUnidadeOuNulo, type Unidade } from '../../../lib/unidade'
+import { DEGRAU_LB, kgDoCampo, paraUnidadeOuNulo, rotuloUnidade, type Unidade } from '../../../lib/unidade'
 
 // Próximo campo de série do mesmo exercício (ordem da tela: carga, reps, próxima série). Só campos com `proximo`.
 function campoSeguinte(campo: HTMLInputElement) {
@@ -56,6 +56,7 @@ export default function LoadInput({
   const placeholder = lb && typeof placeholderKg === 'number' ? paraUnidadeOuNulo(placeholderKg, 'lb') : placeholderKg
   const passo: Degrau | null | undefined = lb && passoKg ? { tipo: 'fixo', kg: DEGRAU_LB } : passoKg
   const onSalvar = (v: number | null) => onSalvarKg(kgDoCampo(v, unidade, valor, valorKg)) // tocar sem mudar não reconverte
+  const nomeUnidade = rotuloUnidade(unidade, degrauEmNiveis(passoKg)) // máquina de nível: o número não é kg (#528)
   const rotuloPasso = (d: Degrau) => (lb ? `${fmt(DEGRAU_LB)} lb` : rotuloDegrau(d))
   const [salvo, setSalvo] = useState(false)
   const [modo, setModo] = useModoCarga()
@@ -64,6 +65,7 @@ export default function LoadInput({
   const [barra, setBarra] = useState(false) // botão "▲▼ Usar setas" à vista (modo teclado)
   const [rascunho, setRascunho] = useState<number | null>(null) // número mostrado nas setas
   const [conferir, setConferir] = useState<number | null>(null) // valor digitado bem fora da referência, esperando 1 toque
+  const [invalido, setInvalido] = useState<number | null>(null) // nível que não existe na máquina (#528): não grava
   const campoRef = useRef<HTMLInputElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   // Enquanto o campo tem foco ou as setas estão abertas, a `key` fica congelada: um valor que chega (ex.: o D vira 0 ao
@@ -76,11 +78,11 @@ export default function LoadInput({
   // A pergunta não sobrevive a campo desabilitado (treino cancelado ou travado) nem a outro valor chegando na célula
   // (o coach no presencial, outro aparelho): "Está certo" nunca grava por cima.
   // Trocar kg | lb também: o número pendente foi digitado na unidade antiga (#454).
-  useEffect(() => setConferir(null), [disabled, valor, unidade])
+  useEffect(() => { setConferir(null); setInvalido(null) }, [disabled, valor, unidade])
   // Só avisa nas trocas (de aberto para fechado e vice-versa) e ao desmontar com a pergunta aberta, para a contagem do cartão não sair do zero.
   const avisar = useRef(aoConferir)
   avisar.current = aoConferir
-  const pendente = conferir != null && !disabled
+  const pendente = (conferir != null || invalido != null) && !disabled
   const pendenteAntes = useRef(false)
   useEffect(() => {
     if (pendente === pendenteAntes.current) return
@@ -91,6 +93,7 @@ export default function LoadInput({
   // Devolve true quando parou para o "Confere?" (não gravou).
   function commit(campo: HTMLInputElement): boolean {
     setConferir(null) // qualquer nova saída do campo invalida a pergunta anterior (ela guardava o valor velho)
+    setInvalido(null)
     // Outro valor chegou com o foco aqui e nada foi digitado: não grava o texto velho por cima (ex.: o coach no presencial).
     if (valor !== aoFocar.current.valor && campo.value === aoFocar.current.texto) return false
     const t = campo.value.trim().replace(',', '.')
@@ -99,6 +102,10 @@ export default function LoadInput({
     if (v != null && !/^(\d+\.?\d*|\.\d+)$/.test(t)) {
       campo.value = valor == null ? '' : String(valor) // texto inválido nunca apaga nem grava
       return false
+    }
+    if (v != null && v !== valor && !nivelValido(passoKg, v)) {
+      setInvalido(v) // o digitado fica no campo até corrigir; o gravado não muda
+      return true
     }
     if (v != null && valor == null && cargaSuspeita(v, referencia)) {
       setConferir(v) // não grava ainda: "Está certo" grava, "Corrigir" limpa o campo
@@ -157,6 +164,7 @@ export default function LoadInput({
     }
     setRascunho(lerCampo())
     setConferir(null)
+    setInvalido(null)
     setAberto(true)
   }
   // Fecha as setas e grava o número mostrado, como sair do campo depois de digitar. Só uma vez por abertura.
@@ -262,7 +270,7 @@ export default function LoadInput({
         adiado.current = false
         if (passo) setBarra(true) // só aparece no modo teclado (ver render)
       }}
-      onChange={() => setConferir(null)}
+      onChange={() => { setConferir(null); setInvalido(null) }}
       onBlur={(e) => {
         if (pularBlur.current) return void setFocado(false)
         // Dedo no "Usar setas" (o iPhone tira o foco no toque de qualquer botão): o botão fica e quem grava é o clique
@@ -303,7 +311,7 @@ export default function LoadInput({
         <div className="flex items-center justify-between gap-2">
           <button type="button" aria-label="Diminuir carga" onMouseDown={segura} onClick={() => andar(-1)} className="flex size-11 items-center justify-center rounded-lg bg-slate-800 text-lg font-bold text-slate-100 hover:bg-slate-700">▼</button>
           <output aria-live="polite" className="min-w-0 flex-1 text-center font-display text-2xl font-bold tabular-nums text-slate-100">
-            {rascunho == null ? '—' : fmt(rascunho)}<span className="ml-1 text-xs font-normal text-slate-400">{unidade}</span>
+            {rascunho == null ? '—' : fmt(rascunho)}<span className="ml-1 text-xs font-normal text-slate-400">{nomeUnidade}</span>
           </output>
           <button type="button" aria-label="Aumentar carga" onMouseDown={segura} onClick={() => andar(1)} className="flex size-11 items-center justify-center rounded-lg bg-slate-800 text-lg font-bold text-slate-100 hover:bg-slate-700">▲</button>
         </div>
@@ -360,9 +368,25 @@ export default function LoadInput({
         ▲▼ Usar setas
       </button>
     )}
+    {invalido != null && !disabled && passoKg?.tipo === 'maquina' && passoKg.maquina.unidade === 'nivel' && (
+      <div role="alert" className="absolute left-0 top-full z-20 mt-1 w-44 rounded-lg border border-amber-500/60 bg-slate-900 p-2 text-left text-xs text-slate-200 shadow-lg">
+        <p>Nível vai de 1 a {passoKg.maquina.niveis}. {fmt(invalido)} não foi salvo.</p>
+        <button
+          type="button"
+          className="mt-2 min-h-11 w-full rounded border border-slate-600 px-2 font-semibold"
+          onClick={() => {
+            setInvalido(null)
+            if (campoRef.current) campoRef.current.value = valor == null ? '' : String(valor)
+            campoRef.current?.focus()
+          }}
+        >
+          Corrigir
+        </button>
+      </div>
+    )}
     {conferir != null && !disabled && (
       <div role="alert" className="absolute left-0 top-full z-20 mt-1 w-44 rounded-lg border border-amber-500/60 bg-slate-900 p-2 text-left text-xs text-slate-200 shadow-lg">
-        <p>Confere? {fmt(conferir)} {unidade} está bem diferente de {referencia != null ? fmt(referencia) : '—'} {unidade}.</p>
+        <p>Confere? {fmt(conferir)} {nomeUnidade} está bem diferente de {referencia != null ? fmt(referencia) : '—'} {nomeUnidade}.</p>
         <div className="mt-2 flex gap-2">
           <button
             type="button"

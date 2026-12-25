@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { EXERCICIOS_ATIVOS } from '../../data/catalogo'
 import type { RazaoPolia, Unidade } from '../../engine/aparelho'
-import { academiasDosLocais, LIMITES_ACADEMIA, locaisSemAcademia, validarAcademia, type Academia } from '../../lib/academias'
-import { apagarMaquina, criarAcademiasDosLocais, gravarAcademia, gravarMaquina } from '../../lib/acoes'
+import { academiasDosLocais, locaisSemAcademia, rotuloAcademia, type Academia } from '../../lib/academias'
+import { apagarMaquina, criarAcademiasDosLocais, gravarMaquina } from '../../lib/acoes'
 import { norm } from '../../lib/busca'
 import { TEXTO_SEM_INTERNET, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
@@ -13,6 +13,7 @@ import {
 import { Botao, Campo, campoBase, Cartao, Msg, grupoSeletor, PilulaSeletora, segmento } from '../../ui'
 import { BotaoVoltar } from '../../voltar'
 import { useExerciciosProprios } from './useProprios'
+import FormAcademia from './FormAcademia'
 import { useAcademias } from './useAcademias'
 import { useMaquinas } from './useMaquinas'
 
@@ -84,7 +85,7 @@ function Formulario({ inicial, existentes, academias, nome, confirmado, fechar, 
   inicial: Maquina | null; existentes: readonly Maquina[]; academias: readonly Academia[]; nome: string; confirmado: boolean; fechar: () => void; aviso: (t: string) => void
 }) {
   const proprios = useExerciciosProprios().lista
-  const ini = inicial ? paraEntrada(inicial) : { ...VAZIA, academiaId: academias[0]?.id, pilhaIrregular: false }
+  const ini = inicial ? paraEntrada(inicial) : { ...VAZIA, academiaId: academias.find((a) => !a.arquivada)?.id, pilhaIrregular: false }
   const [f, setF] = useState(ini)
   const [n, setN] = useState({
     incremento: txt(ini.incremento), minimo: txt(ini.minimo), maximo: txt(ini.maximo), complementos: (ini.complementos ?? []).map(txt).join(' '),
@@ -96,22 +97,12 @@ function Formulario({ inicial, existentes, academias, nome, confirmado, fechar, 
   const polia = f.tipo === 'polia' || f.tipo === 'duasPolias'
   // Academia criada aqui no formulário aparece já no seletor (a lista do servidor chega logo depois).
   const [criadas, setCriadas] = useState<Academia[]>([])
-  const [novaAcademia, setNovaAcademia] = useState<string | null>(null)
+  const [novaAcademia, setNovaAcademia] = useState(false)
+  const [criandoAcademia, setCriandoAcademia] = useState(false)
   const todas = [...academias, ...criadas.filter((c) => !academias.some((a) => a.id === c.id))]
-  const criarAcademia = () => {
-    if (!confirmado) return setErro('Sem internet. Conecte-se para salvar.')
-    const v = validarAcademia({ nome: novaAcademia ?? '' }, todas)
-    if ('erro' in v) return setErro(v.erro ?? '')
-    gravarAcademia(v.id, v.dados).catch((e) => {
-      registrarErro('gravacao', `academias: ${e?.code ?? e}`, e)
-      aviso('Não deu para salvar a academia. Tente de novo.')
-    })
-    setCriadas((c) => [...c, { id: v.id, ...v.dados }])
-    mudar({ academiaId: v.id })
-    setNovaAcademia(null)
-  }
 
   const salvar = () => {
+    if (criandoAcademia) return
     if (!confirmado) return setErro('Sem internet. Conecte-se para salvar.')
     const plaquinhas = lerPlaquinhas(n.complementos)
     if (plaquinhas == null) return setErro('Plaquinhas: escreva só números (ex.: 0,625 0,625).')
@@ -126,7 +117,7 @@ function Formulario({ inicial, existentes, academias, nome, confirmado, fechar, 
     // O texto "local" acompanha o nome da academia (as regras o exigem; cadastros antigos mantêm o deles).
     const academia = todas.find((a) => a.id === f.academiaId)
     if (!academia && !f.local) return setErro('Escolha a academia.')
-    const r = validarMaquina({ ...entrada, academiaId: academia?.id, local: academia?.nome ?? f.local }, existentes, nome, inicial?.id)
+    const r = validarMaquina({ ...entrada, academiaId: academia?.id, local: academia ? rotuloAcademia(academia).slice(0, 60) : f.local }, existentes, nome, inicial?.id)
     if ('erro' in r) return setErro(r.erro ?? '')
     gravarMaquina(r.id, { ...r.dados }).catch((e) => {
       registrarErro('gravacao', `maquinas: ${e?.code ?? e}`, e)
@@ -145,17 +136,15 @@ function Formulario({ inicial, existentes, academias, nome, confirmado, fechar, 
           <span className="text-slate-400">Onde fica</span>
           <select aria-label="Onde fica" value={f.academiaId ?? ''} onChange={(e) => mudar({ academiaId: e.target.value || undefined })} className={`${campoBase} min-h-11 px-2 outline-none focus:border-marca-500`}>
             <option value="">{f.local ? `${f.local} (sem academia)` : 'Escolha a academia'}</option>
-            {todas.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
+            {todas.filter((a) => !a.arquivada || a.id === f.academiaId).map((a) => <option key={a.id} value={a.id}>{rotuloAcademia(a)}{a.arquivada ? ' (arquivada)' : ''}</option>)}
           </select>
         </label>
-        {novaAcademia === null ? (
-          <button type="button" onClick={() => setNovaAcademia('')} className="min-h-11 text-sm font-semibold text-marca-500">+ Nova academia</button>
-        ) : (
-          <div className="mt-2 flex items-end gap-2">
-            <Campo className="min-w-0 flex-1" rotulo="Nova academia" placeholder="Ex.: Academia Centro" maxLength={LIMITES_ACADEMIA.nome} value={novaAcademia} onChange={(e) => setNovaAcademia(e.target.value)} />
-            <Botao tipo="primario" onClick={criarAcademia}>Criar</Botao>
-            <Botao tipo="fantasma" onClick={() => setNovaAcademia(null)}>Cancelar</Botao>
+        {novaAcademia ? (
+          <div className="mt-2">
+            <FormAcademia existentes={todas} confirmado={confirmado} onSalvo={(x) => (setCriadas((c) => [...c, x]), mudar({ academiaId: x.id }), setNovaAcademia(false))} onCancelar={() => setNovaAcademia(false)} onOcupado={setCriandoAcademia} />
           </div>
+        ) : (
+          <button type="button" onClick={() => setNovaAcademia(true)} className="min-h-11 text-sm font-semibold text-marca-500">+ Nova academia</button>
         )}
       </div>
       <div>
@@ -224,7 +213,7 @@ export default function Maquinas({ nome }: { nome: string }) {
     for (const x of r.lista) {
       const academia = academias.lista.find((a) => a.id === x.academiaId)
       const k = x.academiaId ? `a:${x.academiaId}` : `l:${x.local}`
-      const g = m.get(k) ?? { titulo: academia?.nome ?? x.local, academia, maquinas: [] }
+      const g = m.get(k) ?? { titulo: academia ? `${rotuloAcademia(academia)}${academia.arquivada ? ' (arquivada)' : ''}` : x.local, academia, maquinas: [] }
       g.maquinas.push(x)
       m.set(k, g)
     }
@@ -233,11 +222,13 @@ export default function Maquinas({ nome }: { nome: string }) {
   const antigos = locaisSemAcademia(r.lista)
   const criarDosLocais = () => {
     if (r.cache || academias.cache) return setMsg('Sem internet. Conecte-se para criar.')
-    criarAcademiasDosLocais(academiasDosLocais(r.lista, academias.lista)).catch((e) => {
+    const grupos = academiasDosLocais(r.lista, academias.lista)
+    if (!grupos.length) return setMsg('Há mais de uma academia possível (ou arquivada). Edite cada máquina e escolha onde fica.')
+    criarAcademiasDosLocais(grupos).catch((e) => {
       registrarErro('gravacao', `academias: ${e?.code ?? e}`, e)
       setMsg('Não deu para criar as academias. Tente de novo.')
     })
-    setMsg(`Academias criadas: ${antigos.length}.`)
+    setMsg(`Locais associados: ${grupos.length} de ${antigos.length}.`)
   }
   const apagar = (m: Maquina) => {
     if (apagando !== m.id) return setApagando(m.id)

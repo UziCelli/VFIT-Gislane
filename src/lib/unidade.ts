@@ -31,6 +31,9 @@ export const DEGRAU_LB = 5
 export const emNivelDoPino = (slot: { maquina?: { unidade?: string } | null }) => slot.maquina?.unidade === 'nivel'
 export const unidadeNoExercicio = (u: Unidade, slot: { maquina?: { unidade?: string } | null }): Unidade => (emNivelDoPino(slot) ? 'kg' : u)
 
+// Nome da unidade para tela e leitor de tela: em máquina de nível o número não é kg.
+export const rotuloUnidade = (u: Unidade, emNiveis: boolean) => (emNiveis ? 'nível' : u)
+
 type RegistroComUnidade = { semana: number; treino: number; unidades?: Record<string, unknown> | null }
 const lerUnidade = (v: unknown): Unidade | null => (v === 'lb' || v === 'kg' ? v : null)
 

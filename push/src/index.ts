@@ -425,6 +425,7 @@ export class Midia extends DurableObject<Env> {
   // `nova` = reserva com marcador: sem ele, não há o que descontar.
   async liberar(chave: string, bytes: number, nova = false, motivo: 'apagou' | 'esquecido' = 'apagou') {
     await this.soltarQuarentena(chave, motivo)
+    await this.ctx.storage.delete(`o:${chave}`)
     const reservado = await this.ctx.storage.get<number>(`r:${chave}`)
     if (reservado === undefined && (nova || (await this.ctx.storage.get(`l:${chave}`)))) return
     const total = (await this.ctx.storage.get<number>('total')) ?? 0
@@ -435,13 +436,24 @@ export class Midia extends DurableObject<Env> {
     ])
   }
 
-  // Quarentena, contada à parte do total (que continua incluindo os bytes: ocupam espaço). Repetir não soma, e um
-  // aviso atrasado de um arquivo já liberado é ignorado.
-  async reter(chave: string, r: Retido) {
-    if (r.geracao ? (await this.ctx.storage.get(`r:${chave}`)) === undefined : await this.ctx.storage.get(`l:${chave}`)) return
+  // Quarentena, contada à parte do total (que continua incluindo os bytes: ocupam espaço). Repetir não soma. Avisos
+  // podem chegar fora de ordem: só vale o mais novo ('o:' guarda a última ordem), e nenhum depois de liberar.
+  async #vale(chave: string, comGeracao: boolean, ordem: number): Promise<boolean> {
+    if (comGeracao ? (await this.ctx.storage.get(`r:${chave}`)) === undefined : await this.ctx.storage.get(`l:${chave}`)) return false
+    if (ordem < ((await this.ctx.storage.get<number>(`o:${chave}`)) ?? 0)) return false
+    await this.ctx.storage.put(`o:${chave}`, ordem)
+    return true
+  }
+
+  async reter(chave: string, r: Retido, ordem: number) {
+    if (!(await this.#vale(chave, !!r.geracao, ordem))) return
     const antes = await this.ctx.storage.get<Retido>(`q:${chave}`)
     const novos: Rastro['evento'][] = [...(antes ? [] : ['entrou' as const]), ...(r.escaladoEm && !antes?.escaladoEm ? ['escalou' as const] : [])]
     await this.ctx.storage.put({ [`q:${chave}`]: r, ...(await this.#anotar(r, novos)) }) // um put só: registro e trilha
+  }
+
+  async recuperarQuarentena(chave: string, comGeracao: boolean, ordem: number) {
+    if (await this.#vale(chave, comGeracao, ordem)) await this.soltarQuarentena(chave, 'recuperou')
   }
 
   async soltarQuarentena(chave: string, evento: 'recuperou' | 'apagou' | 'esquecido') {
@@ -799,20 +811,24 @@ export class Midia extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(agora + espera(t))
   }
 
-  // Reflete a quarentena na '__cota'. 'contabil' = pode haver registro lá. Falha não apaga nada nem tira o alarme: a
-  // próxima consulta repete.
+  // Reflete a quarentena na '__cota'. 'contabil' = ordem do último aviso e se pode haver registro lá: um aviso atrasado
+  // não desfaz o seguinte. Falha não apaga nada nem tira o alarme: a próxima consulta repete.
   async #contabilizar() {
     if (!this.#tecnico) return
     const m = await this.meta()
     if (!m || m.apagando) return // a liberação da cota tira o registro
+    const antes = await this.ctx.storage.get<{ ordem: number; pendente: boolean }>('contabil')
+    if (!m.quarentena && !antes?.pendente) return
+    const ordem = (antes?.ordem ?? 0) + 1
+    await this.ctx.storage.put('contabil', { ordem, pendente: true })
     try {
       if (m.quarentena) {
-        await this.ctx.storage.put('contabil', true)
         const { motivo, escaladoEm } = m.quarentena
-        await this.cota().reter(chaveCota(m), { projeto: m.projeto, geracao: m.geracao, bytes: m.bytes, motivo, escaladoEm })
-      } else if (await this.ctx.storage.get('contabil')) {
-        await this.cota().soltarQuarentena(chaveCota(m), 'recuperou')
-        if (!(await this.meta())?.quarentena) await this.ctx.storage.delete('contabil')
+        await this.cota().reter(chaveCota(m), { projeto: m.projeto, geracao: m.geracao, bytes: m.bytes, motivo, escaladoEm }, ordem)
+      } else {
+        await this.cota().recuperarQuarentena(chaveCota(m), !!m.geracao, ordem)
+        // Outro aviso saiu no meio (ou o objeto foi limpo): a pendência já não é esta.
+        if ((await this.ctx.storage.get<{ ordem: number }>('contabil'))?.ordem === ordem) await this.ctx.storage.put('contabil', { ordem, pendente: false })
       }
     } catch {
       if (!m.quarentena) await this.#alarmeAte(Date.now() + 60_000)

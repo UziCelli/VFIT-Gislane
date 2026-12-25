@@ -30,7 +30,7 @@ Midia.prototype.interromper = async function (m) {
   this.ctx.storage.put = function (k, ...v) { if (k === 'meta') throw new Error('queda'); return put.call(this, k, ...v) }
   try { await this.iniciar(m) } catch {} finally { this.ctx.storage.put = put }
 }
-for (const nome of ['reservar', 'liberar', 'reter', 'soltarQuarentena']) {
+for (const nome of ['reservar', 'liberar', 'reter', 'recuperarQuarentena']) {
   const original = Midia.prototype[nome]
   Midia.prototype[nome] = async function (...a) {
     const passo = this.plano?.[nome]?.shift()
@@ -43,6 +43,7 @@ for (const nome of ['reservar', 'liberar', 'reter', 'soltarQuarentena']) {
 }
 Midia.prototype.planejar = function (p) { this.plano = p; this.soltas = []; this.presas = 0 }
 Midia.prototype.soltar = function (nome) { this.soltas.push(nome) }
+Midia.prototype.chavesCom = async function (t) { return [...(await this.ctx.storage.list()).keys()].filter((k) => k.includes(t)) }
 Midia.prototype.emEspera = function () { return this.presas }
 // Como o runtime: o alarme é consumido antes de rodar; uma falha não derruba o teste.
 Midia.prototype.disparar = async function (agora) { await this.ctx.storage.deleteAlarm(); try { await this.vencer(agora) } catch { return 'erro' } return 'ok' }
@@ -808,7 +809,7 @@ describe.each(MARCAS)('quarentena: $projeto', (m) => {
     expect(await trilhaDe(g1)).toEqual(['entrou', 'apagou'])
     await subir(m, aluno, 'execucao', meso(m), undefined, mf, ex)
     // Aviso atrasado da geração apagada não recria o registro.
-    await (await cota()).reter(`${m.projeto}:${ex}:${g1}`, { projeto: m.projeto, geracao: g1, bytes: VIDEO.length, motivo: 'leitura' })
+    await (await cota()).reter(`${m.projeto}:${ex}:${g1}`, { projeto: m.projeto, geracao: g1, bytes: VIDEO.length, motivo: 'leitura' }, 99)
     expect(await retidos()).toEqual(antes[1])
     expect((await concluir(m, aluno, ex)).status).toBe(200)
     expect(await toca(m, ex)).toBe(true)
@@ -832,13 +833,50 @@ describe.each(MARCAS)('quarentena: $projeto', (m) => {
     // Recupera (resposta registrada), mas a baixa na conta falha: fica um alarme e a próxima vez acerta.
     fs.falhas.clear()
     fs.gravar(chaveDoc(m, ex), { primeiraRespostaId: s('x'), primeiraRespostaEm: { timestampValue: new Date().toISOString() } })
-    await (await cota()).planejar({ soltarQuarentena: ['erro', 'erro'] })
+    await (await cota()).planejar({ recuperarQuarentena: ['erro', 'erro'] })
     expect(await inst.disparar(Date.now() + MIN)).toBe('ok')
     expect((await inst.estado()).alarme).toBeLessThanOrEqual(Date.now() + MIN)
     expect((await retidos()).itens).toBe(antes.itens + 1)
     expect(await inst.disparar(Date.now() + 2 * MIN)).toBe('ok')
     expect(await retidos()).toEqual(antes)
     await inst.apagar()
+  })
+
+  it('aviso de quarentena que chega depois da recuperação (e baixa que chega depois de voltar) não vale', async () => {
+    const antes = await retidos()
+    for (const passo of ['tarde', 'tarde!']) { // '!': aplica e perde a resposta
+      const ex = await publicado(m, aluno, 'execucao')
+      const inst = await video(m, ex)
+      const { prontoEm } = await inst.meta()
+      fs.falhas.set(chaveDoc(m, ex), '500')
+      const c = await cota()
+      await c.planejar({ reter: [passo] })
+      const retendo = inst.disparar(prontoEm + 61 * DIA_MS)
+      while ((await c.emEspera()) < 1) await new Promise((r) => setTimeout(r, 5))
+      fs.falhas.clear()
+      await inst.responder(prontoEm + 1000) // recupera com o aviso ainda no caminho
+      await c.soltar(passo)
+      await retendo
+      expect((await inst.meta()).quarentena).toBeUndefined()
+      expect(await retidos(), passo).toEqual(antes)
+      await inst.apagar()
+    }
+    // Direto na conta, com a ordem trocada nos dois sentidos.
+    const c = await cota()
+    const chave = `${m.projeto}:${novoId(m)}:ordem`
+    const r = { projeto: m.projeto, geracao: 'ordem', bytes: 10, motivo: 'leitura' }
+    await c.reservar(chave, 10, true)
+    await c.reter(chave, r, 3)
+    await c.recuperarQuarentena(chave, true, 2)
+    expect((await retidos()).itens).toBe(antes.itens + 1)
+    await c.recuperarQuarentena(chave, true, 4)
+    await c.reter(chave, r, 3)
+    expect(await retidos()).toEqual(antes)
+    await c.liberar(chave, 10, true)
+    await c.reter(chave, r, 9)
+    await c.recuperarQuarentena(chave, true, 10)
+    expect(await retidos()).toEqual(antes)
+    expect(await c.chavesCom(chave), 'depois de liberar não sobra nada com o id').toEqual([])
   })
 })
 

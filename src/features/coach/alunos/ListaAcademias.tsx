@@ -6,14 +6,16 @@ import { registrarErro } from '../../../lib/log'
 import { Aviso, Botao, Folha } from '../../../ui'
 import FormAcademia from '../../catalogo/FormAcademia'
 import { useAcademias } from '../../catalogo/useAcademias'
+import VincularAlunos from './VincularAlunos'
 
-// Alunos → Gerenciar → Academias: criar, editar, arquivar e reativar. Arquivar só tira a unidade das novas escolhas.
+// Alunos → Gerenciar → Academias: criar, editar, arquivar, reativar e vincular alunos existentes. Arquivar só tira a unidade das novas escolhas.
 // `contagemConfirmada`: a lista de alunos veio do servidor. Sem isso, "0 vinculados" pode ser só falha de leitura.
-export default function ListaAcademias({ alunos, contagemConfirmada, onFechar }: { alunos: readonly Usuario[]; contagemConfirmada: boolean; onFechar: () => void }) {
+export default function ListaAcademias({ alunos, contagemConfirmada, onFechar }: { alunos: readonly (Usuario & { id: string })[]; contagemConfirmada: boolean; onFechar: () => void }) {
   const academias = useAcademias()
   const [aberta, setAberta] = useState<Academia | 'nova' | null>(null)
   const [arquivando, setArquivando] = useState<string | null>(null)
   const [erro, setErro] = useState('')
+  const [vinculando, setVinculando] = useState<string | null>(null)
   const confirmado = !academias.carregando && !academias.cache && !academias.erro
   const [gravando, setGravando] = useState(false)
   const marcar = async ({ id }: Academia, arquivada: boolean) => {
@@ -31,6 +33,8 @@ export default function ListaAcademias({ alunos, contagemConfirmada, onFechar }:
   }
   const ordenadas = [...academias.lista].sort((a, b) => Number(!!a.arquivada) - Number(!!b.arquivada))
 
+  const alvo = academias.lista.find((a) => a.id === vinculando)
+
   return (
     <Folha titulo="Academias" onFechar={onFechar}>
       {erro && <Aviso>{erro}</Aviso>}
@@ -38,6 +42,8 @@ export default function ListaAcademias({ alunos, contagemConfirmada, onFechar }:
         <p className="text-sm text-red-300">Não foi possível carregar as academias. Nenhum vínculo foi mudado.</p>
       ) : academias.carregando ? (
         <p className="text-sm text-slate-400">Carregando…</p>
+      ) : alvo ? (
+        <VincularAlunos academia={alvo} alunos={alunos} pronto={contagemConfirmada && confirmado} onVoltar={() => setVinculando(null)} />
       ) : (
         <>
           {aberta ? (
@@ -66,7 +72,8 @@ export default function ListaAcademias({ alunos, contagemConfirmada, onFechar }:
                       </div>
                     </div>
                   ) : (
-                    <div className="flex gap-4">
+                    <div className="flex flex-wrap gap-4">
+                      {!a.arquivada && <button type="button" className="min-h-11 text-sm font-semibold text-slate-200" onClick={() => (setVinculando(a.id), setAberta(null), setErro(''))}>Vincular alunos</button>}
                       <button type="button" className="min-h-11 text-sm text-slate-300" onClick={() => (setAberta(a), setErro(''))}>Editar</button>
                       <button type="button" className="min-h-11 text-sm text-slate-300 disabled:opacity-50" disabled={!confirmado || gravando || (!a.arquivada && !contagemConfirmada)} onClick={() => (a.arquivada ? marcar(a, false) : setArquivando(a.id))}>
                         {a.arquivada ? 'Reativar' : 'Arquivar'}

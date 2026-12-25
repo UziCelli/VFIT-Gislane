@@ -71,7 +71,7 @@ import { proximoMesoId } from './proximoMesoId'
 import { VERSAO_PRIVACIDADE } from './privacidade'
 import { problemaSenha } from './senha'
 import { deDoc as deDocMaquina, novaRef, type DocMaquina } from './maquinas'
-import { planoDeMaquinas, vinculosAluno } from './academias'
+import { LIMITES_ACADEMIA, planoDeMaquinas, vinculosAluno } from './academias'
 import { avisarCoach, avisarPagamentoConfirmado, desinscreverAvisos } from './push'
 import { totalLados } from './lados'
 import marca from '@marca/marca.json'
@@ -1151,11 +1151,20 @@ export function aplicarSugestaoNoMeso(mesoId: string, alunoId: string, visto: Me
 }
 
 // Vínculos do aluno (#530). Vincular soma a nova e a principal que está no servidor (cadastro antigo não a tem na lista).
+// A academia entra na mesma transação: arquivada em outro aparelho (ou inexistente) não ganha vínculo novo.
+export const ACADEMIA_INDISPONIVEL = 'academia-indisponivel'
 export function vincularAcademia(uid: string, id: string) {
   const ref = doc(db, 'usuarios', uid)
   return runTransaction(db, async (tx) => {
-    const principal = (await tx.get(ref)).data()?.academiaId as string | undefined
-    tx.update(ref, { academiaIds: arrayUnion(...[principal, id].filter((x): x is string => !!x)) })
+    const atual = (await tx.get(ref)).data() as Usuario | undefined
+    if (!atual || atual.papel !== 'aluno') throw new Error(ACADEMIA_MUDOU)
+    const ids = vinculosAluno(atual)
+    // Uma solicitação repetida não cria vínculo e continua idempotente mesmo se o aluno foi arquivado.
+    if (ids.includes(id)) return
+    const academia = await tx.get(doc(db, 'academias', id))
+    if (!academia.exists() || academia.data().arquivada === true) throw new Error(ACADEMIA_INDISPONIVEL)
+    if (atual.status === 'arquivado' || ids.length >= LIMITES_ACADEMIA.porAluno) throw new Error(ACADEMIA_MUDOU)
+    tx.update(ref, { academiaIds: arrayUnion(...[atual.academiaId, id].filter((x): x is string => !!x)) })
   })
 }
 // Desvincular e trocar a principal leem o perfil no servidor (transação): a tela pode estar atrasada em relação a outro

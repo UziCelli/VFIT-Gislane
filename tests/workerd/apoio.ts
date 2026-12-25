@@ -29,7 +29,8 @@ export async function empacotarWorker() {
 
 export const s = (v: string) => ({ stringValue: v })
 
-export type Falha = '401' | '403' | '404' | '500' | 'json' | 'campos' | 'nome' | 'rede'
+// 'nome' e 'ausente' só afetam a leitura em lote (a oficial).
+export type Falha = '401' | '403' | '404' | '500' | 'json' | 'campos' | 'nome' | 'rede' | 'ausente'
 export type ModoCommit = 'perde' | 'falha' | 'recusa' // aplica e perde a resposta | não aplica e falha | 409 sem aplicar
 function barreira() {
   let chegar!: () => void
@@ -108,9 +109,9 @@ export function firestoreFalso() {
     const d = docs.get(chave)
     const doc = d && { name: nomes[0], fields: falha === 'campos' ? {} : d.fields, updateTime: d.updateTime }
     await esperar(chave)
-    if (falha && falha !== 'campos' && falha !== 'nome') return quebrada(falha)
+    if (falha && falha !== 'campos' && falha !== 'nome' && falha !== 'ausente') return quebrada(falha)
     if (!tecnico && !p.sub.startsWith('coach') && !p.sub.startsWith('aluno')) return new Response('', { status: 403 })
-    if (lote) return Response.json([falha === 'nome' ? { missing: `${nomes[0]}x` } : doc ? { found: doc } : { missing: nomes[0] }])
+    if (lote) return Response.json([falha === 'nome' ? { missing: `${nomes[0]}x` } : doc && falha !== 'ausente' ? { found: doc } : { missing: nomes[0] }])
     // Como as regras reais: o aluno não distingue meso apagado (403); coach e identidade técnica recebem 404.
     return doc ? Response.json(doc) : new Response('', { status: p.sub.startsWith('aluno') ? 403 : 404 })
   }

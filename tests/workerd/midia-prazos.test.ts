@@ -87,6 +87,13 @@ async function execucao(m: Marca, mesoId: string) {
   expect((await concluir(m, DONO, id, false)).status).toBe(200)
   return id
 }
+// O link que corta deixa um alarme já vencido, que roda sozinho: termina a limpeza aqui para ela não mexer na cota
+// no meio do próximo teste.
+async function encerrar(m: Marca, id: string) {
+  const inst = await video(m, id)
+  await inst.vencer(Date.now())
+  expect(await inst.meta()).toBeUndefined()
+}
 const campos = (m: Marca, id: string) => docs.get(`${m.projeto}/midias/${id}`)!.fields
 
 it('registro antigo (sem prontoEm): continua tocando até o alarme, que apaga como antes', async () => {
@@ -204,6 +211,7 @@ describe.each(MARCAS)('prazos no workerd: $projeto', (m) => {
     expect(await tocar(url), 'resíduo conhecido: até 10 min').toBe(206)
     expect((await pedirLink(m, DONO, ori)).status).toBe(404)
     expect(await tocar(url)).toBe(404)
+    await encerrar(m, ori)
   })
 
   it('meso apagado corta no próximo link, mesmo pedido pelo aluno', async () => {
@@ -214,6 +222,7 @@ describe.each(MARCAS)('prazos no workerd: $projeto', (m) => {
     docs.delete(`${m.projeto}/mesos/${mesoId}`)
     expect((await pedirLink(m, DONO, ori)).status).toBe(404)
     expect(await tocar(url)).toBe(404)
+    await encerrar(m, ori)
   })
 
   it('limpeza repetida (e interrompida depois de liberar a cota) não conta duas vezes', async () => {
@@ -221,8 +230,8 @@ describe.each(MARCAS)('prazos no workerd: $projeto', (m) => {
     const ex = await execucao(m, meso(m))
     await execucao(m, meso(m))
     expect(await saldo()).toBe(antes + 2 * VIDEO.length)
-    await (await objeto('__cota')).liberar(`${m.projeto}:${ex}`, VIDEO.length)
     const inst = await video(m, ex)
+    await (await objeto('__cota')).liberar(`${m.projeto}:${ex}:${(await inst.meta()).geracao}`, VIDEO.length, true)
     const prazo = (await inst.meta()).prontoEm + 60 * DIA_MS
     await inst.vencer(prazo)
     await inst.vencer(prazo)

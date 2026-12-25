@@ -23,12 +23,31 @@ const opcoes = (extra: Record<string, string>, sub: string): MiniflareOptions =>
 })
 
 beforeAll(async () => {
-  // Só no teste: derruba a gravação de `meta` no meio de um "iniciar" (queda entre reservar a cota e gravar).
+  // Só no teste (não vai no Worker): derruba a gravação de `meta`, segura ou falha chamadas à cota e lê o alarme.
   script = `${await empacotarWorker()}
 Midia.prototype.interromper = async function (m) {
   const put = this.ctx.storage.put
   this.ctx.storage.put = function (k, ...v) { if (k === 'meta') throw new Error('queda'); return put.call(this, k, ...v) }
   try { await this.iniciar(m) } catch {} finally { this.ctx.storage.put = put }
+}
+for (const nome of ['reservar', 'liberar']) {
+  const original = Midia.prototype[nome]
+  Midia.prototype[nome] = async function (...a) {
+    const passo = this.plano?.[nome]?.shift()
+    if (passo === 'erro') throw new Error('cota fora')
+    if (passo && passo !== 'erro') { this.presas++; while (!this.soltas.includes(passo)) await new Promise((r) => setTimeout(r, 5)) }
+    return original.apply(this, a)
+  }
+}
+Midia.prototype.planejar = function (p) { this.plano = p; this.soltas = []; this.presas = 0 }
+Midia.prototype.soltar = function (nome) { this.soltas.push(nome) }
+Midia.prototype.emEspera = function () { return this.presas }
+// Como o runtime: o alarme é consumido antes de rodar; uma falha não derruba o teste.
+Midia.prototype.disparar = async function (agora) { await this.ctx.storage.deleteAlarm(); try { await this.vencer(agora) } catch { return 'erro' } return 'ok' }
+Midia.prototype.tentarIniciar = async function (m) { try { return await this.iniciar(m) } catch { return 'erro' } }
+Midia.prototype.estado = async function () {
+  const chaves = [...(await this.ctx.storage.list()).keys()]
+  return { alarme: await this.ctx.storage.getAlarm(), conteudo: chaves.filter((k) => k === 'meta' || k === 'reserva' || k.startsWith('dev:') || k.startsWith('p:')) }
 }`
   pasta = mkdtempSync(join(tmpdir(), 'midia-integridade-'))
   mf = new Miniflare(opcoes({ TECNICO_EMULADOR: '1' }, 'tecnico'))
@@ -172,7 +191,10 @@ describe.each(MARCAS)('integridade: $projeto', (m) => {
       fs.depoisDoCommit(() => fs.falhas.set(chaveDoc(m, ori), falha))
       expect((await concluir(m, coach, ori)).status, falha).toBe(503)
       const inst = await video(m, ori)
-      for (const dias of [1, 1, 30]) await inst.vencer(Date.now() + dias * DIA_MS + MIN)
+      for (const dias of [1, 1, 30]) {
+        expect(await inst.disparar(Date.now() + dias * DIA_MS + MIN)).toBe('ok')
+        expect((await inst.estado()).alarme, falha).not.toBeNull()
+      }
       expect(await inst.meta(), falha).toMatchObject({ completo: false })
       expect(await toca(m, ori), falha).toBe(false)
       fs.falhas.clear()
@@ -191,7 +213,10 @@ describe.each(MARCAS)('integridade: $projeto', (m) => {
       for (const id of [ex, ori]) {
         const inst = await video(m, id)
         const prazo = id === ex ? (await inst.meta()).prontoEm + 60 * DIA_MS : (await inst.meta()).fimCiclo
-        for (const depois of [0, 0, 8 * DIA_MS, 90 * DIA_MS]) await inst.vencer(prazo + depois)
+        for (const depois of [0, 0, 8 * DIA_MS, 90 * DIA_MS]) {
+          expect(await inst.disparar(prazo + depois)).toBe('ok')
+          expect((await inst.estado()).alarme, falha).not.toBeNull()
+        }
         expect(await inst.meta(), `${falha} ${id === ex ? 'execução' : 'orientação'}`).toBeDefined()
         expect(await toca(m, id, prazo), falha).toBe(false)
       }
@@ -215,6 +240,9 @@ describe.each(MARCAS)('integridade: $projeto', (m) => {
     expect((await pedirLink(m, aluno, ori)).status, 'nada foi cortado').toBe(200)
     fs.docs.delete(chaveMeso(m, mesoId))
     expect((await pedirLink(m, aluno, ori)).status).toBe(404)
+    // Esse corte deixa um alarme já vencido: termina a limpeza aqui para não mexer na cota dos próximos testes.
+    await (await video(m, ori)).vencer(Date.now())
+    expect(await meta(m, ori)).toBeUndefined()
   })
 
   it('F6: o que acontece durante uma leitura não é desfeito pelo retrato antigo', async () => {
@@ -342,6 +370,162 @@ describe.each(MARCAS)('integridade: $projeto', (m) => {
     expect((await iniciar(m, coach, ori)).status).toBe(409)
     expect(await meta(m, ori)).toBeUndefined()
     expect(await saldo()).toBe(antes)
+  })
+
+  // ---- Interrupções e limpeza atrasada: todo objeto com conteúdo ou reserva fica com alarme ----
+  const arquivoDe = (id: string) => ({ projeto: m.projeto, id, autor: aluno, alunoId: aluno, tipo: 'execucao', bytes: VIDEO.length, mime: 'video/mp4' })
+  async function comAlarme(inst: any, onde: string) {
+    const e = await inst.estado()
+    if (e.conteudo.length) expect(e.alarme, `${onde}: ${e.conteudo}`).not.toBeNull()
+    return e
+  }
+  async function cotaCom(plano: Record<string, (string | null)[]>) {
+    const cota = await objeto('__cota')
+    await cota.planejar(plano)
+    // Espera a n-ésima chamada segurada; cada uma é solta pelo nome dado no plano.
+    const presa = async (n = 1) => {
+      while ((await cota.emEspera()) < n) await new Promise((r) => setTimeout(r, 5))
+    }
+    return { cota, presa }
+  }
+
+  it('limpeza atrasada de um cancelamento repetido não apaga o envio novo do mesmo id', async () => {
+    const antes = await saldo()
+    const id = novoId(m)
+    const inst = await video(m, id)
+    await inst.iniciar(arquivoDe(id))
+    const { cota, presa } = await cotaCom({ liberar: ['primeiro', 'segundo'] })
+    const a = inst.cancelar(aluno)
+    await presa(1)
+    const b = inst.cancelar(aluno)
+    await presa(2)
+    await cota.soltar('primeiro')
+    await a
+    await inst.iniciar(arquivoDe(id))
+    expect(await inst.parte(aluno, 0, VIDEO.slice().buffer)).toBe(200)
+    expect(await inst.selar(aluno, Date.now())).toBe('ok')
+    await inst.comecarPublicacao(Date.now())
+    await cota.soltar('segundo')
+    await b
+    expect(await inst.meta()).toMatchObject({ selado: true, publicando: [expect.any(Number)] })
+    expect((await comAlarme(inst, 'novo envio')).conteudo).toContain('p:0')
+    expect(await saldo()).toBe(antes + VIDEO.length)
+    await inst.apagar()
+    expect(await saldo()).toBe(antes)
+  })
+
+  it('devolução de cota que falha fica anotada com alarme e acaba feita (reserva órfã)', async () => {
+    const antes = await saldo()
+    const id = novoId(m)
+    const inst = await video(m, id)
+    await inst.interromper(arquivoDe(id))
+    await comAlarme(inst, 'queda no iniciar')
+    await cotaCom({ liberar: ['erro'] })
+    expect(await inst.disparar(Date.now() + DIA_MS)).toBe('erro')
+    expect((await comAlarme(inst, 'alarme falhou')).conteudo).not.toEqual([])
+    expect(await inst.disparar(Date.now() + DIA_MS)).toBe('ok')
+    expect(await saldo()).toBe(antes)
+    expect(await inst.estado()).toEqual({ alarme: null, conteudo: [] })
+  })
+
+  it('limpeza que falha na cota mantém o alarme e termina depois', async () => {
+    const antes = await saldo()
+    const id = novoId(m)
+    const inst = await video(m, id)
+    await inst.iniciar(arquivoDe(id))
+    await cotaCom({ liberar: ['erro'] })
+    expect(await inst.disparar(Date.now() + 2 * DIA_MS)).toBe('erro')
+    expect((await comAlarme(inst, 'limpeza falhou')).conteudo).toContain('meta')
+    expect(await inst.disparar(Date.now() + 2 * DIA_MS)).toBe('ok')
+    expect(await saldo()).toBe(antes)
+    expect(await inst.estado()).toEqual({ alarme: null, conteudo: [] })
+  })
+
+  it('alarme adiantado não toma a reserva de um "iniciar" em curso; o /esquecer leva também o envio que começou no meio', async () => {
+    const antes = await saldo()
+    const id = novoId(m)
+    const inst = await video(m, id)
+    let { cota, presa } = await cotaCom({ reservar: ['reserva'] })
+    const iniciando = inst.tentarIniciar(arquivoDe(id))
+    await presa()
+    expect(await inst.disparar(Date.now())).toBe('ok')
+    expect((await comAlarme(inst, 'iniciar em curso')).conteudo).toEqual(['reserva'])
+    await cota.soltar('reserva')
+    expect(await iniciando).toHaveProperty('faltam')
+    ;({ cota, presa } = await cotaCom({ liberar: ['lgpd'] }))
+    const esquecendo = inst.apagar()
+    await presa()
+    await inst.cancelar(aluno)
+    await inst.iniciar(arquivoDe(id))
+    await cota.soltar('lgpd')
+    await esquecendo
+    expect(await inst.estado()).toEqual({ alarme: null, conteudo: [] })
+    expect(await saldo()).toBe(antes)
+  })
+
+  it('reserva que chega depois do apagar é devolvida, mesmo que a primeira devolução falhe', async () => {
+    const antes = await saldo()
+    const id = novoId(m)
+    const inst = await video(m, id)
+    const { cota, presa } = await cotaCom({ reservar: ['reserva'], liberar: [null, 'erro'] })
+    const iniciando = inst.tentarIniciar(arquivoDe(id))
+    await presa()
+    await inst.apagar()
+    await cota.soltar('reserva')
+    expect(await iniciando).not.toHaveProperty('faltam')
+    await comAlarme(inst, 'compensação falhou')
+    expect(await inst.disparar(Date.now() + 2 * MIN)).toBe('ok')
+    expect(await saldo()).toBe(antes)
+    expect(await inst.estado()).toEqual({ alarme: null, conteudo: [] })
+  })
+
+  it('reservar de novo com outro tamanho ajusta a diferença e respeita o teto', async () => {
+    const antes = await saldo()
+    const cota = await objeto('__cota')
+    const chave = `${m.projeto}:${novoId(m)}`
+    expect(await cota.reservar(chave, 1000, true)).toBe(true)
+    expect(await cota.reservar(chave, 2500, true)).toBe(true)
+    expect(await saldo()).toBe(antes + 2500)
+    expect(await cota.reservar(chave, 5 * 1024 ** 3, true)).toBe(false)
+    expect(await saldo()).toBe(antes + 2500)
+    await cota.liberar(chave, 0, true)
+    expect(await saldo()).toBe(antes)
+  })
+
+  it('resposta registrada antes de o vídeo do aluno ser adotado: o prazo de 168 h sai certo', async () => {
+    for (const caminho of ['reconciliação', 'repetir']) {
+      const mesoId = meso(m)
+      const ex = await subir(m, aluno, 'execucao', mesoId)
+      fs.modos.push('perde')
+      fs.depoisDoCommit(() => fs.falhas.set(chaveDoc(m, ex), '500'))
+      expect((await concluir(m, aluno, ex)).status).toBe(503)
+      fs.falhas.clear()
+      const ori = await subir(m, coach, 'orientacao', mesoId, ex)
+      expect(await corpo(await concluir(m, coach, ori))).toMatchObject({ status: 200, vinculada: true })
+      const inst = await video(m, ex)
+      await comAlarme(inst, caminho)
+      if (caminho === 'repetir') expect((await concluir(m, aluno, ex)).status).toBe(200)
+      else await inst.vencer(Date.now() + 6 * MIN)
+      const em = Date.parse(campos(m, ex).primeiraRespostaEm.timestampValue)
+      expect(await inst.meta(), caminho).toMatchObject({ completo: true, primeiraRespostaEm: em })
+      expect((await inst.estado()).alarme, caminho).toBe(em + RESPOSTA_MS)
+      expect(await toca(m, ex, em + RESPOSTA_MS)).toBe(false)
+    }
+  })
+
+  it('link: o prazo sai da leitura oficial; incerta 503, registro inexistente 404', async () => {
+    const ex = await publicado(m, aluno, 'execucao')
+    const ori = await publicado(m, coach, 'orientacao')
+    for (const id of [ex, ori]) {
+      fs.falhas.set(chaveDoc(m, id), 'nome')
+      expect((await pedirLink(m, aluno, id)).status).toBe(503)
+      fs.falhas.set(chaveDoc(m, id), 'ausente')
+      expect((await pedirLink(m, aluno, id)).status).toBe(404)
+      fs.falhas.clear()
+      expect((await pedirLink(m, aluno, id)).status).toBe(200)
+    }
+    fs.gravar(chaveDoc(m, ex), { primeiraRespostaId: s('x') }) // resposta pela metade: malformado
+    expect((await pedirLink(m, aluno, ex)).status).toBe(503)
   })
 
   it('F14: leitura antiga do ciclo, chegando depois, não sobrescreve a nova', async () => {

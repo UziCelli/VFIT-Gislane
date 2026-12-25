@@ -18,6 +18,9 @@ const buscarNoEmulador = ((u: string, i: RequestInit) => noEmulador(u, 'POST', i
 const tecnicoDe = (m: Marca) => tokenTecnicoEmulador(m.projeto, Math.floor(Date.now() / 1000))
 const chaves = firestoreFalso() // só as chaves públicas fictícias do "Google"
 let perderCommit = false
+let reterCommit = false // o pedido fica no caminho: o Worker não recebe resposta e o Firestore ainda não o viu
+let retido: (() => Promise<number>) | undefined
+let semRollback = false
 let semLeituraDe = '' // documento cuja leitura em lote falha
 let perderLeituraDepois = '' // passa a falhar depois do commit
 
@@ -30,6 +33,12 @@ const saida = async (r: Request) => {
   const body = r.method === 'GET' ? undefined : await r.text()
   if (semLeituraDe && url.pathname.endsWith(':batchGet') && body!.includes(semLeituraDe)) return new Response('', { status: 500 })
   const headers = Object.fromEntries(['authorization', 'content-type'].flatMap((h) => (r.headers.get(h) ? [[h, r.headers.get(h)!]] : [])))
+  if (semRollback && url.pathname.endsWith(':rollback')) return new Response('', { status: 500 })
+  if (reterCommit && url.pathname.endsWith(':commit')) {
+    reterCommit = false
+    retido = async () => (await noEmulador(r.url, r.method, headers, body)).status
+    return new Response('', { status: 503 })
+  }
   const x = await noEmulador(r.url, r.method, headers, body)
   if (perderCommit && url.pathname.endsWith(':commit')) {
     perderCommit = false
@@ -126,6 +135,29 @@ describe.each(MARCAS)('regras reais: $projeto', (m) => {
     for (const id of [a, b]) expect((await lerDoc(m, `midias/${id}`)).status).toBe('pronto')
   })
 
+  // Execução: transação aberta com o token do autor e desfeita pela identidade técnica.
+  it.each(['orientacao', 'execucao'] as const)('commit tardio (%s): com rollback é recusado; sem rollback entra e é adotado', async (tipo) => {
+    const uid = tipo === 'execucao' ? 'aluno' : 'coach'
+    for (const rollback of [true, false]) {
+      const id = await subir(m, uid, tipo)
+      const inst = await video(m, id)
+      reterCommit = true
+      expect((await concluir(m, uid, id)).status).toBe(503)
+      semRollback = !rollback
+      await inst.vencer(Date.now() + 6 * 60_000)
+      await inst.vencer(Date.now() + 25 * 3600_000)
+      if (rollback) expect(await inst.meta()).toBeUndefined()
+      else expect(await inst.meta()).toMatchObject({ completo: false, quarentena: { motivo: 'tentativa' } })
+      expect(await retido!()).toBe(rollback ? 409 : 200)
+      expect((await lerDoc(m, `midias/${id}`)).status).toBe(rollback ? 'enviando' : 'pronto')
+      semRollback = false
+      if (rollback) continue
+      await inst.vencer(Date.now() + 26 * 3600_000)
+      expect(await inst.meta()).toMatchObject({ completo: true })
+      expect((await inst.meta()).quarentena).toBeUndefined()
+    }
+  })
+
   it('resposta do commit perdida: guarda o arquivo e a reconciliação adota', async () => {
     const ori = await subir(m, 'coach', 'orientacao')
     const inst = await video(m, ori)
@@ -135,7 +167,7 @@ describe.each(MARCAS)('regras reais: $projeto', (m) => {
     expect((await concluir(m, 'coach', ori)).status).toBe(503)
     semLeituraDe = ''
     expect((await lerDoc(m, `midias/${ori}`)).status).toBe('pronto')
-    expect(await inst.meta()).toMatchObject({ completo: false, publicando: [expect.any(Number)] })
+    expect(await inst.meta()).toMatchObject({ completo: false, publicando: [expect.any(Object)] })
     expect(await inst.remover()).toBe('publicando')
     await inst.vencer(Date.now() + 6 * 60_000)
     expect(await inst.meta()).toMatchObject({ completo: true })

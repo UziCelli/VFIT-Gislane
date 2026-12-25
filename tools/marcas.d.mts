@@ -3,6 +3,7 @@ export interface Marca {
   pasta: string
   config?: {
     id?: string
+    nome?: string
     apk?: string
     dominio?: string
     avaliarGoogle?: string
@@ -21,4 +22,5 @@ export interface Inventario {
 export function camposDaMarca(config: object): string[]
 export function lerMarcas(raiz?: string): Inventario
 export function validarMarcas(inventario: Inventario): string[]
+export function marcaDoDev(inventario: Inventario, pedida?: string): { id: string; nome: string; args: string[] }
 export function criarExemplo(destino: string): string

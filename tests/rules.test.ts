@@ -3845,6 +3845,20 @@ describe('agenda', () => {
         expect(await ler('desmarcacoes')).toBeUndefined();
         expect(await ler('reposicoes')).toBeUndefined();
       });
+      it('app publicado ainda apaga o aluno: créditos antes das reposições, em lote grande, só com o pedido de exclusão', async () => {
+        const itens = Array.from({ length: 25 }, (_, i) => ({ em: DE - i * 7 * DIA, id: `ana_antigo_${i}` }));
+        for (const x of itens) { await semearD(x.id, {}, x.em); await semearR(x.id); }
+        const lote = () => {
+          const f = db('coach');
+          const b = writeBatch(f);
+          for (const x of itens) b.delete(doc(f, 'desmarcacoes', x.id));
+          return b.commit();
+        };
+        await assertFails(lote()); // sem pedido de exclusão, a proteção do destino continua
+        await assertSucceeds(setDoc(doc(db('coach'), 'exclusoes', 'ana'), { em: serverTimestamp() }));
+        await assertSucceeds(lote());
+        await assertFails(deleteDoc(refD('bia', itens[0].id)));
+      });
       it('limpeza em lotes pequenos: apagar destinos, créditos e travas nessa ordem', async () => {
         const f = db('coach');
         const itens = Array.from({ length: 5 }, (_, i) => {

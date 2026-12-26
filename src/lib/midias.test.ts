@@ -50,14 +50,12 @@ describe('resumo por exercício', () => {
     expect(r.execucao?.id).toBe('e2')
     expect(situacaoExecucao(r)).toBe('aguardando')
   })
-  it('situação: nada, enviando, aguardando, respondida (marcada ou orientação vinculada)', () => {
+  it('situação: nada, enviando, aguardando, respondida (marcada ou orientação mais nova)', () => {
     expect(situacaoExecucao(undefined)).toBe('nada')
     expect(situacaoExecucao({ execucao: d({ status: 'enviando' }) })).toBe('enviando')
     expect(situacaoExecucao({ execucao: d({ prontoEm: ts(10) }) })).toBe('aguardando')
     expect(situacaoExecucao({ execucao: d({ prontoEm: ts(10), respondida: true }) })).toBe('respondida')
-    // Orientação mais nova sem vínculo não é resposta (#275); só a que aponta para este envio.
-    expect(situacaoExecucao({ execucao: d({ prontoEm: ts(10) }), orientacao: d({ tipo: 'orientacao', prontoEm: ts(20) }) })).toBe('aguardando')
-    expect(situacaoExecucao({ execucao: d({ prontoEm: ts(10) }), orientacao: d({ tipo: 'orientacao', prontoEm: ts(20), respondeA: 'a' }) })).toBe('respondida')
+    expect(situacaoExecucao({ execucao: d({ prontoEm: ts(10) }), orientacao: d({ tipo: 'orientacao', prontoEm: ts(20) }) })).toBe('respondida')
     expect(situacaoExecucao({ execucao: d({ prontoEm: ts(30) }), orientacao: d({ tipo: 'orientacao', prontoEm: ts(20) }) })).toBe('aguardando')
   })
   it('sem resposta até o vídeo sair do ar (60 dias): libera novo envio e sai da fila do coach', () => {
@@ -69,26 +67,6 @@ describe('resumo por exercício', () => {
     expect(situacaoExecucao({ execucao: nova }, agora)).toBe('aguardando')
     expect(situacaoExecucao({ execucao: { ...velha, respondida: true } }, agora)).toBe('respondida')
     expect(filaDoCoach([velha, nova], agora).map((x) => x.id)).toEqual(['n'])
-  })
-  it('#275: mesmo exercício em dois ciclos adjacentes — a orientação de A não aparece em B e o envio novo aguarda', () => {
-    const lista = [
-      d({ id: 'eA', sessao: { mesoId: 'A', semana: 4, treino: 1 }, em: ts(10), prontoEm: ts(11), respondida: true }),
-      d({ id: 'oA', tipo: 'orientacao', autor: 'coach', sessao: { mesoId: 'A', semana: 4, treino: 1 }, prontoEm: ts(20), respondeA: 'eA' }),
-      d({ id: 'eB', sessao: { mesoId: 'B', semana: 1, treino: 1 }, em: ts(5), prontoEm: ts(6) }),
-    ]
-    const a = resumoPorExercicio(lista, 'A').get('supino-reto-barra')!
-    expect(a.orientacao?.id).toBe('oA')
-    expect(situacaoExecucao(a)).toBe('respondida')
-    const b = resumoPorExercicio(lista, 'B').get('supino-reto-barra')!
-    expect(b.orientacao).toBeUndefined()
-    expect(b.execucao?.id).toBe('eB')
-    expect(situacaoExecucao(b)).toBe('aguardando')
-    // Resposta vinculada em B: só então conta, mesmo que o coach publique outra orientação depois.
-    const oB = d({ id: 'oB', tipo: 'orientacao', autor: 'coach', sessao: { mesoId: 'B', semana: 1, treino: 1 }, prontoEm: ts(30), respondeA: 'eB' })
-    const oB2 = d({ id: 'oB2', tipo: 'orientacao', autor: 'coach', sessao: { mesoId: 'B', semana: 1, treino: 2 }, prontoEm: ts(40) })
-    const b2 = resumoPorExercicio([...lista, oB, oB2], 'B').get('supino-reto-barra')!
-    expect(b2.orientacao?.id).toBe('oB2')
-    expect(situacaoExecucao(b2)).toBe('respondida')
   })
   it('fila do coach: só execuções prontas sem resposta, mais antigas primeiro', () => {
     const f = filaDoCoach([

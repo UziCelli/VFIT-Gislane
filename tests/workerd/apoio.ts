@@ -20,8 +20,9 @@ export function token(projeto: string, uid: string, fator = true) {
   return `${corpo}.${createSign('RSA-SHA256').update(corpo).sign(privateKey, 'base64url')}`
 }
 
-export async function empacotarWorker() {
-  const pacote = await rolldown({ input: 'push/src/index.ts', external: ['cloudflare:workers'], logLevel: 'silent' })
+// Padrão: a entrada DESLIGADA com os prazos. 'index' é o Worker que a produção publica.
+export async function empacotarWorker(entrada: 'comPrazos' | 'index' = 'comPrazos') {
+  const pacote = await rolldown({ input: `push/src/${entrada}.ts`, external: ['cloudflare:workers'], logLevel: 'silent' })
   const codigo = (await pacote.generate({ format: 'esm' })).output[0].code
   await pacote.close()
   return codigo

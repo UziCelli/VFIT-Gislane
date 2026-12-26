@@ -106,18 +106,6 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
-    id: 'orientacao-por-ciclo', // #275 (etapa 1): VFIT e Gislane. Data prevista: conferir antes de integrar.
-    data: '2026-12-22',
-    notas: [
-      {
-        publico: ['coach', 'aluno'],
-        titulo: 'Orientação em vídeo fica no ciclo em que foi feita',
-        texto: 'A orientação em vídeo de um exercício aparece só nos treinos do mesmo ciclo. O vídeo do aluno fica como "Aguardando análise" até o coach responder aquele envio.',
-        onde: 'Treino → cartão do exercício → Vídeos.',
-      },
-    ],
-  },
-  {
     id: 'copiar-metodos', // #549 (PR2): VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-22',
     notas: [

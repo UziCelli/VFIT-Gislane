@@ -14,7 +14,7 @@ const MIN = 60_000
 let pasta = ''
 let script = ''
 let mf: Miniflare
-let legado: Miniflare // sem TECNICO_EMULADOR
+let legado: Miniflare // o Worker de produção (index.ts)
 
 const opcoes = (extra: Record<string, string>, sub: string): MiniflareOptions => ({
   name: 'vfit-descanso', modules: true, script, compatibilityDate: '2026-06-01', bindings: { VIDEOS: '1', ...extra },
@@ -54,7 +54,7 @@ Midia.prototype.estado = async function () {
 }`
   pasta = mkdtempSync(join(tmpdir(), 'midia-integridade-'))
   mf = new Miniflare(opcoes({ TECNICO_EMULADOR: '1' }, 'tecnico'))
-  legado = new Miniflare(opcoes({}, 'legado'))
+  legado = new Miniflare({ ...opcoes({}, 'legado'), script: await empacotarWorker('index') } as MiniflareOptions)
 }, 60_000)
 
 beforeEach(() => fs.limpar())
@@ -955,7 +955,7 @@ it('mesmo id nas duas marcas: publicar, apagar e vencer em uma não toca arquivo
   expect(fs.docs.has(chaveDoc(v, id)) && fs.docs.has(chaveDoc(g, id))).toBe(true)
 })
 
-it('sem TECNICO_EMULADOR, tudo como antes (inclusive sem leitura em lote)', async () => {
+it('Worker de produção: tudo como antes, sem transação nem leitura em lote', async () => {
   const [m] = MARCAS
   const transacoes = { ...fs.chamadas }
   const ex = await subir(m, DONO, 'execucao', 'mesoqualquer', undefined, legado)
@@ -965,7 +965,7 @@ it('sem TECNICO_EMULADOR, tudo como antes (inclusive sem leitura em lote)', asyn
   expect((await concluir(m, DONO, ex, legado)).status).toBe(200)
   expect((await pedirLink(m, DONO, ex, legado)).status).toBe(200)
   const inst = await video(m, ex, legado)
-  expect(Object.entries(await inst.meta()).filter(([, v]) => v !== undefined).map(([k]) => k).sort()).toEqual(['alunoId', 'autor', 'avisado', 'bytes', 'completo', 'criadoEm', 'id', 'mime', 'partes', 'projeto', 'prontoEm', 'recebidas', 'tipo'])
+  expect(Object.entries(await inst.meta()).filter(([, v]) => v !== undefined).map(([k]) => k).sort()).toEqual(['alunoId', 'autor', 'avisado', 'bytes', 'completo', 'criadoEm', 'id', 'mime', 'partes', 'projeto', 'recebidas', 'tipo'])
   expect((await apagar(m, 'coachV', ex, legado)).status).toBe(200)
   expect((await iniciar(m, DONO, ex, legado)).status, 'recria como hoje').toBe(200)
   expect(fs.chamadas).toEqual(transacoes)

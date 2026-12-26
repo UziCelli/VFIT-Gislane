@@ -1,17 +1,18 @@
-// Publicação de vídeo (#555) contra as regras REAIS: Worker no workerd (Miniflare) falando com o emulador do
+// Publicação de vídeo (#555) contra as regras da ATIVAÇÃO (não publicadas): Worker no workerd (Miniflare) falando com o emulador do
 // Firestore. Só roda no config das regras (precisa do emulador). Identidade técnica FICTÍCIA e contas inventadas; o
 // Miniflare só alcança o emulador local (os ids das duas marcas existem apenas dentro dele).
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { doc, getDoc, setDoc, serverTimestamp, Timestamp, type Firestore } from 'firebase/firestore'
 import { Miniflare, Response, type Request } from 'miniflare'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { regrasComPrazos } from './regras-prazos'
 import { empacotarWorker, firestoreFalso, MARCAS, token, VIDEO, type Marca } from './workerd/apoio'
 
 // Importado em tempo de execução: o tsc da raiz (lib DOM) não deve compilar o código do Worker.
-const MODULO = '../push/src/midia'
+const MODULO = '../push/src/midiaPrazos'
 const { mesoOficial, midiaOficial, tokenTecnicoEmulador } = await import(/* @vite-ignore */ MODULO)
 const EMULADOR = '127.0.0.1:8080'
 const buscarNoEmulador = ((u: string, i: RequestInit) => noEmulador(u, 'POST', i.headers as Record<string, string>, i.body as string)) as unknown as typeof fetch
@@ -55,7 +56,7 @@ const ambientes = new Map<string, RulesTestEnvironment>()
 
 beforeAll(async () => {
   for (const m of MARCAS) {
-    const env = await initializeTestEnvironment({ projectId: m.projeto, firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 } })
+    const env = await initializeTestEnvironment({ projectId: m.projeto, firestore: { rules: regrasComPrazos(), host: '127.0.0.1', port: 8080 } })
     await env.clearFirestore()
     ambientes.set(m.projeto, env)
   }

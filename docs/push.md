@@ -28,7 +28,7 @@ Avisa "Descanso acabou / Volte para o treino 💪" na hora certa, mesmo com o ap
 - O relógio do celular define `fimEm`: se estiver muito errado, o aviso sai na hora errada.
 
 ## Publicar e trocar a URL
-- O workflow `.github/workflows/push.yml` publica o Worker quando `push/` muda na main (ou em "Run workflow"), depois do portão de testes ([como funciona](actions.md)). No final, mostra a URL (`https://vfit-descanso.<subdomínio>.workers.dev`) no log e no resumo.
+- O workflow `.github/workflows/push.yml` publica o Worker quando ele muda na main (ou em "Run workflow"), depois do portão de testes ([como funciona e primeira ativação](actions.md#publicar-push)). No final, mostra a URL (`https://vfit-descanso.<subdomínio>.workers.dev`) no log e no resumo.
 - Essa URL vai em `VITE_PUSH_URL` (arquivo `.env.production`, publicado com o app). **Sem ela o app não faz nada de push.**
 - URL publicada: `https://vfit-descanso.vfitcoach-site.workers.dev`. Ela está em `.env.production` (`VITE_PUSH_URL`) e no `connect-src` da CSP em `firebase.json`; se o subdomínio da conta mudar, troque nos dois.
 - Para ver o Worker localmente: `cd push && npx wrangler@4 deploy --dry-run` (só empacota, não precisa de conta).

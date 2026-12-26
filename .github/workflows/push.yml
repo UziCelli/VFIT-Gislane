@@ -5,10 +5,12 @@ name: Publicar push (Cloudflare)
 #
 # Ordem: push na main -> "Segredos no código" -> este. O mesmo portão de "Publicar" (portao-publicacao.sh) vale na
 # rodada automática e na manual: o commit é a main atual, a busca de segredos passou e o CI da PR está verde.
-#   preparar: sem segredos. Decide se push/ mudou desde o que está no ar (push-decidir.sh; na dúvida, para com erro),
-#             testa e monta o pacote deste commit.
-#   deploy:   confere o pacote (commit e hash), passa de novo no portão e publica exatamente esse pacote.
-# Os nomes "Publicar o Worker" e "Worker já no ar neste estado" são lidos por push-decidir.sh: não renomear.
+#   preparar: sem segredos. Decide se o Worker mudou desde o que está no ar (push-decidir.sh; na dúvida, para com
+#             erro), testa e monta o pacote deste commit.
+#   deploy:   confere o pacote (commit e hash), passa de novo no portão, publica exatamente esse pacote e confere na
+#             Cloudflare que ele é a versão no ar. Só então guarda o recibo, que a próxima rodada usa como referência.
+# push-decidir.sh lê o nome do job "deploy" e os passos "Publicar o Worker" e "Worker já no ar neste estado", e o nome
+# dos recibos: não renomear.
 on:
   workflow_run:
     workflows: ['Segredos no código']
@@ -70,11 +72,21 @@ jobs:
           GH_REPO: ${{ github.repository }}
           EXECUCAO: ${{ github.sha }}
           RODADA: ${{ github.run_id }}
+          TENTATIVA: ${{ github.run_attempt }}
+          RECIBO_SAIDA: ${{ runner.temp }}/recibo.json
           FORCAR: ${{ github.event_name == 'workflow_dispatch' && inputs.sem_comparar }}
         run: .github/scripts/push-decidir.sh
       - name: Worker já no ar neste estado
         if: steps.decidir.outputs.decisao == 'igual'
         run: echo "Nada a publicar."
+      - name: Guardar o recibo
+        if: steps.decidir.outputs.decisao == 'igual'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: worker-push-recibo-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/recibo.json
+          if-no-files-found: error
+          retention-days: 90 # é a referência da próxima publicação
       - if: steps.decidir.outputs.decisao == 'publicar'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -139,6 +151,15 @@ jobs:
           gh api "repos/$GH_REPO/actions/artifacts/$ARTEFATO/zip" > "$RUNNER_TEMP/worker.zip"
           unzip -q "$RUNNER_TEMP/worker.zip" -d "$RUNNER_TEMP/worker"
           .github/scripts/push-artefato.sh conferir "$RUNNER_TEMP/worker" "$HASH"
+      - name: Identificar a implantação
+        id: recibo
+        env:
+          GH_REPO: ${{ github.repository }}
+          RODADA: ${{ github.run_id }}
+          TENTATIVA: ${{ github.run_attempt }}
+          HASH: ${{ needs.preparar.outputs.hash }}
+          RECIBO_SAIDA: ${{ runner.temp }}/recibo.json
+        run: .github/scripts/push-recibo.sh identificar "$RUNNER_TEMP/worker"
       # De novo, logo antes de publicar: a main pode ter andado enquanto o pacote era montado.
       - name: Portão (main atual, segredos e CI da PR verdes)
         id: portao
@@ -153,7 +174,12 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
-        run: conector/node_modules/.bin/wrangler deploy "$RUNNER_TEMP/worker/index.js" --no-bundle --config "$RUNNER_TEMP/worker/wrangler.toml"
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.ndjson
+          ETIQUETA: ${{ steps.recibo.outputs.etiqueta }}
+          IDENTIDADE: ${{ steps.recibo.outputs.identidade }}
+        run: >-
+          conector/node_modules/.bin/wrangler deploy "$RUNNER_TEMP/worker/index.js" --no-bundle
+          --config "$RUNNER_TEMP/worker/wrangler.toml" --tag "$ETIQUETA" --message "$IDENTIDADE"
       - name: Mostrar a URL pública
         if: steps.portao.outputs.publicar == 'true'
         env:
@@ -186,3 +212,25 @@ jobs:
             test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url/$rota" -H 'Content-Type: application/json' -d '{}')" = 401
           done
           test "$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS "$url/inscrever" -H 'Origin: https://app.gislanepersonaltrainer.com' -H 'Access-Control-Request-Method: POST')" = 204
+      # O log do passo anterior não basta: pergunta à Cloudflare qual versão está no ar e confere a identidade dela.
+      - name: Comprovar a implantação
+        if: steps.portao.outputs.publicar == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.ndjson
+          WRANGLER: conector/node_modules/.bin/wrangler
+          GH_REPO: ${{ github.repository }}
+          RODADA: ${{ github.run_id }}
+          TENTATIVA: ${{ github.run_attempt }}
+          RECIBO_SAIDA: ${{ runner.temp }}/recibo.json
+        run: .github/scripts/push-recibo.sh comprovar "$RUNNER_TEMP/worker"
+      - name: Guardar o recibo
+        if: steps.portao.outputs.publicar == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: worker-push-recibo-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/recibo.json
+          if-no-files-found: error
+          retention-days: 90 # é a referência da próxima publicação

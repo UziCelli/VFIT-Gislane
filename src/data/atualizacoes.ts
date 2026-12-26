@@ -7,6 +7,23 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'reposicao-unica', // #498: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2026-12-25',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Confirmar reposição',
+        texto: 'A reposição só é confirmada depois de salvar, com internet, e pode ser registrada em um dia que já passou. Aula desmarcada duas vezes aparece com aviso para você desfazer a repetida. Desfazer uma marcação, trocar o tipo ou apagar uma reposição agora precisa de internet. Se aparecer “Alteração não confirmada”, atualize a agenda antes de repetir. Desfazer pede confirmação e, com reposição marcada, também está em tocar nela. Reposição feita no app antigo não fica protegida: outro aparelho antigo pode repor a mesma aula de novo. Atualize todos. Desfazer uma marcação (com ou sem reposição) ou apagar uma reposição só funciona no app atualizado: no antigo é recusado, às vezes sem aviso. Se a reposição ou a desmarcação mudar em outro aparelho enquanto você confirma, nada é apagado: confira e confirme de novo.',
+        onde: 'Agenda → toque na aula → Repor aula. Para desfazer: toque na reposição.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Cancelar reposição precisa do app atualizado',
+        texto: 'Marcar ou cancelar uma reposição agora só funciona com internet. Se a tela pedir para falar com o coach para cancelar uma reposição, fale com ele. No app antigo, o cancelamento é recusado: atualize antes (Conta → Sobre o app → Buscar atualização) e confira o horário. Depois de marcar, o aviso mostra “Conferir reposição” no lugar de Desfazer; para cancelar, confira o horário e confirme. Se ela mudar em outro aparelho enquanto você confirma, o app não cancela.',
+      },
+    ],
+  },
+  {
     id: 'academias-vincular-alunos', // #530: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-25',
     notas: [

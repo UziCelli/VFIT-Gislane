@@ -5,7 +5,7 @@ const marca = process.env.MARCA && process.env.MARCA !== 'vfit' ? ` --mode ${pro
 
 export default defineConfig({
   testDir: './e2e',
-  testIgnore: ['demo/**'], // ambiente de demonstração (playwright.demo.config.ts), não é teste do CI
+  testIgnore: ['demo/**', 'transicao/**'], // demonstração e cliente antigo têm configs próprias; não são teste do CI
   timeout: 60_000,
   fullyParallel: false,
   workers: 1,

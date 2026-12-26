@@ -1,8 +1,9 @@
 // Testes das regras do Firestore. Rodam só com o emulador: `npm run test:rules`.
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mesoParaDoc } from '../src/lib/conversores';
 import { gerarTreinoDemo } from '../src/lib/demoTreino';
+import { apagarReposicao, desfazerRepetida, trocarMarcacao, OrigemReposta, reporCredito, reporNaOrigem } from '../src/lib/reporAula';
 import {
   assertFails,
   assertSucceeds,
@@ -3730,6 +3731,17 @@ describe('agenda', () => {
       });
     });
 
+    // Apaga a desmarcação como o app: com a prova do que está lá, na mesma operação.
+    const apagarD = async (uid: string, id: string) => {
+      let d: Record<string, unknown> | undefined;
+      await admin(async (a) => { d = (await getDoc(doc(a, 'desmarcacoes', id))).data(); });
+      const f = db(uid);
+      const b = writeBatch(f);
+      b.set(doc(f, 'cancelamentosReposicao', id), { alunoId: d!.alunoId, em: null, revisao: null, origemEm: d!.em, tipo: d!.tipo, marca: d!.criadaEm, quando: serverTimestamp() });
+      b.delete(doc(f, 'desmarcacoes', id));
+      return b.commit();
+    };
+
     describe('desmarcação (ler, alterar e apagar)', () => {
       it('aluno lê só as dele; coach lê todas', async () => {
         await semearD(idAula('ana', DE));
@@ -3754,21 +3766,360 @@ describe('agenda', () => {
         const id = idAula('ana', DE);
         await semearD(id);
         await semearR(id);
-        await assertFails(deleteDoc(refD('ana', id))); // tem reposição
+        await assertFails(apagarD('ana', id)); // tem reposição
         await admin((a) => deleteDoc(doc(a, 'reposicoes', id)));
-        await assertSucceeds(deleteDoc(refD('ana', id)));
+        await assertSucceeds(apagarD('ana', id));
       });
       it('aluno não apaga com menos de 24 h, de outro aluno nem cancelada/falta; coach apaga qualquer uma', async () => {
         const perto = minuto(Date.now()) + 23 * H;
         await semearD(idAula('ana', perto, 2), {}, perto);
-        await assertFails(deleteDoc(refD('ana', idAula('ana', perto, 2))));
+        await assertFails(apagarD('ana', idAula('ana', perto, 2)));
         const id = idAula('ana', DE);
         await semearD(id);
-        await assertFails(deleteDoc(refD('bia', id)));
+        await assertFails(apagarD('bia', id));
         await updateDoc(refD('coach', id), { tipo: 'falta' });
-        await assertFails(deleteDoc(refD('ana', id)));
-        await assertSucceeds(deleteDoc(refD('coach', id)));
-        await assertSucceeds(deleteDoc(refD('coach', idAula('ana', perto, 2))));
+        await assertFails(apagarD('ana', id));
+        await assertSucceeds(apagarD('coach', id));
+        await assertSucceeds(apagarD('coach', idAula('ana', perto, 2)));
+      });
+    });
+
+    const origem = (em = DE, uid = 'ana') => `${uid}_${em}`;
+    const lote = (uid: string, o: { id?: string; d?: object | null; r?: object; trava?: object | null; idTrava?: string } = {}) => {
+      const f = db(uid); // o lote exige a mesma instância em todas as referências
+      const id = o.id ?? idAula('ana', DE);
+      const l = writeBatch(f);
+      if (o.d !== null) l.set(doc(f, 'desmarcacoes', id), o.d ?? desm());
+      l.set(doc(f, 'reposicoes', id), o.r ?? repo());
+      if (o.trava !== null) l.set(doc(f, 'origensReposicao', o.idTrava ?? origem()), o.trava ?? { alunoId: 'ana', desmarcacaoId: id });
+      return l.commit();
+    };
+    const ler = async (colecao: string, id = idAula('ana', DE)) => {
+      let v: Record<string, unknown> | undefined;
+      await admin(async (a) => { v = (await getDoc(doc(a, colecao, id))).data(); });
+      return v;
+    };
+
+    // Como o app apaga a reposição: a prova do estado atual no mesmo lote (tests/cancelamento.test.ts).
+    const comProva = async (f: ReturnType<typeof db>, b: ReturnType<typeof writeBatch>, id: string) => {
+      const [r, d] = [await ler('reposicoes', id), await ler('desmarcacoes', id)];
+      b.set(doc(f, 'cancelamentosReposicao', id), { alunoId: r!.alunoId, em: r!.em, revisao: r!.criadaEm, origemEm: d?.em ?? null, tipo: d?.tipo ?? null, marca: d?.criadaEm ?? null, quando: serverTimestamp() });
+      b.delete(doc(f, 'reposicoes', id));
+    };
+    // A revisão que a tela captura da reposição atual.
+    const rev = async (id: string) => (await ler('reposicoes', id))?.criadaEm as Timestamp | undefined;
+    const revM = async (id: string) => (await ler('desmarcacoes', id))?.criadaEm as Timestamp | undefined;
+    const cancelar = async (uid: string, id: string) => {
+      const f = db(uid);
+      const b = writeBatch(f);
+      await comProva(f, b, id);
+      return b.commit();
+    };
+
+    describe('reposição atômica e única por aula de origem', () => {
+      const id = idAula('ana', DE);
+      const id2 = idAula('ana', DE, 2);
+      it('coach grava as três de uma vez, inclusive com destino no passado e fora da semana', async () => {
+        await assertSucceeds(lote('coach', { r: repo({}, DE - 30 * DIA) }));
+        expect(await ler('origensReposicao', origem())).toEqual({ alunoId: 'ana', desmarcacaoId: id });
+      });
+      it('destino recusado não deixa desmarcação nem trava', async () => {
+        await assertFails(lote('coach', { r: repo({ alunoId: 'bia' }) }));
+        expect(await ler('desmarcacoes')).toBeUndefined();
+        expect(await ler('origensReposicao', origem())).toBeUndefined();
+      });
+      it('replay não duplica nem muda o destino', async () => {
+        await assertSucceeds(lote('coach'));
+        await assertFails(lote('coach', { r: repo({}, PARA + DIA) }));
+        expect((await ler('reposicoes'))!.em).toEqual(Timestamp.fromMillis(PARA));
+      });
+      it('mesma origem com outro n (dois aparelhos) é recusada', async () => {
+        await assertSucceeds(lote('coach'));
+        await assertFails(lote('coach', { id: id2 }));
+        expect(await ler('reposicoes', id2)).toBeUndefined();
+      });
+      it('origem com trava viva recusa outro n até de tela antiga sem trava', async () => {
+        await assertSucceeds(lote('coach'));
+        await assertFails(lote('coach', { id: id2, trava: null }));
+        await assertFails(setDoc(refD('coach', id2), desm()));
+        await assertFails(setDoc(refD('ana', id2), desm()));
+        expect(await ler('reposicoes', id2)).toBeUndefined();
+        expect(await ler('desmarcacoes', id2)).toBeUndefined();
+        await assertSucceeds(setDoc(refD('coach', id2), desm({ tipo: 'cancelada' })));
+        await assertFails(updateDoc(refD('coach', id2), { tipo: 'repoe' }));
+      });
+      it('coach só desfaz ou troca o tipo de crédito com reposição quando remove o destino junto', async () => {
+        await assertSucceeds(lote('coach'));
+        await assertFails(deleteDoc(refD('coach', id)));
+        await assertFails(updateDoc(refD('coach', id), { tipo: 'falta' }));
+        const f = db('coach');
+        const b = writeBatch(f);
+        await comProva(f, b, id);
+        b.update(doc(f, 'desmarcacoes', id), { tipo: 'falta' });
+        await assertSucceeds(b.commit());
+        expect(await ler('reposicoes')).toBeUndefined();
+        expect((await ler('desmarcacoes'))!.tipo).toBe('falta');
+        await assertFails(deleteDoc(refD('coach', id)));
+        await assertSucceeds(apagarD('coach', id));
+      });
+      it('coach pode apagar o crédito e destino numa ação unificada, incluindo o legado sem trava', async () => {
+        await assertSucceeds(lote('coach', { trava: null }));
+        await assertFails(deleteDoc(refD('coach', id)));
+        const f = db('coach');
+        const b = writeBatch(f);
+        await comProva(f, b, id);
+        b.delete(doc(f, 'desmarcacoes', id));
+        await assertSucceeds(b.commit());
+        expect(await ler('desmarcacoes')).toBeUndefined();
+        expect(await ler('reposicoes')).toBeUndefined();
+      });
+      it('app publicado ainda apaga o aluno: créditos antes das reposições, em lote grande, só com o pedido de exclusão', async () => {
+        const itens = Array.from({ length: 25 }, (_, i) => ({ em: DE - i * 7 * DIA, id: `ana_antigo_${i}` }));
+        for (const x of itens) { await semearD(x.id, {}, x.em); await semearR(x.id); }
+        const lote = () => {
+          const f = db('coach');
+          const b = writeBatch(f);
+          for (const x of itens) b.delete(doc(f, 'desmarcacoes', x.id));
+          return b.commit();
+        };
+        await assertFails(lote()); // sem pedido de exclusão, a proteção do destino continua
+        await assertSucceeds(setDoc(doc(db('coach'), 'exclusoes', 'ana'), { em: serverTimestamp() }));
+        await assertSucceeds(lote());
+        await assertFails(deleteDoc(refD('bia', itens[0].id)));
+      });
+      it('limpeza em lotes pequenos: apagar destinos, créditos e travas nessa ordem', async () => {
+        const f = db('coach');
+        const itens = Array.from({ length: 5 }, (_, i) => {
+          const em = DE + i * H;
+          return { em, id: idAula('ana', em, i + 1) };
+        });
+        for (const x of itens) await assertSucceeds(lote('coach', { id: x.id, d: desm({}, x.em), idTrava: origem(x.em) }));
+        await assertSucceeds(setDoc(doc(f, 'exclusoes', 'ana'), { em: serverTimestamp() }));
+        for (const col of ['reposicoes', 'desmarcacoes', 'origensReposicao']) {
+          const b = writeBatch(f);
+          for (const x of itens) b.delete(doc(f, col, col === 'origensReposicao' ? origem(x.em) : x.id));
+          await assertSucceeds(b.commit());
+        }
+        for (const x of itens) {
+          expect(await ler('reposicoes', x.id)).toBeUndefined();
+          expect(await ler('desmarcacoes', x.id)).toBeUndefined();
+          expect(await ler('origensReposicao', origem(x.em))).toBeUndefined();
+        }
+      });
+      it('trava tem de ser da própria origem, do próprio aluno e com reposição', async () => {
+        await assertFails(lote('coach', { idTrava: origem(DE + H) }));
+        await assertFails(lote('coach', { trava: { alunoId: 'bia', desmarcacaoId: id } }));
+        await assertFails(lote('coach', { trava: { alunoId: 'ana', desmarcacaoId: id, extra: 1 } }));
+        await assertFails(setDoc(doc(db('ana'), 'origensReposicao', origem()), { alunoId: 'ana', desmarcacaoId: id }));
+        await assertFails(setDoc(doc(db('coach'), 'origensReposicao', origem()), { alunoId: 'ana', desmarcacaoId: id }));
+      });
+      it('trava não é solta enquanto a reposição existe', async () => {
+        await assertSucceeds(lote('coach'));
+        await assertFails(deleteDoc(doc(db('coach'), 'origensReposicao', origem())));
+        await assertFails(deleteDoc(doc(db('ana'), 'origensReposicao', origem())));
+      });
+      it('depois de cancelar, o mesmo crédito é remarcado (8 = 7 + 1)', async () => {
+        await assertSucceeds(lote('coach'));
+        await assertSucceeds(cancelar('ana', id));
+        await assertSucceeds(lote('ana', { d: null, r: repo({}, PARA) }));
+      });
+      it('depois de desfazer, outra marcação da mesma origem assume a trava', async () => {
+        await assertSucceeds(lote('coach'));
+        await admin(async (a) => { await deleteDoc(doc(a, 'reposicoes', id)); await deleteDoc(doc(a, 'desmarcacoes', id)); });
+        await assertSucceeds(lote('coach', { id: id2 }));
+      });
+      it('lote que troca para cancelada não ganha reposição', async () => {
+        await assertFails(lote('coach', { d: desm({ tipo: 'cancelada' }) }));
+      });
+    });
+
+    describe('gravação usada pelo app (reporAula.ts)', () => {
+      const ids = [idAula('ana', DE), idAula('ana', DE, 2), idAula('ana', DE, 3)];
+      const pedir = (novoEm = PARA, lista = ids, banco = db('coach')) => reporNaOrigem(banco, { alunoId: 'ana', origemEm: DE, novoEm, ids: lista });
+      const quantas = async (colecao: string) => {
+        let n = 0;
+        await admin(async (a) => { n = (await getDocs(collection(a, colecao))).size; });
+        return n;
+      };
+      it('repetir o mesmo pedido devolve o mesmo resultado; outro destino pede conciliação', async () => {
+        expect(await pedir()).toEqual({ id: ids[0], ja: false });
+        expect(await pedir()).toEqual({ id: ids[0], ja: true });
+        await expect(pedir(PARA + DIA)).rejects.toThrow(OrigemReposta);
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([1, 1]);
+      });
+      it('dois aparelhos ao mesmo tempo, com n diferentes: só uma reposição', async () => {
+        const r = await Promise.allSettled([pedir(PARA, [ids[0]]), pedir(PARA + DIA, [ids[1]])]);
+        expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes'), await quantas('origensReposicao')]).toEqual([1, 1, 1]);
+      });
+      it('n tomado por outra aula: usa o seguinte; crédito existente é reaproveitado', async () => {
+        await semearD(ids[0], {}, DE - 7 * DIA);
+        await semearD(ids[1]);
+        expect((await pedir()).id).toBe(ids[1]);
+        expect(await quantas('desmarcacoes')).toBe(2);
+      });
+      it('reposição anterior à trava não é duplicada pelo crédito dela', async () => {
+        await semearD(ids[0]);
+        await semearR(ids[0]);
+        expect(await pedir()).toEqual({ id: ids[0], ja: true });
+        await expect(pedir(PARA + DIA)).rejects.toThrow(OrigemReposta);
+      });
+      it('trava obsoleta não confirma a reposição de outra origem que reaproveitou o n', async () => {
+        await pedir(PARA, [ids[0]]);
+        const f = db('coach');
+        const b = writeBatch(f);
+        await comProva(f, b, ids[0]);
+        b.delete(doc(f, 'desmarcacoes', ids[0]));
+        await assertSucceeds(b.commit());
+        const outra = DE + H;
+        const outroId = idAula('ana', outra);
+        await reporNaOrigem(db('coach'), { alunoId: 'ana', origemEm: outra, novoEm: PARA, ids: [outroId] });
+        expect(await pedir(PARA, [ids[1]])).toEqual({ id: ids[1], ja: false });
+        expect(await ler('origensReposicao', origem())).toEqual({ alunoId: 'ana', desmarcacaoId: ids[1] });
+        expect(await ler('origensReposicao', origem(outra))).toEqual({ alunoId: 'ana', desmarcacaoId: outroId });
+      });
+      it('cancelar reposição preserva o crédito original mesmo com outro n candidato', async () => {
+        await pedir(PARA, [ids[0]]);
+        await cancelar('coach', ids[0]);
+        expect(await pedir(PARA, [ids[1]])).toEqual({ id: ids[0], ja: false });
+        expect(await quantas('desmarcacoes')).toBe(1);
+      });
+      it('replay de aluno não aceita destino igual ligado a outra origem', async () => {
+        await semearD(ids[0]);
+        await reporCredito(db('ana'), { alunoId: 'ana', desmarcacaoId: ids[0], origemEm: DE, novoEm: PARA });
+        await assertFails(reporCredito(db('ana'), { alunoId: 'ana', desmarcacaoId: ids[0], origemEm: DE + H, novoEm: PARA }));
+        expect(await quantas('reposicoes')).toBe(1);
+      });
+      it('conciliar legado repetido: desfaz só a marcação escolhida, nunca a última nem uma que mudou', async () => {
+        await semearD(ids[0]);
+        await semearD(ids[1]);
+        await semearR(ids[0]);
+        await semearR(ids[1], PARA + DIA);
+        const desfazer = async (id: string, repoEm: number | null, banco = db('coach')) =>
+          desfazerRepetida(banco, { id, alunoId: 'ana', origemEm: DE, outros: ids, repoEm, repoRev: await rev(id), marcaRev: await revM(id) });
+        await expect(desfazer(ids[1], PARA)).rejects.toThrow('mudou'); // a tela mostrava outra reposição
+        await expect(desfazer(ids[1], PARA + DIA, db('ana'))).rejects.toThrow(); // aluno não apaga (passado/24 h)
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([2, 2]);
+        await desfazer(ids[1], PARA + DIA);
+        expect(await ler('reposicoes', ids[0])).toBeDefined();
+        expect(await ler('desmarcacoes', ids[1])).toBeUndefined();
+        await expect(desfazer(ids[0], PARA)).rejects.toThrow('mudou'); // sobrou só uma
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([1, 1]);
+      });
+      it('conciliar em dois aparelhos, cada um tirando uma: sempre sobra uma', async () => {
+        await semearD(ids[0]);
+        await semearD(ids[1]);
+        const r = await Promise.allSettled(ids.slice(0, 2).map(async (id) =>
+          desfazerRepetida(db('coach'), { id, alunoId: 'ana', origemEm: DE, outros: ids, repoEm: null, repoRev: undefined, marcaRev: await revM(id) })));
+        expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+        expect(await quantas('desmarcacoes')).toBe(1);
+      });
+      it('reposição única (inclusive do app antigo, sem trava): desfaz só a marcação mostrada', async () => {
+        await semearD(ids[0]);
+        await semearR(ids[0]);
+        const desfazer = async (repoEm: number | null, banco = db('coach')) =>
+          desfazerRepetida(banco, { id: ids[0], alunoId: 'ana', origemEm: DE, outros: [ids[0]], repoEm, repoRev: await rev(ids[0]), marcaRev: await revM(ids[0]) });
+        await expect(desfazer(PARA + DIA)).rejects.toThrow('mudou'); // outro aparelho trocou o horário
+        await expect(desfazer(null)).rejects.toThrow('mudou'); // sem reposição não é por aqui
+        await expect(desfazer(PARA, db('ana'))).rejects.toThrow();
+        await cancelar('coach', ids[0]); // outro aparelho cancelou a reposição
+        await expect(desfazer(PARA)).rejects.toThrow('mudou');
+        await semearR(ids[0]);
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([1, 1]);
+        await desfazer(PARA);
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([0, 0]);
+        await expect(desfazer(PARA)).rejects.toThrow('mudou');
+      });
+      it('linha riscada (sem reposição): confirma tipo e ausência de destino, sem apagar o que mudou', async () => {
+        await semearD(ids[0]);
+        const desfazer = async (tipo: 'repoe' | 'cancelada' | 'falta') =>
+          desfazerRepetida(db('coach'), { id: ids[0], alunoId: 'ana', origemEm: DE, tipo, outros: [ids[0]], repoEm: null, repoRev: undefined, marcaRev: await revM(ids[0]) });
+        await semearR(ids[0]); // outro aparelho marcou a reposição
+        await expect(desfazer('repoe')).rejects.toThrow('mudou');
+        await cancelar('coach', ids[0]);
+        await updateDoc(refD('coach', ids[0]), { tipo: 'cancelada' }); // outro aparelho trocou o tipo
+        await expect(desfazer('repoe')).rejects.toThrow('mudou');
+        expect(await quantas('desmarcacoes')).toBe(1);
+        await desfazer('cancelada');
+        expect(await quantas('desmarcacoes')).toBe(0);
+      });
+      it('reposição única com trava: desfeita, a mesma aula pode ser reposta de novo', async () => {
+        await pedir(PARA, [ids[0]]);
+        await desfazerRepetida(db('coach'), { id: ids[0], alunoId: 'ana', origemEm: DE, outros: [ids[0]], repoEm: PARA, repoRev: await rev(ids[0]), marcaRev: await revM(ids[0]) });
+        expect(await pedir(PARA + DIA, [ids[1]])).toEqual({ id: ids[1], ja: false });
+        expect(await quantas('reposicoes')).toBe(1);
+      });
+      it('trocar o tipo: confere o vínculo atual; divergindo, nada muda; senão troca e leva a reposição', async () => {
+        await semearD(ids[0]);
+        await semearR(ids[0]);
+        const novoId = idAula('ana', DE, 50);
+        const trocar = async (repoEm: number | null, tipo: 'repoe' | 'falta' = 'repoe') =>
+          trocarMarcacao(db('coach'), { id: ids[0], alunoId: 'ana', origemEm: DE, tipo, repoEm, repoRev: await rev(ids[0]), marcaRev: await revM(ids[0]), novoTipo: 'cancelada', novoId });
+        await expect(trocar(null)).rejects.toThrow('mudou'); // outro aparelho marcou a reposição
+        await expect(trocar(PARA + DIA)).rejects.toThrow('mudou'); // outro aparelho trocou o destino
+        await expect(trocar(PARA, 'falta')).rejects.toThrow('mudou'); // outro aparelho trocou o tipo
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([1, 1]);
+        await trocar(PARA);
+        expect(await ler('desmarcacoes', ids[0])).toBeUndefined();
+        expect((await ler('desmarcacoes', novoId))?.tipo).toBe('cancelada');
+        expect(await quantas('reposicoes')).toBe(0);
+        await trocarMarcacao(db('coach'), { id: novoId, alunoId: 'ana', origemEm: DE, tipo: 'cancelada', repoEm: null, repoRev: undefined, marcaRev: await revM(novoId), novoTipo: 'falta', novoId });
+        expect((await ler('desmarcacoes', novoId))?.tipo).toBe('falta');
+      });
+      it('apagar reposição: só a mostrada, ligada à mesma aula; aluno e coach', async () => {
+        await semearD(ids[0]);
+        await semearR(ids[0]);
+        const apagar = async (repoEm: number, origemEm: number | undefined = DE, banco = db('coach')) =>
+          apagarReposicao(banco, { id: ids[0], alunoId: 'ana', repoEm, repoRev: await rev(ids[0]), marcaRev: await revM(ids[0]), origemEm });
+        await expect(apagar(PARA + DIA)).rejects.toThrow('mudou'); // trocaram o destino
+        await expect(apagar(PARA, DE + H)).rejects.toThrow('mudou'); // o id agora é de outra aula
+        expect(await quantas('reposicoes')).toBe(1);
+        await apagar(PARA, DE, db('ana'));
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([1, 0]); // o crédito volta
+        await expect(apagar(PARA)).rejects.toThrow('mudou');
+      });
+      it('apagar sem conhecer a origem: o mesmo id/aluno/destino pode ser de outra aula, então aborta se há crédito', async () => {
+        await semearD(ids[0], {}, DE + H); // o n foi reaproveitado por outra aula
+        await semearR(ids[0]);
+        const semOrigem = async (banco = db('coach')) => apagarReposicao(banco, { id: ids[0], alunoId: 'ana', repoEm: PARA, repoRev: await rev(ids[0]), marcaRev: await revM(ids[0]) });
+        await expect(semOrigem()).rejects.toThrow('mudou');
+        await expect(semOrigem(db('ana'))).rejects.toThrow('mudou');
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([1, 1]);
+      });
+      it('reposição legada órfã (sem crédito): o coach ainda apaga; o aluno não prova o vínculo e nada sai', async () => {
+        await semearR(ids[0]);
+        const orfa = async (banco = db('coach')) => apagarReposicao(banco, { id: ids[0], alunoId: 'ana', repoEm: PARA, repoRev: await rev(ids[0]), marcaRev: await revM(ids[0]) });
+        await expect(orfa(db('ana'))).rejects.toThrow();
+        expect(await quantas('reposicoes')).toBe(1);
+        await orfa();
+        expect(await quantas('reposicoes')).toBe(0);
+      });
+      it('legado incoerente (crédito que já não é repoe): o coach apaga informando o tipo que vê', async () => {
+        await semearD(ids[0]);
+        await semearR(ids[0]);
+        await admin((a) => updateDoc(doc(a, 'desmarcacoes', ids[0]), { tipo: 'falta' }));
+        await apagarReposicao(db('coach'), { id: ids[0], alunoId: 'ana', repoEm: PARA, repoRev: await rev(ids[0]), marcaRev: await revM(ids[0]), origemEm: DE, tipo: 'falta' });
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([1, 0]);
+      });
+      it('número novo já ocupado: a troca não sobrescreve a outra marcação nem apaga a antiga', async () => {
+        const novoId = idAula('ana', DE, 50);
+        await semearD(ids[0]);
+        await semearR(ids[0]);
+        await semearD(novoId, { tipo: 'falta' }, DE + H);
+        await expect(trocarMarcacao(db('coach'), { id: ids[0], alunoId: 'ana', origemEm: DE, tipo: 'repoe', repoEm: PARA, repoRev: await rev(ids[0]), marcaRev: await revM(ids[0]), novoTipo: 'cancelada', novoId }))
+          .rejects.toThrow('mudou');
+        expect((await ler('desmarcacoes', novoId))?.tipo).toBe('falta');
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([2, 1]);
+        // Prova nas regras, sem a guarda: gravar por cima é recusado (o `criadaEm` mudaria).
+        await assertFails(setDoc(refD('coach', novoId), { alunoId: 'ana', em: Timestamp.fromMillis(DE + H), tipo: 'falta', criadaEm: serverTimestamp() }));
+      });
+      it('crédito: aluno marca, repete sem erro e não troca o horário', async () => {
+        await semearD(ids[0]);
+        const marcar = (novoEm: number) => reporCredito(db('ana'), { alunoId: 'ana', desmarcacaoId: ids[0], origemEm: DE, novoEm });
+        await marcar(PARA);
+        await marcar(PARA);
+        await assertFails(marcar(PARA + 7 * DIA));
+        expect(await quantas('reposicoes')).toBe(1);
       });
     });
 
@@ -3776,7 +4127,7 @@ describe('agenda', () => {
       const id = idAula('ana', DE);
       beforeEach(() => semearD(id));
       it('aluno marca em horário livre, a 24 h ou mais, fora dos fixos', async () => {
-        await assertSucceeds(setDoc(refR('ana', id), repo()));
+        await assertSucceeds(lote('ana', { id, d: null }));
       });
       it('exige desmarcação repoe do mesmo aluno com o mesmo id', async () => {
         await assertFails(setDoc(refR('ana', idAula('ana', DE, 2)), repo())); // sem desmarcação
@@ -3785,10 +4136,10 @@ describe('agenda', () => {
         await updateDoc(refD('coach', id), { tipo: 'falta' });
         await assertFails(setDoc(refR('ana', id), repo()));
         await updateDoc(refD('coach', id), { tipo: 'repoe' });
-        await assertSucceeds(setDoc(refR('ana', id), repo()));
+        await assertSucceeds(lote('ana', { id, d: null }));
       });
       it('uma reposição por desmarcação: o id amarra e não há update', async () => {
-        await assertSucceeds(setDoc(refR('ana', id), repo()));
+        await assertSucceeds(lote('ana', { id, d: null }));
         await assertFails(updateDoc(refR('ana', id), { em: Timestamp.fromMillis(PARA + DIA) }));
         await assertFails(updateDoc(refR('coach', id), { em: Timestamp.fromMillis(PARA + DIA) }));
       });
@@ -3822,7 +4173,7 @@ describe('agenda', () => {
       });
       it('coach cria sem livres nem 24 h, exige a desmarcação repoe e campos fechados', async () => {
         const perto = minuto(Date.now()) + 2 * H + 15 * 60000;
-        await assertSucceeds(setDoc(refR('coach', id), repo({}, perto)));
+        await assertSucceeds(lote('coach', { id, d: null, r: repo({}, perto) }));
         await assertFails(setDoc(refR('coach', idAula('ana', DE, 2)), repo())); // sem desmarcação
         await admin((a) => deleteDoc(doc(a, 'reposicoes', id)));
         await assertFails(setDoc(refR('coach', id), repo({ extra: 1 })));
@@ -3840,12 +4191,13 @@ describe('agenda', () => {
         await assertSucceeds(getDocs(collection(db('coach'), 'reposicoes')));
       });
       it('aluno cancela a de mais de 24 h; com menos de 24 h só o coach', async () => {
-        await assertSucceeds(deleteDoc(refR('ana', id)));
+        await assertFails(deleteDoc(refR('ana', id))); // sem prova, como o app antigo
+        await assertSucceeds(cancelar('ana', id));
         const perto = minuto(Date.now()) + 23 * H;
         await semearR(id, perto);
-        await assertFails(deleteDoc(refR('ana', id)));
+        await assertFails(cancelar('ana', id));
         await assertFails(deleteDoc(refR('bia', id)));
-        await assertSucceeds(deleteDoc(refR('coach', id)));
+        await assertSucceeds(cancelar('coach', id));
       });
     });
   });

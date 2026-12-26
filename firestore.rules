@@ -844,8 +844,8 @@ service cloud.firestore {
     // usam 50..99, para não gastar as vagas do aluno, que só passa com n <= reposicoesMes).
     // reposicoes/{mesmo id}: a aula de reposição de UMA desmarcação `repoe` (o id amarra: uma reposição por desmarcação).
     // Fora da regra (só no app): a mesma aula não ser desmarcada duas vezes (o id não leva a data da aula), a reposição não cair em
-    // aula/avaliação do aluno nem na janela de 4 semanas, o saldo, apagar a reposição antes de o coach trocar a desmarcação para
-    // `cancelada`/`falta`, e a aula remarcada/reposição não ser desmarcada; sem controle de vagas.
+    // aula/avaliação do aluno nem na janela de 4 semanas, o saldo e a aula remarcada/reposição não ser desmarcada; sem controle
+    // de vagas. A desmarcação que deixa de ser crédito não pode conservar uma reposição ligada.
     function desmarcacaoBasica(d, id) {
       let prefixo = d.alunoId + '_' + mesSP(d.em) + '_';
       let n = int(id[prefixo.size():id.size()]);
@@ -856,6 +856,7 @@ service cloud.firestore {
         && d.tipo in ['repoe', 'cancelada', 'falta']
         && id.size() > prefixo.size() && id[0:prefixo.size()] == prefixo
         && n >= 1 && n <= 99 && id == prefixo + string(n)
+        && (d.tipo != 'repoe' || semOutraTravaViva(id, d.alunoId + '_' + string(d.em.toMillis())))
         && d.criadaEm == request.time;
     }
     function desmarcacaoDoAluno(d, id) {
@@ -876,20 +877,33 @@ service cloud.firestore {
         || (signedIn() && desmarcacaoDoAluno(request.resource.data, id));
       // O coach só troca o tipo (campos fechados e id intactos); o aluno não altera.
       allow update: if isCoach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tipo'])
-        && request.resource.data.tipo in ['repoe', 'cancelada', 'falta'];
-      allow delete: if isCoach()
+        && request.resource.data.tipo in ['repoe', 'cancelada', 'falta']
+        && (request.resource.data.tipo == 'repoe'
+            ? semOutraTravaViva(id, resource.data.alunoId + '_' + string(resource.data.em.toMillis()))
+            : !existsAfter(/databases/$(database)/documents/reposicoes/$(id)));
+      // Com o pedido de exclusão do aluno (só o coach grava), o crédito pode sair antes da reposição: o app já publicado apaga
+      // nessa ordem, em lotes grandes (o `exists` do pedido é o mesmo documento no lote todo, não estoura o limite de leituras).
+      // Fora a exclusão LGPD, apagar exige a prova gravada nesta mesma transação: o delete direto do app antigo é recusado.
+      allow delete: if (isCoach() && (exists(/databases/$(database)/documents/exclusoes/$(resource.data.alunoId))
+            || (!existsAfter(/databases/$(database)/documents/reposicoes/$(id)) && desmarcacaoProvada(id, resource.data))))
         || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.tipo == 'repoe'
             && resource.data.em > request.time + duration.value(24, 'h')
-            && !exists(/databases/$(database)/documents/reposicoes/$(id)));
+            && !exists(/databases/$(database)/documents/reposicoes/$(id))
+            && desmarcacaoProvada(id, resource.data));
     }
+    // `getAfter`/`existsAfter`: a desmarcação pode nascer no mesmo lote da reposição (o coach repõe de uma vez, sem sobrar metade).
     function reposicaoBasica(d, id) {
-      let desm = get(/databases/$(database)/documents/desmarcacoes/$(id)).data;
+      let desm = getAfter(/databases/$(database)/documents/desmarcacoes/$(id)).data;
       return d.keys().hasOnly(['alunoId', 'em', 'criadaEm'])
         && d.keys().hasAll(['alunoId', 'em', 'criadaEm'])
         && d.alunoId is string
         && d.em is timestamp && d.em.seconds() == 0 && d.em.nanos() == 0
-        && exists(/databases/$(database)/documents/desmarcacoes/$(id))
+        && existsAfter(/databases/$(database)/documents/desmarcacoes/$(id))
         && desm.tipo == 'repoe' && desm.alunoId == d.alunoId
+        // Enquanto a trava de uma origem está viva, nem uma tela antiga pode criar outra reposição para ela.
+        && semOutraTravaViva(id, d.alunoId + '_' + string(desm.em.toMillis()))
+        // FASE 2 (docs/plano-reposicao-rollout.md), desligada: descomentar passa a exigir a trava e recusa o app antigo.
+        //FASE2 && getAfter(/databases/$(database)/documents/origensReposicao/$(d.alunoId + '_' + string(desm.em.toMillis()))).data.desmarcacaoId == id
         && d.criadaEm == request.time;
     }
     function reposicaoDoAluno(d, id) {
@@ -907,8 +921,79 @@ service cloud.firestore {
       allow read: if isCoach() || (signedIn() && resource.data.alunoId == request.auth.uid);
       allow create: if (isCoach() && reposicaoBasica(request.resource.data, id))
         || (signedIn() && reposicaoDoAluno(request.resource.data, id));
-      allow delete: if isCoach()
-        || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.em > request.time + duration.value(24, 'h'));
+      // Apagar exige a prova gravada nesta mesma transação: o delete direto do app antigo (mesmo preso na fila) é recusado.
+      // Única exceção: o coach, com o pedido de exclusão do aluno (LGPD; o mesmo documento no lote todo).
+      allow delete: if (isCoach() && (exists(/databases/$(database)/documents/exclusoes/$(resource.data.alunoId))
+            || cancelamentoProvado(id, resource.data)))
+        || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.em > request.time + duration.value(24, 'h')
+            && exists(/databases/$(database)/documents/desmarcacoes/$(id))
+            && cancelamentoProvado(id, resource.data));
+    }
+
+    // cancelamentosReposicao/{mesmo id} = intenção de apagar ESTE estado: aluno, a reposição (destino e revisão) e a
+    // desmarcação (origem, tipo e revisão). A revisão é a `criadaEm`, que muda a cada vez que o documento é refeito. Campo de
+    // quem não existe é null. `quando` = hora da transação, então não serve duas vezes.
+    function cancelamentoProvado(id, r) {
+      let prova = /databases/$(database)/documents/cancelamentosReposicao/$(id);
+      let desm = /databases/$(database)/documents/desmarcacoes/$(id);
+      return existsAfter(prova) && getAfter(prova).data.quando == request.time
+        && getAfter(prova).data.alunoId == r.alunoId && getAfter(prova).data.em == r.em
+        && getAfter(prova).data.revisao == r.criadaEm
+        && getAfter(prova).data.origemEm == (exists(desm) ? get(desm).data.em : null)
+        && getAfter(prova).data.tipo == (exists(desm) ? get(desm).data.tipo : null)
+        && getAfter(prova).data.marca == (exists(desm) ? get(desm).data.criadaEm : null);
+    }
+    function desmarcacaoProvada(id, d) {
+      let prova = /databases/$(database)/documents/cancelamentosReposicao/$(id);
+      return existsAfter(prova) && getAfter(prova).data.quando == request.time
+        && getAfter(prova).data.alunoId == d.alunoId && getAfter(prova).data.origemEm == d.em
+        && getAfter(prova).data.tipo == d.tipo && getAfter(prova).data.marca == d.criadaEm;
+    }
+    // O documento sai nesta mesma transação e é do aluno da prova.
+    function saiAgora(caminho, alunoId) {
+      return exists(caminho) && !existsAfter(caminho) && get(caminho).data.alunoId == alunoId;
+    }
+    match /cancelamentosReposicao/{id} {
+      allow read, delete: if isCoach();
+      allow create, update: if (isCoach() || (signedIn() && request.resource.data.alunoId == request.auth.uid))
+        && request.resource.data.keys().hasOnly(['alunoId', 'em', 'revisao', 'origemEm', 'tipo', 'marca', 'quando'])
+        && request.resource.data.quando == request.time
+        // Só junto do delete (da reposição, ou da desmarcação sem reposição): a prova não existe sozinha.
+        && (saiAgora(/databases/$(database)/documents/reposicoes/$(id), request.resource.data.alunoId)
+          || (!exists(/databases/$(database)/documents/reposicoes/$(id))
+            && request.resource.data.em == null && request.resource.data.revisao == null
+            && saiAgora(/databases/$(database)/documents/desmarcacoes/$(id), request.resource.data.alunoId)));
+    }
+
+    // origensReposicao/{alunoId}_{ms da aula de origem} = { alunoId, desmarcacaoId }. Um n pode ser reutilizado para outra
+    // aula: só existe trava viva quando desmarcação e reposição ainda correspondem à identidade completa da origem.
+    // Fase 1: protege origens com trava viva; o app antigo ainda cria reposição sem trava em origens não protegidas.
+    function travaViva(d, id) {
+      let desm = /databases/$(database)/documents/desmarcacoes/$(d.desmarcacaoId);
+      let repo = /databases/$(database)/documents/reposicoes/$(d.desmarcacaoId);
+      return existsAfter(desm) && existsAfter(repo)
+        && getAfter(desm).data.alunoId == d.alunoId && getAfter(desm).data.tipo == 'repoe'
+        && id == d.alunoId + '_' + string(getAfter(desm).data.em.toMillis())
+        && getAfter(repo).data.alunoId == d.alunoId;
+    }
+    function semOutraTravaViva(id, origem) {
+      let trava = /databases/$(database)/documents/origensReposicao/$(origem);
+      return !exists(trava) || get(trava).data.desmarcacaoId == id
+        || !travaViva(get(trava).data, origem);
+    }
+    function travaValida(d, id) {
+      return d.keys().hasOnly(['alunoId', 'desmarcacaoId']) && d.keys().hasAll(['alunoId', 'desmarcacaoId'])
+        && d.alunoId is string && d.desmarcacaoId is string && travaViva(d, id);
+    }
+    match /origensReposicao/{id} {
+      allow read: if isCoach() || (signedIn() && resource.data.alunoId == request.auth.uid);
+      allow create: if (isCoach() || (signedIn() && request.resource.data.alunoId == request.auth.uid))
+        && travaValida(request.resource.data, id);
+      allow update: if (isCoach() || (signedIn() && request.resource.data.alunoId == request.auth.uid))
+        && travaValida(request.resource.data, id)
+        && (request.resource.data == resource.data
+            || !travaViva(resource.data, id));
+      allow delete: if isCoach() && !travaViva(resource.data, id);
     }
 
     match /maquinas/{id} {

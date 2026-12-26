@@ -64,7 +64,8 @@ pede autorização separada do merge. Conferir no fim que o passo "Comprovar a i
 a rodada seguinte da main termina em "Worker já no ar neste estado".
 
 O recibo dura 90 dias e é renovado quando uma rodada confirma que nada mudou; sem nenhuma rodada nesse
-prazo, repetir a primeira ativação. Limites: publicação feita direto na Cloudflare e rodada apagada
+prazo, repetir a primeira ativação. Mudar a lista de entradas em `push-recibo.sh` também exige
+repeti-la. Limites: publicação feita direto na Cloudflare e rodada apagada
 antes da referência não são percebidas. `Publicar` e este workflow saem do mesmo evento, sem ordem
 garantida entre app e Worker: mudança no Worker precisa funcionar com o app antigo e com o novo; senão,
 vá em duas PRs, Worker primeiro.

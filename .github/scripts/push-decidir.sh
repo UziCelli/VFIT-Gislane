@@ -78,9 +78,10 @@ while IFS=$'\t' read -r id sha status conclusao tentativas mudou; do
   for ((t = 1; t <= tentativas; t++)); do
     tentativa_jobs "$id" "$t"
     if [ "$(jq length "$tmp/jobs")" -eq 0 ]; then
-      [ "$t" -eq "$tentativas" ] && [ "$status" = completed ] && [ "$id" != "$RODADA" ] || conclusao=$(gh api "repos/$GH_REPO/actions/runs/$id/attempts/$t" --jq .conclusion) \
+      fim=$conclusao
+      [ "$t" -eq "$tentativas" ] && [ "$status" = completed ] && [ "$id" != "$RODADA" ] || fim=$(gh api "repos/$GH_REPO/actions/runs/$id/attempts/$t" --jq .conclusion) \
         || incerto "Não deu para ler a rodada $id."
-      case "$conclusao" in cancelled | skipped | startup_failure) continue ;; *) incerto "Rodada $id sem jobs." ;; esac
+      case "$fim" in cancelled | skipped | startup_failure) continue ;; *) incerto "Rodada $id sem jobs." ;; esac
     fi
     # Reexecução parcial repete os jobs antigos com o número da tentativa nova e o horário original: vale a 1ª vez.
     jq -s --argjson id "$id" --arg sha "$sha" --argjson t "$t" '

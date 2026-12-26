@@ -1,3 +1,4 @@
+import type { Timestamp } from 'firebase/firestore'
 import { useState } from 'react'
 import { criarReposicao } from '../../lib/acoes'
 import { DURACAO_PADRAO, segundaSP, type PacoteBase } from '../../lib/aulas'
@@ -24,7 +25,7 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, salvar
   base?: PacoteBase
   porCoach: boolean
   salvarNoToque?: boolean // aluno: tocar no horário já grava (e avisa com `onSalvou` para o Desfazer)
-  onSalvou?: (r: { id: string; em: number; origemEm: number }) => void
+  onSalvou?: (r: { id: string; em: number; origemEm: number; rev: Timestamp | undefined }) => void
   onFechar: () => void
 }) {
   const agora = useHoje().getTime()
@@ -65,8 +66,8 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, salvar
     haVersaoNova()
       .then(async (nova) => {
         if (nova) { setErro(TEXTO_RECARREGAR); return setEnviando(false) }
-        await criarReposicao(alunoId, alvo, t, porCoach)
-        onSalvou?.({ id: alvo.id, em: t, origemEm: alvo.em })
+        const rev = await criarReposicao(alunoId, alvo, t, porCoach)
+        onSalvou?.({ id: alvo.id, em: t, origemEm: alvo.em, rev })
         onFechar()
       })
       .catch((e) => {

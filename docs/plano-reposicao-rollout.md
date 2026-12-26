@@ -51,11 +51,12 @@ O script constrói o app anterior (`aadd63677`; outro commit: `BASE_ANTIGA`) e o
 - Inferido do código, não ensaiado: no “Repor aula” antigo só o primeiro passo fica na fila; sem conflito, sobraria um crédito sem reposição.
 
 ## Prova de cancelamento
-Apagar uma reposição exige `cancelamentosReposicao/{mesmo id}` = `{ alunoId, em, revisao, origemEm, quando }` gravado na **mesma transação**. `revisao` é a `criadaEm` da reposição (remarcar apaga e recria, então muda); `quando` é a hora da transação, então a prova não vale duas vezes. Delete sozinho é recusado, para aluno e coach. Exceção: coach com `exclusoes/{aluno}` (LGPD). Sem migração. A prova (aluno e horários) fica guardada até a exclusão do aluno. Ela entra na exclusão pelo app e em `tools/limpeza-lgpd.mjs`; o que um app antigo deixar ao excluir um aluno, a limpeza diária apaga.
+Apagar uma reposição exige `cancelamentosReposicao/{mesmo id}` = `{ alunoId, em, revisao, origemEm, quando }` gravado na **mesma transação**. `revisao` é a `criadaEm` da reposição (remarcar apaga e recria, então muda). Vale a `criadaEm` **que a tela mostrava ao abrir a confirmação** (com nanos), nunca a relida na hora de gravar: cancelada e recriada com os mesmos campos, a confirmação antiga é recusada (aluno: “Essa reposição mudou”; coach: “Alteração não confirmada”). Sem a revisão na tela, nada é apagado; `quando` é a hora da transação, então a prova não vale duas vezes. Delete sozinho é recusado, para aluno e coach. Exceção: coach com `exclusoes/{aluno}` (LGPD). Sem migração. A prova (aluno e horários) fica guardada até a exclusão do aluno. Ela entra na exclusão pelo app e em `tools/limpeza-lgpd.mjs`; o que um app antigo deixar ao excluir um aluno, a limpeza diária apaga.
 
 - **No app antigo param de funcionar:** cancelar/apagar reposição (inclusive “Desfazer” do aviso), desfazer desmarcação ou trocar tipo que leve a reposição junto. Marcar e excluir aluno continuam.
 - **Publicar regras e app juntos** (o `deploy.yml` faz no mesmo comando), nas duas marcas. App novo com regra antiga não cancela nem exclui aluno (a coleção nova é negada).
-- **Reverter:** voltar as regras antes do app; voltar só o app deixa o cancelar recusado.
+- **Reverter:** um procedimento só, em [Reverter](#reverter).
+- **Limite:** o “Desfazer” do aviso lê a revisão logo depois de gravar (o SDK não a devolve); outro aparelho cancelar e recriar igual entre as duas coisas não é detectado. A marca de desmarcação sem reposição não tem essa conferência de revisão.
 
 ### Aparelho real (Android; ainda não executado)
 Só ambiente de teste: dois builds (`aadd63677` e atual) com `VITE_USE_EMULATOR=1`, emuladores com dados fictícios no computador, `adb reverse` das portas 5173, 8080 e 9099.
@@ -81,8 +82,19 @@ Só ambiente de teste: dois builds (`aadd63677` e atual) com `VITE_USE_EMULATOR=
 - Erros `reposicao`/`agenda` com `permission-denied` após publicar.
 
 ## Reverter
-- Fase 2 → 1: só com plano de reversão aprovado, sem manter promessa global após reabrir escritas antigas.
-- Fase 1 → antes: reverter só o app, preservando compatibilidade de telas que ainda tenham a trava. Não apagar travas. A reversão das regras exige testar todas as versões e reconciliar as operações pendentes.
+Procedimento único. **Qualquer passo exige aprovação do Victor.** O `deploy.yml` publica VFIT e Gislane na mesma execução: o procedimento vale para as duas juntas (uma só, apenas por publicação manual aprovada).
+
+Versões: **A** = `aadd63677` (app apaga direto, regras aceitam). **B** = esta entrega (app grava a prova, regras exigem).
+
+**Piso de segurança:** depois de publicar B, não publicar as regras nem o app de A. Só o app de A: cancelar e desfazer com reposição param. Regras de A: apagar sem prova volta a valer, e um pedido antigo na fila pode apagar um horário remarcado.
+
+1. **Defeito fora da reposição:** corrigir ou reverter só aquilo, numa versão nova que mantém `src/lib/reporAula.ts`, quem o chama, os blocos `reposicoes`/`cancelamentosReposicao` de `firestore.rules` e a limpeza LGPD. Antes de publicar: `tests/cancelamento.test.ts`, `e2e/repor-aula.spec.ts` e o ensaio de transição, nas duas marcas. Regras iguais às de B: não há janela.
+2. **Defeito na prova ou nas regras (cancelar legítimo recusado, ou apagando errado):** abrir **janela de segurança** publicando regras protetoras, em que `reposicoes` só aceita delete do coach com `exclusoes/{aluno}` (LGPD). O CI (`test:rules`) reprova essas regras nos testes de cancelamento legítimo: a PR da janela leva regras e testes ajustados juntos, de preferência preparados antes de publicar B. Cancelar e desfazer ficam suspensos para todos; marcar continua; nada é apagado. Avisar coach e alunos. Corrigir para a frente, passar os mesmos testes e publicar regras e app juntos, o que fecha a janela.
+3. **Voltar a apagar sem prova (A):** não faz parte deste procedimento. Exigiria plano próprio aprovado: não há como saber que aparelhos ainda têm pedidos na fila.
+
+Também: não apagar travas nem provas. Fase 2 → 1 só com plano aprovado, sem manter a promessa global depois de reabrir escritas antigas.
+
+**Limites:** este procedimento não foi ensaiado e as regras protetoras do passo 2 não estão escritas nem testadas. O app atualiza sozinho (PWA), mas o servidor não obriga a versão.
 
 ## Lacuna: mesmo horário (portão separado, sem código)
 O conflito de horário é conferido só na tela. Uma trava por instante não cobre aulas que se sobrepõem, horário fixo, remarcação nem avaliação, e criaria um segundo índice da agenda.

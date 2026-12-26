@@ -1,6 +1,7 @@
 // Reposições de aulas (docs/plano-demo-planos-agenda.md, fase 6). Funções puras; a gravação fica em acoes.ts.
 // desmarcacoes/{alunoId}_{AAAA-MM}_{n} = { alunoId, em, tipo, criadaEm }: `em` = instante da aula fixa original (a origem, `deEm`, se a aula foi remarcada), `AAAA-MM` = mês de SP de `em`.
 // reposicoes/{mesmo id} = { alunoId, em, criadaEm }: `em` = horário da reposição. Horário sempre de São Paulo (UTC−03:00 fixo).
+import type { Timestamp } from 'firebase/firestore'
 import { comAntecedencia, instanteNaSemana, mesmoHorario, segundaSP, sobrepoe, type Aula, type Horario } from './aulas'
 import { mesDe, rotuloAvaliacao, type Agendamento } from './avaliacaoAgenda'
 
@@ -24,6 +25,7 @@ export interface Reposicao {
   id: string
   alunoId: string
   em: number
+  rev?: Timestamp // `criadaEm` exata: a revisão que autoriza apagar (muda a cada remarcação)
 }
 
 const MIN = 60_000
@@ -57,7 +59,7 @@ export function lerReposicao(id: string, d: unknown): Reposicao | null {
   const x = d as Record<string, unknown>
   const em = ms(x.em)
   if (typeof x.alunoId !== 'string' || em === null) return null
-  return { id, alunoId: x.alunoId, em }
+  return { id, alunoId: x.alunoId, em, ...(ms(x.criadaEm) === null ? {} : { rev: x.criadaEm as Timestamp }) }
 }
 
 export const idDesmarcacao = (uid: string, mes: string, n: number) => `${uid}_${mes}_${n}`

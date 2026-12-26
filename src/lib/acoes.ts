@@ -233,16 +233,16 @@ export async function criarDesmarcacao(alunoId: string, n: number, em: number, t
   if (!porCoach) avisarCoach('desmarcou')
 }
 // Coach: troca o tipo de uma marcação. As faixas de n mudam (repoe 1..49, cancelada/falta 50..99), então apaga a antiga e grava a nova
-// na mesma transação. `repoEm` = reposição que a tela mostrava (null = nenhuma).
-export const trocarTipoDesmarcacao = (antiga: Desmarcacao, tipo: TipoDesmarcacao, n: number, repoEm: number | null) =>
-  trocarMarcacao(db, { id: antiga.id, alunoId: antiga.alunoId, origemEm: antiga.em, tipo: antiga.tipo, repoEm, novoTipo: tipo, novoId: idDaTroca(antiga, n) })
+// na mesma transação. `repo` = reposição (e revisão) que a tela mostrava ao pedir a confirmação (null = nenhuma).
+export const trocarTipoDesmarcacao = (antiga: Desmarcacao, tipo: TipoDesmarcacao, n: number, repo: { em: number; rev?: Timestamp } | null) =>
+  trocarMarcacao(db, { id: antiga.id, alunoId: antiga.alunoId, origemEm: antiga.em, tipo: antiga.tipo, repoEm: repo?.em ?? null, repoRev: repo?.rev, novoTipo: tipo, novoId: idDaTroca(antiga, n) })
 // Reposição de UMA desmarcação `repoe` (crédito): o id é o da desmarcação. `em` = horário da reposição (ms).
 export async function criarReposicao(alunoId: string, credito: { id: string; em: number }, em: number, porCoach: boolean) {
-  await reporCredito(db, { alunoId, desmarcacaoId: credito.id, origemEm: credito.em, novoEm: em })
-  if (!porCoach) {
+  const aoGravar = porCoach ? undefined : () => {
     void acrescentarOcupacao(em)
     avisarCoach('reposicao')
   }
+  return reporCredito(db, { alunoId, desmarcacaoId: credito.id, origemEm: credito.em, novoEm: em, aoGravar })
 }
 export const desfazerMarcacaoRepetida = (p: Parameters<typeof desfazerRepetida>[1]) => desfazerRepetida(db, p)
 // Coach repõe uma aula (crédito ou aula passada sem marca) em `novoEm`: desmarcação, reposição e trava juntas, só com o servidor.
@@ -252,10 +252,10 @@ export function reporAula(alunoId: string, n: number, origemEm: number, novoEm: 
   const ids = creditoId ? [creditoId] : Array.from({ length: N_REPOE_COACH_MAX - n + 1 }, (_, i) => idDesmarcacao(alunoId, mes, n + i))
   return reporNaOrigem(db, { alunoId, origemEm, novoEm, ids })
 }
-// Aluno (a mais de 24 h) ou coach: cancela a reposição e o crédito volta. `em`/`origemEm`/`tipo` = o que a tela mostrava.
+// Aluno (a mais de 24 h) ou coach: cancela a reposição e o crédito volta. `em`/`rev`/`origemEm`/`tipo` = o que a tela mostrava.
 // `liberar`: só o aluno passa, para liberar o horário em config/ocupacao.
-export async function cancelarReposicao(r: { id: string; alunoId: string; em: number; origemEm?: number; tipo?: string }, liberar = false) {
-  await apagarReposicao(db, { id: r.id, alunoId: r.alunoId, repoEm: r.em, origemEm: r.origemEm, tipo: r.tipo })
+export async function cancelarReposicao(r: { id: string; alunoId: string; em: number; rev: Timestamp | undefined; origemEm?: number; tipo?: string }, liberar = false) {
+  await apagarReposicao(db, { id: r.id, alunoId: r.alunoId, repoEm: r.em, repoRev: r.rev, origemEm: r.origemEm, tipo: r.tipo })
   if (liberar) void liberarOcupacao(r.em)
 }
 

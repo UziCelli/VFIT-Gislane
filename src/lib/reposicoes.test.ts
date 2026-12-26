@@ -5,6 +5,7 @@ import {
   POLITICA_REPOSICAO_DESDE, reposicoesPorVir, reposicoesQueSubstituem, saldoReposicao, semReposicao, temVagaNoMes, origensEmConflito, usadasNoMes, type Desmarcacao, type Reposicao,
 } from './reposicoes'
 import { aulasDoAluno } from './planos'
+import { feitasDoPacote } from './aulas'
 import { podeCancelar, podeRemarcar } from './aulas'
 
 const H = 3600_000
@@ -455,5 +456,26 @@ describe('pacote de 8 com reposição registrada antes do início (#544)', () =>
     expect(r.doPlano).toHaveLength(8)
     expect(r.doPlano.filter((a) => a.reposicao)).toHaveLength(1)
     expect(r.pacote).toMatchObject({ feitas: 1, restantes: 7 })
+  })
+})
+
+describe('pacote de 8 com marcação repetida e horário fixo trocado (#544)', () => {
+  const t = (s: string) => Date.parse(`2026-12-${s}:00-03:00`)
+  const antigos = [{ dia: 1, hora: '08:00' }, { dia: 3, hora: '08:00' }]
+  const novos = [{ dia: 1, hora: '09:00' }, { dia: 3, hora: '09:00' }]
+  const d = (id: string) => ({ id, alunoId: 'ana', em: t('21T08:00'), tipo: 'repoe' as const })
+  const desm = [d('a_1'), d('a_2')]
+  const repos = [{ id: 'a_1', alunoId: 'ana', em: t('22T15:00') }]
+  // Como o app troca os horários: guarda as feitas com os fixos antigos e recomeça a contagem no momento da troca.
+  const troca = t('23T00:00')
+  const feitas = feitasDoPacote(antigos, [], { desde: t('21T00:00'), feitas: 0 }, 8, troca, [], reposicoesQueSubstituem(desm, repos))
+  it('8 = 7 + 1 antes e depois de desfazer a repetida', () => {
+    expect(feitas).toBe(1)
+    for (const l of [desm, desm.slice(0, 1)]) {
+      const r = aulasDoAluno({ tipo: 'pacote', aulasPacote: 8 }, novos, [], { desde: troca, feitas }, troca, 8, l, repos)
+      expect(r.doPlano.filter((a) => !a.reposicao)).toHaveLength(7)
+      expect(r.doPlano.filter((a) => a.reposicao)).toHaveLength(1)
+      expect(r.pacote).toMatchObject({ feitas: 1, restantes: 7 })
+    }
   })
 })

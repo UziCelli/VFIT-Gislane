@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mesoParaDoc } from '../src/lib/conversores';
 import { gerarTreinoDemo } from '../src/lib/demoTreino';
-import { OrigemReposta, reporCredito, reporNaOrigem } from '../src/lib/reporAula';
+import { desfazerRepetida, OrigemReposta, reporCredito, reporNaOrigem } from '../src/lib/reporAula';
 import {
   assertFails,
   assertSucceeds,
@@ -3960,6 +3960,30 @@ describe('agenda', () => {
         await reporCredito(db('ana'), { alunoId: 'ana', desmarcacaoId: ids[0], origemEm: DE, novoEm: PARA });
         await assertFails(reporCredito(db('ana'), { alunoId: 'ana', desmarcacaoId: ids[0], origemEm: DE + H, novoEm: PARA }));
         expect(await quantas('reposicoes')).toBe(1);
+      });
+      it('conciliar legado repetido: desfaz só a marcação escolhida, nunca a última nem uma que mudou', async () => {
+        await semearD(ids[0]);
+        await semearD(ids[1]);
+        await semearR(ids[0]);
+        await semearR(ids[1], PARA + DIA);
+        const desfazer = (id: string, repoEm: number | null, banco = db('coach')) =>
+          desfazerRepetida(banco, { id, alunoId: 'ana', origemEm: DE, outros: ids, repoEm });
+        await expect(desfazer(ids[1], PARA)).rejects.toThrow('mudou'); // a tela mostrava outra reposição
+        await expect(desfazer(ids[1], PARA + DIA, db('ana'))).rejects.toThrow(); // aluno não apaga (passado/24 h)
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([2, 2]);
+        await desfazer(ids[1], PARA + DIA);
+        expect(await ler('reposicoes', ids[0])).toBeDefined();
+        expect(await ler('desmarcacoes', ids[1])).toBeUndefined();
+        await expect(desfazer(ids[0], PARA)).rejects.toThrow('mudou'); // sobrou só uma
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([1, 1]);
+      });
+      it('conciliar em dois aparelhos, cada um tirando uma: sempre sobra uma', async () => {
+        await semearD(ids[0]);
+        await semearD(ids[1]);
+        const r = await Promise.allSettled(ids.slice(0, 2).map((id) =>
+          desfazerRepetida(db('coach'), { id, alunoId: 'ana', origemEm: DE, outros: ids, repoEm: null })));
+        expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+        expect(await quantas('desmarcacoes')).toBe(1);
       });
       it('crédito: aluno marca, repete sem erro e não troca o horário', async () => {
         await semearD(ids[0]);

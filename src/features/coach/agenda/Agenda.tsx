@@ -1,7 +1,7 @@
 import { collection, query, where } from 'firebase/firestore'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Usuario } from '../../../lib/acesso'
-import { apagarAgendamentoAvaliacao, apagarDesmarcacao, cancelarReposicao, cancelarRemarcacao, criarDesmarcacao, criarRemarcacaoCoach, reporAula, salvarHorariosLivres, trocarTipoDesmarcacao } from '../../../lib/acoes'
+import { apagarAgendamentoAvaliacao, apagarDesmarcacao, cancelarReposicao, cancelarRemarcacao, criarDesmarcacao, criarRemarcacaoCoach, desfazerMarcacaoRepetida, reporAula, salvarHorariosLivres, trocarTipoDesmarcacao } from '../../../lib/acoes'
 import { aulasParaRepor, podeRepor, compromissosNoPeriodo, SEMANAS_PARA_REPOR, foraDaAgenda, gradeDoMes, origem as origemDaAula, porDia, type Compromisso, type DadosAgenda } from '../../../lib/agendaCoach'
 import { anoMesSP, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, horarioDe, instanteNaSemana, LIVRES_MAX, lerPacote, mesmoHorario, nLivreCoach, nomeMes, rotuloAula, segundaSP, semanaDe, sobrepoe, type Horario } from '../../../lib/aulas'
 import { db } from '../../../lib/firebase'
@@ -65,6 +65,11 @@ export default function Agenda() {
   const [rData, setRData] = useState('')
   const [rHora, setRHora] = useState('')
   const [rSalvando, setRSalvando] = useState(false)
+  // Conciliação de crédito repetido: a aula (pela origem gravada) e a marcação esperando confirmação.
+  const [conciliar, setConciliar] = useState<{ alunoId: string; em: number } | null>(null)
+  const [cConfirma, setCConfirma] = useState('')
+  const [cErro, setCErro] = useState('')
+  const [cEnviando, setCEnviando] = useState(false)
   const [rErro, setRErro] = useState('')
   const falha = (e: unknown) => {
     registrarErro('gravacao', `agenda: ${(e as { code?: string })?.code ?? e}`, e)
@@ -108,7 +113,7 @@ export default function Agenda() {
     .filter((x) => x.n > 0)
   // Mesma aula com 2+ créditos: aparece sempre, mesmo com saldo zero, para o coach conciliar.
   const repetidas = ativos.flatMap((al) => [...origensEmConflito(desm.dados.filter((x) => x.alunoId === al.id))]
-    .map((o) => ({ chave: o, nome: primeiro(al.nome), em: Number(o.slice(al.id.length + 1)) })))
+    .map((o) => ({ chave: o, alunoId: al.id, nome: primeiro(al.nome), em: Number(o.slice(al.id.length + 1)) })))
   // Só deixa gravar com tudo carregado.
   const pronto = !fixos.carregando && !remarcacoes.carregando && !avaliacoes.carregando && !desm.carregando && !repos.carregando && !horarios.carregando
   const carregando = (fixos.carregando || alunos.carregando) && fixos.dados.size === 0
@@ -209,7 +214,10 @@ export default function Agenda() {
         </Cartao>
       )}
       {repetidas.map((x) => (
-        <Cartao key={x.chave} className="mb-2 !p-3 text-sm text-amber-300">{x.nome}: {textoCreditoRepetido(diaHora(x.em), true)}</Cartao>
+        <Cartao key={x.chave} className="mb-2 space-y-2 !p-3 text-sm text-amber-300">
+          <p>{x.nome}: {textoCreditoRepetido(diaHora(x.em), true)}</p>
+          <Botao className="min-h-11" disabled={!pronto} onClick={() => { setCConfirma(''); setCErro(''); setConciliar({ alunoId: x.alunoId, em: x.em }) }}>Conciliar</Botao>
+        </Cartao>
       ))}
       {avisos.map((a) => (
         <Cartao key={a.alunoId} className="mb-2 !p-3 text-sm text-amber-300">
@@ -273,6 +281,7 @@ export default function Agenda() {
       )}
       {c && folhaDoCompromisso()}
       {repor && folhaRepor()}
+      {conciliar && folhaConciliar(conciliar)}
       <Livres livres={horarios.dados?.livres ?? []} duracaoMin={horarios.dados?.duracaoMin ?? DURACAO_PADRAO} onErro={falha} />
     </Pagina>
   )
@@ -346,6 +355,47 @@ export default function Agenda() {
           {apagarRem}
           <Botao tipo="fantasma" className="min-h-11 w-full" onClick={fechar}>Fechar</Botao>
         </div>
+      </Folha>
+    )
+  }
+
+  // Lista as marcações gravadas da aula (não depende do horário fixo de hoje) e desfaz uma por vez, com confirmação.
+  function folhaConciliar({ alunoId, em }: { alunoId: string; em: number }) {
+    const marcas = desm.dados.filter((d) => d.alunoId === alunoId && d.em === em && d.tipo === 'repoe').sort((a, b) => a.id.localeCompare(b.id))
+    const fechar = () => setConciliar(null)
+    const desfazer = (id: string, repoEm: number | null) => {
+      setCErro('')
+      setCEnviando(true)
+      desfazerMarcacaoRepetida({ id, alunoId, origemEm: em, outros: marcas.map((m) => m.id), repoEm })
+        .then(() => setCConfirma(''))
+        .catch((e) => {
+          registrarErro('gravacao', `conciliar: ${(e as { code?: string })?.code ?? e}`, e)
+          setCErro('Nada foi confirmado. Confira as marcações e tente de novo.')
+        })
+        .finally(() => setCEnviando(false))
+    }
+    return (
+      <Folha titulo={`${primeiro(nomeDe(alunoId))}: aula de ${diaHora(em)}`} onFechar={fechar}>
+        {cErro && <Aviso>{cErro}</Aviso>}
+        {semInternet && <Aviso>Sem internet. Conciliar precisa de conexão.</Aviso>}
+        <p className="text-sm text-slate-300">{marcas.length > 1 ? 'Esta aula tem mais de uma marcação. Desfaça a que não vale.' : 'Conciliado: sobrou uma marcação.'}</p>
+        {(ativos.find((p) => p.id === alunoId)?.pacoteDesde?.toMillis() ?? 0) > em && (
+          <Aviso>O pacote recomeçou depois desta aula. A contagem de aulas feitas não é recalculada: confira o pacote deste aluno.</Aviso>
+        )}
+        {marcas.map((m, i) => {
+          const r = repos.dados.find((x) => x.id === m.id)
+          return (
+            <div key={m.id} className="space-y-2 rounded-xl bg-white/5 p-3 text-sm">
+              <p>Marcação {i + 1}{m.criadaEm ? `, feita em ${diaHora(m.criadaEm)}` : ''}: {r ? `reposição em ${diaHora(r.em)}` : 'sem reposição'}</p>
+              {marcas.length > 1 && (cConfirma === m.id ? (
+                <Botao tipo="alerta" className="min-h-11 w-full" disabled={semInternet} carregando={cEnviando} onClick={() => desfazer(m.id, r?.em ?? null)}>{r ? 'Confirmar: apaga a marcação e a reposição' : 'Confirmar: apaga a marcação'}</Botao>
+              ) : (
+                <Botao className="min-h-11 w-full" disabled={semInternet || cEnviando} onClick={() => setCConfirma(m.id)}>Desfazer esta</Botao>
+              ))}
+            </div>
+          )
+        })}
+        <Botao tipo="fantasma" className="min-h-11 w-full" onClick={fechar}>Fechar</Botao>
       </Folha>
     )
   }

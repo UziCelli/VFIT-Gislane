@@ -87,3 +87,18 @@ export async function reporCredito(db: Firestore, p: { alunoId: string; desmarca
     if (!confirmado) throw e
   }
 }
+
+// Conciliação de crédito repetido (ação explícita do coach): desfaz UMA das marcações da mesma aula, pelo documento gravado
+// (vale mesmo que o horário fixo tenha mudado). Só com o servidor: confere que outra marcação da aula continua lá e que a
+// reposição é a que a tela mostrou (`repoEm`, null = sem reposição); senão nada é apagado.
+export function desfazerRepetida(db: Firestore, p: Origem & { id: string; outros: string[]; repoEm: number | null }) {
+  return runTransaction(db, async (t) => {
+    const d = await t.get(doc(db, 'desmarcacoes', p.id))
+    const r = await t.get(doc(db, 'reposicoes', p.id))
+    let sobra = false
+    for (const id of p.outros.filter((x) => x !== p.id)) sobra = creditoDaOrigem((await t.get(doc(db, 'desmarcacoes', id))).data(), p) || sobra
+    if (!sobra || !creditoDaOrigem(d.data(), p) || (destinoDoAluno(r.data(), p) ?? null) !== p.repoEm) throw new Error('mudou')
+    if (r.exists()) t.delete(r.ref)
+    t.delete(d.ref)
+  })
+}

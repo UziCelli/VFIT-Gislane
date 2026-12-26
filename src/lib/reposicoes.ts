@@ -100,7 +100,7 @@ export function origensEmConflito(desm: Desmarcacao[]): Set<string> {
 }
 export const textoCreditoRepetido = (quando: string, porCoach: boolean) =>
   porCoach
-    ? `A aula de ${quando} está desmarcada mais de uma vez. Abra essa aula na Agenda e toque em Desfazer para tirar a repetida.`
+    ? `A aula de ${quando} está desmarcada mais de uma vez. Na Agenda, toque em Conciliar para desfazer a repetida.`
     : `A aula de ${quando} está desmarcada mais de uma vez. Fale com seu coach antes de marcar essa reposição.`
 // Saldo: quantas reposições o aluno tem para marcar. Não vence e não tem teto (o limite é por mês, na hora de desmarcar).
 export const saldoReposicao = (desm: Desmarcacao[], repos: Reposicao[]) => semReposicao(desm, repos).length

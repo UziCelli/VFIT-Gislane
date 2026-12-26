@@ -23,7 +23,7 @@ import { FirebaseError } from 'firebase/app'
 import { registrarErro } from './log'
 import { idAgendamento, mesDe, type Agendamento } from './avaliacaoAgenda'
 import { idDaTroca, idDesmarcacao, type Desmarcacao, type TipoDesmarcacao, N_REPOE_COACH_MAX } from './reposicoes'
-import { reporCredito, reporNaOrigem } from './reporAula'
+import { desfazerRepetida, reporCredito, reporNaOrigem } from './reporAula'
 import { idRemarcacao, mesmoHorario, ordenarHorarios, semanaDe, type Horario } from './aulas'
 import { acompanharSeries, chavesDeSeries } from './seriesPendentes'
 import { arrayRemove, arrayUnion,
@@ -259,6 +259,7 @@ export async function criarReposicao(alunoId: string, credito: { id: string; em:
     avisarCoach('reposicao')
   }
 }
+export const desfazerMarcacaoRepetida = (p: Parameters<typeof desfazerRepetida>[1]) => desfazerRepetida(db, p)
 // Coach repõe uma aula (crédito ou aula passada sem marca) em `novoEm`: desmarcação, reposição e trava juntas, só com o servidor.
 // `n` = primeiro número livre visto na tela (nDoCoach); se outro aparelho o tomou, tenta os seguintes. Sem aviso ao aluno.
 export function reporAula(alunoId: string, n: number, origemEm: number, novoEm: number, creditoId?: string) {

@@ -43,7 +43,10 @@ mudou = testa e monta o pacote daquele commit. O job `deploy` confere o pacote (
 hash), passa de novo no portão e publica só ele. Sem certeza do que está no ar (última
 publicação não terminou bem, sem referência, erro na API), para com erro e as próximas
 rodadas também param, até alguém conferir o Worker e rodar à mão com "Publicar sem
-comparar" marcado; o portão continua valendo. Mudar só o workflow ou a versão do wrangler
+comparar" marcado; o portão continua valendo. Se só a
+conferência final falhou e a main não andou, reexecutar os jobs que falharam (até 1 dia) também
+resolve. `Publicar` e este workflow saem do mesmo evento, sem ordem garantida entre app e Worker:
+mudança no Worker precisa funcionar com o app antigo e com o novo; senão, vá em duas PRs, Worker primeiro. Mudar só o workflow ou a versão do wrangler
 não publica. Teste, no CI ou à mão: `bash .github/scripts/push-publicacao.test.sh`.
 
 No app, o conector é disparado por `workflow_run` depois de `Publicar`

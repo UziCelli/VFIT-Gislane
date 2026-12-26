@@ -151,7 +151,8 @@ regra nomes-lidos-pela-decisao     '[ -n "$(passo_yml deploy "Publicar o Worker"
 regra sem-gatilho-de-branch        '! awk "/^on:/{p=1} /^concurrency:/{p=0} p" "$yml" | grep -qE "^  (push|pull_request|pull_request_target|schedule):"'
 regra conector-depois-de-publicar  'grep -q "workflows: \[Publicar\]" .github/workflows/conector.yml && grep -qx "name: Publicar" .github/workflows/deploy.yml'
 # A comparação olha só push/: código do Worker não pode importar de fora da pasta sem ampliar push-decidir.sh.
-regra worker-so-usa-push           '! grep -rnE "(from|import) *\(?['"'"'\"](\.\./)+(src|conector|tools)" push/src --include="*.ts" --exclude="*.test.ts" | grep -q .'
+imports=$(grep -rhoE "(from|import) *\(?['\"][^'\"]+['\"]" push/src --include='*.ts' --exclude='*.test.ts' | sed -E "s/^[^'\"]*['\"]//; s/['\"]$//" | sort -u)
+regra worker-so-usa-push           '[ -n "$imports" ] && ! grep -qvE "^(\./[^.]|cloudflare:)" <<<"$imports"'
 
 [ "$falhas" -eq 0 ] || { echo "$falhas caso(s) falharam."; exit 1; }
 echo "Tudo certo."

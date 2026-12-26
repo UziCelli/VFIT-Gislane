@@ -15,7 +15,7 @@ import { reposicoesDoPlano, aulasDoAluno } from '../../../lib/planos'
 import { usePlanos } from '../../../lib/usePlanos'
 import { mesDe, nomeDoMes } from '../../../lib/avaliacaoAgenda'
 import { useDesmarcacoes, useHorariosCoach, useReposicoes, useSincronizarOcupacao, useTodasRemarcacoes, useTodosAgendamentos, useTodosFixos } from '../../../lib/useAgenda'
-import { conflitosDaMudanca, SEMANAS_SIMULACAO, semReposicao, textoPacoteEstendido, conflitoNoHorario, nDoCoach, textoConflito, saldoReposicao, origemDoCredito, origensEmConflito, textoCreditoRepetido, TIPOS_DESMARCACAO, usadasNoMes, type Desmarcacao, type TipoDesmarcacao } from '../../../lib/reposicoes'
+import { conflitosDaMudanca, SEMANAS_SIMULACAO, semReposicao, textoPacoteEstendido, conflitoNoHorario, nDoCoach, textoConflito, saldoReposicao, origemDoCredito, origensEmConflito, textoCreditoRepetido, rotuloSelo, TIPOS_DESMARCACAO, usadasNoMes, type Desmarcacao, type TipoDesmarcacao } from '../../../lib/reposicoes'
 import { IcChevron } from '../../../icones'
 import { BotaoVoltar } from '../../../voltar'
 import { DIAS_SEMANA, horasDoPeriodo, PERIODOS, soCheias, type PeriodoId } from '../../../lib/painelHorarios'
@@ -49,7 +49,8 @@ export default function Agenda() {
   const desm = useDesmarcacoes(null)
   const repos = useReposicoes(null)
   const alunos = useLista<Usuario>(useMemo(() => query(collection(db, 'usuarios'), where('papel', '==', 'aluno')), []))
-  const planos = usePlanos().dados
+  const listaPlanos = usePlanos()
+  const planos = listaPlanos.dados
   const semInternet = useSemInternet()
   const [erro, setErro] = useState('')
   const [mes, setMes] = useState(() => anoMesSP(agora))
@@ -115,9 +116,9 @@ export default function Agenda() {
   const repetidas = ativos.flatMap((al) => [...origensEmConflito(desm.dados.filter((x) => x.alunoId === al.id))]
     .map((o) => ({ chave: o, alunoId: al.id, nome: primeiro(al.nome), em: Number(o.slice(al.id.length + 1)) })))
   // Só deixa gravar com tudo carregado.
-  const pronto = !fixos.carregando && !remarcacoes.carregando && !avaliacoes.carregando && !desm.carregando && !repos.carregando && !horarios.carregando
+  const pronto = !fixos.carregando && !remarcacoes.carregando && !avaliacoes.carregando && !desm.carregando && !repos.carregando && !horarios.carregando && !listaPlanos.carregando
   const carregando = (fixos.carregando || alunos.carregando) && fixos.dados.size === 0
-  const erroLeitura = fixos.erro || alunos.erro || remarcacoes.erro || avaliacoes.erro || desm.erro || repos.erro || horarios.erro
+  const erroLeitura = fixos.erro || alunos.erro || remarcacoes.erro || avaliacoes.erro || desm.erro || repos.erro || horarios.erro || listaPlanos.erro
 
   const escolherDia = (d: { inicio: number; doMes: boolean }) => {
     setDiaSel(d.inicio)
@@ -387,7 +388,7 @@ export default function Agenda() {
         {cErro && <Aviso>{cErro}</Aviso>}
         {semInternet && <Aviso>Sem internet. Conciliar precisa de conexão.</Aviso>}
         {erroLeitura && <Aviso>Não deu para ler a agenda toda. Recarregue antes de desfazer.</Aviso>}
-        <p className="text-sm text-slate-300">{marcas.length > 1 ? 'Esta aula tem mais de uma marcação. Desfaça a que não vale.' : marcas.length === 0 ? 'Desfeito: esta aula não tem mais marcação.' : marcas[0].id === daReposicao ? (repos.dados.some((r) => r.id === daReposicao) ? 'Desfazer apaga a desmarcação e a reposição desta aula.' : 'Desfazer apaga a marcação desta aula.') : 'Conciliado: sobrou uma marcação.'}</p>
+        <p className="text-sm text-slate-300">{marcas.length > 1 ? 'Esta aula tem mais de uma marcação. Desfaça a que não vale.' : marcas.length === 0 ? (desm.dados.some((d) => d.alunoId === alunoId && d.em === em) ? 'A marcação mudou. Feche e confira.' : 'Desfeito: esta aula não tem mais marcação.') : marcas[0].id === daReposicao ? (repos.dados.some((r) => r.id === daReposicao) ? 'Desfazer apaga a desmarcação e a reposição desta aula.' : 'Desfazer apaga a marcação desta aula.') : 'Conciliado: sobrou uma marcação.'}</p>
         {(ativos.find((p) => p.id === alunoId)?.pacoteDesde?.toMillis() ?? 0) > em && (
           <Aviso>O pacote recomeçou depois desta aula. A contagem de aulas feitas não é recalculada: confira o pacote deste aluno.</Aviso>
         )}
@@ -398,7 +399,7 @@ export default function Agenda() {
           const cf = podeDesfazer ? conflitoAoDesfazer(dados, m) : null
           return (
             <div key={m.id} className="space-y-2 rounded-xl bg-white/5 p-3 text-sm">
-              <p>Marcação {i + 1}{m.criadaEm ? `, feita em ${diaHora(m.criadaEm)}` : ''}: {r ? `reposição em ${diaHora(r.em)}` : 'sem reposição'}</p>
+              <p>Marcação {i + 1} ({rotuloSelo(m.tipo)}){m.criadaEm ? `, feita em ${diaHora(m.criadaEm)}` : ''}: {r ? `reposição em ${diaHora(r.em)}` : 'sem reposição'}</p>
               {cf && <Aviso>A aula de origem voltaria para um horário ocupado. {textoConflito(cf)}</Aviso>}
               {podeDesfazer && (cConfirma === m.id ? (
                 <Botao tipo="alerta" className="min-h-11 w-full" disabled={semInternet || !pronto || !!erroLeitura || !!cf} carregando={cEnviando} onClick={() => desfazer(m, r?.em ?? null)}>{r ? 'Confirmar: apaga a marcação e a reposição' : 'Confirmar: apaga a marcação'}</Botao>

@@ -200,6 +200,16 @@ describe('conflitoAoDesfazer', () => {
     const avaliacoes = [{ id: 'v', alunoId: 'ana', em: sp('2026-12-23 10:00') }] as DadosAgenda['avaliacoes']
     expect(conflitoAoDesfazer(com('09:00', { remarcacoes, avaliacoes }), marca)?.tipo).toBe('avaliacao')
   })
+  it('outra reposição EXATAMENTE na origem (08h): não recria a sobreposição', () =>
+    expect(conflitoAoDesfazer(com('08:00', { reposicoes: [repo, { id: 'x', alunoId: 'ana', em: origem }] }), marca)?.tipo).toBe('reposicao'))
+  it('outra aula remarcada EXATAMENTE para a origem: não recria a sobreposição', () => {
+    const remarcacoes = [{ id: 'r', alunoId: 'ana', deEm: sp('2026-12-23 10:00'), paraEm: origem, semana: '2026-12-21' }] as Remarcacao[]
+    expect(conflitoAoDesfazer(com('08:00', { remarcacoes }), marca)?.tipo).toBe('aula')
+  })
+  it('origem fora do fixo com outra aula remarcada para ela: nada volta', () => {
+    const remarcacoes = [{ id: 'r', alunoId: 'ana', deEm: sp('2026-12-23 10:00'), paraEm: origem, semana: '2026-12-21' }] as Remarcacao[]
+    expect(conflitoAoDesfazer(com('09:00', { remarcacoes }), marca)).toBeNull()
+  })
   // Só há conflito se a aula de origem realmente volta a aparecer na agenda.
   it('plano sem aulas presenciais: nada volta, sem conflito', () =>
     expect(conflitoAoDesfazer(com('08:00', { avaliacoes: av('08:30'), planos: [{ ...mensal, tipo: 'online' } as PlanoComId] }), marca)).toBeNull())

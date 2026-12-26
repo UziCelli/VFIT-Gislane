@@ -131,22 +131,31 @@ export function porDia(l: Compromisso[]): Map<number, Compromisso[]> {
   return m
 }
 
-// Desfazer `marca` (e a reposição dela) pode devolver a aula de origem à agenda. Só há conflito se ela realmente volta (plano, pacote,
-// horários fixos, troca deles e outras marcações contam: é a própria agenda sem a marca) e cai em cima de algo do mesmo aluno.
+// Desfazer `marca` (e a reposição dela) pode devolver a aula de origem à agenda. Só há conflito se ela realmente volta (origem ainda
+// nos fixos ou remarcada, sem outra marcação, dentro do plano/pacote e depois da troca dos fixos) e cai em cima de algo do mesmo aluno.
 // `falta` nunca tirou a aula. null = nada volta, ou volta num horário livre.
 export function conflitoAoDesfazer(d: DadosAgenda, marca: Desmarcacao): ConflitoHorario | null {
   const { alunoId, em, id, tipo } = marca
-  if (tipo === 'falta') return null
+  const al = d.alunos.find((a) => a.id === alunoId && a.status !== 'arquivado')
+  if (!al || tipo === 'falta' || d.desmarcacoes.some((x) => x.alunoId === alunoId && x.em === em && x.id !== id && x.tipo !== 'falta')) return null
+  const fixos = d.fixos.get(alunoId) ?? []
+  const rem = d.remarcacoes.filter((r) => r.alunoId === alunoId)
+  const remarcada = rem.find((r) => r.deEm === em)
+  const t = remarcada?.paraEm ?? em
+  const corte = d.atualizados.get(alunoId)
+  if (!remarcada && (!fixos.some((f) => mesmoHorario(f, horarioDe(em))) || (corte !== undefined && t < corte))) return null
   const reposicoes = d.reposicoes.filter((r) => r.id !== id)
-  const t = d.remarcacoes.find((r) => r.alunoId === alunoId && r.deEm === em)?.paraEm ?? em
-  const depois = compromissosNoPeriodo({ ...d, reposicoes, desmarcacoes: d.desmarcacoes.filter((x) => x.id !== id) }, t - DIA, t + DIA)
-    .filter((c) => c.tipo === 'aula' && c.alunoId === alunoId && !c.riscada)
-  const volta = depois.find((c) => !c.reposicao && !c.falta && origem(c) === em)
+  // `fixas` não esconde a aula atrás de uma reposição (ou remarcada) no mesmo instante, que a lista da agenda junta numa linha só.
+  const volta = aulasDoAluno(d.planos.find((p) => p.id === al.planoId) ?? null, fixos, rem, lerPacote(al), segundaSP(t), 1,
+    d.desmarcacoes.filter((x) => x.alunoId === alunoId && x.id !== id), reposicoes.filter((r) => r.alunoId === alunoId))
+    .fixas.some((a) => a.inicio === t)
   if (!volta) return null
-  const aulas = depois.filter((c) => c !== volta).map((c) => ({ inicio: c.inicio, remarcada: c.remarcada, reposicao: c.reposicao }))
+  const aulas = compromissosNoPeriodo({ ...d, reposicoes }, t - DIA, t + DIA)
+    .filter((c) => c.tipo === 'aula' && c.alunoId === alunoId && !c.riscada)
+    .map((c) => ({ inicio: c.inicio, remarcada: c.remarcada, reposicao: c.reposicao }))
   // Reposição fora do plano (sem aulas presenciais, pacote fechado) também ocupa o horário.
   aulas.push(...reposicoes.filter((r) => r.alunoId === alunoId).map((r) => ({ inicio: r.em, remarcada: false, reposicao: true })))
-  return conflitoNoHorario(volta.inicio, { aulas, ags: d.avaliacoes.filter((v) => v.alunoId === alunoId) }, d.duracaoMin)
+  return conflitoNoHorario(t, { aulas, ags: d.avaliacoes.filter((v) => v.alunoId === alunoId) }, d.duracaoMin)
 }
 
 // Alunos ativos com horários salvos que não aparecem na agenda: plano sem aulas presenciais ou pacote fechado em `agora`.

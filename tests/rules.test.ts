@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mesoParaDoc } from '../src/lib/conversores';
 import { gerarTreinoDemo } from '../src/lib/demoTreino';
-import { desfazerRepetida, OrigemReposta, reporCredito, reporNaOrigem } from '../src/lib/reporAula';
+import { apagarReposicao, desfazerRepetida, trocarMarcacao, OrigemReposta, reporCredito, reporNaOrigem } from '../src/lib/reporAula';
 import {
   assertFails,
   assertSucceeds,
@@ -4019,6 +4019,38 @@ describe('agenda', () => {
         await desfazerRepetida(db('coach'), { id: ids[0], alunoId: 'ana', origemEm: DE, outros: [ids[0]], repoEm: PARA });
         expect(await pedir(PARA + DIA, [ids[1]])).toEqual({ id: ids[1], ja: false });
         expect(await quantas('reposicoes')).toBe(1);
+      });
+      it('trocar o tipo: confere o vínculo atual; divergindo, nada muda; senão troca e leva a reposição', async () => {
+        await semearD(ids[0]);
+        await semearR(ids[0]);
+        const novoId = idAula('ana', DE, 50);
+        const trocar = (repoEm: number | null, tipo: 'repoe' | 'falta' = 'repoe') =>
+          trocarMarcacao(db('coach'), { id: ids[0], alunoId: 'ana', origemEm: DE, tipo, repoEm, novoTipo: 'cancelada', novoId });
+        await expect(trocar(null)).rejects.toThrow('mudou'); // outro aparelho marcou a reposição
+        await expect(trocar(PARA + DIA)).rejects.toThrow('mudou'); // outro aparelho trocou o destino
+        await expect(trocar(PARA, 'falta')).rejects.toThrow('mudou'); // outro aparelho trocou o tipo
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([1, 1]);
+        await trocar(PARA);
+        expect(await ler('desmarcacoes', ids[0])).toBeUndefined();
+        expect((await ler('desmarcacoes', novoId))?.tipo).toBe('cancelada');
+        expect(await quantas('reposicoes')).toBe(0);
+        await trocarMarcacao(db('coach'), { id: novoId, alunoId: 'ana', origemEm: DE, tipo: 'cancelada', repoEm: null, novoTipo: 'falta', novoId });
+        expect((await ler('desmarcacoes', novoId))?.tipo).toBe('falta');
+      });
+      it('apagar reposição: só a mostrada, ligada à mesma aula; aluno e coach', async () => {
+        await semearD(ids[0]);
+        await semearR(ids[0]);
+        const apagar = (repoEm: number, origemEm: number | undefined = DE, banco = db('coach')) =>
+          apagarReposicao(banco, { id: ids[0], alunoId: 'ana', repoEm, origemEm });
+        await expect(apagar(PARA + DIA)).rejects.toThrow('mudou'); // trocaram o destino
+        await expect(apagar(PARA, DE + H)).rejects.toThrow('mudou'); // o id agora é de outra aula
+        expect(await quantas('reposicoes')).toBe(1);
+        await apagar(PARA, DE, db('ana'));
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([1, 0]); // o crédito volta
+        await expect(apagar(PARA)).rejects.toThrow('mudou');
+        await semearR(ids[0]);
+        await apagarReposicao(db('coach'), { id: ids[0], alunoId: 'ana', repoEm: PARA }); // sem crédito conhecido na tela
+        expect(await quantas('reposicoes')).toBe(0);
       });
       it('crédito: aluno marca, repete sem erro e não troca o horário', async () => {
         await semearD(ids[0]);

@@ -13,8 +13,13 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       {
         publico: ['coach'],
         titulo: 'Confirmar reposição',
-        texto: 'A reposição só é confirmada depois de salvar, com internet, e pode ser registrada em um dia que já passou. Aula desmarcada duas vezes aparece com aviso para você desfazer a repetida. Desfazer uma marcação agora pede confirmação e internet; se já houve reposição, mesmo com o horário fixo trocado, dá para desfazer tocando nela. Reposição feita no app antigo não fica protegida: outro aparelho antigo pode repor a mesma aula de novo. Atualize todos.',
+        texto: 'A reposição só é confirmada depois de salvar, com internet, e pode ser registrada em um dia que já passou. Aula desmarcada duas vezes aparece com aviso para você desfazer a repetida. Desfazer uma marcação, trocar o tipo ou apagar uma reposição agora precisa de internet; se algo mudou em outro aparelho, nada é alterado. Desfazer pede confirmação e, com reposição marcada, também está em tocar nela. Reposição feita no app antigo não fica protegida: outro aparelho antigo pode repor a mesma aula de novo. Atualize todos.',
         onde: 'Agenda → toque na aula → Repor aula. Para desfazer: toque na reposição.',
+      },
+      {
+        publico: ['aluno'],
+        titulo: 'Reposição precisa de internet',
+        texto: 'Marcar ou cancelar uma reposição agora só funciona com internet.',
       },
     ],
   },

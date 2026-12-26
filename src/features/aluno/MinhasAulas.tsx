@@ -110,6 +110,8 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
     setErro('Não deu para gravar. Tente de novo.')
     setEnviando(false)
   }
+  // Cancela só a reposição que está na tela, ligada à mesma aula (o servidor confere).
+  const cancelarRepo = (r: { id: string; em: number }) => cancelarReposicao({ ...r, alunoId: uid, origemEm: desm.dados.find((d) => d.id === r.id)?.em }, true)
   // Grava e fecha a folha; em erro ela fica aberta com a mensagem. `av` = aviso de sucesso (com Desfazer, se houver).
   const executar = (p: Promise<unknown>, av?: { texto: string; desfazer?: () => Promise<unknown> }) => {
     setErro('')
@@ -161,7 +163,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
   const opcoesDe = (a: Aula): OpcoesMudar => {
     const rot = rotuloCompleto(a.inicio)
     if (a.reposicao) {
-      return { acoes: [{ titulo: 'Cancelar reposição', sub: 'O crédito volta para você', confirma: `Cancelar a reposição de ${rot}? O crédito volta para você.`, botao: 'Cancelar reposição', onFazer: () => a.reposicaoId && executar(cancelarReposicao(a.reposicaoId, a.inicio)) }] }
+      return { acoes: [{ titulo: 'Cancelar reposição', sub: semInternet ? 'Precisa de internet' : 'O crédito volta para você', desligada: semInternet, confirma: `Cancelar a reposição de ${rot}? O crédito volta para você.`, botao: 'Cancelar reposição', onFazer: () => a.reposicaoId && executar(cancelarRepo({ id: a.reposicaoId, em: a.inicio })) }] }
     }
     if (a.remarcada && a.remarcacaoId && a.deEm !== undefined) {
       const deEm = a.deEm
@@ -270,12 +272,12 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                   <div className="w-full space-y-2">
                     <p className="text-sm">Cancelar a reposição de {rotuloAvaliacao(x.em)}? O crédito volta para você.</p>
                     <div className="flex gap-2">
-                      <Botao tipo="alerta" onClick={() => { setErro(''); cancelarReposicao(x.id, x.em).catch(falha); setCancelandoRepo(null) }}>Cancelar reposição</Botao>
+                      <Botao tipo="alerta" disabled={semInternet} onClick={() => { setErro(''); cancelarRepo(x).catch(falha); setCancelandoRepo(null) }}>Cancelar reposição</Botao>
                       <Botao onClick={() => setCancelandoRepo(null)}>Manter</Botao>
                     </div>
                   </div>
                 ) : (
-                  <Botao onClick={() => setCancelandoRepo(x.id)}>Cancelar reposição</Botao>
+                  <Botao disabled={semInternet} onClick={() => setCancelandoRepo(x.id)}>Cancelar reposição</Botao>
                 )
               )}
             </div>
@@ -302,7 +304,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
             base={base}
             porCoach={false}
             salvarNoToque
-            onSalvou={(r) => setAviso({ texto: `Reposição marcada para ${rotuloCompleto(r.em)}`, desfazer: () => cancelarReposicao(r.id, r.em) })}
+            onSalvou={(r) => setAviso({ texto: `Reposição marcada para ${rotuloCompleto(r.em)}`, desfazer: () => cancelarRepo(r) })}
             onFechar={() => setMarcandoRepo(false)}
           />
         </Folha>

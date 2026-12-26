@@ -248,3 +248,60 @@ for (const caso of [
     await ctx.close()
   })
 }
+
+// Trocar o tipo e apagar/cancelar reposição também conferem o vínculo no servidor: sem internet não há fila.
+test('coach e aluno: trocar tipo, apagar e cancelar reposição só com conexão', async ({ browser }) => {
+  const uid = await criarAluno('Gil Ficticio', email('gil'), senha)
+  await atualizarCampos(`usuarios/${uid}`, { planoId: 'p1' })
+  const origem = dia(0)
+  await gravarDoc(`agenda/${uid}`, { fixos: [{ dia: new Date(`${origem}T12:00:00Z`).getUTCDay(), hora: '04:00' }], atualizadoEm: new Date(Date.now() - 100 * DIA) })
+  const id = `${uid}_${origem.slice(0, 7)}_1`
+  await gravarDoc(`desmarcacoes/${id}`, { alunoId: uid, em: new Date(`${origem}T04:00:00-03:00`), tipo: 'repoe', criadaEm: new Date() })
+  await gravarDoc(`reposicoes/${id}`, { alunoId: uid, em: new Date(`${dia(0)}T22:00:00-03:00`), criadaEm: new Date() })
+  const outro = `${uid}_${dia(-30).slice(0, 7)}_2`
+  await gravarDoc(`desmarcacoes/${outro}`, { alunoId: uid, em: new Date(`${dia(-30)}T04:00:00-03:00`), tipo: 'repoe', criadaEm: new Date() })
+  await gravarDoc(`reposicoes/${outro}`, { alunoId: uid, em: new Date(`${dia(-20)}T10:00:00-03:00`), criadaEm: new Date() })
+  const existe = async (col: string, i: string) => (await listar(col)).some((d) => d.name.endsWith(`/${i}`))
+
+  const entrar = async (quem: string) => {
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true })
+    const page = await ctx.newPage()
+    await page.goto('/')
+    await page.getByLabel('E-mail').fill(email(quem))
+    await page.getByLabel('Senha').fill(senha)
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+    await page.getByRole('navigation', { name: 'Menu' }).or(page.getByRole('link', { name: /Agenda/ })).first().waitFor()
+    return { ctx, page, folha: page.getByRole('dialog') }
+  }
+
+  const aluno = await entrar('gil')
+  await aluno.page.goto('/#/aulas')
+  const cancelar = aluno.page.getByRole('button', { name: 'Cancelar reposição' })
+  await cancelar.click()
+  await aluno.ctx.setOffline(true)
+  await expect(cancelar).toBeDisabled()
+  await aluno.ctx.setOffline(false)
+  await cancelar.click()
+  await expect.poll(() => existe('reposicoes', outro)).toBe(false)
+  expect(await existe('desmarcacoes', outro)).toBe(true)
+  await aluno.ctx.close()
+
+  const { ctx, page, folha } = await entrar('coach')
+  await page.goto('/#/agenda')
+  await page.getByRole('button', { name: /22:00.*Gil/ }).click()
+  await folha.getByRole('button', { name: 'Apagar reposição' }).click()
+  await ctx.setOffline(true)
+  await expect(folha.getByRole('button', { name: 'Apagar', exact: true })).toBeDisabled()
+  await ctx.setOffline(false)
+  await folha.getByRole('button', { name: 'Apagar', exact: true }).click()
+  await expect.poll(() => existe('reposicoes', id)).toBe(false)
+
+  await page.getByRole('button', { name: /04:00.*Gil/ }).click()
+  await ctx.setOffline(true)
+  await expect(folha.getByRole('button', { name: 'Faltou' })).toBeDisabled()
+  await ctx.setOffline(false)
+  await folha.getByRole('button', { name: 'Faltou' }).click()
+  await expect.poll(() => existe('desmarcacoes', id)).toBe(false)
+  expect(await existe('desmarcacoes', `${uid}_${origem.slice(0, 7)}_50`)).toBe(true)
+  await ctx.close()
+})

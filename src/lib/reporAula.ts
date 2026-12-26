@@ -2,7 +2,7 @@
 // origensReposicao/{alunoId}_{instante da origem} = { alunoId, desmarcacaoId } vai junto
 // (as regras só passam a exigi-la na fase 2: docs/plano-reposicao-rollout.md).
 // Recebe o Firestore para o teste usar o emulador com as regras de verdade.
-import { doc, runTransaction, serverTimestamp, Timestamp, type Firestore } from 'firebase/firestore'
+import { doc, runTransaction, serverTimestamp, Timestamp, type Firestore, type Transaction } from 'firebase/firestore'
 
 export const idOrigem = (alunoId: string, origemEm: number) => `${alunoId}_${origemEm}`
 
@@ -88,20 +88,50 @@ export async function reporCredito(db: Firestore, p: { alunoId: string; desmarca
   }
 }
 
-// Único caminho para o coach desfazer uma marcação (linha riscada, folha da reposição ou repetida): tira a desmarcação e a reposição
-// dela pelo documento gravado. Só com o servidor (nunca fica em fila): `tipo`, origem e reposição (`repoEm`, null = sem reposição)
-// têm de ser os que a tela mostrou. Havendo repetidas (`outros`), um crédito delas tem de continuar lá. Senão nada é apagado.
-export function desfazerRepetida(db: Firestore, p: Origem & { id: string; tipo?: string; outros: string[]; repoEm: number | null }) {
+// Desfazer, trocar o tipo e apagar reposição passam por aqui: só com o servidor (nunca ficam em fila) e só se o vínculo atual for o
+// que a tela mostrou: a reposição (`repoEm`, null = sem reposição) e, quando a tela a conhece, a marcação (`tipo` e origem).
+// Não reserva horário: a conferência de sobreposição continua sendo só da tela.
+type Vinculo = { id: string; alunoId: string; origemEm?: number; tipo?: string; repoEm: number | null }
+async function vinculo(db: Firestore, t: Transaction, p: Vinculo) {
+  const marca = doc(db, 'desmarcacoes', p.id)
+  const r = await t.get(doc(db, 'reposicoes', p.id))
+  if ((r.exists() ? destinoDoAluno(r.data(), { alunoId: p.alunoId, origemEm: 0 }) : null) !== p.repoEm) throw new Error('mudou')
+  if (p.origemEm !== undefined) {
+    const x = (await t.get(marca)).data()
+    if (x?.alunoId !== p.alunoId || x.tipo !== (p.tipo ?? 'repoe') || ms(x.em) !== p.origemEm) throw new Error('mudou')
+  }
+  return { marca, repo: r.exists() ? r.ref : null }
+}
+
+// Tira a desmarcação e a reposição dela. Havendo repetidas (`outros`), um crédito delas tem de continuar lá.
+export function desfazerRepetida(db: Firestore, p: Vinculo & { origemEm: number; outros: string[] }) {
   return runTransaction(db, async (t) => {
-    const d = await t.get(doc(db, 'desmarcacoes', p.id))
-    const r = await t.get(doc(db, 'reposicoes', p.id))
+    const { marca, repo } = await vinculo(db, t, p)
     const demais = p.outros.filter((x) => x !== p.id)
     let sobra = demais.length === 0
     for (const id of demais) sobra = creditoDaOrigem((await t.get(doc(db, 'desmarcacoes', id))).data(), p) || sobra
-    const x = d.data()
-    const mesma = x?.alunoId === p.alunoId && x.tipo === (p.tipo ?? 'repoe') && ms(x.em) === p.origemEm
-    if (!sobra || !mesma || (r.exists() ? destinoDoAluno(r.data(), p) : null) !== p.repoEm) throw new Error('mudou')
-    if (r.exists()) t.delete(r.ref)
-    t.delete(d.ref)
+    if (!sobra) throw new Error('mudou')
+    if (repo) t.delete(repo)
+    t.delete(marca)
+  })
+}
+
+// Troca o tipo de uma marcação (`novoId`: a faixa de n muda). Só `repoe` dá direito: a reposição ligada sai junto.
+export function trocarMarcacao(db: Firestore, p: Vinculo & { origemEm: number; novoTipo: string; novoId: string }) {
+  return runTransaction(db, async (t) => {
+    const { marca, repo } = await vinculo(db, t, p)
+    // Mesmo id (cancelada e faltou): a regra só deixa mudar `tipo`.
+    if (p.novoId === p.id && !repo) return void t.update(marca, { tipo: p.novoTipo })
+    if (repo) t.delete(repo)
+    t.delete(marca)
+    t.set(doc(db, 'desmarcacoes', p.novoId), { alunoId: p.alunoId, em: Timestamp.fromMillis(p.origemEm), tipo: p.novoTipo, criadaEm: serverTimestamp() })
+  })
+}
+
+// Apaga só a reposição (o crédito fica).
+export function apagarReposicao(db: Firestore, p: Vinculo & { repoEm: number }) {
+  return runTransaction(db, async (t) => {
+    const { repo } = await vinculo(db, t, p)
+    t.delete(repo!)
   })
 }

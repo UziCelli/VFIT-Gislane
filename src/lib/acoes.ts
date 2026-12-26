@@ -23,7 +23,7 @@ import { FirebaseError } from 'firebase/app'
 import { registrarErro } from './log'
 import { idAgendamento, mesDe, type Agendamento } from './avaliacaoAgenda'
 import { idDaTroca, idDesmarcacao, type Desmarcacao, type TipoDesmarcacao, N_REPOE_COACH_MAX } from './reposicoes'
-import { desfazerRepetida, reporCredito, reporNaOrigem } from './reporAula'
+import { apagarReposicao, desfazerRepetida, reporCredito, reporNaOrigem, trocarMarcacao } from './reporAula'
 import { idRemarcacao, mesmoHorario, ordenarHorarios, semanaDe, type Horario } from './aulas'
 import { acompanharSeries, chavesDeSeries } from './seriesPendentes'
 import { arrayRemove, arrayUnion,
@@ -233,17 +233,9 @@ export async function criarDesmarcacao(alunoId: string, n: number, em: number, t
   if (!porCoach) avisarCoach('desmarcou')
 }
 // Coach: troca o tipo de uma marcação. As faixas de n mudam (repoe 1..49, cancelada/falta 50..99), então apaga a antiga e grava a nova
-// no mesmo lote; se havia reposição ligada, ela sai junto (só `repoe` dá direito).
-export function trocarTipoDesmarcacao(antiga: Desmarcacao, tipo: TipoDesmarcacao, n: number, reposicaoId?: string) {
-  const novoId = idDaTroca(antiga, n)
-  // Mesmo id (cancelada e faltou): a regra só deixa mudar `tipo`, então é um update simples.
-  if (novoId === antiga.id && !reposicaoId) return updateDoc(doc(db, 'desmarcacoes', antiga.id), { tipo })
-  const lote = writeBatch(db)
-  if (reposicaoId) lote.delete(doc(db, 'reposicoes', reposicaoId))
-  lote.delete(doc(db, 'desmarcacoes', antiga.id))
-  lote.set(doc(db, 'desmarcacoes', novoId), { alunoId: antiga.alunoId, em: Timestamp.fromMillis(antiga.em), tipo, criadaEm: serverTimestamp() })
-  return lote.commit()
-}
+// na mesma transação. `repoEm` = reposição que a tela mostrava (null = nenhuma).
+export const trocarTipoDesmarcacao = (antiga: Desmarcacao, tipo: TipoDesmarcacao, n: number, repoEm: number | null) =>
+  trocarMarcacao(db, { id: antiga.id, alunoId: antiga.alunoId, origemEm: antiga.em, tipo: antiga.tipo, repoEm, novoTipo: tipo, novoId: idDaTroca(antiga, n) })
 // Reposição de UMA desmarcação `repoe` (crédito): o id é o da desmarcação. `em` = horário da reposição (ms).
 export async function criarReposicao(alunoId: string, credito: { id: string; em: number }, em: number, porCoach: boolean) {
   await reporCredito(db, { alunoId, desmarcacaoId: credito.id, origemEm: credito.em, novoEm: em })
@@ -260,11 +252,11 @@ export function reporAula(alunoId: string, n: number, origemEm: number, novoEm: 
   const ids = creditoId ? [creditoId] : Array.from({ length: N_REPOE_COACH_MAX - n + 1 }, (_, i) => idDesmarcacao(alunoId, mes, n + i))
   return reporNaOrigem(db, { alunoId, origemEm, novoEm, ids })
 }
-// Aluno (a mais de 24 h) ou coach: cancela a reposição e o crédito volta.
-// `liberarEm`: só o aluno passa (instante da reposição) para liberar o horário em config/ocupacao.
-export async function cancelarReposicao(id: string, liberarEm?: number) {
-  await deleteDoc(doc(db, 'reposicoes', id))
-  if (liberarEm !== undefined) void liberarOcupacao(liberarEm)
+// Aluno (a mais de 24 h) ou coach: cancela a reposição e o crédito volta. `em`/`origemEm` = o que a tela mostrava.
+// `liberar`: só o aluno passa, para liberar o horário em config/ocupacao.
+export async function cancelarReposicao(r: { id: string; alunoId: string; em: number; origemEm?: number }, liberar = false) {
+  await apagarReposicao(db, { id: r.id, alunoId: r.alunoId, repoEm: r.em, origemEm: r.origemEm })
+  if (liberar) void liberarOcupacao(r.em)
 }
 
 export const informarPagamento = (uid: string) =>

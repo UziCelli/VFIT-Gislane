@@ -24,7 +24,7 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, salvar
   base?: PacoteBase
   porCoach: boolean
   salvarNoToque?: boolean // aluno: tocar no horário já grava (e avisa com `onSalvou` para o Desfazer)
-  onSalvou?: (r: { id: string; em: number }) => void
+  onSalvou?: (r: { id: string; em: number; origemEm: number }) => void
   onFechar: () => void
 }) {
   const agora = useHoje().getTime()
@@ -66,7 +66,7 @@ export default function MarcarReposicao({ alunoId, plano, base, porCoach, salvar
       .then(async (nova) => {
         if (nova) { setErro(TEXTO_RECARREGAR); return setEnviando(false) }
         await criarReposicao(alunoId, alvo, t, porCoach)
-        onSalvou?.({ id: alvo.id, em: t })
+        onSalvou?.({ id: alvo.id, em: t, origemEm: alvo.em })
         onFechar()
       })
       .catch((e) => {

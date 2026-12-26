@@ -8,7 +8,7 @@ import { db } from '../../../lib/firebase'
 import { avaliacoesPendentes } from '../../../lib/avaliacao'
 import { docParaMesoSeguro, type MesoSalvo } from '../../../lib/conversores'
 import { useHoje, useLista, useSemInternet, TEXTO_SEM_INTERNET } from '../../../lib/hooks'
-import { OrigemReposta } from '../../../lib/reporAula'
+import { NAO_CONFIRMADO, OrigemReposta } from '../../../lib/reporAula'
 import { haVersaoNova, TEXTO_RECARREGAR } from '../../../lib/atualizar'
 import { registrarErro } from '../../../lib/log'
 import { reposicoesDoPlano, aulasDoAluno } from '../../../lib/planos'
@@ -26,7 +26,6 @@ import SeletorDiaHora from '../../agenda/SeletorDiaHora'
 
 const DIA = 24 * 3600_000
 const GRAVAR = 'Não deu para gravar. Tente de novo.'
-const MUDOU = 'Não confirmado: a marcação pode ter mudado. Confira a agenda antes de tentar de novo.'
 const primeiro = (n: string) => n.trim().split(/\s+/)[0] || n
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 const fmt = (t: number, o: Intl.DateTimeFormatOptions) => new Date(t).toLocaleDateString('pt-BR', { ...o, timeZone: 'America/Sao_Paulo' })
@@ -76,7 +75,7 @@ export default function Agenda() {
   const [gravando, setGravando] = useState(false) // troca de tipo/apagar reposição esperando o servidor: trava outro toque
   const falha = (e: unknown) => {
     registrarErro('gravacao', `agenda: ${(e as { code?: string })?.code ?? e}`, e)
-    setErro((e as Error)?.message === 'mudou' ? MUDOU : GRAVAR)
+    setErro(GRAVAR)
   }
 
   const ativos = useMemo(() => alunos.dados.filter((a) => a.status !== 'arquivado'), [alunos.dados])
@@ -169,7 +168,7 @@ export default function Agenda() {
 
   const noServidor = (p: Promise<unknown>) => {
     setGravando(true)
-    p.catch(falha).finally(() => setGravando(false))
+    p.catch((e) => { falha(e); setErro(NAO_CONFIRMADO) }).finally(() => setGravando(false))
   }
 
   // Marcar (Desmarcou/Cancelada/Faltou) a aula `a`. Desfazer não passa por aqui: vai pela conciliação (só com o servidor).
@@ -334,7 +333,8 @@ export default function Agenda() {
     // B3: avaliação ou reposição.
     if (!ehAula) {
       const quem = x.tipo === 'avaliacao' ? 'avaliação' : 'reposição'
-      const marcaDela = desm.dados.find((d) => d.id === x.reposicaoId && d.alunoId === x.alunoId && d.tipo === 'repoe')
+      const vinculada = desm.dados.find((d) => d.id === x.reposicaoId && d.alunoId === x.alunoId)
+      const marcaDela = vinculada?.tipo === 'repoe' ? vinculada : undefined
       return (
         <Folha titulo={titulo} onFechar={fechar}>
           {aviso}
@@ -344,7 +344,7 @@ export default function Agenda() {
               <Botao className="min-h-11 w-full" disabled={!pronto} onClick={() => { fechar(); abrirConciliar(x.alunoId, marcaDela.em, marcaDela.id) }}>Desfazer desmarcação e reposição</Botao>
             </>
           )}
-          <Botao tipo="alerta" className="min-h-11 w-full" disabled={x.tipo !== 'avaliacao' && gravando} onClick={() => apagar(`Apagar ${quem} de ${nome}, ${diaHora(x.inicio)}?`, () => (x.tipo === 'avaliacao' ? apagarAgendamentoAvaliacao(x.avaliacaoId!) : cancelarReposicao({ id: x.reposicaoId!, alunoId: x.alunoId, em: x.inicio, origemEm: marcaDela?.em })), x.tipo !== 'avaliacao')}>Apagar {quem}</Botao>
+          <Botao tipo="alerta" className="min-h-11 w-full" disabled={x.tipo !== 'avaliacao' && gravando} onClick={() => apagar(`Apagar ${quem} de ${nome}, ${diaHora(x.inicio)}?`, () => (x.tipo === 'avaliacao' ? apagarAgendamentoAvaliacao(x.avaliacaoId!) : cancelarReposicao({ id: x.reposicaoId!, alunoId: x.alunoId, em: x.inicio, origemEm: vinculada?.em, tipo: vinculada?.tipo })), x.tipo !== 'avaliacao')}>Apagar {quem}</Botao>
           <Botao className="min-h-11 w-full" onClick={fechar}>Fechar</Botao>
         </Folha>
       )
@@ -388,7 +388,7 @@ export default function Agenda() {
         .then(() => setCConfirma(''))
         .catch((e) => {
           registrarErro('gravacao', `conciliar: ${(e as { code?: string })?.code ?? e}`, e)
-          setCErro('Nada foi confirmado. Confira as marcações e tente de novo.')
+          setCErro(NAO_CONFIRMADO)
         })
         .finally(() => setCEnviando(false))
     }

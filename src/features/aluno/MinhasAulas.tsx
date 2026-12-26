@@ -7,6 +7,7 @@ import {
 import { aulasDoAluno, reposicoesDoPlano, resumoPlano, textoAvaliacoes, textoPacoteAluno, type PlanoComId } from '../../lib/planos'
 import { TEXTO_SEM_INTERNET, useHoje, useSemInternet } from '../../lib/hooks'
 import { registrarErro } from '../../lib/log'
+import { NAO_CONFIRMADO } from '../../lib/reporAula'
 import { usePlanoDoAluno } from '../../lib/usePlanos'
 import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach, useLivreDeOutros } from '../../lib/useAgenda'
 import { bateComAvaliacao, mesDe, nomeDoMes, rotuloAvaliacao } from '../../lib/avaliacaoAgenda'
@@ -107,11 +108,16 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
   const limite = plano?.ativo && !pacote?.fechado ? plano.remarcacoesSemana : 0
   const falha = (e: unknown) => {
     registrarErro('gravacao', `remarcacao: ${(e as { code?: string })?.code ?? e}`, e)
-    setErro('Não deu para gravar. Tente de novo.')
+    setErro((e as { aviso?: string })?.aviso ?? 'Não deu para gravar. Tente de novo.')
     setEnviando(false)
   }
   // Cancela só a reposição que está na tela, ligada à mesma aula (o servidor confere).
-  const cancelarRepo = (r: { id: string; em: number }) => cancelarReposicao({ ...r, alunoId: uid, origemEm: desm.dados.find((d) => d.id === r.id)?.em }, true)
+  // Sem origem conhecida (`origemEm`), o servidor não confirma. O aviso de "marcada" já traz a origem do crédito usado.
+  const cancelarRepo = (r: { id: string; em: number; origemEm?: number }) => {
+    const m = desm.dados.find((d) => d.id === r.id)
+    return cancelarReposicao({ id: r.id, alunoId: uid, em: r.em, origemEm: r.origemEm ?? m?.em, tipo: r.origemEm === undefined ? m?.tipo : 'repoe' }, true)
+      .catch((e) => { throw Object.assign(e, { aviso: NAO_CONFIRMADO }) })
+  }
   // Grava e fecha a folha; em erro ela fica aberta com a mensagem. `av` = aviso de sucesso (com Desfazer, se houver).
   const executar = (p: Promise<unknown>, av?: { texto: string; desfazer?: () => Promise<unknown> }) => {
     setErro('')

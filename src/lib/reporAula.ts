@@ -88,18 +88,22 @@ export async function reporCredito(db: Firestore, p: { alunoId: string; desmarca
   }
 }
 
+// O pedido pode ter chegado ao servidor mesmo com erro (resposta perdida): nunca afirmar que nada mudou.
+export const NAO_CONFIRMADO = 'Alteração não confirmada. Atualize a agenda.'
+
 // Desfazer, trocar o tipo e apagar reposição passam por aqui: só com o servidor (nunca ficam em fila) e só se o vínculo atual for o
-// que a tela mostrou: a reposição (`repoEm`, null = sem reposição) e, quando a tela a conhece, a marcação (`tipo` e origem).
+// que a tela mostrou: a reposição (`repoEm`, null = sem reposição) e a marcação dela (`tipo` e origem). O mesmo id/aluno/destino pode
+// ser reaproveitado por outra aula: sem a origem (`origemEm`), só segue se não houver marcação nenhuma (reposição órfã legada).
+// Para o aluno essa ausência não é verificável (as regras negam a leitura): aborta.
 // Não reserva horário: a conferência de sobreposição continua sendo só da tela.
 type Vinculo = { id: string; alunoId: string; origemEm?: number; tipo?: string; repoEm: number | null }
 async function vinculo(db: Firestore, t: Transaction, p: Vinculo) {
   const marca = doc(db, 'desmarcacoes', p.id)
   const r = await t.get(doc(db, 'reposicoes', p.id))
   if ((r.exists() ? destinoDoAluno(r.data(), { alunoId: p.alunoId, origemEm: 0 }) : null) !== p.repoEm) throw new Error('mudou')
-  if (p.origemEm !== undefined) {
-    const x = (await t.get(marca)).data()
-    if (x?.alunoId !== p.alunoId || x.tipo !== (p.tipo ?? 'repoe') || ms(x.em) !== p.origemEm) throw new Error('mudou')
-  }
+  const x = (await t.get(marca)).data()
+  if (p.origemEm === undefined ? x !== undefined : x?.alunoId !== p.alunoId || x.tipo !== (p.tipo ?? 'repoe') || ms(x.em) !== p.origemEm)
+    throw new Error('mudou')
   return { marca, repo: r.exists() ? r.ref : null }
 }
 
@@ -120,11 +124,14 @@ export function desfazerRepetida(db: Firestore, p: Vinculo & { origemEm: number;
 export function trocarMarcacao(db: Firestore, p: Vinculo & { origemEm: number; novoTipo: string; novoId: string }) {
   return runTransaction(db, async (t) => {
     const { marca, repo } = await vinculo(db, t, p)
+    // Número novo já usado por outra marcação: não sobrescreve (as regras também recusam).
+    const nova = doc(db, 'desmarcacoes', p.novoId)
+    if (p.novoId !== p.id && (await t.get(nova)).exists()) throw new Error('mudou')
     // Mesmo id (cancelada e faltou): a regra só deixa mudar `tipo`.
     if (p.novoId === p.id && !repo) return void t.update(marca, { tipo: p.novoTipo })
     if (repo) t.delete(repo)
     t.delete(marca)
-    t.set(doc(db, 'desmarcacoes', p.novoId), { alunoId: p.alunoId, em: Timestamp.fromMillis(p.origemEm), tipo: p.novoTipo, criadaEm: serverTimestamp() })
+    t.set(nova, { alunoId: p.alunoId, em: Timestamp.fromMillis(p.origemEm), tipo: p.novoTipo, criadaEm: serverTimestamp() })
   })
 }
 

@@ -4048,9 +4048,41 @@ describe('agenda', () => {
         await apagar(PARA, DE, db('ana'));
         expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([1, 0]); // o crédito volta
         await expect(apagar(PARA)).rejects.toThrow('mudou');
+      });
+      it('apagar sem conhecer a origem: o mesmo id/aluno/destino pode ser de outra aula, então aborta se há crédito', async () => {
+        await semearD(ids[0], {}, DE + H); // o n foi reaproveitado por outra aula
         await semearR(ids[0]);
-        await apagarReposicao(db('coach'), { id: ids[0], alunoId: 'ana', repoEm: PARA }); // sem crédito conhecido na tela
+        const semOrigem = (banco = db('coach')) => apagarReposicao(banco, { id: ids[0], alunoId: 'ana', repoEm: PARA });
+        await expect(semOrigem()).rejects.toThrow('mudou');
+        await expect(semOrigem(db('ana'))).rejects.toThrow('mudou');
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([1, 1]);
+      });
+      it('reposição legada órfã (sem crédito): o coach ainda apaga; o aluno não prova o vínculo e nada sai', async () => {
+        await semearR(ids[0]);
+        const orfa = (banco = db('coach')) => apagarReposicao(banco, { id: ids[0], alunoId: 'ana', repoEm: PARA });
+        await expect(orfa(db('ana'))).rejects.toThrow();
+        expect(await quantas('reposicoes')).toBe(1);
+        await orfa();
         expect(await quantas('reposicoes')).toBe(0);
+      });
+      it('legado incoerente (crédito que já não é repoe): o coach apaga informando o tipo que vê', async () => {
+        await semearD(ids[0]);
+        await semearR(ids[0]);
+        await admin((a) => updateDoc(doc(a, 'desmarcacoes', ids[0]), { tipo: 'falta' }));
+        await apagarReposicao(db('coach'), { id: ids[0], alunoId: 'ana', repoEm: PARA, origemEm: DE, tipo: 'falta' });
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([1, 0]);
+      });
+      it('número novo já ocupado: a troca não sobrescreve a outra marcação nem apaga a antiga', async () => {
+        const novoId = idAula('ana', DE, 50);
+        await semearD(ids[0]);
+        await semearR(ids[0]);
+        await semearD(novoId, { tipo: 'falta' }, DE + H);
+        await expect(trocarMarcacao(db('coach'), { id: ids[0], alunoId: 'ana', origemEm: DE, tipo: 'repoe', repoEm: PARA, novoTipo: 'cancelada', novoId }))
+          .rejects.toThrow('mudou');
+        expect((await ler('desmarcacoes', novoId))?.tipo).toBe('falta');
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([2, 1]);
+        // Prova nas regras, sem a guarda: gravar por cima é recusado (o `criadaEm` mudaria).
+        await assertFails(setDoc(refD('coach', novoId), { alunoId: 'ana', em: Timestamp.fromMillis(DE + H), tipo: 'falta', criadaEm: serverTimestamp() }));
       });
       it('crédito: aluno marca, repete sem erro e não troca o horário', async () => {
         await semearD(ids[0]);

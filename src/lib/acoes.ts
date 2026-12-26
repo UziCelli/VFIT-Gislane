@@ -252,10 +252,10 @@ export function reporAula(alunoId: string, n: number, origemEm: number, novoEm: 
   const ids = creditoId ? [creditoId] : Array.from({ length: N_REPOE_COACH_MAX - n + 1 }, (_, i) => idDesmarcacao(alunoId, mes, n + i))
   return reporNaOrigem(db, { alunoId, origemEm, novoEm, ids })
 }
-// Aluno (a mais de 24 h) ou coach: cancela a reposição e o crédito volta. `em`/`origemEm` = o que a tela mostrava.
+// Aluno (a mais de 24 h) ou coach: cancela a reposição e o crédito volta. `em`/`origemEm`/`tipo` = o que a tela mostrava.
 // `liberar`: só o aluno passa, para liberar o horário em config/ocupacao.
-export async function cancelarReposicao(r: { id: string; alunoId: string; em: number; origemEm?: number }, liberar = false) {
-  await apagarReposicao(db, { id: r.id, alunoId: r.alunoId, repoEm: r.em, origemEm: r.origemEm })
+export async function cancelarReposicao(r: { id: string; alunoId: string; em: number; origemEm?: number; tipo?: string }, liberar = false) {
+  await apagarReposicao(db, { id: r.id, alunoId: r.alunoId, repoEm: r.em, origemEm: r.origemEm, tipo: r.tipo })
   if (liberar) void liberarOcupacao(r.em)
 }
 

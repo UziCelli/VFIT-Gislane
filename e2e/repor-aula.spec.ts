@@ -174,3 +174,36 @@ test('coach: aula desmarcada duas vezes aparece com aviso e não dá para salvar
   await expect(page.getByText(/Caio: 1 reposição para marcar/)).toBeVisible()
   await ctx.close()
 })
+
+// Reposição "órfã": o fixo mudou de 08:00 para 08:30 depois. Desfazer não recria a aula das 08:00, então não é conflito.
+test('coach: folha da reposição mostra a origem e desfaz desmarcação + reposição, só com conexão', async ({ browser }) => {
+  const dani = await criarAluno('Dani Ficticia', email('dani'), senha)
+  await atualizarCampos(`usuarios/${dani}`, { planoId: 'p1' })
+  const origem = dia(-7)
+  await gravarDoc(`agenda/${dani}`, { fixos: [{ dia: new Date(`${origem}T12:00:00Z`).getUTCDay(), hora: '08:30' }], atualizadoEm: new Date(Date.now() - 100 * DIA) })
+  const id = `${dani}_${origem.slice(0, 7)}_1`
+  await gravarDoc(`desmarcacoes/${id}`, { alunoId: dani, em: new Date(`${origem}T08:00:00-03:00`), tipo: 'repoe', criadaEm: new Date() })
+  await gravarDoc(`reposicoes/${id}`, { alunoId: dani, em: new Date(`${dia(0)}T21:00:00-03:00`), criadaEm: new Date() }) // sem trava, como o app antigo grava
+  const resta = async () => [...await listar('desmarcacoes'), ...await listar('reposicoes')].filter((d) => d.name.endsWith(`/${id}`)).length
+
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true })
+  const page = await ctx.newPage()
+  await page.goto('/')
+  await page.getByLabel('E-mail').fill(email('coach'))
+  await page.getByLabel('Senha').fill(senha)
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await page.goto('/#/agenda')
+  await page.getByRole('button', { name: /21:00.*Dani/ }).click()
+  const folha = page.getByRole('dialog')
+  await expect(folha.getByText(/Reposição da aula de .*08:00/)).toBeVisible()
+  await folha.getByRole('button', { name: 'Desfazer desmarcação e reposição' }).click()
+  await folha.getByRole('button', { name: 'Desfazer esta' }).click()
+  expect(await resta()).toBe(2) // nada sai sem a confirmação
+  await ctx.setOffline(true)
+  await expect(folha.getByRole('button', { name: /^Confirmar/ })).toBeDisabled()
+  await ctx.setOffline(false)
+  await folha.getByRole('button', { name: /^Confirmar/ }).click()
+  await expect(folha.getByText('Desfeito: esta aula não tem mais marcação.')).toBeVisible()
+  expect(await resta()).toBe(0)
+  await ctx.close()
+})

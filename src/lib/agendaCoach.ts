@@ -5,7 +5,7 @@ import { diaSP, inicioDoDiaSP } from './acesso'
 import { horarioDe, lerPacote, mesmoHorario, ocupanteDoOriginal, segundaSP, sobrepoe, type Aula, type Horario, type Remarcacao } from './aulas'
 import type { Agendamento } from './avaliacaoAgenda'
 import { aulasDoAluno, temAulas, tipoDoPlano, type PlanoComId } from './planos'
-import type { Desmarcacao, Reposicao } from './reposicoes'
+import { conflitoNoHorario, type ConflitoHorario, type Desmarcacao, type Reposicao } from './reposicoes'
 
 const H = 3600_000
 const DIA = 24 * H
@@ -129,6 +129,22 @@ export function porDia(l: Compromisso[]): Map<number, Compromisso[]> {
     m.set(k, [...(m.get(k) ?? []), c])
   }
   return m
+}
+
+// Desfazer `marca` (e a reposição dela) só devolve uma aula se a origem ainda for horário fixo do aluno (ou estiver remarcada) e
+// não houver outra marcação da mesma aula. Devolve o que essa aula sobreporia; null = nada volta, ou volta num horário livre.
+export function conflitoAoDesfazer(d: DadosAgenda, marca: Desmarcacao): ConflitoHorario | null {
+  const { alunoId, em, id } = marca
+  if (d.desmarcacoes.some((x) => x.alunoId === alunoId && x.em === em && x.id !== id)) return null
+  const remarcada = d.remarcacoes.find((r) => r.alunoId === alunoId && r.deEm === em)
+  if (!remarcada && !d.fixos.get(alunoId)?.some((f) => mesmoHorario(f, horarioDe(em)))) return null
+  const t = remarcada?.paraEm ?? em
+  const reposicoes = d.reposicoes.filter((r) => r.id !== id)
+  const aulas = compromissosNoPeriodo({ ...d, reposicoes }, t - DIA, t + DIA)
+    .filter((c) => c.tipo === 'aula' && c.alunoId === alunoId && !c.riscada)
+    .map((c) => ({ inicio: c.inicio, remarcada: c.remarcada, reposicao: c.reposicao }))
+  aulas.push(...reposicoes.filter((r) => r.alunoId === alunoId).map((r) => ({ inicio: r.em, remarcada: false, reposicao: true })))
+  return conflitoNoHorario(t, { aulas, ags: d.avaliacoes.filter((v) => v.alunoId === alunoId) }, d.duracaoMin)
 }
 
 // Alunos ativos com horários salvos que não aparecem na agenda: plano sem aulas presenciais ou pacote fechado em `agora`.

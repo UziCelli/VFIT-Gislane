@@ -3985,6 +3985,28 @@ describe('agenda', () => {
         expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
         expect(await quantas('desmarcacoes')).toBe(1);
       });
+      it('reposição única (inclusive do app antigo, sem trava): desfaz só a marcação mostrada', async () => {
+        await semearD(ids[0]);
+        await semearR(ids[0]);
+        const desfazer = (repoEm: number | null, banco = db('coach')) =>
+          desfazerRepetida(banco, { id: ids[0], alunoId: 'ana', origemEm: DE, outros: [ids[0]], repoEm });
+        await expect(desfazer(PARA + DIA)).rejects.toThrow('mudou'); // outro aparelho trocou o horário
+        await expect(desfazer(null)).rejects.toThrow('mudou'); // sem reposição não é por aqui
+        await expect(desfazer(PARA, db('ana'))).rejects.toThrow();
+        await deleteDoc(refR('coach', ids[0])); // outro aparelho cancelou a reposição
+        await expect(desfazer(PARA)).rejects.toThrow('mudou');
+        await semearR(ids[0]);
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([1, 1]);
+        await desfazer(PARA);
+        expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([0, 0]);
+        await expect(desfazer(PARA)).rejects.toThrow('mudou');
+      });
+      it('reposição única com trava: desfeita, a mesma aula pode ser reposta de novo', async () => {
+        await pedir(PARA, [ids[0]]);
+        await desfazerRepetida(db('coach'), { id: ids[0], alunoId: 'ana', origemEm: DE, outros: [ids[0]], repoEm: PARA });
+        expect(await pedir(PARA + DIA, [ids[1]])).toEqual({ id: ids[1], ja: false });
+        expect(await quantas('reposicoes')).toBe(1);
+      });
       it('crédito: aluno marca, repete sem erro e não troca o horário', async () => {
         await semearD(ids[0]);
         const marcar = (novoEm: number) => reporCredito(db('ana'), { alunoId: 'ana', desmarcacaoId: ids[0], origemEm: DE, novoEm });

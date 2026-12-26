@@ -2,7 +2,7 @@ import { collection, query, where } from 'firebase/firestore'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Usuario } from '../../../lib/acesso'
 import { apagarAgendamentoAvaliacao, apagarDesmarcacao, cancelarReposicao, cancelarRemarcacao, criarDesmarcacao, criarRemarcacaoCoach, desfazerMarcacaoRepetida, reporAula, salvarHorariosLivres, trocarTipoDesmarcacao } from '../../../lib/acoes'
-import { aulasParaRepor, podeRepor, compromissosNoPeriodo, SEMANAS_PARA_REPOR, foraDaAgenda, gradeDoMes, origem as origemDaAula, porDia, type Compromisso, type DadosAgenda } from '../../../lib/agendaCoach'
+import { aulasParaRepor, conflitoAoDesfazer, podeRepor, compromissosNoPeriodo, SEMANAS_PARA_REPOR, foraDaAgenda, gradeDoMes, origem as origemDaAula, porDia, type Compromisso, type DadosAgenda } from '../../../lib/agendaCoach'
 import { anoMesSP, DIAS_LONGOS, DURACAO_MAX, DURACAO_MIN, DURACAO_PADRAO, horarioDe, instanteNaSemana, LIVRES_MAX, lerPacote, mesmoHorario, nLivreCoach, nomeMes, rotuloAula, segundaSP, semanaDe, sobrepoe, type Horario } from '../../../lib/aulas'
 import { db } from '../../../lib/firebase'
 import { avaliacoesPendentes } from '../../../lib/avaliacao'
@@ -65,8 +65,8 @@ export default function Agenda() {
   const [rData, setRData] = useState('')
   const [rHora, setRHora] = useState('')
   const [rSalvando, setRSalvando] = useState(false)
-  // Conciliação de crédito repetido: a aula (pela origem gravada) e a marcação esperando confirmação.
-  const [conciliar, setConciliar] = useState<{ alunoId: string; em: number } | null>(null)
+  // Conciliação: a aula (pela origem gravada) e a marcação esperando confirmação. `id` = a marcação da reposição aberta.
+  const [conciliar, setConciliar] = useState<{ alunoId: string; em: number; id?: string } | null>(null)
   const [cConfirma, setCConfirma] = useState('')
   const [cErro, setCErro] = useState('')
   const [cEnviando, setCEnviando] = useState(false)
@@ -162,6 +162,8 @@ export default function Agenda() {
     return conflitosDaMudanca(sim(todos), sim([...todos.filter((x) => x.id !== ignorarId), nova]), rp, avaliacoes.dados.filter((v) => v.alunoId === alunoId), agora, duracaoAula)[0]
   }
 
+  const abrirConciliar = (alunoId: string, em: number, id?: string) => { setCConfirma(''); setCErro(''); setCEnviando(false); setConciliar({ alunoId, em, id }) }
+
   // Marcar (Desmarcou/Cancelada/Faltou) ou desfazer a marca da aula `a`. Mantém as checagens de conflito de antes.
   const marcar = (a: Compromisso, tipo: TipoDesmarcacao | null) => {
     setErro('')
@@ -216,7 +218,7 @@ export default function Agenda() {
       {repetidas.map((x) => (
         <Cartao key={x.chave} className="mb-2 space-y-2 !p-3 text-sm text-amber-300">
           <p>{x.nome}: {textoCreditoRepetido(diaHora(x.em), true)}</p>
-          <Botao className="min-h-11" disabled={!pronto} onClick={() => { setCConfirma(''); setCErro(''); setConciliar({ alunoId: x.alunoId, em: x.em }) }}>Conciliar</Botao>
+          <Botao className="min-h-11" disabled={!pronto} onClick={() => abrirConciliar(x.alunoId, x.em)}>Conciliar</Botao>
         </Cartao>
       ))}
       {avisos.map((a) => (
@@ -324,9 +326,16 @@ export default function Agenda() {
     // B3: avaliação ou reposição.
     if (!ehAula) {
       const quem = x.tipo === 'avaliacao' ? 'avaliação' : 'reposição'
+      const marcaDela = desm.dados.find((d) => d.id === x.reposicaoId && d.alunoId === x.alunoId && d.tipo === 'repoe')
       return (
         <Folha titulo={titulo} onFechar={fechar}>
           {aviso}
+          {marcaDela && (
+            <>
+              <p className="text-sm text-slate-300">Reposição da aula de {diaHora(marcaDela.em)}.</p>
+              <Botao className="min-h-11 w-full" disabled={!pronto} onClick={() => { fechar(); abrirConciliar(x.alunoId, marcaDela.em, marcaDela.id) }}>Desfazer desmarcação e reposição</Botao>
+            </>
+          )}
           <Botao tipo="alerta" className="min-h-11 w-full" onClick={() => apagar(`Apagar ${quem} de ${nome}, ${diaHora(x.inicio)}?`, () => (x.tipo === 'avaliacao' ? apagarAgendamentoAvaliacao(x.avaliacaoId!) : cancelarReposicao(x.reposicaoId!)))}>Apagar {quem}</Botao>
           <Botao className="min-h-11 w-full" onClick={fechar}>Fechar</Botao>
         </Folha>
@@ -360,7 +369,7 @@ export default function Agenda() {
   }
 
   // Lista as marcações gravadas da aula (não depende do horário fixo de hoje) e desfaz uma por vez, com confirmação.
-  function folhaConciliar({ alunoId, em }: { alunoId: string; em: number }) {
+  function folhaConciliar({ alunoId, em, id: daReposicao }: { alunoId: string; em: number; id?: string }) {
     const marcas = desm.dados.filter((d) => d.alunoId === alunoId && d.em === em && d.tipo === 'repoe').sort((a, b) => a.id.localeCompare(b.id))
     const fechar = () => setConciliar(null)
     const desfazer = (id: string, repoEm: number | null) => {
@@ -378,19 +387,23 @@ export default function Agenda() {
       <Folha titulo={`${primeiro(nomeDe(alunoId))}: aula de ${diaHora(em)}`} onFechar={fechar}>
         {cErro && <Aviso>{cErro}</Aviso>}
         {semInternet && <Aviso>Sem internet. Conciliar precisa de conexão.</Aviso>}
-        <p className="text-sm text-slate-300">{marcas.length > 1 ? 'Esta aula tem mais de uma marcação. Desfaça a que não vale.' : 'Conciliado: sobrou uma marcação.'}</p>
+        <p className="text-sm text-slate-300">{marcas.length > 1 ? 'Esta aula tem mais de uma marcação. Desfaça a que não vale.' : marcas.length === 0 ? 'Desfeito: esta aula não tem mais marcação.' : daReposicao ? 'Desfazer apaga a desmarcação e a reposição desta aula.' : 'Conciliado: sobrou uma marcação.'}</p>
         {(ativos.find((p) => p.id === alunoId)?.pacoteDesde?.toMillis() ?? 0) > em && (
           <Aviso>O pacote recomeçou depois desta aula. A contagem de aulas feitas não é recalculada: confira o pacote deste aluno.</Aviso>
         )}
         {marcas.map((m, i) => {
           const r = repos.dados.find((x) => x.id === m.id)
+          // Marcação única só tem ação quando veio da folha da própria reposição.
+          const podeDesfazer = marcas.length > 1 || (m.id === daReposicao && !!r)
+          const cf = podeDesfazer ? conflitoAoDesfazer(dados, m) : null
           return (
             <div key={m.id} className="space-y-2 rounded-xl bg-white/5 p-3 text-sm">
               <p>Marcação {i + 1}{m.criadaEm ? `, feita em ${diaHora(m.criadaEm)}` : ''}: {r ? `reposição em ${diaHora(r.em)}` : 'sem reposição'}</p>
-              {marcas.length > 1 && (cConfirma === m.id ? (
-                <Botao tipo="alerta" className="min-h-11 w-full" disabled={semInternet} carregando={cEnviando} onClick={() => desfazer(m.id, r?.em ?? null)}>{r ? 'Confirmar: apaga a marcação e a reposição' : 'Confirmar: apaga a marcação'}</Botao>
+              {cf && <Aviso>A aula de origem voltaria para um horário ocupado. {textoConflito(cf)}</Aviso>}
+              {podeDesfazer && (cConfirma === m.id ? (
+                <Botao tipo="alerta" className="min-h-11 w-full" disabled={semInternet || !pronto || !!cf} carregando={cEnviando} onClick={() => desfazer(m.id, r?.em ?? null)}>{r ? 'Confirmar: apaga a marcação e a reposição' : 'Confirmar: apaga a marcação'}</Botao>
               ) : (
-                <Botao className="min-h-11 w-full" disabled={semInternet || cEnviando} onClick={() => setCConfirma(m.id)}>Desfazer esta</Botao>
+                <Botao className="min-h-11 w-full" disabled={semInternet || cEnviando || !pronto || !!cf} onClick={() => setCConfirma(m.id)}>Desfazer esta</Botao>
               ))}
             </div>
           )

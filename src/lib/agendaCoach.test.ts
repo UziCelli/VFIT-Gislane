@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { podeRepor, SEMANAS_PARA_REPOR, type Compromisso, aulasParaRepor, compromissosNoPeriodo, foraDaAgenda, gradeDoMes, lerAtualizadoEm, origem, outroMes, porDia, type DadosAgenda } from './agendaCoach'
+import { conflitoAoDesfazer, podeRepor, SEMANAS_PARA_REPOR, type Compromisso, aulasParaRepor, compromissosNoPeriodo, foraDaAgenda, gradeDoMes, lerAtualizadoEm, origem, outroMes, porDia, type DadosAgenda } from './agendaCoach'
 import type { Horario, Remarcacao } from './aulas'
-import type { PlanoComId } from './planos'
+import { aulasDoAluno, type PlanoComId } from './planos'
+import type { Desmarcacao } from './reposicoes'
 
 const H = 3600_000
 const DIA = 24 * H
@@ -171,5 +172,42 @@ describe('podeRepor (chip "Repor?")', () => {
     expect(podeRepor(aula({ riscada: true }), agora)).toBe(false)
     expect(podeRepor(aula({ falta: true, desm: { id: 'x', alunoId: 'ana', em: agora, tipo: 'falta' } }), agora)).toBe(false)
     expect(podeRepor(aula({ tipo: 'avaliacao' }), agora)).toBe(false)
+  })
+})
+
+// #498: desfazer a marcação de uma reposição "órfã" (o horário fixo mudou depois). 2026-12-21 é segunda. Dados fictícios.
+describe('conflitoAoDesfazer', () => {
+  const origem = sp('2026-12-21 08:00')
+  const marca: Desmarcacao = { id: 'ana_2026-12_1', alunoId: 'ana', em: origem, tipo: 'repoe' }
+  const repo = { id: marca.id, alunoId: 'ana', em: sp('2026-12-22 08:00') }
+  const com = (hora: string, extra: Partial<DadosAgenda> = {}) =>
+    dados({ fixos: new Map([['ana', [{ dia: 1, hora }]]]), desmarcacoes: [marca], reposicoes: [repo], ...extra })
+  const av = (hora: string) => [{ id: 'v', alunoId: 'ana', em: sp(`2026-12-21 ${hora}`) }] as DadosAgenda['avaliacoes']
+
+  it('fixo mudou para 09h: nada volta às 08h, sem conflito', () => expect(conflitoAoDesfazer(com('09:00'), marca)).toBeNull())
+  it('origem coberta pelo fixo 08h30: não é conflito, a aula das 08h não volta', () => expect(conflitoAoDesfazer(com('08:30'), marca)).toBeNull())
+  it('origem continua no fixo e o horário está livre: pode', () => expect(conflitoAoDesfazer(com('08:00'), marca)).toBeNull())
+  it('origem continua no fixo com avaliação em cima: não recria a sobreposição', () =>
+    expect(conflitoAoDesfazer(com('08:00', { avaliacoes: av('08:30') }), marca)).toEqual({ tipo: 'avaliacao', em: sp('2026-12-21 08:30') }))
+  it('origem continua no fixo com outra reposição em cima: bloqueia', () =>
+    expect(conflitoAoDesfazer(com('08:00', { reposicoes: [repo, { id: 'x', alunoId: 'ana', em: sp('2026-12-21 08:30') }] }), marca)?.tipo).toBe('reposicao'))
+  it('a própria reposição, que sai junto, não conta', () =>
+    expect(conflitoAoDesfazer(com('08:00', { reposicoes: [{ ...repo, em: sp('2026-12-21 08:30') }] }), marca)).toBeNull())
+  it('outra marcação da mesma aula continua: nada volta', () =>
+    expect(conflitoAoDesfazer(com('08:00', { avaliacoes: av('08:30'), desmarcacoes: [marca, { ...marca, id: 'ana_2026-12_2' }] }), marca)).toBeNull())
+  it('aula remarcada: volta no destino, e é lá que confere', () => {
+    const remarcacoes = [{ id: 'r', alunoId: 'ana', deEm: origem, paraEm: sp('2026-12-23 10:00'), semana: '2026-12-21' }] as Remarcacao[]
+    const avaliacoes = [{ id: 'v', alunoId: 'ana', em: sp('2026-12-23 10:00') }] as DadosAgenda['avaliacoes']
+    expect(conflitoAoDesfazer(com('09:00', { remarcacoes, avaliacoes }), marca)?.tipo).toBe('avaliacao')
+  })
+  it('pacote: 7 originais + 1 reposição = 8; órfã soma 9 e desfazer volta a 8, sem mexer em pacoteFeitas', () => {
+    const plano = { tipo: 'pacote', aulasPacote: 8 } as const
+    const base = { desde: sp('2026-12-14 00:00'), feitas: 0 }
+    const total = (hora: string, d: Desmarcacao[], r: typeof repo[]) =>
+      aulasDoAluno(plano, [{ dia: 1, hora }], [], base, sp('2026-12-14 00:00'), 12, d, r).doPlano.length
+    expect(total('08:00', [marca], [repo])).toBe(8)
+    expect(total('09:00', [marca], [repo])).toBe(9)
+    expect(total('09:00', [], [])).toBe(8)
+    expect(base.feitas).toBe(0)
   })
 })

@@ -287,7 +287,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 
 ### `.github/workflows/` — CI/CD
 - `ci.yml` — só PR pronto: job `verificar` (gitleaks, typecheck, testes, build, regras, MCP) e, se passar, e2e em 2 partes paralelas; num envio novo, o e2e só repete o que pode ter mudado (só documentação: passa sem testes)
-- `push.yml` — publica o Worker `push/` na Cloudflare (push em `push/**` ou manual) e mostra a URL
+- `push.yml` — publica o Worker `push/` na Cloudflare (depois de `Segredos no código`, se `push/` mudou, ou manual; mesmo portão do `deploy.yml`) e mostra a URL
 - `conector.yml` — publica o Worker `conector/` (mudança em `conector/**`, `push/src/**` ou `src/**`) e confere `/mcp` sem token = 401
 - `deploy.yml` — build e deploy Firebase Hosting; job `deploy` (VFIT) e job `gislane` (separado, com trava no `dist/`, `--project gislane`)
 - `android.yml`, `apk.yml` — gera APK (TWA); `apk.yml` tem input `marca` (Gislane: reserva, release `apk-gislane`; no Android ela instala pelo Chrome, `marca.json` → `apk: ""`)

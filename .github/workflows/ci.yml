@@ -154,6 +154,10 @@ jobs:
             saida arquivos '[1]' "só os testes alterados $desde: $lista"
           fi
           tudo "o código do PR mudou $desde"
+      # Segundos, sem rede e sem publicar nada.
+      - name: Testes dos scripts de publicação
+        if: steps.mudou.outputs.codigo == 'true'
+        run: bash .github/scripts/portao-publicacao.test.sh && bash .github/scripts/push-publicacao.test.sh
       - uses: actions/setup-java@v4
         if: steps.mudou.outputs.codigo == 'true'
         with:

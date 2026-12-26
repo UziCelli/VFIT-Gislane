@@ -31,10 +31,20 @@ que o CI da PR que o gerou terminou verde. Commit ultrapassado sai sem publicar 
 sem erro (a main mais nova publica). Teste pendente ou vermelho, ou commit sem PR,
 para com erro: com o CI verde, rode `Publicar` à mão. Um e2e com o nome cru da matriz
 (rodada cancelada antes de abrir as partes) não conta quando uma rodada mais nova
-abriu as partes (17/12/2026, PR #475). Teste do portão, à mão:
+abriu as partes (17/12/2026, PR #475). O teste do portão roda no CI; à mão:
 `bash .github/scripts/portao-publicacao.test.sh`. Como o job de `Publicar` pode
 terminar verde sem publicar (commit ultrapassado), o conector confere o passo que
 publica ("Publicar no Firebase"), não só o job.
+
+`Publicar push (Cloudflare)` também espera `Segredos no código` e usa o mesmo portão, na
+rodada automática e na manual. O job `preparar` compara `push/` com o commit que está no
+ar ([script](../.github/scripts/push-decidir.sh)): igual = termina sem instalar nada;
+mudou = testa e monta o pacote daquele commit. O job `deploy` confere o pacote (commit e
+hash), passa de novo no portão e publica só ele. Sem certeza do que está no ar (última
+publicação não terminou bem, sem referência, erro na API), para com erro e as próximas
+rodadas também param, até alguém conferir o Worker e rodar à mão com "Publicar sem
+comparar" marcado; o portão continua valendo. Mudar só o workflow ou a versão do wrangler
+não publica. Teste, no CI ou à mão: `bash .github/scripts/push-publicacao.test.sh`.
 
 No app, o conector é disparado por `workflow_run` depois de `Publicar`
 terminar na main do próprio repositório (com sucesso ou com falha de outro

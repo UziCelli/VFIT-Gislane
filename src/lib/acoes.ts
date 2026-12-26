@@ -232,13 +232,6 @@ export async function criarDesmarcacao(alunoId: string, n: number, em: number, t
   await setDoc(doc(db, 'desmarcacoes', idDesmarcacao(alunoId, mesDe(em), n)), { alunoId, em: Timestamp.fromMillis(em), tipo, criadaEm: serverTimestamp() })
   if (!porCoach) avisarCoach('desmarcou')
 }
-// Aluno (a mais de 24 h, sem reposição ligada) ou coach: desfaz a desmarcação. O coach pode levar a reposição junto (`reposicaoId`).
-export function apagarDesmarcacao(id: string, reposicaoId?: string) {
-  const lote = writeBatch(db)
-  if (reposicaoId) lote.delete(doc(db, 'reposicoes', reposicaoId))
-  lote.delete(doc(db, 'desmarcacoes', id))
-  return lote.commit()
-}
 // Coach: troca o tipo de uma marcação. As faixas de n mudam (repoe 1..49, cancelada/falta 50..99), então apaga a antiga e grava a nova
 // no mesmo lote; se havia reposição ligada, ela sai junto (só `repoe` dá direito).
 export function trocarTipoDesmarcacao(antiga: Desmarcacao, tipo: TipoDesmarcacao, n: number, reposicaoId?: string) {

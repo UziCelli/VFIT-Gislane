@@ -4001,6 +4001,19 @@ describe('agenda', () => {
         expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([0, 0]);
         await expect(desfazer(PARA)).rejects.toThrow('mudou');
       });
+      it('linha riscada (sem reposição): confirma tipo e ausência de destino, sem apagar o que mudou', async () => {
+        await semearD(ids[0]);
+        const desfazer = (tipo: 'repoe' | 'cancelada' | 'falta') =>
+          desfazerRepetida(db('coach'), { id: ids[0], alunoId: 'ana', origemEm: DE, tipo, outros: [ids[0]], repoEm: null });
+        await semearR(ids[0]); // outro aparelho marcou a reposição
+        await expect(desfazer('repoe')).rejects.toThrow('mudou');
+        await deleteDoc(refR('coach', ids[0]));
+        await updateDoc(refD('coach', ids[0]), { tipo: 'cancelada' }); // outro aparelho trocou o tipo
+        await expect(desfazer('repoe')).rejects.toThrow('mudou');
+        expect(await quantas('desmarcacoes')).toBe(1);
+        await desfazer('cancelada');
+        expect(await quantas('desmarcacoes')).toBe(0);
+      });
       it('reposição única com trava: desfeita, a mesma aula pode ser reposta de novo', async () => {
         await pedir(PARA, [ids[0]]);
         await desfazerRepetida(db('coach'), { id: ids[0], alunoId: 'ana', origemEm: DE, outros: [ids[0]], repoEm: PARA });

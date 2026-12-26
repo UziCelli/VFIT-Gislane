@@ -200,6 +200,21 @@ describe('conflitoAoDesfazer', () => {
     const avaliacoes = [{ id: 'v', alunoId: 'ana', em: sp('2026-12-23 10:00') }] as DadosAgenda['avaliacoes']
     expect(conflitoAoDesfazer(com('09:00', { remarcacoes, avaliacoes }), marca)?.tipo).toBe('avaliacao')
   })
+  // Só há conflito se a aula de origem realmente volta a aparecer na agenda.
+  it('plano sem aulas presenciais: nada volta, sem conflito', () =>
+    expect(conflitoAoDesfazer(com('08:00', { avaliacoes: av('08:30'), planos: [{ ...mensal, tipo: 'online' } as PlanoComId] }), marca)).toBeNull())
+  it('origem anterior à troca dos horários fixos (outro dia mudou): a aula não volta, sem conflito', () =>
+    expect(conflitoAoDesfazer(com('08:00', { avaliacoes: av('08:30'), atualizados: new Map([['ana', sp('2026-12-21 12:00')]]) }), marca)).toBeNull())
+  it('pacote já completo antes da origem: a aula não volta, sem conflito', () => {
+    const d = com('08:00', {
+      avaliacoes: av('08:30'),
+      planos: [{ ...mensal, tipo: 'pacote', aulasPacote: 1 } as PlanoComId],
+      alunos: [{ id: 'ana', status: 'ativo', planoId: 'm', pacoteDesde: { toMillis: () => sp('2026-12-14 00:00') } }],
+    })
+    expect(conflitoAoDesfazer(d, marca)).toBeNull()
+  })
+  it('falta: a aula nunca saiu da agenda, desfazer não recria nada', () =>
+    expect(conflitoAoDesfazer(com('08:00', { avaliacoes: av('08:30'), desmarcacoes: [{ ...marca, tipo: 'falta' }], reposicoes: [] }), { ...marca, tipo: 'falta' })).toBeNull())
   it('pacote: 7 originais + 1 reposição = 8; órfã soma 9 e desfazer volta a 8, sem mexer em pacoteFeitas', () => {
     const plano = { tipo: 'pacote', aulasPacote: 8 } as const
     const base = { desde: sp('2026-12-14 00:00'), feitas: 0 }

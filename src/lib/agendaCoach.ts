@@ -131,20 +131,22 @@ export function porDia(l: Compromisso[]): Map<number, Compromisso[]> {
   return m
 }
 
-// Desfazer `marca` (e a reposição dela) só devolve uma aula se a origem ainda for horário fixo do aluno (ou estiver remarcada) e
-// não houver outra marcação da mesma aula. Devolve o que essa aula sobreporia; null = nada volta, ou volta num horário livre.
+// Desfazer `marca` (e a reposição dela) pode devolver a aula de origem à agenda. Só há conflito se ela realmente volta (plano, pacote,
+// horários fixos, troca deles e outras marcações contam: é a própria agenda sem a marca) e cai em cima de algo do mesmo aluno.
+// `falta` nunca tirou a aula. null = nada volta, ou volta num horário livre.
 export function conflitoAoDesfazer(d: DadosAgenda, marca: Desmarcacao): ConflitoHorario | null {
-  const { alunoId, em, id } = marca
-  if (d.desmarcacoes.some((x) => x.alunoId === alunoId && x.em === em && x.id !== id)) return null
-  const remarcada = d.remarcacoes.find((r) => r.alunoId === alunoId && r.deEm === em)
-  if (!remarcada && !d.fixos.get(alunoId)?.some((f) => mesmoHorario(f, horarioDe(em)))) return null
-  const t = remarcada?.paraEm ?? em
+  const { alunoId, em, id, tipo } = marca
+  if (tipo === 'falta') return null
   const reposicoes = d.reposicoes.filter((r) => r.id !== id)
-  const aulas = compromissosNoPeriodo({ ...d, reposicoes }, t - DIA, t + DIA)
+  const t = d.remarcacoes.find((r) => r.alunoId === alunoId && r.deEm === em)?.paraEm ?? em
+  const depois = compromissosNoPeriodo({ ...d, reposicoes, desmarcacoes: d.desmarcacoes.filter((x) => x.id !== id) }, t - DIA, t + DIA)
     .filter((c) => c.tipo === 'aula' && c.alunoId === alunoId && !c.riscada)
-    .map((c) => ({ inicio: c.inicio, remarcada: c.remarcada, reposicao: c.reposicao }))
+  const volta = depois.find((c) => !c.reposicao && !c.falta && origem(c) === em)
+  if (!volta) return null
+  const aulas = depois.filter((c) => c !== volta).map((c) => ({ inicio: c.inicio, remarcada: c.remarcada, reposicao: c.reposicao }))
+  // Reposição fora do plano (sem aulas presenciais, pacote fechado) também ocupa o horário.
   aulas.push(...reposicoes.filter((r) => r.alunoId === alunoId).map((r) => ({ inicio: r.em, remarcada: false, reposicao: true })))
-  return conflitoNoHorario(t, { aulas, ags: d.avaliacoes.filter((v) => v.alunoId === alunoId) }, d.duracaoMin)
+  return conflitoNoHorario(volta.inicio, { aulas, ags: d.avaliacoes.filter((v) => v.alunoId === alunoId) }, d.duracaoMin)
 }
 
 // Alunos ativos com horários salvos que não aparecem na agenda: plano sem aulas presenciais ou pacote fechado em `agora`.

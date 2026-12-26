@@ -207,3 +207,44 @@ test('coach: folha da reposição mostra a origem e desfaz desmarcação + repos
   expect(await resta()).toBe(0)
   await ctx.close()
 })
+
+// O Desfazer da linha riscada usa o mesmo caminho: confirmação, só com o servidor.
+// Plano sem aulas presenciais e origem anterior à troca dos fixos: nada volta à agenda, então avaliação em cima não bloqueia.
+for (const caso of [
+  { nome: 'Edu', planoId: 'online', fixosDesde: -100 },
+  { nome: 'Fabi', planoId: 'p1', fixosDesde: 0 },
+]) {
+  test(`coach: Desfazer da linha riscada (${caso.nome}) confirma no servidor e não bloqueia à toa`, async ({ browser }) => {
+    await gravarDoc('planos/online', { nome: 'Online', valor: 1, tipo: 'online', ativo: true })
+    const uid = await criarAluno(`${caso.nome} Ficticio`, email(caso.nome.toLowerCase()), senha)
+    await atualizarCampos(`usuarios/${uid}`, { planoId: caso.planoId })
+    const origem = dia(0)
+    await gravarDoc(`agenda/${uid}`, { fixos: [{ dia: new Date(`${origem}T12:00:00Z`).getUTCDay(), hora: '05:00' }], atualizadoEm: new Date(Date.now() + caso.fixosDesde * DIA) })
+    const id = `${uid}_${origem.slice(0, 7)}_1`
+    await gravarDoc(`desmarcacoes/${id}`, { alunoId: uid, em: new Date(`${origem}T05:00:00-03:00`), tipo: 'repoe', criadaEm: new Date() })
+    await gravarDoc(`reposicoes/${id}`, { alunoId: uid, em: new Date(`${dia(-1)}T21:00:00-03:00`), criadaEm: new Date() })
+    await gravarDoc(`agendamentosAvaliacao/${id}`, { alunoId: uid, em: new Date(`${origem}T05:30:00-03:00`), criadaEm: new Date() })
+    const resta = async () => [...await listar('desmarcacoes'), ...await listar('reposicoes')].filter((d) => d.name.endsWith(`/${id}`)).length
+
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true })
+    const page = await ctx.newPage()
+    await page.goto('/')
+    await page.getByLabel('E-mail').fill(email('coach'))
+    await page.getByLabel('Senha').fill(senha)
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+    await page.goto('/#/agenda')
+    await page.getByRole('button', { name: new RegExp(`05:00.*${caso.nome}`) }).click()
+    const folha = page.getByRole('dialog')
+    await folha.getByRole('button', { name: 'Desfazer', exact: true }).click()
+    await folha.getByRole('button', { name: 'Desfazer esta' }).click()
+    expect(await resta()).toBe(2)
+    await ctx.setOffline(true)
+    await expect(folha.getByRole('button', { name: /^Confirmar/ })).toBeDisabled()
+    await ctx.setOffline(false)
+    await folha.getByRole('button', { name: /^Confirmar/ }).click()
+    await expect(folha.getByText('Desfeito: esta aula não tem mais marcação.')).toBeVisible()
+    expect(await resta()).toBe(0)
+    expect((await listar('agendamentosAvaliacao')).filter((d) => d.name.endsWith(`/${id}`))).toHaveLength(1)
+    await ctx.close()
+  })
+}

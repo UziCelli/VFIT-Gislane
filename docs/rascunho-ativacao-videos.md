@@ -10,7 +10,7 @@
 | Regras | `tests/regras-prazos.ts` | Trechos aplicados só nos testes; `firestore.rules` não mudou |
 | Nota do app | abaixo, em rascunho | Não está em `atualizacoes.ts` |
 
-`tests/workerd/modo-desligado.test.ts` falha se uma dessas partes for ligada. A entrega de ativação muda esse teste de propósito.
+`tests/workerd/modo-desligado.test.ts` falha se uma dessas partes for ligada. A entrega de ativação muda esse teste de propósito. Prova de que nada muda desligado: [evidência](evidencia-paridade-prazos.md).
 
 ## O que passa a valer quando ligar
 | Arquivo | Fica até |

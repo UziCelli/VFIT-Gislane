@@ -26,7 +26,7 @@ import SeletorDiaHora from '../../agenda/SeletorDiaHora'
 
 const DIA = 24 * 3600_000
 const GRAVAR = 'Não deu para gravar. Tente de novo.'
-const MUDOU = 'Nada foi alterado: a marcação mudou em outro aparelho. Confira e tente de novo.'
+const MUDOU = 'Não confirmado: a marcação pode ter mudado. Confira a agenda antes de tentar de novo.'
 const primeiro = (n: string) => n.trim().split(/\s+/)[0] || n
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 const fmt = (t: number, o: Intl.DateTimeFormatOptions) => new Date(t).toLocaleDateString('pt-BR', { ...o, timeZone: 'America/Sao_Paulo' })
@@ -73,6 +73,7 @@ export default function Agenda() {
   const [cErro, setCErro] = useState('')
   const [cEnviando, setCEnviando] = useState(false)
   const [rErro, setRErro] = useState('')
+  const [gravando, setGravando] = useState(false) // troca de tipo/apagar reposição esperando o servidor: trava outro toque
   const falha = (e: unknown) => {
     registrarErro('gravacao', `agenda: ${(e as { code?: string })?.code ?? e}`, e)
     setErro((e as Error)?.message === 'mudou' ? MUDOU : GRAVAR)
@@ -117,7 +118,7 @@ export default function Agenda() {
   const repetidas = ativos.flatMap((al) => [...origensEmConflito(desm.dados.filter((x) => x.alunoId === al.id))]
     .map((o) => ({ chave: o, alunoId: al.id, nome: primeiro(al.nome), em: Number(o.slice(al.id.length + 1)) })))
   // Só deixa gravar com tudo carregado.
-  const pronto = !fixos.carregando && !remarcacoes.carregando && !avaliacoes.carregando && !desm.carregando && !repos.carregando && !horarios.carregando && !listaPlanos.carregando
+  const pronto = !fixos.carregando && !remarcacoes.carregando && !avaliacoes.carregando && !desm.carregando && !repos.carregando && !horarios.carregando && !listaPlanos.carregando && !gravando
   const carregando = (fixos.carregando || alunos.carregando) && fixos.dados.size === 0
   const erroLeitura = fixos.erro || alunos.erro || remarcacoes.erro || avaliacoes.erro || desm.erro || repos.erro || horarios.erro || listaPlanos.erro
 
@@ -166,6 +167,11 @@ export default function Agenda() {
 
   const abrirConciliar = (alunoId: string, em: number, id?: string) => { setCConfirma(''); setCErro(''); setCEnviando(false); setConciliar({ alunoId, em, id }) }
 
+  const noServidor = (p: Promise<unknown>) => {
+    setGravando(true)
+    p.catch(falha).finally(() => setGravando(false))
+  }
+
   // Marcar (Desmarcou/Cancelada/Faltou) a aula `a`. Desfazer não passa por aqui: vai pela conciliação (só com o servidor).
   const marcar = (a: Compromisso, tipo: TipoDesmarcacao) => {
     setErro('')
@@ -191,7 +197,7 @@ export default function Agenda() {
     if (tipo === antiga?.tipo) return
     const n = nDoCoach(todos.filter((x) => x.id !== antiga?.id), a.alunoId, mesDe(origem), tipo)
     if (n === null) return setErro('Não há mais número livre para marcar nesta aula este mês.')
-    if (antiga) trocarTipoDesmarcacao(antiga, tipo, n, reposDela?.em ?? null).catch(falha)
+    if (antiga) noServidor(trocarTipoDesmarcacao(antiga, tipo, n, reposDela?.em ?? null))
     else criarDesmarcacao(a.alunoId, n, origem, tipo, true).catch(falha)
   }
 
@@ -307,7 +313,7 @@ export default function Agenda() {
           <p className="text-sm">{passo.texto}</p>
           {passo.online && semInternet && <Aviso>Sem internet. Só dá para fazer isso com conexão.</Aviso>}
           <div className="flex gap-2">
-            <Botao tipo="alerta" className="min-h-11 flex-1" disabled={passo.online && semInternet} onClick={() => { setErro(''); passo.fazer().catch(falha); fechar() }}>Apagar</Botao>
+            <Botao tipo="alerta" className="min-h-11 flex-1" disabled={passo.online && semInternet} onClick={() => { setErro(''); if (passo.online) noServidor(passo.fazer()); else passo.fazer().catch(falha); fechar() }}>Apagar</Botao>
             <Botao className="min-h-11 flex-1" onClick={() => setPasso({ id: 'acoes' })}>Voltar</Botao>
           </div>
         </Folha>
@@ -338,7 +344,7 @@ export default function Agenda() {
               <Botao className="min-h-11 w-full" disabled={!pronto} onClick={() => { fechar(); abrirConciliar(x.alunoId, marcaDela.em, marcaDela.id) }}>Desfazer desmarcação e reposição</Botao>
             </>
           )}
-          <Botao tipo="alerta" className="min-h-11 w-full" onClick={() => apagar(`Apagar ${quem} de ${nome}, ${diaHora(x.inicio)}?`, () => (x.tipo === 'avaliacao' ? apagarAgendamentoAvaliacao(x.avaliacaoId!) : cancelarReposicao({ id: x.reposicaoId!, alunoId: x.alunoId, em: x.inicio, origemEm: marcaDela?.em })), x.tipo !== 'avaliacao')}>Apagar {quem}</Botao>
+          <Botao tipo="alerta" className="min-h-11 w-full" disabled={x.tipo !== 'avaliacao' && gravando} onClick={() => apagar(`Apagar ${quem} de ${nome}, ${diaHora(x.inicio)}?`, () => (x.tipo === 'avaliacao' ? apagarAgendamentoAvaliacao(x.avaliacaoId!) : cancelarReposicao({ id: x.reposicaoId!, alunoId: x.alunoId, em: x.inicio, origemEm: marcaDela?.em })), x.tipo !== 'avaliacao')}>Apagar {quem}</Botao>
           <Botao className="min-h-11 w-full" onClick={fechar}>Fechar</Botao>
         </Folha>
       )

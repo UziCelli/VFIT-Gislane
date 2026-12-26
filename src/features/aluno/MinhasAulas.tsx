@@ -272,12 +272,12 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                   <div className="w-full space-y-2">
                     <p className="text-sm">Cancelar a reposição de {rotuloAvaliacao(x.em)}? O crédito volta para você.</p>
                     <div className="flex gap-2">
-                      <Botao tipo="alerta" disabled={semInternet} onClick={() => { setErro(''); cancelarRepo(x).catch(falha); setCancelandoRepo(null) }}>Cancelar reposição</Botao>
+                      <Botao tipo="alerta" disabled={semInternet || enviando} onClick={() => { executar(cancelarRepo(x)); setCancelandoRepo(null) }}>Cancelar reposição</Botao>
                       <Botao onClick={() => setCancelandoRepo(null)}>Manter</Botao>
                     </div>
                   </div>
                 ) : (
-                  <Botao disabled={semInternet} onClick={() => setCancelandoRepo(x.id)}>Cancelar reposição</Botao>
+                  <Botao disabled={semInternet || enviando} onClick={() => setCancelandoRepo(x.id)}>Cancelar reposição</Botao>
                 )
               )}
             </div>

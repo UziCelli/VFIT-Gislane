@@ -47,30 +47,77 @@ O script constrói o app anterior (`aadd63677`; outro commit: `BASE_ANTIGA`) e o
 | Aluno cancela | reposição remarcada | recusada (antes apagava o horário novo) |
 | Coach apaga | reposição remarcada | recusada |
 | Coach “Desfazer” aula sem reposição | desmarcação refeita igual | recusada |
+| Coach Cancelada → Faltou | número reaproveitado por outra aula cancelada | **aceita**: muda só o `tipo` (ver [Dívida](#dívida-classificação-cancelada--faltou)) |
 
-- Escrita recusada da fila some **sem aviso**. Online, o app antigo mostra só “Não deu para gravar”.
+- Escrita recusada da fila some **sem aviso**.
+- A atualização do service worker do ensaio é intermitente: numa rodada da Gislane o app novo não assumiu em 60 s; a repetição, sem mudança, passou inteira. Online, o app antigo mostra só “Não deu para gravar”.
 - Inferido do código, não ensaiado: no “Repor aula” antigo só o primeiro passo fica na fila; sem conflito, sobraria um crédito sem reposição.
 
 ## Prova de cancelamento
 Apagar uma reposição **ou uma desmarcação** exige `cancelamentosReposicao/{mesmo id}` = `{ alunoId, em, revisao, origemEm, tipo, marca, quando }` gravado na **mesma transação** (`em`/`revisao` = a reposição; `origemEm`/`tipo`/`marca` = a desmarcação; o que não existe vai `null`). `marca` é a `criadaEm` da desmarcação e `revisao` é a `criadaEm` da reposição (remarcar apaga e recria, então muda). Vale a `criadaEm` **que a tela mostrava ao abrir a confirmação** (com nanos), nunca a relida na hora de gravar: cancelada e recriada com os mesmos campos, a confirmação antiga é recusada (aluno: “Essa reposição mudou”; coach: “Alteração não confirmada”). A desmarcação segue a mesma regra, com ou sem reposição. Sem a revisão na tela, o app não apaga; `quando` é a hora da transação, então a prova não vale duas vezes. Delete sozinho é recusado, para aluno e coach. Exceção: coach com `exclusoes/{aluno}` (LGPD). Sem migração. A prova (aluno e horários) fica guardada até a exclusão do aluno. Ela entra na exclusão pelo app e em `tools/limpeza-lgpd.mjs`; o que um app antigo deixar ao excluir um aluno, a limpeza diária apaga.
 
 - **No app antigo param de funcionar:** cancelar/apagar reposição (inclusive “Desfazer” do aviso), **desfazer qualquer desmarcação** e trocar tipo que apague a marca (de/para “Desmarcou”), com ou sem reposição. Marcar e excluir aluno continuam.
-- **Publicar regras e app juntos** (o `deploy.yml` faz no mesmo comando), nas duas marcas. App novo com regra antiga não cancela nem exclui aluno (a coleção nova é negada).
+- **Ordem:** regras primeiro, app em seguida (ver [Publicar](#publicar-regras-primeiro)). App novo com regra antiga não cancela nem exclui aluno (a coleção nova é negada).
 - **Reverter:** um procedimento só, em [Reverter](#reverter).
 - **Aviso de “marcada”:** não apaga nada; “Conferir reposição” abre o estado atual e cancela pelo caminho normal, com confirmação.
 - **Limite:** as regras ligam a prova ao estado atual do servidor; só o app atualizado garante que esse estado é o que a tela mostrou.
-- **Limite:** trocar só o tipo no mesmo número (Cancelada ↔ Faltou) é `update`, sem prova: um pedido antigo na fila ainda muda o tipo. Não apaga nada. O app antigo só faz isso entre Cancelada e Faltou; as regras ainda deixariam o coach trocar também de/para “Desmarcou” por `update`, sem prova, quando não há reposição.
+- **Limite:** Cancelada ↔ Faltou não exige prova (dívida abaixo).
 
-### Aparelho real (Android; ainda não executado)
-Só ambiente de teste: dois builds (`aadd63677` e atual) com `VITE_USE_EMULATOR=1`, emuladores com dados fictícios no computador, `adb reverse` das portas 5173, 8080 e 9099.
-1. Com o antigo no ar, abrir `http://127.0.0.1:5173`, entrar como aluno fictício e instalar na tela inicial.
-2. Parar o repasse da porta 8080, marcar uma reposição e fechar o app.
-3. No computador, repor o mesmo crédito em outro horário.
-4. Trocar para o build novo, abrir o app, esperar 10 s, fechar e abrir de novo.
-5. Religar a porta 8080. Esperado: só o horário do computador; um crédito usado; nenhum duplicado.
-6. Repetir cancelando em vez de marcar. Esperado: o horário novo continua.
+## Dívida: classificação Cancelada ↔ Faltou
+Trocar entre as duas no mesmo número é `update` só do `tipo`, sem prova. Um pedido antigo preso na fila é aceito quando a rede volta, mesmo que o número já seja de outra aula do mesmo mês.
 
-**Não cobre:** celular real/PWA instalado, iOS, app fechado por dias. Não está no CI.
+**Não muda** (ensaio de transição, 8º caso, duas marcas; `reposicoes.test.ts`):
+- crédito e saldo (só “Desmarcou” dá crédito);
+- pacote (as duas contam como aula usada);
+- reposição, trava, prova e os outros campos da marcação;
+- direitos nas regras (só olham `tipo == 'repoe'`).
+
+**Pode mudar** (classificação e agenda):
+- o selo “Cancelada” / “Faltou”, inclusive na aula errada;
+- “Cancelada” tira a aula da lista; “Faltou” a mantém, sem ações, e ocupa o horário;
+- a fila antiga não refaz a conferência de horário: se o horário liberado já foi usado, “Faltou” cria sobreposição (inferido do código, não ensaiado).
+
+Nenhum relatório, aviso push ou conector lê `desmarcacoes`. **Premissa:** o app só grava “Desmarcou” nos números 1–49 (aluno: até 8), então esse pedido não alcança um crédito. As regras deixariam o coach trocar de/para “Desmarcou” por `update` sem prova, quando não há reposição; o app não faz isso.
+
+**Para quitar (PR própria, com aprovação):** exigir prova também no `update` do tipo.
+
+## Publicar: regras primeiro
+**Não executado. Exige aprovação do Victor.** Vale para VFIT (`forca--app`) e Gislane (`gislane`) juntas.
+
+1. CI verde, revisões no commit exato e checklist de aparelho abaixo.
+2. Avisar: entre as regras e o app novo, o app antigo não cancela nem desfaz; marcar continua.
+3. Congelar outros merges e disparos do `deploy.yml` (republicariam as regras antigas).
+4. Do commit aprovado: `npx firebase deploy --only firestore:rules --project forca--app`, depois `--project gislane`. Conferir as regras ativas no Console.
+5. Juntar a PR: o `deploy.yml` publica o app (e as mesmas regras). Conferir os dois jobs: são separados e um pode falhar sozinho.
+6. Atualizar um aparelho de cada marca e conferir um cancelamento com aprovação.
+
+Se o passo 5 falhar, as regras ficam: nada é apagado por engano. Publicar o app de novo, sem voltar as regras. Para reverter, também regras primeiro: [Reverter](#reverter).
+
+## Checklist em aparelho (Android; ainda não executado)
+Só emuladores e dados fictícios, **uma vez para cada marca** (`vfit`, `gislane`).
+
+Preparar:
+- [ ] Build antigo (commit `aadd63677`) e novo: `VITE_USE_EMULATOR=1 npx vite build --mode <marca> --outDir <pasta>`.
+- [ ] `npx firebase emulators:start --only auth,firestore --project demo-forca`, na versão nova (regras novas).
+- [ ] Servir o antigo: `npx vite preview --outDir <pasta> --port 5173 --strictPort`.
+- [ ] `adb reverse` das portas 5173, 8080 e 9099.
+- [ ] Criar coach e alunos fictícios (não há script de carga pronto: escrever antes).
+- [ ] No celular, abrir `http://127.0.0.1:5173`, entrar e instalar na tela inicial.
+
+Cache e reconexão. Para cada linha: desligar o repasse da 8080, agir no app antigo, fechar o app, mudar o servidor pelo computador, trocar para o build novo, abrir, esperar 10 s, fechar, abrir, religar a 8080.
+- [ ] Marcar reposição; no computador, repor o mesmo crédito em outro horário → só o horário do computador.
+- [ ] Cancelar reposição; no computador, remarcá-la → o horário novo continua.
+- [ ] Desfazer marcação sem reposição; no computador, refazê-la igual → continua.
+- [ ] Cancelada → Faltou; no computador, refazer a marcação → só o selo muda.
+- [ ] Depois de cada uma: continua logado, app é o novo, saldo de créditos igual ao do servidor.
+
+No app novo:
+- [ ] Sem internet: cancelar, desfazer e trocar tipo ficam desligados.
+- [ ] Abrir a confirmação, refazer no computador, confirmar → recusa; confirmar de novo → funciona.
+- [ ] Marcar reposição → “Conferir reposição” → cancelar com confirmação.
+- [ ] Cortar a rede logo após confirmar → “Alteração não confirmada”; ao voltar, a tela mostra o servidor.
+
+**Não cobre:** iOS (sem `adb`: precisaria de um projeto Firebase de teste, com aprovação), app fechado por dias. Não está no CI.
 
 ## Transição a desenhar antes de publicar uma garantia integral (autorização própria)
 1. Identificar **todas** as escritas de crédito e reposição (incluindo cliente antigo, coach/aluno, troca de tipo, exclusão e reconciliação) e exigir proteção canônica por origem para ambas, mantendo o n mensal como cota. A linha comentada `//FASE2` em `firestore.rules` é só uma demonstração parcial: protege novas reposições, não a criação duplicada de crédito nem todo o legado. Não descomentar isoladamente.
@@ -88,6 +135,8 @@ Só ambiente de teste: dois builds (`aadd63677` e atual) com `VITE_USE_EMULATOR=
 Procedimento único. **Qualquer passo exige aprovação do Victor.** O `deploy.yml` publica VFIT e Gislane na mesma execução: o procedimento vale para as duas juntas (uma só, apenas por publicação manual aprovada).
 
 Versões: **A** = `aadd63677` (app apaga direto, regras aceitam). **B** = esta entrega (app grava a prova, regras exigem).
+
+Sempre que as regras mudam, elas são publicadas **primeiro**.
 
 **Piso de segurança:** depois de publicar B, não publicar as regras nem o app de A. Só o app de A: cancelar reposição, desfazer qualquer desmarcação e trocar tipo de/para “Desmarcou” param. Regras de A: apagar sem prova volta a valer, e um pedido antigo na fila pode apagar um horário remarcado.
 

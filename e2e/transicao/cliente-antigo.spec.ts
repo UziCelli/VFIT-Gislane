@@ -183,7 +183,7 @@ test('fila offline do app antigo, reenviada depois da atualização', async () =
   const repor = async (alunoId: string, id: string, antes: number) => { await gravarDoc(`reposicoes/${id}`, { alunoId, em: outroHorario(antes), criadaEm: new Date() }) }
   const trava = async (alunoId: string, id: string, antes: number) => { await gravarDoc(`origensReposicao/${alunoId}_${origem(antes).getTime()}`, { alunoId, desmarcacaoId: id }) }
 
-  type Caso = { quem: string; aluno: string; agir: (p: Page) => Promise<void>; outroAparelho: () => Promise<void>; perfil: string; antes?: string[]; bundle?: string }
+  type Caso = { classifica?: string; quem: string; aluno: string; agir: (p: Page) => Promise<void>; outroAparelho: () => Promise<void>; perfil: string; antes?: string[]; bundle?: string }
   const casos: Caso[] = []
   const caso = (c: Omit<Caso, 'perfil'>) => casos.push({ ...c, perfil: mkdtempSync(join(tmpdir(), `transicao-${c.quem}-`)) })
   const marcar = async (p: Page) => { await tocarVaga(p) }
@@ -255,6 +255,19 @@ test('fila offline do app antigo, reenviada depois da atualização', async () =
     },
     outroAparelho: async () => { await apagar(`desmarcacoes/${h1}`); await marcaH() } })
 
+  // 8. Classificação Cancelada → Faltou: o antigo grava só `tipo` (update, sem prova), e as regras aceitam. Em outro aparelho o
+  // número foi reaproveitado por OUTRA aula cancelada. Só a classificação dela pode mudar: crédito, reposição e trava ficam.
+  const m = await aluno('bel', 'Bel Ficticia'); const m1 = await credito(m, 3, 1); await repor(m, m1, -18); await trava(m, m1, 3)
+  const m50 = `${m}_${dia(0).slice(0, 7)}_50`
+  const cancelada = (hora: string) => gravarDoc(`desmarcacoes/${m50}`, { alunoId: m, em: new Date(`${dia(0)}T${hora}:00-03:00`), tipo: 'cancelada', criadaEm: new Date() })
+  await cancelada('19:00')
+  caso({ quem: 'coach', aluno: m, classifica: m50,
+    agir: async (p) => {
+      await p.getByRole('button', { name: /19:00 Bel / }).click()
+      await p.getByRole('dialog').getByRole('button', { name: 'Faltou' }).click()
+    },
+    outroAparelho: async () => { await apagar(`desmarcacoes/${m50}`); await cancelada('18:00') } })
+
   await test.step('antigo: entra, fica sem Firestore, age e fecha o navegador', async () => {
     for (const k of casos) {
       const { ctx, page } = await abrir(k.perfil)
@@ -273,7 +286,13 @@ test('fila offline do app antigo, reenviada depois da atualização', async () =
     }
   })
 
-  for (const k of casos) { await k.outroAparelho(); k.antes = await retrato(k.aluno) }
+  const campos = async (id: string) => (await (await fetch(`${FS}/desmarcacoes/${id}`, { headers: { Authorization: 'Bearer owner' } })).json()).fields as Record<string, unknown>
+  const camposAntes: Record<string, Record<string, unknown>> = {}
+  for (const k of casos) {
+    await k.outroAparelho()
+    k.antes = await retrato(k.aluno)
+    if (k.classifica) camposAntes[k.classifica] = await campos(k.classifica)
+  }
   raiz = process.env.NOVO_DIST!
 
   for (const k of casos) {
@@ -299,8 +318,18 @@ test('fila offline do app antigo, reenviada depois da atualização', async () =
       await page.reload()
       await expect.poll(() => naFila(page), { timeout: 45_000, message: 'fila enviada' }).toBe(0)
       const depois = await retrato(k.aluno)
-      expect(depois).toEqual(k.antes) // recusada: nada apagado, alterado, recriado nem duplicado
-      console.log(`${k.quem}: recusada, ${depois.length} docs intactos`)
+      if (k.classifica) {
+        // Aceita: os mesmos documentos, só a marcação reclassificada foi reescrita, e só o campo `tipo`.
+        const outros = (r: string[]) => r.filter((x) => !x.startsWith(`desmarcacoes/${k.classifica} `))
+        expect(depois.map((x) => x.split(' ')[0])).toEqual(k.antes!.map((x) => x.split(' ')[0]))
+        expect(outros(depois)).toEqual(outros(k.antes!))
+        expect(await campos(k.classifica)).toEqual({ ...camposAntes[k.classifica], tipo: { stringValue: 'falta' } })
+        await expect(page.getByRole('button', { name: /18:00 Bel .*Faltou/ })).toBeVisible()
+        console.log(`${k.quem}: classificação aplicada (cancelada → falta), crédito, reposição e trava intactos`)
+      } else {
+        expect(depois).toEqual(k.antes) // recusada: nada apagado, alterado, recriado nem duplicado
+        console.log(`${k.quem}: recusada, ${depois.length} docs intactos`)
+      }
 
       // A tela converge para o servidor, sem o horário que ficou preso na fila. A recusa não gera aviso na tela.
       await expect(page.getByText(/Não deu|não confirmada/i)).toHaveCount(0)

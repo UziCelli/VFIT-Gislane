@@ -1,4 +1,3 @@
-import type { Timestamp } from 'firebase/firestore'
 import { useEffect, useState } from 'react'
 import { cancelarReposicao, criarDesmarcacao, criarRemarcacao, cancelarRemarcacao, liberarOcupacao, acrescentarOcupacao } from '../../lib/acoes'
 import {
@@ -12,7 +11,7 @@ import { NAO_CONFIRMADO, REPOSICAO_MUDOU } from '../../lib/reporAula'
 import { usePlanoDoAluno } from '../../lib/usePlanos'
 import { useAgendamentosDoAluno, useAulasDoAluno, useHorariosCoach, useLivreDeOutros } from '../../lib/useAgenda'
 import { bateComAvaliacao, mesDe, nomeDoMes, rotuloAvaliacao } from '../../lib/avaliacaoAgenda'
-import { mostraCartaoAulas, aulasQueEntram, conflitosDaMudanca, SEMANAS_SIMULACAO, textoPacoteEstendido, N_REPOE_COACH_MAX, podeCancelarReposicao, podeDesmarcar, primeiroNLivre as primeiroNDesmarcacao, saldoReposicao, textoDesmarcar, textoSaldo, textoUsadasMes, usadasNoMes, type Reposicao } from '../../lib/reposicoes'
+import { mostraCartaoAulas, aulasQueEntram, conflitosDaMudanca, SEMANAS_SIMULACAO, textoPacoteEstendido, N_REPOE_COACH_MAX, podeCancelarReposicao, podeDesmarcar, primeiroNLivre as primeiroNDesmarcacao, saldoReposicao, textoDesmarcar, textoSaldo, textoUsadasMes, usadasNoMes, type Desmarcacao, type Reposicao } from '../../lib/reposicoes'
 import MarcarReposicao from '../agenda/MarcarReposicao'
 import MudarAula, { type OpcaoMudar, type OpcoesMudar } from './MudarAula'
 import { IcSeta } from '../../icones'
@@ -74,6 +73,8 @@ export function CartaoAulas({ uid, plano, base }: { uid: string; plano: PlanoCom
   )
 }
 
+type Mostrada = { repo: Reposicao; marca?: Desmarcacao }
+
 // Minhas aulas: próximas aulas das 2 semanas; "Mudar" (> 24 h) abre a folha com remarcar, desmarcar e cancelar. Tocar no horário já salva, com "Desfazer" por 5 s.
 export default function MinhasAulas({ uid, planoId, base }: { uid: string; planoId?: string; base?: PacoteBase }) {
   const agora = useHoje().getTime()
@@ -84,16 +85,18 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
   const duracao = horarios.dados?.duracaoMin ?? DURACAO_PADRAO
   const semInternet = useSemInternet()
   const [mudando, setMudando] = useState<Aula | null>(null) // aula com a folha "Mudar" aberta
-  // A reposição (com a revisão) como estava ao abrir a confirmação / a folha "Mudar": é ela que se cancela.
-  const [cancelandoRepo, setCancelandoRepo] = useState<Reposicao | null>(null)
-  const [repoMudando, setRepoMudando] = useState<Reposicao | undefined>(undefined)
+  // A reposição e a desmarcação (com as revisões) como estavam ao abrir a confirmação / a folha "Mudar": é isso que se cancela.
+  const [cancelandoRepo, setCancelandoRepo] = useState<Mostrada | null>(null)
+  const [repoMudando, setRepoMudando] = useState<Mostrada | undefined>(undefined)
+  // "Conferir reposição" do aviso: folha com o estado atual; `pedido` = o que estava na tela ao pedir a confirmação.
+  const [conferindo, setConferindo] = useState<{ id: string; pedido?: Mostrada } | null>(null)
   const [marcandoRepo, setMarcandoRepo] = useState(false)
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
-  const [aviso, setAviso] = useState<{ texto: string; desfazer?: () => Promise<unknown> } | null>(null)
+  const [aviso, setAviso] = useState<{ texto: string; desfazer?: () => Promise<unknown>; conferir?: string } | null>(null)
   useEffect(() => {
     if (!aviso) return
-    const id = setTimeout(() => setAviso(null), aviso.desfazer ? 5000 : 3000)
+    const id = setTimeout(() => setAviso(null), aviso.desfazer || aviso.conferir ? 5000 : 3000)
     return () => clearTimeout(id)
   }, [aviso])
 
@@ -114,18 +117,53 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
     setErro((e as { aviso?: string })?.aviso ?? 'Não deu para gravar. Tente de novo.')
     setEnviando(false)
   }
-  // Cancela só a reposição que está na tela, ligada à mesma aula (o servidor confere).
-  // Sem origem conhecida (`origemEm`), o servidor não confirma. O aviso de "marcada" já traz a origem do crédito usado.
-  const cancelarRepo = (r: { id: string; em: number; rev?: Timestamp; origemEm?: number }) => {
-    const m = desm.dados.find((d) => d.id === r.id)
-    return cancelarReposicao({ id: r.id, alunoId: uid, em: r.em, rev: r.rev, origemEm: r.origemEm ?? m?.em, tipo: r.origemEm === undefined ? m?.tipo : 'repoe' }, true)
-      .catch((e) => { throw Object.assign(e, { aviso: (e as Error).message === 'mudou' ? REPOSICAO_MUDOU : NAO_CONFIRMADO }) })
+  const mostrada = (id: string): Mostrada | undefined => {
+    const repo = repos.dados.find((r) => r.id === id)
+    return repo && { repo, marca: desm.dados.find((d) => d.id === id) }
   }
+  // Cancela só o que estava na tela (o servidor confere horário e revisões). Sem a desmarcação, não confirma.
+  const cancelarRepo = ({ repo, marca }: Mostrada) =>
+    cancelarReposicao({ id: repo.id, alunoId: uid, em: repo.em, rev: repo.rev, origemEm: marca?.em, tipo: marca?.tipo, marcaRev: marca?.rev }, true)
+      .catch((e) => { throw Object.assign(e, { aviso: (e as Error).message === 'mudou' ? REPOSICAO_MUDOU : NAO_CONFIRMADO }) })
   // Grava e fecha a folha; em erro ela fica aberta com a mensagem. `av` = aviso de sucesso (com Desfazer, se houver).
   const executar = (p: Promise<unknown>, av?: { texto: string; desfazer?: () => Promise<unknown> }) => {
     setErro('')
     setEnviando(true)
     p.then(() => { setMudando(null); setMarcandoRepo(false); setEnviando(false); if (av) setAviso(av) }).catch(falha)
+  }
+  // Estado atual da reposição do aviso. Cancelar é o caminho normal: confirmação sobre o que está na tela; recusou, confirma de novo.
+  const folhaConferir = ({ id, pedido }: { id: string; pedido?: Mostrada }) => {
+    const atual = mostrada(id)
+    const fechar = () => { setConferindo(null); setErro('') }
+    const confirmar = (p: Mostrada) => {
+      setErro('')
+      setEnviando(true)
+      cancelarRepo(p).then(() => { setEnviando(false); setConferindo(null); setAviso({ texto: 'Reposição cancelada' }) })
+        .catch((e) => { falha(e); setConferindo({ id }) })
+    }
+    return (
+      <Folha titulo="Sua reposição" onFechar={fechar}>
+        {erro && <Aviso>{erro}</Aviso>}
+        {semInternet && <Aviso>{TEXTO_SEM_INTERNET}</Aviso>}
+        {pedido ? (
+          <>
+            <p className="text-sm">Cancelar a reposição de {rotuloAvaliacao(pedido.repo.em)}? O crédito volta para você.</p>
+            <div className="flex gap-2">
+              <Botao tipo="alerta" carregando={enviando} disabled={semInternet || enviando} onClick={() => confirmar(pedido)}>Sim, cancelar</Botao>
+              <Botao disabled={enviando} onClick={() => setConferindo({ id })}>Manter</Botao>
+            </div>
+          </>
+        ) : atual ? (
+          <>
+            <p className="text-sm">Reposição marcada para {rotuloCompleto(atual.repo.em)}.</p>
+            {!podeCancelarReposicao(atual.repo, agora) ? <p className="text-xs text-slate-400">Faltam menos de 24 horas: fale com seu coach.</p>
+              : orfa(id) ? <p className="text-xs text-slate-400">Para cancelar, fale com seu coach.</p>
+                : <Botao disabled={semInternet} onClick={() => { setErro(''); setConferindo({ id, pedido: atual }) }}>Cancelar reposição</Botao>}
+          </>
+        ) : <p className="text-sm">Essa reposição não está na agenda agora. Confira a lista.</p>}
+        <Botao tipo="fantasma" className="w-full" onClick={fechar}>Fechar</Botao>
+      </Folha>
+    )
   }
   const desfazer = () => {
     const f = aviso?.desfazer
@@ -239,7 +277,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
                   {a?.remarcada && a.remarcacaoId && eDoCoach({ id: a.remarcacaoId }) ? (
                     <p className="text-xs text-slate-400">Remarcada pelo coach</p>
                   ) : a && !a.falta && (comAntecedencia(a.inicio, agora) ? (
-                    <Botao disabled={!pronto} onClick={() => { setMudando(a); setRepoMudando(repos.dados.find((r) => r.id === a.reposicaoId)); setErro('') }}>Mudar</Botao>
+                    <Botao disabled={!pronto} onClick={() => { setMudando(a); setRepoMudando(a.reposicaoId ? mostrada(a.reposicaoId) : undefined); setErro('') }}>Mudar</Botao>
                   ) : (
                     <p className="text-xs text-slate-400">menos de 24 h</p>
                   ))}
@@ -281,16 +319,16 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
               <p className="min-w-0 flex-1 text-sm font-semibold">{rotuloAula(x.em)} · {dataCurta(x.em)}</p>
               <span className="rounded-full bg-sky-500/20 px-2 py-1 text-xs font-semibold text-sky-300">Reposição</span>
               {podeCancelarReposicao(x, agora) && (
-                orfa(x.id) ? <p className="w-full text-xs text-slate-400">Para cancelar, fale com seu coach.</p> : cancelandoRepo?.id === x.id ? (
+                orfa(x.id) ? <p className="w-full text-xs text-slate-400">Para cancelar, fale com seu coach.</p> : cancelandoRepo?.repo.id === x.id ? (
                   <div className="w-full space-y-2">
-                    <p className="text-sm">Cancelar a reposição de {rotuloAvaliacao(cancelandoRepo.em)}? O crédito volta para você.</p>
+                    <p className="text-sm">Cancelar a reposição de {rotuloAvaliacao(cancelandoRepo.repo.em)}? O crédito volta para você.</p>
                     <div className="flex gap-2">
                       <Botao tipo="alerta" disabled={semInternet || enviando} onClick={() => { executar(cancelarRepo(cancelandoRepo)); setCancelandoRepo(null) }}>Cancelar reposição</Botao>
                       <Botao onClick={() => setCancelandoRepo(null)}>Manter</Botao>
                     </div>
                   </div>
                 ) : (
-                  <Botao disabled={semInternet || enviando} onClick={() => setCancelandoRepo(x)}>Cancelar reposição</Botao>
+                  <Botao disabled={semInternet || enviando} onClick={() => setCancelandoRepo(mostrada(x.id) ?? null)}>Cancelar reposição</Botao>
                 )
               )}
             </div>
@@ -317,18 +355,18 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
             base={base}
             porCoach={false}
             salvarNoToque
-            onSalvou={(r) => setAviso(r.rev
-              // Sem a revisão confirmada o Desfazer não apagaria: diz onde cancelar.
-              ? { texto: `Reposição marcada para ${rotuloCompleto(r.em)}`, desfazer: () => cancelarRepo(r) }
-              : { texto: `Reposição marcada para ${rotuloCompleto(r.em)}. Para cancelar, use a lista de reposições.` })}
+            // O aviso nunca apaga: nada lido depois de gravar prova que é a mesma reposição. Ele leva a conferir.
+            onSalvou={(r) => setAviso({ texto: `Reposição marcada para ${rotuloCompleto(r.em)}`, conferir: r.id })}
             onFechar={() => setMarcandoRepo(false)}
           />
         </Folha>
       )}
+      {conferindo && folhaConferir(conferindo)}
       {aviso && (
         <div role="status" className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-w-md items-center gap-3 rounded-t-2xl border border-slate-700 bg-slate-800 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <p className="min-w-0 flex-1 text-sm font-semibold">{aviso.texto}</p>
           {aviso.desfazer && <Botao className="min-h-11" onClick={desfazer}>Desfazer</Botao>}
+          {aviso.conferir && <Botao className="min-h-11" onClick={() => { setErro(''); setConferindo({ id: aviso.conferir! }); setAviso(null) }}>Conferir reposição</Botao>}
         </div>
       )}
     </main>

@@ -350,7 +350,7 @@ test('aluno: reposição órfã orienta falar com o coach, sem prometer crédito
   await ctx.close()
 })
 
-test('aluno: Desfazer do aviso devolve o crédito; resposta perdida no cancelar não confirma e reconecta', async ({ browser }) => {
+test('aluno: o aviso leva a conferir a reposição, sem apagar sozinho; resposta perdida no cancelar não confirma e reconecta', async ({ browser }) => {
   const id = await novoAluno('iris', 'Iris Ficticia')
   await gravarDoc(`desmarcacoes/${id}_${dia(3).slice(0, 7)}_1`, { alunoId: id, em: new Date(`${dia(3)}T06:00:00-03:00`), tipo: 'repoe', criadaEm: new Date() })
   const ctx = await browser.newContext(celular)
@@ -366,18 +366,34 @@ test('aluno: Desfazer do aviso devolve o crédito; resposta perdida no cancelar 
     await expect(page.getByText(/Reposição marcada para/)).toBeVisible()
   }
 
+  const folha = page.getByRole('dialog')
+  const conferir = async () => {
+    await expect(page.getByRole('button', { name: 'Desfazer', exact: true })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Conferir reposição' }).click()
+    await folha.getByRole('button', { name: 'Cancelar reposição' }).click()
+    await expect(folha.getByText(/O crédito volta para você/)).toBeVisible()
+  }
+  const confirmar = () => folha.getByRole('button', { name: 'Sim, cancelar' }).click()
+
   await marcar()
-  await page.getByRole('button', { name: 'Desfazer', exact: true }).click()
-  await expect(page.getByText('Desfeito')).toBeVisible()
+  expect(await doAluno('reposicoes', id)).toHaveLength(1)
+  await conferir()
+  await confirmar()
+  await expect(folha).toHaveCount(0)
   expect(await doAluno('reposicoes', id)).toHaveLength(0)
   expect(await doAluno('desmarcacoes', id)).toHaveLength(1)
 
-  // Resposta perdida: o servidor apaga, a tela não afirma nem sucesso nem que nada mudou.
+  // Resposta perdida ao MARCAR: confirmada pelo estado no servidor, o aviso só oferece conferir (nunca apagar direto).
+  const marcando = await perderResposta(page)
   await marcar()
+  expect(marcando.commits).toBeGreaterThan(0)
+  await page.unroute('**/*:commit*')
+  await conferir()
+
+  // Resposta perdida ao CANCELAR: o servidor apaga, a tela não afirma nem sucesso nem que nada mudou.
   const rede = await perderResposta(page)
-  await page.getByRole('button', { name: 'Desfazer', exact: true }).click()
-  await expect(page.getByText('Alteração não confirmada. Atualize a agenda.')).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByText('Desfeito')).toHaveCount(0)
+  await confirmar()
+  await expect(folha.getByText('Alteração não confirmada. Atualize a agenda.')).toBeVisible({ timeout: 30_000 })
   expect(rede.commits).toBeGreaterThan(0)
   await page.unroute('**/*:commit*')
 
@@ -423,6 +439,18 @@ const recriar = async (id: string) => {
   await gravarDoc(`reposicoes/${id}`, { alunoId: d.fields.alunoId.stringValue, em: new Date(d.fields.em.timestampValue), criadaEm: new Date() })
   return (await revisao(id))!
 }
+const marcaRev = async (id: string) => ((await lerDoc(`desmarcacoes/${id}`)) as { fields: { criadaEm: { timestampValue: string } } } | null)?.fields.criadaEm.timestampValue
+const recriarMarca = async (id: string) => {
+  const d = (await lerDoc(`desmarcacoes/${id}`)) as { fields: { alunoId: { stringValue: string }; em: { timestampValue: string }; tipo: { stringValue: string } } }
+  await fetch(`${BASE}/desmarcacoes/${id}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } })
+  await gravarDoc(`desmarcacoes/${id}`, { alunoId: d.fields.alunoId.stringValue, em: new Date(d.fields.em.timestampValue), tipo: d.fields.tipo.stringValue, criadaEm: new Date() })
+}
+// Outro aparelho refaz a reposição ou a desmarcação: mesmos campos, outra revisão. Devolve a foto dos dois para conferir que nada saiu.
+const foto = async (id: string) => `${await marcaRev(id)} | ${await revisao(id)}`
+const ALVOS = [
+  { alvo: 'reposição', refazer: recriar, s: '' },
+  { alvo: 'desmarcação', refazer: recriarMarca, s: 'd' },
+] as const
 const comReposicao = async (quem: string, nome: string, emDias: number, hora: string) => {
   const uid = await novoAluno(quem, nome)
   const id = `${uid}_${dia(3).slice(0, 7)}_1`
@@ -431,23 +459,25 @@ const comReposicao = async (quem: string, nome: string, emDias: number, hora: st
   return { uid, id }
 }
 
-test('aluno: confirmação aberta não apaga a reposição recriada (lista, folha Mudar e Desfazer do aviso)', async ({ browser }) => {
-  const longe = await comReposicao('lara', 'Lara Ficticia', 20, '15:00')
-  const perto = await comReposicao('mara', 'Mara Ficticia', 3, '15:00')
-  const aviso = await novoAluno('nina', 'Nina Ficticia')
+for (const { alvo, refazer, s: suf } of ALVOS) {
+test(`aluno: confirmação aberta não apaga com a ${alvo} recriada (lista, folha Mudar e Conferir do aviso)`, async ({ browser }) => {
+  const longe = await comReposicao(`lara${suf}`, `Lara${suf} Ficticia`, 20, '15:00')
+  const perto = await comReposicao(`mara${suf}`, `Mara${suf} Ficticia`, 3, '15:00')
+  const aviso = await novoAluno(`nina${suf}`, `Nina${suf} Ficticia`)
   await gravarDoc(`desmarcacoes/${aviso}_${dia(3).slice(0, 7)}_1`, { alunoId: aviso, em: new Date(`${dia(3)}T06:00:00-03:00`), tipo: 'repoe', criadaEm: new Date() })
+  const mudarFora = async (id: string) => { await refazer(id); return foto(id) }
   const recusou = async (page: Page, id: string, rev: string) => {
     await expect(page.getByText(/Essa reposição mudou/).first()).toBeVisible()
-    expect(await revisao(id)).toBe(rev) // a recriada continua, intocada
+    expect(await foto(id)).toBe(rev) // nada saiu
   }
 
   await test.step('Próximas reposições', async () => {
     const ctx = await browser.newContext(celular)
     const page = await ctx.newPage()
-    await entrar(page, 'lara')
+    await entrar(page, `lara${suf}`)
     await page.goto('/#/aulas')
     await page.getByRole('button', { name: 'Cancelar reposição' }).click()
-    const rev = await recriar(longe.id)
+    const rev = await mudarFora(longe.id)
     await page.waitForTimeout(1500) // a tela já recebeu a nova revisão antes do toque
     await page.getByRole('button', { name: 'Cancelar reposição' }).click()
     await recusou(page, longe.id, rev)
@@ -460,7 +490,7 @@ test('aluno: confirmação aberta não apaga a reposição recriada (lista, folh
   await test.step('folha Mudar', async () => {
     const ctx = await browser.newContext(celular)
     const page = await ctx.newPage()
-    await entrar(page, 'mara')
+    await entrar(page, `mara${suf}`)
     await page.goto('/#/aulas')
     const abrir = async () => {
       await page.getByText('Reposição', { exact: true }).first().locator('xpath=ancestor::div[.//button][1]').getByRole('button', { name: 'Mudar' }).click()
@@ -468,7 +498,7 @@ test('aluno: confirmação aberta não apaga a reposição recriada (lista, folh
     }
     const confirmar = () => page.getByRole('dialog').getByRole('button', { name: 'Cancelar reposição', exact: true }).click()
     await abrir()
-    const rev = await recriar(perto.id)
+    const rev = await mudarFora(perto.id)
     await page.waitForTimeout(1500)
     await confirmar()
     await recusou(page, perto.id, rev)
@@ -480,10 +510,10 @@ test('aluno: confirmação aberta não apaga a reposição recriada (lista, folh
     await ctx.close()
   })
 
-  await test.step('Desfazer do aviso', async () => {
+  await test.step('Conferir do aviso', async () => {
     const ctx = await browser.newContext(celular)
     const page = await ctx.newPage()
-    await entrar(page, 'nina')
+    await entrar(page, `nina${suf}`)
     await page.goto('/#/aulas')
     await page.getByRole('button', { name: 'Marcar reposição' }).click()
     const vaga = page.getByRole('dialog').getByRole('button', { name: /às 10:00/ })
@@ -492,28 +522,38 @@ test('aluno: confirmação aberta não apaga a reposição recriada (lista, folh
     await vaga.last().click()
     await expect(page.getByText(/Reposição marcada para/)).toBeVisible()
     const id = `${aviso}_${dia(3).slice(0, 7)}_1`
-    const rev = await recriar(id)
-    await page.getByRole('button', { name: 'Desfazer', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Desfazer', exact: true })).toHaveCount(0) // o aviso não apaga nada
+    await page.getByRole('button', { name: 'Conferir reposição' }).click()
+    const folha = page.getByRole('dialog')
+    const cancelar = folha.getByRole('button', { name: 'Cancelar reposição' })
+    await cancelar.click() // abre a confirmação sobre o que está na tela
+    const rev = await mudarFora(id)
+    await page.waitForTimeout(1500)
+    const sim = folha.getByRole('button', { name: 'Sim, cancelar' })
+    await sim.click()
     await recusou(page, id, rev)
+    await cancelar.click()
+    await sim.click()
+    await expect.poll(() => revisao(id)).toBeUndefined()
     await ctx.close()
   })
 })
 
-test('coach: confirmação aberta não apaga a reposição recriada (apagar, trocar tipo e desfazer)', async ({ browser }) => {
-  const a = await comReposicao('otto', 'Otto Ficticio', 0, '23:00')
+test(`coach: confirmação aberta não apaga com a ${alvo} recriada (apagar, trocar tipo e desfazer)`, async ({ browser }) => {
+  const a = await comReposicao(`otto${suf}`, `Otto${suf} Ficticio`, 0, '23:00')
   const ctx = await browser.newContext(celular)
   const page = await ctx.newPage()
   await entrar(page, 'coach')
   await page.goto('/#/agenda')
   const folha = page.getByRole('dialog')
-  const linha = page.getByRole('button', { name: /23:00.*Otto/ })
+  const linha = page.getByRole('button', { name: new RegExp(`23:00 Otto${suf} `) })
   const mudou = async (rev: string) => {
     await expect(page.getByText(/não confirmada|mudou/i).first()).toBeVisible()
-    expect(await revisao(a.id)).toBe(rev)
+    expect(await foto(a.id)).toBe(rev)
     await page.reload()
     await linha.waitFor()
   }
-  const recriarAntesDeConfirmar = async () => { const r = await recriar(a.id); await page.waitForTimeout(1500); return r }
+  const recriarAntesDeConfirmar = async () => { await refazer(a.id); await page.waitForTimeout(1500); return foto(a.id) }
 
   await test.step('apagar', async () => {
     await linha.click()
@@ -535,12 +575,37 @@ test('coach: confirmação aberta não apaga a reposição recriada (apagar, tro
     const seg = (d: string) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x.toISOString().slice(0, 10) }
     if (seg(dia(3)) !== seg(dia(0))) await page.getByRole('button', { name: 'Semana anterior' }).click()
     await page.getByRole('button', { name: new RegExp(`\\b${Number(dia(3).slice(8))}\\b`) }).first().click()
-    await page.getByRole('button', { name: /06:00.*Otto/ }).click()
+    await page.getByRole('button', { name: new RegExp(`06:00 Otto${suf} `) }).click()
     await folha.getByRole('button', { name: 'Faltou' }).click()
     const rev = await recriarAntesDeConfirmar()
     await folha.getByRole('button', { name: 'Continuar' }).click()
     await expect(page.getByText(/não confirmada|mudou/i).first()).toBeVisible()
-    expect(await revisao(a.id)).toBe(rev)
+    expect(await foto(a.id)).toBe(rev)
   })
+  await ctx.close()
+})
+}
+
+test('coach: Desfazer de aula sem reposição não apaga a desmarcação recriada', async ({ browser }) => {
+  const uid = await novoAluno('vera', 'Vera Ficticia')
+  const id = `${uid}_${dia(0).slice(0, 7)}_1`
+  await gravarDoc(`desmarcacoes/${id}`, { alunoId: uid, em: new Date(`${dia(0)}T23:00:00-03:00`), tipo: 'repoe', criadaEm: new Date() })
+  const ctx = await browser.newContext(celular)
+  const page = await ctx.newPage()
+  await entrar(page, 'coach')
+  await page.goto('/#/agenda')
+  const folha = page.getByRole('dialog')
+  await page.getByRole('button', { name: /23:00 Vera / }).click()
+  await folha.getByRole('button', { name: 'Desfazer', exact: true }).click()
+  await folha.getByRole('button', { name: 'Desfazer esta' }).click()
+  await recriarMarca(id)
+  const rev = await marcaRev(id)
+  await page.waitForTimeout(1500)
+  await folha.getByRole('button', { name: /^Confirmar/ }).click()
+  await expect(folha.getByText('Alteração não confirmada. Atualize a agenda.')).toBeVisible()
+  expect(await marcaRev(id)).toBe(rev)
+  await folha.getByRole('button', { name: 'Desfazer esta' }).click()
+  await folha.getByRole('button', { name: /^Confirmar/ }).click()
+  await expect.poll(() => marcaRev(id)).toBeUndefined()
   await ctx.close()
 })

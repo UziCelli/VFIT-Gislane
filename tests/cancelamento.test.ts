@@ -44,7 +44,10 @@ const repo = (em: number) => ({ alunoId: 'ana', em: Timestamp.fromMillis(em), cr
 const desm = { alunoId: 'ana', em: Timestamp.fromMillis(ORIGEM), tipo: 'repoe', criadaEm: Timestamp.now() }
 const marcar = (em: number) => semear((a) => setDoc(doc(a, 'reposicoes', ID), repo(em)))
 // O que a tela captura ao abrir a confirmação: inclusive a revisão exata (`criadaEm`).
-const pedido = async (em: number) => ({ id: ID, alunoId: 'ana', repoEm: em, repoRev: (await ler(`reposicoes/${ID}`))?.criadaEm as Timestamp | undefined, origemEm: ORIGEM, tipo: 'repoe' })
+const revisao = async (col: string) => (await ler(`${col}/${ID}`))?.criadaEm as Timestamp | undefined
+const pedido = async (em: number) => ({ id: ID, alunoId: 'ana', repoEm: em, repoRev: await revisao('reposicoes'), origemEm: ORIGEM, tipo: 'repoe', marcaRev: await revisao('desmarcacoes') })
+// Outro aparelho desfez e marcou de novo: mesmo id, aluno, origem e tipo.
+const remarcarDesm = () => semear((a) => setDoc(doc(a, 'desmarcacoes', ID), { ...desm, criadaEm: serverTimestamp() }))
 // A prova que o app grava, montada à mão para poder falsificar um campo de cada vez.
 const comProva = async (uid: string, mudar: Record<string, unknown> = {}) => {
   const atual = (await ler(`reposicoes/${ID}`))!
@@ -99,7 +102,7 @@ describe('cancelamento legítimo', () => {
     await marcar(X)
     await assertSucceeds(trocarMarcacao(db('coach'), { ...await pedido(X), novoTipo: 'cancelada', novoId: ID.replace(/_1$/, '_50') }))
     await marcar(Y) // órfã: sem desmarcação
-    await assertSucceeds(apagarReposicao(db('coach'), { ...(await pedido(Y)), origemEm: undefined, tipo: undefined }))
+    await assertSucceeds(apagarReposicao(db('coach'), { ...(await pedido(Y)), origemEm: undefined, tipo: undefined, marcaRev: undefined }))
     expect(await ler(`reposicoes/${ID}`)).toBeUndefined()
   })
   it('remarcada em outro aparelho: a tela velha não apaga; confirmando o horário atual, apaga', async () => {
@@ -139,6 +142,48 @@ describe('ABA: cancelada e recriada com os mesmos campos', () => {
   it('sem a revisão capturada, nada é apagado', async () => {
     await expect(apagarReposicao(db('coach'), { ...(await pedido(X)), repoRev: undefined })).rejects.toThrow('mudou')
     expect(await ler(`reposicoes/${ID}`)).toBeDefined()
+  })
+})
+
+describe('ABA da desmarcação: recriada com os mesmos campos', () => {
+  const novoId = ID.replace(/_1$/, '_50')
+  const semRepo = () => semear((a) => deleteDoc(doc(a, 'reposicoes', ID)))
+  const casos = [
+    ['aluno apaga a reposição', true, async (p: Awaited<ReturnType<typeof pedido>>) => apagarReposicao(db('ana'), p)],
+    ['coach apaga a reposição', true, async (p: Awaited<ReturnType<typeof pedido>>) => apagarReposicao(db('coach'), p)],
+    ['coach desfaz com reposição', true, async (p: Awaited<ReturnType<typeof pedido>>) => desfazerRepetida(db('coach'), { ...p, outros: [] })],
+    ['coach troca o tipo com reposição', true, async (p: Awaited<ReturnType<typeof pedido>>) => trocarMarcacao(db('coach'), { ...p, novoTipo: 'cancelada', novoId })],
+    ['coach desfaz sem reposição', false, async (p: Awaited<ReturnType<typeof pedido>>) => desfazerRepetida(db('coach'), { ...p, repoEm: null, outros: [] })],
+    ['coach troca o tipo sem reposição', false, async (p: Awaited<ReturnType<typeof pedido>>) => trocarMarcacao(db('coach'), { ...p, repoEm: null, novoTipo: 'cancelada', novoId })],
+  ] as const
+  const antes = async (comRepo: boolean) => { if (!comRepo) await semRepo(); return pedido(X) }
+  const nadaMudou = async (rev: Timestamp | undefined, comRepo: boolean) => {
+    expect(await revisao('desmarcacoes')).toEqual(rev)
+    expect(await ler(`reposicoes/${ID}`) !== undefined).toBe(comRepo)
+  }
+
+  it.each(casos)('%s: a confirmação antiga não vale; a atual vale', async (_n, comRepo, acao) => {
+    const velho = await antes(comRepo)
+    await remarcarDesm()
+    const rev = await revisao('desmarcacoes')
+    await expect(acao(velho)).rejects.toThrow('mudou')
+    await nadaMudou(rev, comRepo)
+    await assertSucceeds(acao(await antes(comRepo)))
+  })
+  it.each(casos)('%s: recriada no meio da transação, a nova tentativa não adota a nova', async (_n, comRepo, acao) => {
+    const p = await antes(comRepo)
+    corrida.tentativas = 0
+    corrida.meio = remarcarDesm
+    await expect(acao(p)).rejects.toThrow('mudou')
+    expect(corrida.tentativas).toBe(2)
+    expect(await ler(`desmarcacoes/${ID}`)).toBeDefined()
+    expect(await ler(`reposicoes/${ID}`) !== undefined).toBe(comRepo)
+  })
+  it.each(casos)('%s: sem a revisão capturada, nada muda', async (_n, comRepo, acao) => {
+    const p = await antes(comRepo)
+    const rev = await revisao('desmarcacoes')
+    await expect(acao({ ...p, marcaRev: undefined })).rejects.toThrow('mudou')
+    await nadaMudou(rev, comRepo)
   })
 })
 

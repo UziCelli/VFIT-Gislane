@@ -69,9 +69,7 @@ export function reporNaOrigem(db: Firestore, p: { alunoId: string; origemEm: num
 // Crédito que já existe (aluno ou coach): reposição + trava juntas. Transação sem leitura (o aluno não pode ler o que não
 // existe): só vai ao servidor, nunca fica em fila. Se falhar, só é sucesso se o SERVIDOR já tiver esta mesma reposição
 // (resposta perdida ou pedido repetido); o cache do aparelho não vale.
-// Devolve a revisão da reposição, lida do servidor logo depois de gravar (o SDK não entrega a hora do commit), para o "Desfazer"
-// do aviso. `undefined` = não deu para confirmar qual é: o Desfazer não apaga nada.
-export async function reporCredito(db: Firestore, p: { alunoId: string; desmarcacaoId: string; origemEm: number; novoEm: number; aoGravar?: () => void }): Promise<Timestamp | undefined> {
+export async function reporCredito(db: Firestore, p: { alunoId: string; desmarcacaoId: string; origemEm: number; novoEm: number }) {
   const repo = doc(db, 'reposicoes', p.desmarcacaoId)
   try {
     await runTransaction(db, async (t) => {
@@ -84,17 +82,10 @@ export async function reporCredito(db: Firestore, p: { alunoId: string; desmarca
     const confirmado = await runTransaction(db, async (t) => {
       const d = await t.get(doc(db, 'desmarcacoes', p.desmarcacaoId))
       const r = await t.get(repo)
-      return creditoDaOrigem(d.data(), p) && destinoDoAluno(r.data(), p) === p.novoEm ? { rev: r.data()!.criadaEm as Timestamp | undefined } : null
-    }).catch(() => null)
+      return creditoDaOrigem(d.data(), p) && destinoDoAluno(r.data(), p) === p.novoEm
+    }).catch(() => false)
     if (!confirmado) throw e
-    p.aoGravar?.()
-    return confirmado.rev
   }
-  p.aoGravar?.() // já gravou: não espera a leitura da revisão
-  return runTransaction(db, async (t) => {
-    const r = (await t.get(repo)).data()
-    return destinoDoAluno(r, p) === p.novoEm ? (r!.criadaEm as Timestamp) : undefined
-  }).catch(() => undefined)
 }
 
 // O pedido pode ter chegado ao servidor mesmo com erro (resposta perdida): nunca afirmar que nada mudou.
@@ -109,15 +100,17 @@ export const REPOSICAO_MUDOU = 'Essa reposição mudou. Feche, confira o horári
 // Não reserva horário: a conferência de sobreposição continua sendo só da tela.
 // `repoRev`: a `criadaEm` exata (com nanos) da reposição que a tela mostrava ao ABRIR a confirmação. É ela, nunca a lida aqui, que
 // autoriza: cancelada e recriada com os mesmos campos é outra revisão. Havendo reposição e faltando a revisão, aborta.
-type Vinculo = { id: string; alunoId: string; origemEm?: number; tipo?: string; repoEm: number | null; repoRev: Timestamp | undefined }
+// `marcaRev`: o mesmo para a desmarcação.
+type Vinculo = { id: string; alunoId: string; origemEm?: number; tipo?: string; repoEm: number | null; repoRev: Timestamp | undefined; marcaRev: Timestamp | undefined }
 async function vinculo(db: Firestore, t: Transaction, p: Vinculo) {
   const marca = doc(db, 'desmarcacoes', p.id)
   const r = await t.get(doc(db, 'reposicoes', p.id))
   if ((r.exists() ? destinoDoAluno(r.data(), { alunoId: p.alunoId, origemEm: 0 }) : null) !== p.repoEm) throw new Error('mudou')
+  const mesma = (tela: Timestamp | undefined, v: unknown) => !!tela && v instanceof Timestamp && tela.isEqual(v)
   const rev = p.repoRev
-  if (r.exists() && !(rev && r.data().criadaEm instanceof Timestamp && rev.isEqual(r.data().criadaEm))) throw new Error('mudou')
+  if (r.exists() && !mesma(rev, r.data().criadaEm)) throw new Error('mudou')
   const x = (await t.get(marca)).data()
-  if (p.origemEm === undefined ? x !== undefined : x?.alunoId !== p.alunoId || x.tipo !== (p.tipo ?? 'repoe') || ms(x.em) !== p.origemEm)
+  if (p.origemEm === undefined ? x !== undefined : x?.alunoId !== p.alunoId || x.tipo !== (p.tipo ?? 'repoe') || ms(x.em) !== p.origemEm || !mesma(p.marcaRev, x.criadaEm))
     throw new Error('mudou')
   // `apagar`: a reposição só sai junto com a prova do que se está apagando (as regras recusam o delete sozinho).
   const apagar = r.exists() ? () => {

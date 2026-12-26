@@ -20,6 +20,7 @@ export interface Desmarcacao {
   em: number
   tipo: TipoDesmarcacao
   criadaEm?: number // ms; ausente (gravação pendente ou desmarcação simulada) = política nova do pacote
+  rev?: Timestamp // `criadaEm` exata: a revisão que autoriza mudar ou desfazer
 }
 export interface Reposicao {
   id: string
@@ -52,7 +53,7 @@ export function lerDesmarcacao(id: string, d: unknown): Desmarcacao | null {
   const em = ms(x.em)
   if (typeof x.alunoId !== 'string' || em === null || !tipoValido(x.tipo)) return null
   const criadaEm = ms(x.criadaEm)
-  return { id, alunoId: x.alunoId, em, tipo: x.tipo, ...(criadaEm === null ? {} : { criadaEm }) }
+  return { id, alunoId: x.alunoId, em, tipo: x.tipo, ...(criadaEm === null ? {} : { criadaEm, rev: x.criadaEm as Timestamp }) }
 }
 export function lerReposicao(id: string, d: unknown): Reposicao | null {
   if (!d || typeof d !== 'object') return null

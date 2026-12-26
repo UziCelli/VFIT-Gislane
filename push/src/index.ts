@@ -778,13 +778,14 @@ export class Midia extends DurableObject<Env> {
     const conferir = !!m.quarentena || (m.conferirEm ?? Infinity) <= agora || (vencido && ((!m.completo && m.selado) || !!m.publicando?.length))
     if (!conferir && !vencido) return this.#salvar(m)
     let certo = conferir ? await this.#reconciliar(agora) : true
+    const geracao = geracaoDe(m)
     m = await this.meta() // durante a leitura o registro pode ter mudado
-    if (!m) return
+    if (!m || geracaoDe(m) !== geracao) return // outro envio tem o próprio alarme
     if (m.apagando) return this.#limpar(m, agora)
     if (certo && m.completo && !m.publicando?.length && (prazoDe(m) <= agora || m.quarentena)) {
       certo = await this.#conferirPrazo(m, agora)
       m = await this.meta()
-      if (!m) return
+      if (!m || geracaoDe(m) !== geracao) return
       if (m.apagando) return this.#limpar(m, agora)
     }
     vencido = prazoDe(m) <= agora
@@ -820,19 +821,27 @@ export class Midia extends DurableObject<Env> {
     const antes = await this.ctx.storage.get<{ ordem: number; pendente: boolean }>('contabil')
     if (!m.quarentena && !antes?.pendente) return
     const ordem = (antes?.ordem ?? 0) + 1
-    await this.ctx.storage.put('contabil', { ordem, pendente: true })
+    const chave = chaveCota(m)
+    await this.ctx.storage.put('contabil', { chave, ordem, pendente: true })
     try {
       if (m.quarentena) {
         const { motivo, escaladoEm } = m.quarentena
-        await this.cota().reter(chaveCota(m), { projeto: m.projeto, geracao: m.geracao, bytes: m.bytes, motivo, escaladoEm }, ordem)
+        await this.cota().reter(chave, { projeto: m.projeto, geracao: m.geracao, bytes: m.bytes, motivo, escaladoEm }, ordem)
       } else {
-        await this.cota().recuperarQuarentena(chaveCota(m), !!m.geracao, ordem)
-        // Outro aviso saiu no meio (ou o objeto foi limpo): a pendência já não é esta.
-        if ((await this.ctx.storage.get<{ ordem: number }>('contabil'))?.ordem === ordem) await this.ctx.storage.put('contabil', { ordem, pendente: false })
+        await this.cota().recuperarQuarentena(chave, !!m.geracao, ordem)
+        // Outro aviso saiu no meio, ou o mesmo id já é outro envio (a ordem recomeça): a pendência já não é esta.
+        const agora = await this.ctx.storage.get<{ chave: string; ordem: number }>('contabil')
+        if (agora?.chave === chave && agora.ordem === ordem) await this.ctx.storage.put('contabil', { chave, ordem, pendente: false })
       }
     } catch {
       if (!m.quarentena) await this.#alarmeAte(Date.now() + 60_000)
     }
+  }
+
+  // Depois de uma espera externa: o objeto ainda guarda este envio? (o mesmo id pode já ser outro)
+  async #mesma(m: Meta): Promise<boolean> {
+    const atual = await this.meta()
+    return !!atual && geracaoDe(atual) === geracaoDe(m)
   }
 
   // A publicação foi confirmada no Firestore e não chegou aqui? Adota o que está lá; nunca publica um rascunho.
@@ -850,6 +859,7 @@ export class Midia extends DurableObject<Env> {
     const publicada = d !== 'inexistente' && m.selado && d.status === 'pronto' ? d : null
     const meso = publicada?.mesoId && m.tipo === 'orientacao' ? await mesoOficial(m.projeto, publicada.mesoId, token) : undefined
     if (meso === null || meso === 'malformado' || (typeof meso === 'object' && meso.alunoId !== publicada!.alunoId)) return false
+    if (!(await this.#mesma(m))) return false
     if (publicada) {
       // Ciclo confirmado como apagado: vence agora.
       const ciclo = meso === 'inexistente' ? { fim: agora, editadoEm: agora } : meso
@@ -879,11 +889,11 @@ export class Midia extends DurableObject<Env> {
         const d = await midiaOficial(m.projeto, m.id, token)
         if (!d || (d !== 'inexistente' && d.alunoId !== meso.alunoId)) return false
       }
-      await this.ajustarCiclo(meso.fim, meso.editadoEm, agora)
+      if (await this.#mesma(m)) await this.ajustarCiclo(meso.fim, meso.editadoEm, agora)
     } else if (m.primeiraRespostaEm === undefined) {
       const d = await midiaOficial(m.projeto, m.id, token)
       if (d === null) return false
-      if (d !== 'inexistente' && d.primeiraRespostaEm !== undefined) await this.responder(d.primeiraRespostaEm)
+      if (d !== 'inexistente' && d.primeiraRespostaEm !== undefined && (await this.#mesma(m))) await this.responder(d.primeiraRespostaEm)
     }
     return true
   }

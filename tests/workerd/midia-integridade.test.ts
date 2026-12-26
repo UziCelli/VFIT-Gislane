@@ -842,6 +842,58 @@ describe.each(MARCAS)('quarentena: $projeto', (m) => {
     await inst.apagar()
   })
 
+  it('baixa atrasada da geração apagada não encerra a pendência do envio novo com o mesmo id', async () => {
+    const antes = await retidos()
+    const ex = await publicado(m, aluno, 'execucao')
+    const inst = await video(m, ex)
+    const c = await cota()
+    const reter = async (vezes: number) => {
+      const { prontoEm } = await inst.meta()
+      fs.falhas.set(chaveDoc(m, ex), '500')
+      for (let i = 0; i < vezes; i++) await inst.vencer(prontoEm + (61 + i) * DIA_MS)
+      fs.falhas.clear()
+      return prontoEm + 1000
+    }
+    const resposta = await reter(1)
+    await c.planejar({ recuperarQuarentena: ['velha'] })
+    const velha = inst.responder(resposta) // ordem 2, presa no caminho
+    while ((await c.emEspera()) < 1) await new Promise((r) => setTimeout(r, 5))
+    await inst.apagar()
+    await subir(m, aluno, 'execucao', meso(m), undefined, mf, ex)
+    expect((await concluir(m, aluno, ex)).status).toBe(200)
+    const nova = await reter(2) // o envio novo também chega à ordem 2
+    await c.soltar('velha')
+    await velha
+    expect((await retidos()).itens).toBe(antes.itens + 1)
+    await inst.responder(nova)
+    expect((await inst.meta()).quarentena).toBeUndefined()
+    expect(await retidos()).toEqual(antes)
+    await inst.apagar()
+  })
+
+  it('leitura iniciada para a geração apagada não muda o envio novo com o mesmo id', async () => {
+    for (const via of ['prazo', 'reconciliação']) {
+      const ex = await publicado(m, aluno, 'execucao')
+      const inst = await video(m, ex)
+      const { prontoEm } = await inst.meta()
+      if (via === 'reconciliação') await inst.aguardarResposta(prontoEm, 'transacao-velha')
+      fs.gravar(chaveDoc(m, ex), { primeiraRespostaId: s('x'), primeiraRespostaEm: { timestampValue: new Date(prontoEm + 1).toISOString() } })
+      const b = fs.segurar(chaveDoc(m, ex))
+      const velha = inst.vencer(prontoEm + (via === 'prazo' ? 61 * DIA_MS : 6 * MIN))
+      await b.chegou
+      await inst.apagar()
+      fs.docs.delete(chaveDoc(m, ex))
+      await subir(m, aluno, 'execucao', meso(m), undefined, mf, ex)
+      expect((await concluir(m, aluno, ex)).status).toBe(200)
+      const [novo, estado] = [await inst.meta(), await inst.estado()]
+      b.soltar()
+      await velha
+      expect(await inst.meta(), via).toEqual(novo)
+      expect(await inst.estado(), via).toEqual(estado)
+      await inst.apagar()
+    }
+  })
+
   it('aviso de quarentena que chega depois da recuperação (e baixa que chega depois de voltar) não vale', async () => {
     const antes = await retidos()
     for (const passo of ['tarde', 'tarde!']) { // '!': aplica e perde a resposta

@@ -18,7 +18,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       },
       {
         publico: ['aluno'],
-        titulo: 'Reposição precisa de internet e do app atualizado',
+        titulo: 'Cancelar reposição precisa do app atualizado',
         texto: 'Marcar ou cancelar uma reposição agora só funciona com internet. Se a tela pedir para falar com o coach para cancelar uma reposição, fale com ele. No app antigo, o cancelamento é recusado: atualize antes (Conta → Sobre o app → Buscar atualização) e confira o horário.',
       },
     ],

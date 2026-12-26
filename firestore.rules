@@ -943,7 +943,9 @@ service cloud.firestore {
       allow create, update: if (isCoach() || (signedIn() && request.resource.data.alunoId == request.auth.uid))
         && request.resource.data.keys().hasOnly(['alunoId', 'em', 'revisao', 'origemEm', 'quando'])
         && request.resource.data.quando == request.time
+        // Só junto do delete: a prova não existe sozinha.
         && exists(/databases/$(database)/documents/reposicoes/$(id))
+        && !existsAfter(/databases/$(database)/documents/reposicoes/$(id))
         && get(/databases/$(database)/documents/reposicoes/$(id)).data.alunoId == request.resource.data.alunoId;
     }
 

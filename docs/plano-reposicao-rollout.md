@@ -51,7 +51,7 @@ O script constrói o app anterior (`aadd63677`; outro commit: `BASE_ANTIGA`) e o
 - Inferido do código, não ensaiado: no “Repor aula” antigo só o primeiro passo fica na fila; sem conflito, sobraria um crédito sem reposição.
 
 ## Prova de cancelamento
-Apagar uma reposição exige `cancelamentosReposicao/{mesmo id}` = `{ alunoId, em, revisao, origemEm, quando }` gravado na **mesma transação**. `revisao` é a `criadaEm` da reposição (remarcar apaga e recria, então muda); `quando` é a hora da transação, então a prova não vale duas vezes. Delete sozinho é recusado, para aluno e coach. Exceção: coach com `exclusoes/{aluno}` (LGPD). Sem migração. A prova entra na exclusão pelo app e em `tools/limpeza-lgpd.mjs`; o que um app antigo deixar ao excluir um aluno, a limpeza diária apaga.
+Apagar uma reposição exige `cancelamentosReposicao/{mesmo id}` = `{ alunoId, em, revisao, origemEm, quando }` gravado na **mesma transação**. `revisao` é a `criadaEm` da reposição (remarcar apaga e recria, então muda); `quando` é a hora da transação, então a prova não vale duas vezes. Delete sozinho é recusado, para aluno e coach. Exceção: coach com `exclusoes/{aluno}` (LGPD). Sem migração. A prova (aluno e horários) fica guardada até a exclusão do aluno. Ela entra na exclusão pelo app e em `tools/limpeza-lgpd.mjs`; o que um app antigo deixar ao excluir um aluno, a limpeza diária apaga.
 
 - **No app antigo param de funcionar:** cancelar/apagar reposição (inclusive “Desfazer” do aviso), desfazer desmarcação ou trocar tipo que leve a reposição junto. Marcar e excluir aluno continuam.
 - **Publicar regras e app juntos** (o `deploy.yml` faz no mesmo comando), nas duas marcas. App novo com regra antiga não cancela nem exclui aluno (a coleção nova é negada).

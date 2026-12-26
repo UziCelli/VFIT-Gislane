@@ -110,6 +110,10 @@ describe('a prova só vale para aquele estado, naquela transação', () => {
     await assertFails(comProva('coach', mudar))
     expect(await ler(`reposicoes/${ID}`)).toBeDefined()
   })
+  it('prova sozinha, sem apagar a reposição, é recusada', async () => {
+    const atual = (await ler(`reposicoes/${ID}`))!
+    await assertFails(setDoc(doc(db('ana'), 'cancelamentosReposicao', ID), { alunoId: 'ana', em: atual.em, revisao: atual.criadaEm, origemEm: Timestamp.fromMillis(ORIGEM), quando: serverTimestamp() }))
+  })
   it('outro aluno não cancela nem grava prova; aluno não lê provas', async () => {
     await assertFails(comProva('bia'))
     await assertFails(comProva('bia', { alunoId: 'bia' }))
@@ -127,6 +131,15 @@ describe('exclusão LGPD', () => {
     await assertSucceeds(deleteDoc(doc(db('coach'), 'reposicoes', ID)))
     await assertSucceeds(deleteDoc(doc(db('coach'), 'desmarcacoes', ID)))
     await assertSucceeds(deleteDoc(doc(db('coach'), 'cancelamentosReposicao', ID)))
+  })
+  it('lote grande do app antigo em reposições passa com o pedido (mesma leitura no lote todo)', async () => {
+    const ids = Array.from({ length: 25 }, (_, i) => `ana_antigo_${i}`)
+    await semear(async (a) => { for (const i of ids) await setDoc(doc(a, 'reposicoes', i), repo(X)) })
+    await semear((a) => setDoc(doc(a, 'exclusoes', 'ana'), { em: Timestamp.now() }))
+    const f = db('coach')
+    const b = writeBatch(f)
+    for (const i of ids) b.delete(doc(f, 'reposicoes', i))
+    await assertSucceeds(b.commit())
   })
   it('apagarAluno (função do app) leva reposição, crédito e prova', async () => {
     await apagarReposicao(db('ana'), pedido(X))

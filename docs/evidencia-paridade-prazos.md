@@ -1,0 +1,89 @@
+# Evidência: prazos por ciclo desligados = main (#555)
+
+26/12/2026. **Resultado:** com os vídeos atuais **ligados**, o app das duas marcas e o Worker gerados pela candidata são iguais aos da main, byte a byte.
+
+- **Main:** `aadd63677d7223f4351404b4e70a26f609a662a4`
+- **Candidata:** `ba9a3e5d70823f0c5401f3ec954e94b3c8e0a311`. O commit deste documento só acrescenta documentação.
+
+## Configuração efetiva
+- Os builds leem `.env.production` (VFIT) e `.env.gislane` (Gislane), iguais nos dois commits. Nenhuma variável `VITE_*` vinha do ambiente; os passos de build do `deploy.yml` também não definem nenhuma.
+- Nas duas marcas: `VITE_VIDEOS_PRIVADOS=1` (vídeos ligados) e `VITE_ORIENTACAO_POR_CICLO` ausente (novidade desligada). Worker: `VIDEOS="1"`, sem a chave da novidade.
+- Node 22.24.0, Vite 8.4.0, mesmo `node_modules` nos dois lados.
+
+## App (88 arquivos por marca)
+SHA-256 da lista ordenada `sha256 + caminho` de todos os arquivos:
+
+| Build | VFIT | Gislane |
+|---|---|---|
+| Main | `7956f06cf34d6b02d47e7272ad4b8be323f530db2d0c611822598d6d0cc38237` | `d032dd45304fed107a1a808668cf9c66b992899c73a82be27617a48d3a5dd994` |
+| **Candidata, desligada** | `7956f06cf34d6b02d47e7272ad4b8be323f530db2d0c611822598d6d0cc38237` | `d032dd45304fed107a1a808668cf9c66b992899c73a82be27617a48d3a5dd994` |
+| Controle: candidata com a novidade ligada | `69c6eb60a956ce1670cadde0bc135ab9f78787ef24cada9afc682d398765f60b` | `fd97e70ab2dfd6920950f626da989f20b59228655ba5f732ef367fd27d23950a` |
+| Controle: main com os vídeos desligados | `84ac5eeabc05862d24a8b58428e28544e8d273d02382750ea74b6d3e02e5c219` | `683fe2e3b5b4a14b66f1ffc6bd9fc13d88af3f4a02cb95c9df1eefa448b5d875` |
+
+`diff -r` entre main e candidata: vazio. Em cada controle, 62 dos 88 arquivos mudam: a comparação enxerga tanto a novidade quanto os vídeos atuais. As rotas `/midia/iniciar`, `parte`, `concluir`, `link` e `apagar` estão nos dois builds desligados.
+
+## Worker
+Empacotado com a versão do `push.yml` (wrangler 4.161.0), em `--dry-run`: sem login e sem publicar.
+
+| | SHA-256 de `index.js` |
+|---|---|
+| Main | `761c0afab3cee6b7ac789c257c0859915c243c6628eda935f058ab106ee551d8` |
+| Candidata | `761c0afab3cee6b7ac789c257c0859915c243c6628eda935f058ab106ee551d8` |
+
+O mapa de fontes difere só nos caminhos das pastas de teste; código, nomes e mapeamento são iguais. É um Worker só para as duas marcas.
+
+## Regras e publicação (SHA-256, igual nos dois commits)
+| Arquivo | SHA-256 |
+|---|---|
+| `firestore.rules` | `3a420299b8499a42334eb6b8bd09c9c58154b6c35a64105ecceb17c09860901a` |
+| `firestore.indexes.json` | `6742255415c36daf631b52f233039190af819205cc41fa58d07dd7d9e180c2b9` |
+| `firebase.json` | `b5e2de87c1c5699fe9a472b380c1465d9c0c3f8d3c463166507d4257b620a2c4` |
+| `push/wrangler.toml` | `79b5a0ac3b7cf5c9040124ce4b7ca2b42c7db62508940b77384629a39b4b1f10` |
+| `.env.production` | `1620b35712d6faa2fb7b08295ec90e6400d4b36a5269b39e446bd44e0fd74135` |
+| `.env.gislane` | `1534fd291de8ad7be89f8901b91f790aa47c3e8d8db4cc14b18eb9df013d4c93` |
+| `package-lock.json` | `32f4c0e86b5e0f125f2ec1b001e7e868955fcef8cc99155021abee01e420bb39` |
+
+Pastas `.github`, `marcas`, `public`, `tools` e `conector`: mesma árvore do Git nos dois commits. O conector não importa nenhum arquivo alterado.
+
+## O que a igualdade cobre
+O navegador e o Worker executam exatamente o mesmo código da main, com as mesmas regras. Para a mesma entrada, o caminho no código é o mesmo. Um teste A/B compararia cada arquivo com uma cópia dele, por isso não foi feito.
+
+| Cenário atual | Onde é decidido | Igualdade |
+|---|---|---|
+| Ciclos vizinhos com o mesmo exercício (hoje a orientação aparece nos dois) | App | Build |
+| Registro antigo e orientação sem vínculo (hoje a data conta como resposta) | App | Build |
+| Gravação direta no Firestore: "pronto", respondida, marcações, visto | App e regras | Build e `firestore.rules` |
+| Gravar, enviar, retomar e tentar de novo | App e Worker | Build e pacote |
+| Situação do envio e fila do coach | App | Build |
+| Tocar, link e trechos | App e Worker | Build e pacote |
+| Cancelar, apagar, limpeza e cota | App, Worker e regras | Os três |
+
+A igualdade mantém também os defeitos que a main já tiver. Ela não diz que o comportamento atual está certo, só que não muda.
+
+## O que não cobre
+- **Data da versão:** cada build grava a própria data. Aqui ela foi fixada nos dois lados; numa publicação real, muda como em qualquer outra.
+- **Main diferente:** a prova vale para os commits acima. Se a main mudar, repetir.
+- **Momento da publicação:** republicar o Worker, mesmo igual, reinicia instâncias e pode interromper um envio em curso. Mudar `push/` aciona essa publicação no merge; o portão é tratado à parte.
+- **Serviços externos e aparelhos:** Firestore, Cloudflare, App Check e celulares reais não foram exercitados.
+- **CI e e2e:** não rodaram nesta PR em rascunho.
+- **A novidade ligada:** ver [rascunho de ativação](rascunho-ativacao-videos.md).
+
+## Como repetir
+Na raiz do repositório, com `npm ci` feito. Um build por pasta de cada vez (o Vite trava dois na mesma pasta).
+
+```bash
+R=$PWD; T=$(mktemp -d)
+echo 'const D=Date; globalThis.Date=class extends D{constructor(...a){a.length?super(...a):super(1798300000000)}};' > $T/relogio.mjs
+for x in main:aadd63677d7223f4351404b4e70a26f609a662a4 pr:ba9a3e5d70823f0c5401f3ec954e94b3c8e0a311; do
+  n=${x%%:*}; mkdir $T/$n; git archive ${x#*:} | tar xf - -C $T/$n; ln -s $R/node_modules $T/$n/node_modules
+  for modo in production gislane; do
+    (cd $T/$n && NODE_OPTIONS="--import $T/relogio.mjs" npx vite build --mode $modo --outDir $T/saida/$n-$modo)
+    (cd $T/saida/$n-$modo && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > $T/$n-$modo.txt
+  done
+  (cd $T/$n/push && npx --yes --package=wrangler@4.161.0 wrangler deploy --dry-run --outdir $T/worker-$n)
+done
+sha256sum $T/*.txt $T/worker-*/index.js
+diff -r $T/saida/main-production $T/saida/pr-production && diff -r $T/saida/main-gislane $T/saida/pr-gislane && echo IGUAIS
+```
+
+Controles: o mesmo build com `VITE_ORIENTACAO_POR_CICLO=1` na candidata e com `VITE_VIDEOS_PRIVADOS=0` na main.

@@ -29,6 +29,8 @@ Chave dos links: fica na instância `__chave`, que assina e confere lá dentro (
 
 Cancelar x concluir: a instância `Midia` decide. Depois de `completo`, o cancelamento do autor responde 409 e o app termina a confirmação; depois do cancelamento, `concluir` responde 404.
 
+**Prazos por ciclo (#275): prontos no código e DESLIGADOS.** Nada muda para aluno ou coach. Ver [rascunho de ativação](rascunho-ativacao-videos.md).
+
 ## Privacidade
 - Nada privado vai para link público ou "não listado". O link de tocar é assinado, curto (10 min) e só sai depois de o Firestore confirmar que quem pede pode ler o registro.
 - Isolamento entre marcas: cada marca tem o próprio Firebase; no Worker o nome da instância leva o projeto e o link assinado também.

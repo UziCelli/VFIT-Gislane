@@ -387,7 +387,8 @@ export default function Agenda() {
       <Folha titulo={`${primeiro(nomeDe(alunoId))}: aula de ${diaHora(em)}`} onFechar={fechar}>
         {cErro && <Aviso>{cErro}</Aviso>}
         {semInternet && <Aviso>Sem internet. Conciliar precisa de conexão.</Aviso>}
-        <p className="text-sm text-slate-300">{marcas.length > 1 ? 'Esta aula tem mais de uma marcação. Desfaça a que não vale.' : marcas.length === 0 ? 'Desfeito: esta aula não tem mais marcação.' : daReposicao ? 'Desfazer apaga a desmarcação e a reposição desta aula.' : 'Conciliado: sobrou uma marcação.'}</p>
+        {erroLeitura && <Aviso>Não deu para ler a agenda toda. Recarregue antes de desfazer.</Aviso>}
+        <p className="text-sm text-slate-300">{marcas.length > 1 ? 'Esta aula tem mais de uma marcação. Desfaça a que não vale.' : marcas.length === 0 ? 'Desfeito: esta aula não tem mais marcação.' : marcas[0].id === daReposicao ? 'Desfazer apaga a desmarcação e a reposição desta aula.' : 'Conciliado: sobrou uma marcação.'}</p>
         {(ativos.find((p) => p.id === alunoId)?.pacoteDesde?.toMillis() ?? 0) > em && (
           <Aviso>O pacote recomeçou depois desta aula. A contagem de aulas feitas não é recalculada: confira o pacote deste aluno.</Aviso>
         )}
@@ -401,9 +402,9 @@ export default function Agenda() {
               <p>Marcação {i + 1}{m.criadaEm ? `, feita em ${diaHora(m.criadaEm)}` : ''}: {r ? `reposição em ${diaHora(r.em)}` : 'sem reposição'}</p>
               {cf && <Aviso>A aula de origem voltaria para um horário ocupado. {textoConflito(cf)}</Aviso>}
               {podeDesfazer && (cConfirma === m.id ? (
-                <Botao tipo="alerta" className="min-h-11 w-full" disabled={semInternet || !pronto || !!cf} carregando={cEnviando} onClick={() => desfazer(m.id, r?.em ?? null)}>{r ? 'Confirmar: apaga a marcação e a reposição' : 'Confirmar: apaga a marcação'}</Botao>
+                <Botao tipo="alerta" className="min-h-11 w-full" disabled={semInternet || !pronto || !!erroLeitura || !!cf} carregando={cEnviando} onClick={() => desfazer(m.id, r?.em ?? null)}>{r ? 'Confirmar: apaga a marcação e a reposição' : 'Confirmar: apaga a marcação'}</Botao>
               ) : (
-                <Botao className="min-h-11 w-full" disabled={semInternet || cEnviando || !pronto || !!cf} onClick={() => setCConfirma(m.id)}>Desfazer esta</Botao>
+                <Botao className="min-h-11 w-full" disabled={semInternet || cEnviando || !pronto || !!erroLeitura || !!cf} onClick={() => setCConfirma(m.id)}>Desfazer esta</Botao>
               ))}
             </div>
           )

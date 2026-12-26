@@ -53,7 +53,7 @@ const comProva = async (uid: string, mudar: Record<string, unknown> = {}) => {
   const atual = (await ler(`reposicoes/${ID}`))!
   const f = db(uid)
   const b = writeBatch(f)
-  b.set(doc(f, 'cancelamentosReposicao', ID), { alunoId: 'ana', em: atual.em, revisao: atual.criadaEm, origemEm: Timestamp.fromMillis(ORIGEM), quando: serverTimestamp(), ...mudar })
+  b.set(doc(f, 'cancelamentosReposicao', ID), { alunoId: 'ana', em: atual.em, revisao: atual.criadaEm, origemEm: Timestamp.fromMillis(ORIGEM), tipo: 'repoe', marca: await revisao('desmarcacoes'), quando: serverTimestamp(), ...mudar })
   b.delete(doc(f, 'reposicoes', ID))
   return b.commit()
 }
@@ -187,6 +187,60 @@ describe('ABA da desmarcação: recriada com os mesmos campos', () => {
   })
 })
 
+describe('desmarcação sem reposição: só sai com a prova do que a tela mostrava', () => {
+  const semRepo = () => semear((a) => deleteDoc(doc(a, 'reposicoes', ID)))
+  const marcaComProva = async (uid: string, mudar: Record<string, unknown> = {}) => {
+    const d = (await ler(`desmarcacoes/${ID}`))!
+    const f = db(uid)
+    const b = writeBatch(f)
+    b.set(doc(f, 'cancelamentosReposicao', ID), { alunoId: 'ana', em: null, revisao: null, origemEm: d.em, tipo: d.tipo, marca: d.criadaEm, quando: serverTimestamp(), ...mudar })
+    b.delete(doc(f, 'desmarcacoes', ID))
+    return b.commit()
+  }
+  beforeEach(semRepo)
+
+  it.each(['ana', 'coach'])('delete legado de %s é recusado, também na marcação refeita igual', async (uid) => {
+    await assertFails(deleteDoc(doc(db(uid), 'desmarcacoes', ID)))
+    await remarcarDesm()
+    await assertFails(deleteDoc(doc(db(uid), 'desmarcacoes', ID)))
+    const f = db(uid) // lote do app antigo
+    const b = writeBatch(f)
+    b.delete(doc(f, 'desmarcacoes', ID))
+    await assertFails(b.commit())
+    expect(await ler(`desmarcacoes/${ID}`)).toBeDefined()
+  })
+  it.each(['ana', 'coach'])('com a prova exata, %s apaga; a mesma prova não serve depois', async (uid) => {
+    await assertSucceeds(marcaComProva(uid))
+    await remarcarDesm()
+    await assertFails(deleteDoc(doc(db(uid), 'desmarcacoes', ID)))
+    expect(await ler(`desmarcacoes/${ID}`)).toBeDefined()
+  })
+  it.each([
+    ['revisão', { marca: Timestamp.fromMillis(1) }],
+    ['sem revisão', { marca: null }],
+    ['destino de reposição que não existe', { em: Timestamp.fromMillis(X) }],
+    ['revisão de reposição que não existe', { revisao: 'qualquer coisa' }],
+    ['origem', { origemEm: Timestamp.fromMillis(ORIGEM - DIA) }],
+    ['tipo', { tipo: 'falta' }],
+    ['aluno', { alunoId: 'bia' }],
+    ['hora do aparelho', { quando: Timestamp.now() }],
+  ])('%s divergente é recusada', async (_n, mudar) => {
+    await assertFails(marcaComProva('ana', mudar))
+    await assertFails(marcaComProva('coach', mudar))
+    expect(await ler(`desmarcacoes/${ID}`)).toBeDefined()
+  })
+  it('outro aluno não apaga; prova sozinha é recusada', async () => {
+    await assertFails(marcaComProva('bia'))
+    const d = (await ler(`desmarcacoes/${ID}`))!
+    await assertFails(setDoc(doc(db('coach'), 'cancelamentosReposicao', ID), { alunoId: 'ana', em: null, revisao: null, origemEm: d.em, tipo: d.tipo, marca: d.criadaEm, quando: serverTimestamp() }))
+  })
+  it('LGPD: com o pedido, o coach apaga direto', async () => {
+    await semear((a) => setDoc(doc(a, 'exclusoes', 'ana'), { em: Timestamp.now() }))
+    await assertFails(deleteDoc(doc(db('ana'), 'desmarcacoes', ID)))
+    await assertSucceeds(deleteDoc(doc(db('coach'), 'desmarcacoes', ID)))
+  })
+})
+
 describe('a prova só vale para aquele estado, naquela transação', () => {
   it('prova usada não serve de novo, mesmo com o mesmo horário remarcado', async () => {
     await apagarReposicao(db('ana'), await pedido(X))
@@ -199,6 +253,8 @@ describe('a prova só vale para aquele estado, naquela transação', () => {
     ['destino', { em: Timestamp.fromMillis(Y) }],
     ['origem', { origemEm: Timestamp.fromMillis(ORIGEM - DIA) }],
     ['sem origem', { origemEm: null }],
+    ['tipo da desmarcação', { tipo: 'falta' }],
+    ['revisão da desmarcação', { marca: Timestamp.fromMillis(1) }],
     ['aluno', { alunoId: 'bia' }],
     ['hora do aparelho', { quando: Timestamp.now() }],
   ])('%s divergente é recusada', async (_n, mudar) => {

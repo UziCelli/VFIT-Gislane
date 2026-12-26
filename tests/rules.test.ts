@@ -3731,6 +3731,17 @@ describe('agenda', () => {
       });
     });
 
+    // Apaga a desmarcação como o app: com a prova do que está lá, na mesma operação.
+    const apagarD = async (uid: string, id: string) => {
+      let d: Record<string, unknown> | undefined;
+      await admin(async (a) => { d = (await getDoc(doc(a, 'desmarcacoes', id))).data(); });
+      const f = db(uid);
+      const b = writeBatch(f);
+      b.set(doc(f, 'cancelamentosReposicao', id), { alunoId: d!.alunoId, em: null, revisao: null, origemEm: d!.em, tipo: d!.tipo, marca: d!.criadaEm, quando: serverTimestamp() });
+      b.delete(doc(f, 'desmarcacoes', id));
+      return b.commit();
+    };
+
     describe('desmarcação (ler, alterar e apagar)', () => {
       it('aluno lê só as dele; coach lê todas', async () => {
         await semearD(idAula('ana', DE));
@@ -3755,21 +3766,21 @@ describe('agenda', () => {
         const id = idAula('ana', DE);
         await semearD(id);
         await semearR(id);
-        await assertFails(deleteDoc(refD('ana', id))); // tem reposição
+        await assertFails(apagarD('ana', id)); // tem reposição
         await admin((a) => deleteDoc(doc(a, 'reposicoes', id)));
-        await assertSucceeds(deleteDoc(refD('ana', id)));
+        await assertSucceeds(apagarD('ana', id));
       });
       it('aluno não apaga com menos de 24 h, de outro aluno nem cancelada/falta; coach apaga qualquer uma', async () => {
         const perto = minuto(Date.now()) + 23 * H;
         await semearD(idAula('ana', perto, 2), {}, perto);
-        await assertFails(deleteDoc(refD('ana', idAula('ana', perto, 2))));
+        await assertFails(apagarD('ana', idAula('ana', perto, 2)));
         const id = idAula('ana', DE);
         await semearD(id);
-        await assertFails(deleteDoc(refD('bia', id)));
+        await assertFails(apagarD('bia', id));
         await updateDoc(refD('coach', id), { tipo: 'falta' });
-        await assertFails(deleteDoc(refD('ana', id)));
-        await assertSucceeds(deleteDoc(refD('coach', id)));
-        await assertSucceeds(deleteDoc(refD('coach', idAula('ana', perto, 2))));
+        await assertFails(apagarD('ana', id));
+        await assertSucceeds(apagarD('coach', id));
+        await assertSucceeds(apagarD('coach', idAula('ana', perto, 2)));
       });
     });
 
@@ -3792,7 +3803,7 @@ describe('agenda', () => {
     // Como o app apaga a reposição: a prova do estado atual no mesmo lote (tests/cancelamento.test.ts).
     const comProva = async (f: ReturnType<typeof db>, b: ReturnType<typeof writeBatch>, id: string) => {
       const [r, d] = [await ler('reposicoes', id), await ler('desmarcacoes', id)];
-      b.set(doc(f, 'cancelamentosReposicao', id), { alunoId: r!.alunoId, em: r!.em, revisao: r!.criadaEm, origemEm: d?.em ?? null, quando: serverTimestamp() });
+      b.set(doc(f, 'cancelamentosReposicao', id), { alunoId: r!.alunoId, em: r!.em, revisao: r!.criadaEm, origemEm: d?.em ?? null, tipo: d?.tipo ?? null, marca: d?.criadaEm ?? null, quando: serverTimestamp() });
       b.delete(doc(f, 'reposicoes', id));
     };
     // A revisão que a tela captura da reposição atual.
@@ -3848,7 +3859,8 @@ describe('agenda', () => {
         await assertSucceeds(b.commit());
         expect(await ler('reposicoes')).toBeUndefined();
         expect((await ler('desmarcacoes'))!.tipo).toBe('falta');
-        await assertSucceeds(deleteDoc(refD('coach', id)));
+        await assertFails(deleteDoc(refD('coach', id)));
+        await assertSucceeds(apagarD('coach', id));
       });
       it('coach pode apagar o crédito e destino numa ação unificada, incluindo o legado sem trava', async () => {
         await assertSucceeds(lote('coach', { trava: null }));

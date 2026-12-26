@@ -81,6 +81,10 @@ describe('janela de segurança', () => {
   it('ao voltar às regras atuais, o antigo continua recusado e a confirmação atual cancela', async () => {
     await publicar(REGRAS)
     await assertFails(deleteDoc(doc(db('ana'), 'reposicoes', id(1))))
+    await desm(3) // sem reposição
+    await assertFails(deleteDoc(doc(db('coach'), 'desmarcacoes', id(3))))
+    await desfazerRepetida(db('coach'), { ...(await tela(3)), outros: [] })
+    expect(await ler(`desmarcacoes/${id(3)}`)).toBeUndefined()
     await assertSucceeds(apagarReposicao(db('ana'), { ...(await tela(1)), repoEm: X }))
     expect(await ler(`reposicoes/${id(1)}`)).toBeUndefined()
   })

@@ -243,6 +243,18 @@ test('fila offline do app antigo, reenviada depois da atualização', async () =
     },
     outroAparelho: async () => { await apagar(`reposicoes/${g1}`); await gravarDoc(`reposicoes/${g1}`, { alunoId: g, em: new Date(`${dia(0)}T22:00:00-03:00`), criadaEm: new Date() }) } })
 
+  // 7. "Desfazer" antigo de aula SEM reposição, depois de a marcação ser refeita igual em outro aparelho.
+  const h = await aluno('vera', 'Vera Ficticia')
+  const h1 = `${h}_${dia(0).slice(0, 7)}_1`
+  const marcaH = () => gravarDoc(`desmarcacoes/${h1}`, { alunoId: h, em: new Date(`${dia(0)}T20:00:00-03:00`), tipo: 'repoe', criadaEm: new Date() })
+  await marcaH()
+  caso({ quem: 'coach', aluno: h,
+    agir: async (p) => {
+      await p.getByRole('button', { name: /20:00 Vera/ }).click()
+      await p.getByRole('dialog').getByRole('button', { name: 'Desfazer' }).click()
+    },
+    outroAparelho: async () => { await apagar(`desmarcacoes/${h1}`); await marcaH() } })
+
   await test.step('antigo: entra, fica sem Firestore, age e fecha o navegador', async () => {
     for (const k of casos) {
       const { ctx, page } = await abrir(k.perfil)

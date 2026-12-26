@@ -1,6 +1,7 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { createReadStream, existsSync, statSync } from 'node:fs'
+import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
+import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { atualizarCampos, criarAluno, criarCoach, gravarDoc, limparEmuladores } from '../seed'
 
@@ -126,4 +127,173 @@ test('app antigo com regras novas, depois a troca para o novo no mesmo aparelho'
     expect(await listar('desmarcacoes', ana)).toHaveLength(1)
   })
   await ctxAna.close()
+})
+
+// Fila offline do app antigo: a escrita fica presa no aparelho (Firestore inalcançável), o navegador é fechado, outro
+// aparelho muda o servidor, o app é atualizado e só então a rede volta. A fila antiga é reenviada pelo app novo.
+const FS = 'http://127.0.0.1:8080/v1/projects/demo-forca/databases/(default)/documents'
+const apagar = async (caminho: string) => { expect((await fetch(`${FS}/${caminho}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } })).ok).toBe(true) }
+// Retrato do servidor de um aluno, com updateTime: qualquer escrita, recriação ou duplicação muda o retrato.
+const retrato = async (id: string) => {
+  const docs: { name: string; updateTime: string }[] = []
+  for (const c of ['desmarcacoes', 'reposicoes', 'origensReposicao']) {
+    const r = await fetch(`${FS}/${c}?pageSize=300`, { headers: { Authorization: 'Bearer owner' } })
+    docs.push(...((await r.json()).documents ?? []))
+  }
+  return docs.filter((d) => d.name.includes(`/${id}_`)).map((d) => `${d.name.split('/documents/')[1]} ${d.updateTime}`).sort()
+}
+// Escritas ainda na fila persistente do Firestore (IndexedDB).
+const naFila = (page: Page) => page.evaluate(async () => {
+  const nome = (await indexedDB.databases()).map((d) => d.name!).find((n) => n.startsWith('firestore/'))!
+  const db = await new Promise<IDBDatabase>((ok) => { const r = indexedDB.open(nome); r.onsuccess = () => ok(r.result) })
+  const n = await new Promise<number>((ok) => { const r = db.transaction('mutations').objectStore('mutations').count(); r.onsuccess = () => ok(r.result) })
+  db.close()
+  return n
+})
+// Bloqueio pelo navegador (CDP): o context.route do Playwright impede o service worker de se atualizar.
+const redeFirestore = async (page: Page) => {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Network.enable')
+  return (bloqueada: boolean) => cdp.send('Network.setBlockedURLs', { urls: bloqueada ? ['*127.0.0.1:8080/*'] : [] })
+}
+const abrir = async (perfil: string) => {
+  const ctx = await chromium.launchPersistentContext(perfil, { executablePath: process.env.PW_CHROMIUM || undefined, viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true, locale: 'pt-BR' })
+  return { ctx, page: ctx.pages()[0] ?? await ctx.newPage() }
+}
+
+test('fila offline do app antigo, reenviada depois da atualização', async () => {
+  raiz = process.env.ANTIGO_DIST!
+  await limparEmuladores()
+  await criarCoach('Coach', email('coach'), senha)
+  await gravarDoc('planos/p1', { nome: 'Mensal', valor: 1, tipo: 'mensal', aulasSemana: 7, remarcacoesSemana: 1, reposicoesMes: 4, ativo: true })
+  await gravarDoc('config/horarios', { livres: [0, 1, 2, 3, 4, 5, 6].map((d) => ({ dia: d, hora: '10:00' })), duracaoMin: 60 })
+  const outroHorario = (antes: number) => new Date(`${dia(antes)}T15:00:00-03:00`)
+  const origem = (antes: number) => new Date(`${dia(antes)}T06:00:00-03:00`)
+  const repor = async (alunoId: string, id: string, antes: number) => { await gravarDoc(`reposicoes/${id}`, { alunoId, em: outroHorario(antes), criadaEm: new Date() }) }
+  const trava = async (alunoId: string, id: string, antes: number) => { await gravarDoc(`origensReposicao/${alunoId}_${origem(antes).getTime()}`, { alunoId, desmarcacaoId: id }) }
+
+  type Caso = { quem: string; aluno: string; agir: (p: Page) => Promise<void>; outroAparelho: () => Promise<void>; recusada: boolean; perfil: string; antes?: string[]; bundle?: string }
+  const casos: Caso[] = []
+  const caso = (c: Omit<Caso, 'perfil'>) => casos.push({ ...c, perfil: mkdtempSync(join(tmpdir(), `transicao-${c.quem}-`)) })
+  const marcar = async (p: Page) => { await tocarVaga(p) }
+
+  // 1. O mesmo crédito já foi reposto em outro horário.
+  const a = await aluno('duda', 'Duda Ficticia'); const a1 = await credito(a, 3, 1)
+  caso({ quem: 'duda', aluno: a, agir: marcar, recusada: true, outroAparelho: async () => { await repor(a, a1, -20); await trava(a, a1, 3) } })
+  // 2. A mesma aula (outro n) já foi reposta: origem protegida.
+  const b = await aluno('enzo', 'Enzo Ficticio'); await credito(b, 4, 1); const b2 = await credito(b, 4, 2)
+  caso({ quem: 'enzo', aluno: b, agir: marcar, recusada: true, outroAparelho: async () => { await repor(b, b2, -20); await trava(b, b2, 4) } })
+  // 3. O coach desfez a desmarcação: a fila antiga não pode recriar nada.
+  const c = await aluno('lia', 'Lia Ficticia'); const c1 = await credito(c, 5, 1)
+  caso({ quem: 'lia', aluno: c, agir: marcar, recusada: true, outroAparelho: async () => { await apagar(`desmarcacoes/${c1}`) } })
+  // 4. Coach antigo "Repor aula" pendente; a mesma aula já foi reposta pelo app novo.
+  const d = await aluno('rui', 'Rui Ficticio'); await credito(d, 6, 1)
+  const semMarca = origem(7)
+  caso({ quem: 'coach', aluno: d, recusada: true,
+    agir: async (p) => {
+      await p.goto(`${URL_APP}/#/agenda`)
+      await p.getByRole('button', { name: /Incluir aula/ }).first().click()
+      const folha = p.getByRole('dialog')
+      await folha.getByLabel('Aluno').selectOption({ label: 'Rui Ficticio' })
+      const opcoes = folha.getByLabel('Qual aula está sendo reposta?').locator('option')
+      await expect.poll(() => opcoes.count()).toBeGreaterThan(1)
+      // A aula passada mais antiga sem marcação: o antigo grava primeiro a desmarcação.
+      const usadas = [String(origem(6).getTime()), '']
+      const chave = (await opcoes.evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).filter((v) => !usadas.includes(v)).sort()[0]
+      await folha.getByLabel('Qual aula está sendo reposta?').selectOption(chave)
+      semMarca.setTime(Number(chave))
+      await folha.getByLabel('Dia').fill(dia(-9))
+      await folha.getByLabel('Hora').fill('17:00')
+      await folha.getByRole('button', { name: /^Salvar/ }).click()
+    },
+    outroAparelho: async () => {
+      const id = `${d}_${semMarca.toISOString().slice(0, 7)}_2`
+      await gravarDoc(`desmarcacoes/${id}`, { alunoId: d, em: semMarca, tipo: 'repoe', criadaEm: new Date() })
+      await repor(d, id, -20)
+      await gravarDoc(`origensReposicao/${d}_${semMarca.getTime()}`, { alunoId: d, desmarcacaoId: id })
+    } })
+  // 5. Limite conhecido: o cancelamento antigo atrasado é um delete sem conteúdo; as regras o aceitam.
+  const e = await aluno('teo', 'Teo Ficticio'); const e1 = await credito(e, 3, 1); await repor(e, e1, -18); await trava(e, e1, 3)
+  caso({ quem: 'teo', aluno: e, recusada: false,
+    agir: async (p) => {
+      await p.getByRole('button', { name: 'Cancelar reposição' }).click()
+      await p.getByRole('button', { name: 'Cancelar reposição' }).click()
+    },
+    outroAparelho: async () => { await apagar(`reposicoes/${e1}`); await repor(e, e1, -22) } })
+
+  await test.step('antigo: entra, fica sem Firestore, age e fecha o navegador', async () => {
+    for (const k of casos) {
+      const { ctx, page } = await abrir(k.perfil)
+      await entrar(page, k.quem)
+      await page.evaluate(() => navigator.serviceWorker.ready)
+      const tela = `${URL_APP}/#/${k.quem === 'coach' ? 'agenda' : 'aulas'}`
+      await page.goto(tela)
+      await page.waitForTimeout(1500) // cache persistente preenchido
+      k.bundle = await bundle(page)
+      const bloquear = await redeFirestore(page)
+      await bloquear(true)
+      await page.reload()
+      await k.agir(page)
+      await expect.poll(() => naFila(page), { message: `${k.quem}: escrita pendente` }).toBeGreaterThan(0)
+      await ctx.close()
+    }
+  })
+
+  for (const k of casos) { await k.outroAparelho(); k.antes = await retrato(k.aluno) }
+  raiz = process.env.NOVO_DIST!
+
+  for (const k of casos) {
+    await test.step(`${k.quem}: atualiza com a fila presa, reconecta`, async () => {
+      const { ctx, page } = await abrir(k.perfil)
+      const bloquear = await redeFirestore(page)
+      await bloquear(true)
+      await page.goto(`${URL_APP}/#/${k.quem === 'coach' ? 'agenda' : 'aulas'}`)
+      // Sem forçar a busca: abre, espera (o navegador procura o service worker novo depois de navegar) e recarrega.
+      let recargas = 0
+      await expect(async () => {
+        await page.waitForTimeout(8_000)
+        await page.reload()
+        recargas++
+        await page.getByRole('heading').first().waitFor({ timeout: 5_000 })
+        expect(await bundle(page)).not.toBe(k.bundle)
+      }).toPass({ timeout: 60_000 })
+      console.log(`${k.quem}: app novo depois de ${recargas} recarga(s)`)
+      expect(await naFila(page), 'a fila sobrevive à atualização').toBeGreaterThan(0)
+      expect(await retrato(k.aluno), 'nada chega antes de reconectar').toEqual(k.antes)
+
+      await bloquear(false)
+      await page.reload()
+      await expect.poll(() => naFila(page), { timeout: 45_000, message: 'fila enviada' }).toBe(0)
+      const depois = await retrato(k.aluno)
+      if (k.recusada) expect(depois).toEqual(k.antes)
+      else {
+        // O destino novo é apagado; crédito e trava ficam intactos, nada é duplicado.
+        expect(depois).toEqual(k.antes!.filter((x) => !x.startsWith('reposicoes/')))
+      }
+      console.log(`${k.quem}: recusada=${k.recusada}\n antes:  ${k.antes!.length} docs\n depois: ${depois.length} docs`)
+
+      // A tela converge para o servidor, sem o horário que ficou preso na fila. A recusa não gera aviso na tela.
+      await expect(page.getByText(/Não deu|não confirmada/i)).toHaveCount(0)
+      if (k.quem === 'coach') {
+        await page.getByRole('button', { name: /Incluir aula/ }).first().click()
+        await page.getByRole('dialog').getByLabel('Aluno').selectOption({ label: 'Rui Ficticio' })
+        await expect(page.getByRole('dialog').getByLabel('Qual aula está sendo reposta?').locator('option').nth(1)).toBeAttached()
+        await expect(page.getByRole('dialog').locator(`option[value="${semMarca.getTime()}"]`)).toHaveCount(0) // já reposta: não é oferecida de novo
+      }
+      if (k.quem !== 'coach') {
+        const tela = page.getByRole('main')
+        if (k.quem === 'duda' || k.quem === 'enzo') {
+          await expect(tela.getByText(/15:00|15h/).first()).toBeVisible()
+          await expect(tela.getByText(/10:00|10h/)).toHaveCount(0)
+        }
+        if (k.quem === 'lia') {
+          await expect(tela.getByText(/10:00|10h/)).toHaveCount(0)
+          await expect(page.getByRole('button', { name: 'Marcar reposição' })).toHaveCount(0)
+        }
+        if (k.quem === 'teo') await expect(page.getByRole('button', { name: 'Marcar reposição' })).toBeVisible()
+      }
+      await ctx.close()
+      rmSync(k.perfil, { recursive: true, force: true })
+    })
+  }
 })

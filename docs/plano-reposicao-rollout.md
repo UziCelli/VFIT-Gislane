@@ -35,7 +35,31 @@ O script constrói o app anterior (`aadd63677`; outro commit: `BASE_ANTIGA`) e o
 4. Ao recarregar, o service worker troca para o novo sem sair da conta.
 5. O novo cancela a reposição feita no antigo, e a marcação seguinte nasce com trava.
 
-**Não cobre:** celular real/PWA instalado, iOS, app fechado por dias, escrita offline do app antigo presa na fila, coach no app antigo (só simulado em `tests/rollout.test.ts` e `tests/rules.test.ts`). Não está no CI.
+### Fila offline do app antigo
+`tools/transicao-reposicao.sh vfit fila` (idem `gislane`): Firestore bloqueado, ação no app antigo, navegador fechado, outro aparelho muda o servidor, app atualizado com a fila presa, rede volta.
+
+| Fila antiga | Servidor mudou antes | Resultado |
+|---|---|---|
+| Aluno marca | mesmo crédito reposto em outro horário | recusada; servidor intacto |
+| Aluno marca | mesma aula reposta por outro n (trava) | recusada; intacto |
+| Aluno marca | coach desfez a desmarcação | recusada; nada recriado |
+| Coach “Repor aula” | mesma aula já reposta | recusada; intacto |
+| Aluno cancela | reposição remarcada para outro horário | **aceita: apaga o horário novo** |
+
+- **Risco em aberto:** o cancelamento antigo atrasado não diz qual horário queria apagar, e as regras aceitam. O crédito volta, sem duplicar, mas o horário novo some sem aviso. Barrar isso quebra o cancelar do app antigo: decisão de transição.
+- Escrita recusada some sem aviso na tela.
+- Inferido do código, não ensaiado: no “Repor aula” antigo só o primeiro passo fica na fila; sem conflito, sobraria um crédito sem reposição.
+
+### Aparelho real (Android; ainda não executado)
+Só ambiente de teste: dois builds (`aadd63677` e atual) com `VITE_USE_EMULATOR=1`, emuladores com dados fictícios no computador, `adb reverse` das portas 5173, 8080 e 9099.
+1. Com o antigo no ar, abrir `http://127.0.0.1:5173`, entrar como aluno fictício e instalar na tela inicial.
+2. Parar o repasse da porta 8080, marcar uma reposição e fechar o app.
+3. No computador, repor o mesmo crédito em outro horário.
+4. Trocar para o build novo, abrir o app, esperar 10 s, fechar e abrir de novo.
+5. Religar a porta 8080. Esperado: só o horário do computador; um crédito usado; nenhum duplicado.
+6. Repetir cancelando em vez de marcar. Esperado hoje: o horário novo some e o crédito volta.
+
+**Não cobre:** celular real/PWA instalado, iOS, app fechado por dias. Não está no CI.
 
 ## Transição a desenhar antes de publicar uma garantia integral (autorização própria)
 1. Identificar **todas** as escritas de crédito e reposição (incluindo cliente antigo, coach/aluno, troca de tipo, exclusão e reconciliação) e exigir proteção canônica por origem para ambas, mantendo o n mensal como cota. A linha comentada `//FASE2` em `firestore.rules` é só uma demonstração parcial: protege novas reposições, não a criação duplicada de crédito nem todo o legado. Não descomentar isoladamente.

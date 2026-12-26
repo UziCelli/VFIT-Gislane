@@ -166,9 +166,13 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
     })
   }
 
+  // Reposição órfã (sem marcação): o aluno não consegue cancelar (as regras não provam o vínculo) e não há crédito a prometer.
+  const orfa = (id: string) => !desm.carregando && !desm.erro && !desm.dados.some((d) => d.id === id)
+
   const opcoesDe = (a: Aula): OpcoesMudar => {
     const rot = rotuloCompleto(a.inicio)
     if (a.reposicao) {
+      if (a.reposicaoId && orfa(a.reposicaoId)) return { acoes: [{ titulo: 'Cancelar reposição', sub: 'Fale com seu coach', desligada: true, onFazer: () => {} }] }
       return { acoes: [{ titulo: 'Cancelar reposição', sub: semInternet ? 'Precisa de internet' : 'O crédito volta para você', desligada: semInternet, confirma: `Cancelar a reposição de ${rot}? O crédito volta para você.`, botao: 'Cancelar reposição', onFazer: () => a.reposicaoId && executar(cancelarRepo({ id: a.reposicaoId, em: a.inicio })) }] }
     }
     if (a.remarcada && a.remarcacaoId && a.deEm !== undefined) {
@@ -274,7 +278,7 @@ export default function MinhasAulas({ uid, planoId, base }: { uid: string; plano
               <p className="min-w-0 flex-1 text-sm font-semibold">{rotuloAula(x.em)} · {dataCurta(x.em)}</p>
               <span className="rounded-full bg-sky-500/20 px-2 py-1 text-xs font-semibold text-sky-300">Reposição</span>
               {podeCancelarReposicao(x, agora) && (
-                cancelandoRepo === x.id ? (
+                orfa(x.id) ? <p className="w-full text-xs text-slate-400">Para cancelar, fale com seu coach.</p> : cancelandoRepo === x.id ? (
                   <div className="w-full space-y-2">
                     <p className="text-sm">Cancelar a reposição de {rotuloAvaliacao(x.em)}? O crédito volta para você.</p>
                     <div className="flex gap-2">

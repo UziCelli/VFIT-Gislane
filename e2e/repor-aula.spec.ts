@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { atualizarCampos, criarAluno, criarCoach, gravarDoc, limparEmuladores } from './seed'
 
 // Agenda -> Repor aula (#498): destino no passado, sem internet não grava, e a aula reposta não volta a ser oferecida. Dados fictícios.
@@ -303,5 +303,112 @@ test('coach e aluno: trocar tipo, apagar e cancelar reposição só com conexão
   await folha.getByRole('button', { name: 'Faltou' }).click()
   await expect.poll(() => existe('desmarcacoes', id)).toBe(false)
   expect(await existe('desmarcacoes', `${uid}_${origem.slice(0, 7)}_50`)).toBe(true)
+  await ctx.close()
+})
+
+const entrar = async (page: Page, quem: string) => {
+  await page.goto('/')
+  await page.getByLabel('E-mail').fill(email(quem))
+  await page.getByLabel('Senha').fill(senha)
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Menu' }).waitFor()
+}
+const celular = { viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' as const }
+const novoAluno = async (quem: string, nome: string) => {
+  const id = await criarAluno(nome, email(quem), senha)
+  await atualizarCampos(`usuarios/${id}`, { planoId: 'p1' })
+  await gravarDoc(`agenda/${id}`, { fixos: [{ dia: 1, hora: '12:00' }], atualizadoEm: new Date(Date.now() - 100 * DIA) })
+  return id
+}
+const doAluno = async (colecao: string, id: string) => (await listar(colecao)).filter((d) => d.name.includes(`/${id}_`))
+// Uma resposta perdida: o servidor grava o primeiro commit, a resposta não volta.
+const perderResposta = async (page: Page) => {
+  const n = { commits: 0 }
+  await page.route('**/*:commit*', async (r) => {
+    if (n.commits++) return r.continue()
+    await r.fetch()
+    await r.abort()
+  })
+  return n
+}
+
+test('aluno: reposição órfã orienta falar com o coach, sem prometer crédito', async ({ browser }) => {
+  const id = await novoAluno('hugo', 'Hugo Ficticio')
+  for (const [n, d] of [[1, 3], [2, 20]] as const) await gravarDoc(`reposicoes/${id}_orfa_${n}`, { alunoId: id, em: new Date(`${dia(-d)}T15:00:00-03:00`), criadaEm: new Date() })
+  const ctx = await browser.newContext(celular)
+  const page = await ctx.newPage()
+  await entrar(page, 'hugo')
+  await page.goto('/#/aulas')
+  const longe = page.locator('div').filter({ has: page.getByRole('heading', { name: 'Próximas reposições' }) }).last()
+  await expect(longe.getByText('Para cancelar, fale com seu coach.')).toBeVisible()
+  await expect(longe.getByRole('button', { name: 'Cancelar reposição' })).toHaveCount(0)
+  await page.getByText('Reposição', { exact: true }).first().locator('xpath=ancestor::div[.//button][1]').getByRole('button', { name: 'Mudar' }).click()
+  const folha = page.getByRole('dialog')
+  await expect(folha.getByText('Fale com seu coach')).toBeVisible()
+  await expect(folha.getByText(/crédito/)).toHaveCount(0)
+  await expect(folha.getByRole('button', { name: /Cancelar reposição/ })).toBeDisabled()
+  await ctx.close()
+})
+
+test('aluno: Desfazer do aviso devolve o crédito; resposta perdida no cancelar não confirma e reconecta', async ({ browser }) => {
+  const id = await novoAluno('iris', 'Iris Ficticia')
+  await gravarDoc(`desmarcacoes/${id}_${dia(3).slice(0, 7)}_1`, { alunoId: id, em: new Date(`${dia(3)}T06:00:00-03:00`), tipo: 'repoe', criadaEm: new Date() })
+  const ctx = await browser.newContext(celular)
+  const page = await ctx.newPage()
+  await entrar(page, 'iris')
+  await page.goto('/#/aulas')
+  const marcar = async () => {
+    await page.getByRole('button', { name: 'Marcar reposição' }).click()
+    const vaga = page.getByRole('dialog').getByRole('button', { name: /às 10:00/ })
+    await page.getByRole('dialog').getByRole('button', { name: 'Ver a próxima ›' }).or(vaga).first().waitFor()
+    if (await vaga.count() === 0) await page.getByRole('dialog').getByRole('button', { name: 'Ver a próxima ›' }).click()
+    await vaga.last().click()
+    await expect(page.getByText(/Reposição marcada para/)).toBeVisible()
+  }
+
+  await marcar()
+  await page.getByRole('button', { name: 'Desfazer', exact: true }).click()
+  await expect(page.getByText('Desfeito')).toBeVisible()
+  expect(await doAluno('reposicoes', id)).toHaveLength(0)
+  expect(await doAluno('desmarcacoes', id)).toHaveLength(1)
+
+  // Resposta perdida: o servidor apaga, a tela não afirma nem sucesso nem que nada mudou.
+  await marcar()
+  const rede = await perderResposta(page)
+  await page.getByRole('button', { name: 'Desfazer', exact: true }).click()
+  await expect(page.getByText('Alteração não confirmada. Atualize a agenda.')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('Desfeito')).toHaveCount(0)
+  expect(rede.commits).toBeGreaterThan(0)
+  await page.unroute('**/*:commit*')
+
+  // Reconectar e recarregar mostra o estado do servidor: uma vez só, crédito de volta.
+  await ctx.setOffline(true)
+  await ctx.setOffline(false)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Marcar reposição' })).toBeVisible()
+  expect(await doAluno('reposicoes', id)).toHaveLength(0)
+  expect(await doAluno('desmarcacoes', id)).toHaveLength(1)
+  await ctx.close()
+})
+
+test('coach: Repor aula com resposta perdida mostra confirmação incerta e não duplica', async ({ browser }) => {
+  const id = await novoAluno('joao', 'Joao Ficticio')
+  await gravarDoc(`desmarcacoes/${id}_${dia(3).slice(0, 7)}_1`, { alunoId: id, em: new Date(`${dia(3)}T06:00:00-03:00`), tipo: 'repoe', criadaEm: new Date() })
+  const ctx = await browser.newContext(celular)
+  const page = await ctx.newPage()
+  await entrar(page, 'coach')
+  await page.goto('/#/agenda')
+  await page.getByRole('button', { name: /Incluir aula/ }).first().click()
+  const folha = page.getByRole('dialog')
+  await folha.getByLabel('Aluno').selectOption({ label: 'Joao Ficticio' })
+  await folha.getByLabel('Qual aula está sendo reposta?').selectOption(String(Date.parse(`${dia(3)}T06:00:00-03:00`)))
+  await folha.getByLabel('Dia').fill(dia(2))
+  await folha.getByLabel('Hora').fill('17:00')
+  await page.route('**/*:commit*', async (r) => { await r.fetch(); await r.abort() })
+  await folha.getByRole('button', { name: /^Salvar/ }).click()
+  await expect(folha.getByText('Alteração não confirmada. Atualize a agenda.')).toBeVisible({ timeout: 30_000 })
+  await expect(folha.getByText('Não deu para gravar')).toHaveCount(0)
+  await page.unroute('**/*:commit*')
+  expect(await doAluno('reposicoes', id)).toHaveLength(1)
   await ctx.close()
 })

@@ -465,7 +465,7 @@ export default function Agenda() {
         registrarErro('gravacao', `agenda: ${(e as { code?: string })?.code ?? e}`, e)
         setRSalvando(false)
         const x = e as { message?: string; texto?: string }
-        setRErro(e instanceof OrigemReposta ? `Essa aula já tem reposição em ${diaHora(e.em)}. Apague essa reposição antes de marcar outra.` : x.message === 'sem-n' ? 'Não há mais número livre para marcar esta aula este mês.' : x.message === 'pacote' && x.texto ? x.texto : GRAVAR)
+        setRErro(e instanceof OrigemReposta ? `Essa aula já tem reposição em ${diaHora(e.em)}. Apague essa reposição antes de marcar outra.` : x.message === 'sem-n' ? 'Não há mais número livre para marcar esta aula este mês.' : x.message === 'pacote' && x.texto ? x.texto : NAO_CONFIRMADO)
       }
       setRErro('')
       setRSalvando(true)

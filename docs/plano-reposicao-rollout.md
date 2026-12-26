@@ -17,6 +17,26 @@ Cancelar só o destino devolve o crédito. Para desfazer a desmarcação ou conv
 
 Antes de gravar, a tela confere a versão publicada e pede recarga se estiver velha (sem resposta em 3 s, segue). Isso só existe em telas desta versão em diante. Um legado sem trava ou crédito duplicado por ids diferentes continua possível na fase 1. Não esconda duplicatas nem some créditos contraditórios por inferência: a mesma aula com 2+ créditos aparece no saldo e na Agenda com aviso, e nenhum deles pode ser marcado até o coach abrir **Conciliar** no aviso e desfazer, com confirmação, a marcação que não vale (pelo documento gravado, mesmo que o horário fixo tenha mudado; só com servidor). Nada é apagado nem recalculado sozinho. **Desfazer, trocar o tipo e apagar/cancelar reposição** (coach e aluno) passam pelo mesmo código: só com o servidor, e abortam se a reposição ou a marcação que a tela mostrou mudaram (sem a origem conhecida, só o coach apaga, e apenas reposição órfã). Erro = “Alteração não confirmada”: o pedido pode ter sido gravado. Desfazer só bloqueia por horário se a aula de origem realmente voltaria à agenda (plano, pacote, fixos e a troca deles) e cairia em cima de outra coisa; erro de leitura trava. **Limites:** nada disso reserva horário (dois aparelhos ainda podem ocupar o mesmo instante: a conferência é só da tela); marcação nova (Desmarcou/Cancelada/Faltou) e exclusão de aluno seguem como antes; app antigo ou em cache continua com os caminhos velhos.
 
+## Roteiro: cliente antigo, cache e troca de versão (só emuladores, dados fictícios)
+Depois de `npm ci` (Chromium já instalado: exporte `PW_CHROMIUM=/opt/pw-browsers/chromium`):
+
+```bash
+tools/transicao-reposicao.sh vfit
+```
+
+```bash
+tools/transicao-reposicao.sh gislane
+```
+
+O script constrói o app anterior (`aadd63677`; outro commit: `BASE_ANTIGA`) e o atual, e `e2e/transicao/cliente-antigo.spec.ts` serve um e depois o outro no mesmo endereço, com as regras atuais. Confere:
+1. App antigo marca reposição sem trava: aceita.
+2. App antigo em origem com trava viva: recusado, nada gravado; a mensagem antiga é “Não deu para gravar. Tente de novo.” (não explica o motivo).
+3. Com o novo publicado, a aba antiga aberta segue no código antigo até recarregar.
+4. Ao recarregar, o service worker troca para o novo sem sair da conta.
+5. O novo cancela a reposição feita no antigo, e a marcação seguinte nasce com trava.
+
+**Não cobre:** celular real/PWA instalado, iOS, app fechado por dias, escrita offline do app antigo presa na fila, coach no app antigo (só simulado em `tests/rollout.test.ts` e `tests/rules.test.ts`). Não está no CI.
+
 ## Transição a desenhar antes de publicar uma garantia integral (autorização própria)
 1. Identificar **todas** as escritas de crédito e reposição (incluindo cliente antigo, coach/aluno, troca de tipo, exclusão e reconciliação) e exigir proteção canônica por origem para ambas, mantendo o n mensal como cota. A linha comentada `//FASE2` em `firestore.rules` é só uma demonstração parcial: protege novas reposições, não a criação duplicada de crédito nem todo o legado. Não descomentar isoladamente.
 2. Planejar uma barreira compatível e explícita às rotas antigas. Testar que crédito existente fica intacto se a versão for recusada, com mensagem de recarga/recusa clara. Não inventar garantias a partir do fail-open na consulta de versão.

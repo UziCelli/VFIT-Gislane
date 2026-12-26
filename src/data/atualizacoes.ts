@@ -19,7 +19,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       {
         publico: ['aluno'],
         titulo: 'Reposição precisa de internet',
-        texto: 'Marcar ou cancelar uma reposição agora só funciona com internet.',
+        texto: 'Marcar ou cancelar uma reposição agora só funciona com internet. Se a tela pedir para falar com o coach para cancelar uma reposição, fale com ele.',
       },
     ],
   },

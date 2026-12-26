@@ -3789,6 +3789,19 @@ describe('agenda', () => {
       return v;
     };
 
+    // Como o app apaga a reposição: a prova do estado atual no mesmo lote (tests/cancelamento.test.ts).
+    const comProva = async (f: ReturnType<typeof db>, b: ReturnType<typeof writeBatch>, id: string) => {
+      const [r, d] = [await ler('reposicoes', id), await ler('desmarcacoes', id)];
+      b.set(doc(f, 'cancelamentosReposicao', id), { alunoId: r!.alunoId, em: r!.em, revisao: r!.criadaEm, origemEm: d?.em ?? null, quando: serverTimestamp() });
+      b.delete(doc(f, 'reposicoes', id));
+    };
+    const cancelar = async (uid: string, id: string) => {
+      const f = db(uid);
+      const b = writeBatch(f);
+      await comProva(f, b, id);
+      return b.commit();
+    };
+
     describe('reposição atômica e única por aula de origem', () => {
       const id = idAula('ana', DE);
       const id2 = idAula('ana', DE, 2);
@@ -3827,7 +3840,7 @@ describe('agenda', () => {
         await assertFails(updateDoc(refD('coach', id), { tipo: 'falta' }));
         const f = db('coach');
         const b = writeBatch(f);
-        b.delete(doc(f, 'reposicoes', id));
+        await comProva(f, b, id);
         b.update(doc(f, 'desmarcacoes', id), { tipo: 'falta' });
         await assertSucceeds(b.commit());
         expect(await ler('reposicoes')).toBeUndefined();
@@ -3839,7 +3852,7 @@ describe('agenda', () => {
         await assertFails(deleteDoc(refD('coach', id)));
         const f = db('coach');
         const b = writeBatch(f);
-        b.delete(doc(f, 'reposicoes', id));
+        await comProva(f, b, id);
         b.delete(doc(f, 'desmarcacoes', id));
         await assertSucceeds(b.commit());
         expect(await ler('desmarcacoes')).toBeUndefined();
@@ -3866,6 +3879,7 @@ describe('agenda', () => {
           return { em, id: idAula('ana', em, i + 1) };
         });
         for (const x of itens) await assertSucceeds(lote('coach', { id: x.id, d: desm({}, x.em), idTrava: origem(x.em) }));
+        await assertSucceeds(setDoc(doc(f, 'exclusoes', 'ana'), { em: serverTimestamp() }));
         for (const col of ['reposicoes', 'desmarcacoes', 'origensReposicao']) {
           const b = writeBatch(f);
           for (const x of itens) b.delete(doc(f, col, col === 'origensReposicao' ? origem(x.em) : x.id));
@@ -3891,7 +3905,7 @@ describe('agenda', () => {
       });
       it('depois de cancelar, o mesmo crédito é remarcado (8 = 7 + 1)', async () => {
         await assertSucceeds(lote('coach'));
-        await assertSucceeds(deleteDoc(refR('ana', id)));
+        await assertSucceeds(cancelar('ana', id));
         await assertSucceeds(lote('ana', { d: null, r: repo({}, PARA) }));
       });
       it('depois de desfazer, outra marcação da mesma origem assume a trava', async () => {
@@ -3939,7 +3953,7 @@ describe('agenda', () => {
         await pedir(PARA, [ids[0]]);
         const f = db('coach');
         const b = writeBatch(f);
-        b.delete(doc(f, 'reposicoes', ids[0]));
+        await comProva(f, b, ids[0]);
         b.delete(doc(f, 'desmarcacoes', ids[0]));
         await assertSucceeds(b.commit());
         const outra = DE + H;
@@ -3951,7 +3965,7 @@ describe('agenda', () => {
       });
       it('cancelar reposição preserva o crédito original mesmo com outro n candidato', async () => {
         await pedir(PARA, [ids[0]]);
-        await deleteDoc(refR('coach', ids[0]));
+        await cancelar('coach', ids[0]);
         expect(await pedir(PARA, [ids[1]])).toEqual({ id: ids[0], ja: false });
         expect(await quantas('desmarcacoes')).toBe(1);
       });
@@ -3993,7 +4007,7 @@ describe('agenda', () => {
         await expect(desfazer(PARA + DIA)).rejects.toThrow('mudou'); // outro aparelho trocou o horário
         await expect(desfazer(null)).rejects.toThrow('mudou'); // sem reposição não é por aqui
         await expect(desfazer(PARA, db('ana'))).rejects.toThrow();
-        await deleteDoc(refR('coach', ids[0])); // outro aparelho cancelou a reposição
+        await cancelar('coach', ids[0]); // outro aparelho cancelou a reposição
         await expect(desfazer(PARA)).rejects.toThrow('mudou');
         await semearR(ids[0]);
         expect([await quantas('desmarcacoes'), await quantas('reposicoes')]).toEqual([1, 1]);
@@ -4007,7 +4021,7 @@ describe('agenda', () => {
           desfazerRepetida(db('coach'), { id: ids[0], alunoId: 'ana', origemEm: DE, tipo, outros: [ids[0]], repoEm: null });
         await semearR(ids[0]); // outro aparelho marcou a reposição
         await expect(desfazer('repoe')).rejects.toThrow('mudou');
-        await deleteDoc(refR('coach', ids[0]));
+        await cancelar('coach', ids[0]);
         await updateDoc(refD('coach', ids[0]), { tipo: 'cancelada' }); // outro aparelho trocou o tipo
         await expect(desfazer('repoe')).rejects.toThrow('mudou');
         expect(await quantas('desmarcacoes')).toBe(1);
@@ -4162,12 +4176,13 @@ describe('agenda', () => {
         await assertSucceeds(getDocs(collection(db('coach'), 'reposicoes')));
       });
       it('aluno cancela a de mais de 24 h; com menos de 24 h só o coach', async () => {
-        await assertSucceeds(deleteDoc(refR('ana', id)));
+        await assertFails(deleteDoc(refR('ana', id))); // sem prova, como o app antigo
+        await assertSucceeds(cancelar('ana', id));
         const perto = minuto(Date.now()) + 23 * H;
         await semearR(id, perto);
-        await assertFails(deleteDoc(refR('ana', id)));
+        await assertFails(cancelar('ana', id));
         await assertFails(deleteDoc(refR('bia', id)));
-        await assertSucceeds(deleteDoc(refR('coach', id)));
+        await assertSucceeds(cancelar('coach', id));
       });
     });
   });

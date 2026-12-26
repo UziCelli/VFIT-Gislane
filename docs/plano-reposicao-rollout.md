@@ -40,15 +40,22 @@ O script constrói o app anterior (`aadd63677`; outro commit: `BASE_ANTIGA`) e o
 
 | Fila antiga | Servidor mudou antes | Resultado |
 |---|---|---|
-| Aluno marca | mesmo crédito reposto em outro horário | recusada; servidor intacto |
-| Aluno marca | mesma aula reposta por outro n (trava) | recusada; intacto |
-| Aluno marca | coach desfez a desmarcação | recusada; nada recriado |
-| Coach “Repor aula” | mesma aula já reposta | recusada; intacto |
-| Aluno cancela | reposição remarcada para outro horário | **aceita: apaga o horário novo** |
+| Aluno marca | mesmo crédito reposto em outro horário | recusada |
+| Aluno marca | mesma aula reposta por outro n (trava) | recusada |
+| Aluno marca | coach desfez a desmarcação | recusada, nada recriado |
+| Coach “Repor aula” | mesma aula já reposta | recusada |
+| Aluno cancela | reposição remarcada | recusada (antes apagava o horário novo) |
+| Coach apaga | reposição remarcada | recusada |
 
-- **Risco em aberto:** o cancelamento antigo atrasado não diz qual horário queria apagar, e as regras aceitam. O crédito volta, sem duplicar, mas o horário novo some sem aviso. Barrar isso quebra o cancelar do app antigo: decisão de transição.
-- Escrita recusada some sem aviso na tela.
+- Escrita recusada da fila some **sem aviso**. Online, o app antigo mostra só “Não deu para gravar”.
 - Inferido do código, não ensaiado: no “Repor aula” antigo só o primeiro passo fica na fila; sem conflito, sobraria um crédito sem reposição.
+
+## Prova de cancelamento
+Apagar uma reposição exige `cancelamentosReposicao/{mesmo id}` = `{ alunoId, em, revisao, origemEm, quando }` gravado na **mesma transação**. `revisao` é a `criadaEm` da reposição (remarcar apaga e recria, então muda); `quando` é a hora da transação, então a prova não vale duas vezes. Delete sozinho é recusado, para aluno e coach. Exceção: coach com `exclusoes/{aluno}` (LGPD). Sem migração. A prova entra na exclusão pelo app e em `tools/limpeza-lgpd.mjs`; o que um app antigo deixar ao excluir um aluno, a limpeza diária apaga.
+
+- **No app antigo param de funcionar:** cancelar/apagar reposição (inclusive “Desfazer” do aviso), desfazer desmarcação ou trocar tipo que leve a reposição junto. Marcar e excluir aluno continuam.
+- **Publicar regras e app juntos** (o `deploy.yml` faz no mesmo comando), nas duas marcas. App novo com regra antiga não cancela nem exclui aluno (a coleção nova é negada).
+- **Reverter:** voltar as regras antes do app; voltar só o app deixa o cancelar recusado.
 
 ### Aparelho real (Android; ainda não executado)
 Só ambiente de teste: dois builds (`aadd63677` e atual) com `VITE_USE_EMULATOR=1`, emuladores com dados fictícios no computador, `adb reverse` das portas 5173, 8080 e 9099.
@@ -57,7 +64,7 @@ Só ambiente de teste: dois builds (`aadd63677` e atual) com `VITE_USE_EMULATOR=
 3. No computador, repor o mesmo crédito em outro horário.
 4. Trocar para o build novo, abrir o app, esperar 10 s, fechar e abrir de novo.
 5. Religar a porta 8080. Esperado: só o horário do computador; um crédito usado; nenhum duplicado.
-6. Repetir cancelando em vez de marcar. Esperado hoje: o horário novo some e o crédito volta.
+6. Repetir cancelando em vez de marcar. Esperado: o horário novo continua.
 
 **Não cobre:** celular real/PWA instalado, iOS, app fechado por dias. Não está no CI.
 

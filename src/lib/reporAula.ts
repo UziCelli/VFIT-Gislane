@@ -104,18 +104,23 @@ async function vinculo(db: Firestore, t: Transaction, p: Vinculo) {
   const x = (await t.get(marca)).data()
   if (p.origemEm === undefined ? x !== undefined : x?.alunoId !== p.alunoId || x.tipo !== (p.tipo ?? 'repoe') || ms(x.em) !== p.origemEm)
     throw new Error('mudou')
-  return { marca, repo: r.exists() ? r.ref : null }
+  // `apagar`: a reposição só sai junto com a prova do que se está apagando (as regras recusam o delete sozinho).
+  const apagar = r.exists() ? () => {
+    t.set(doc(db, 'cancelamentosReposicao', p.id), { alunoId: p.alunoId, em: r.data().em, revisao: r.data().criadaEm, origemEm: x?.em ?? null, quando: serverTimestamp() })
+    t.delete(r.ref)
+  } : null
+  return { marca, apagar }
 }
 
 // Tira a desmarcação e a reposição dela. Havendo repetidas (`outros`), um crédito delas tem de continuar lá.
 export function desfazerRepetida(db: Firestore, p: Vinculo & { origemEm: number; outros: string[] }) {
   return runTransaction(db, async (t) => {
-    const { marca, repo } = await vinculo(db, t, p)
+    const { marca, apagar } = await vinculo(db, t, p)
     const demais = p.outros.filter((x) => x !== p.id)
     let sobra = demais.length === 0
     for (const id of demais) sobra = creditoDaOrigem((await t.get(doc(db, 'desmarcacoes', id))).data(), p) || sobra
     if (!sobra) throw new Error('mudou')
-    if (repo) t.delete(repo)
+    apagar?.()
     t.delete(marca)
   })
 }
@@ -123,13 +128,13 @@ export function desfazerRepetida(db: Firestore, p: Vinculo & { origemEm: number;
 // Troca o tipo de uma marcação (`novoId`: a faixa de n muda). Só `repoe` dá direito: a reposição ligada sai junto.
 export function trocarMarcacao(db: Firestore, p: Vinculo & { origemEm: number; novoTipo: string; novoId: string }) {
   return runTransaction(db, async (t) => {
-    const { marca, repo } = await vinculo(db, t, p)
+    const { marca, apagar } = await vinculo(db, t, p)
     // Número novo já usado por outra marcação: não sobrescreve (as regras também recusam).
     const nova = doc(db, 'desmarcacoes', p.novoId)
     if (p.novoId !== p.id && (await t.get(nova)).exists()) throw new Error('mudou')
     // Mesmo id (cancelada e faltou): a regra só deixa mudar `tipo`.
-    if (p.novoId === p.id && !repo) return void t.update(marca, { tipo: p.novoTipo })
-    if (repo) t.delete(repo)
+    if (p.novoId === p.id && !apagar) return void t.update(marca, { tipo: p.novoTipo })
+    apagar?.()
     t.delete(marca)
     t.set(nova, { alunoId: p.alunoId, em: Timestamp.fromMillis(p.origemEm), tipo: p.novoTipo, criadaEm: serverTimestamp() })
   })
@@ -138,7 +143,7 @@ export function trocarMarcacao(db: Firestore, p: Vinculo & { origemEm: number; n
 // Apaga só a reposição (o crédito fica).
 export function apagarReposicao(db: Firestore, p: Vinculo & { repoEm: number }) {
   return runTransaction(db, async (t) => {
-    const { repo } = await vinculo(db, t, p)
-    t.delete(repo!)
+    const { apagar } = await vinculo(db, t, p)
+    apagar!()
   })
 }

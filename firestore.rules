@@ -919,8 +919,32 @@ service cloud.firestore {
       allow read: if isCoach() || (signedIn() && resource.data.alunoId == request.auth.uid);
       allow create: if (isCoach() && reposicaoBasica(request.resource.data, id))
         || (signedIn() && reposicaoDoAluno(request.resource.data, id));
-      allow delete: if isCoach()
-        || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.em > request.time + duration.value(24, 'h'));
+      // Apagar exige a prova gravada nesta mesma transação: o delete direto do app antigo (mesmo preso na fila) é recusado.
+      // Única exceção: o coach, com o pedido de exclusão do aluno (LGPD; o mesmo documento no lote todo).
+      allow delete: if (isCoach() && (exists(/databases/$(database)/documents/exclusoes/$(resource.data.alunoId))
+            || cancelamentoProvado(id, resource.data)))
+        || (signedIn() && resource.data.alunoId == request.auth.uid && resource.data.em > request.time + duration.value(24, 'h')
+            && exists(/databases/$(database)/documents/desmarcacoes/$(id))
+            && cancelamentoProvado(id, resource.data));
+    }
+
+    // cancelamentosReposicao/{mesmo id} = intenção de apagar ESTA reposição: aluno, destino, revisão (`criadaEm`, que muda a
+    // cada remarcação, pois a reposição nunca é editada) e origem. `quando` = hora da transação, então não serve duas vezes.
+    function cancelamentoProvado(id, r) {
+      let prova = /databases/$(database)/documents/cancelamentosReposicao/$(id);
+      let desm = /databases/$(database)/documents/desmarcacoes/$(id);
+      return existsAfter(prova) && getAfter(prova).data.quando == request.time
+        && getAfter(prova).data.alunoId == r.alunoId && getAfter(prova).data.em == r.em
+        && getAfter(prova).data.revisao == r.criadaEm
+        && getAfter(prova).data.origemEm == (exists(desm) ? get(desm).data.em : null);
+    }
+    match /cancelamentosReposicao/{id} {
+      allow read, delete: if isCoach();
+      allow create, update: if (isCoach() || (signedIn() && request.resource.data.alunoId == request.auth.uid))
+        && request.resource.data.keys().hasOnly(['alunoId', 'em', 'revisao', 'origemEm', 'quando'])
+        && request.resource.data.quando == request.time
+        && exists(/databases/$(database)/documents/reposicoes/$(id))
+        && get(/databases/$(database)/documents/reposicoes/$(id)).data.alunoId == request.resource.data.alunoId;
     }
 
     // origensReposicao/{alunoId}_{ms da aula de origem} = { alunoId, desmarcacaoId }. Um n pode ser reutilizado para outra

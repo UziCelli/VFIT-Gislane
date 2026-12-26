@@ -497,7 +497,7 @@ export async function excluirMeso(mesoId: string) {
 export async function apagarAluno(uid: string) {
   await getDocFromServer(doc(db, 'usuarios', uid)) // offline: erro na hora (senão o pedido ficaria na fila e a tela esperando)
   await setDoc(doc(db, 'exclusoes', uid), { em: serverTimestamp() })
-  for (const col of ['registros', 'relatorios', 'mesos', 'cardios', 'notasVolume', 'feedbacks', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'remarcacoes', 'agendamentosAvaliacao', 'reposicoes', 'desmarcacoes', 'origensReposicao']) {
+  for (const col of ['registros', 'relatorios', 'mesos', 'cardios', 'notasVolume', 'feedbacks', 'avaliacoes', 'anamneses', 'fisioOrientacoes', 'fisioDores', 'fisioCheckins', 'remarcacoes', 'agendamentosAvaliacao', 'reposicoes', 'cancelamentosReposicao', 'desmarcacoes', 'origensReposicao']) {
     const docs = (await getDocsFromServer(query(collection(db, col), where('alunoId', '==', uid)))).docs
     // Reposições saem antes dos créditos, e as regras conferem os vínculos de cada documento.
     // Um lote pequeno preserva o limite de 20 leituras das regras por operação atômica.

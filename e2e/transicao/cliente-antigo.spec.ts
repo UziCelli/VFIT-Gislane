@@ -98,6 +98,17 @@ test('app antigo com regras novas, depois a troca para o novo no mesmo aparelho'
     await ctxBia.close()
   })
 
+  await test.step('antigo, online: cancelar é recusado, sem apagar', async () => {
+    const card = pAna.getByText('Reposição', { exact: true }).first().locator('xpath=ancestor::div[.//button][1]')
+    await card.getByRole('button', { name: 'Mudar' }).click()
+    await pAna.getByRole('dialog').getByRole('button', { name: /Cancelar reposição/ }).click()
+    await pAna.getByRole('dialog').getByRole('button', { name: 'Cancelar reposição', exact: true }).click()
+    await expect(pAna.getByText('Não deu para gravar. Tente de novo.').first()).toBeVisible()
+    expect(await listar('reposicoes', ana)).toHaveLength(1)
+    await pAna.goto(`${URL_APP}/#/`)
+    await pAna.goto(`${URL_APP}/#/aulas`)
+  })
+
   const antigo = await bundle(pAna)
   await test.step('publica o novo: a tela antiga aberta continua mostrando os dados', async () => {
     raiz = process.env.NOVO_DIST!
@@ -136,7 +147,7 @@ const apagar = async (caminho: string) => { expect((await fetch(`${FS}/${caminho
 // Retrato do servidor de um aluno, com updateTime: qualquer escrita, recriação ou duplicação muda o retrato.
 const retrato = async (id: string) => {
   const docs: { name: string; updateTime: string }[] = []
-  for (const c of ['desmarcacoes', 'reposicoes', 'origensReposicao']) {
+  for (const c of ['desmarcacoes', 'reposicoes', 'origensReposicao', 'cancelamentosReposicao']) {
     const r = await fetch(`${FS}/${c}?pageSize=300`, { headers: { Authorization: 'Bearer owner' } })
     docs.push(...((await r.json()).documents ?? []))
   }
@@ -172,24 +183,24 @@ test('fila offline do app antigo, reenviada depois da atualização', async () =
   const repor = async (alunoId: string, id: string, antes: number) => { await gravarDoc(`reposicoes/${id}`, { alunoId, em: outroHorario(antes), criadaEm: new Date() }) }
   const trava = async (alunoId: string, id: string, antes: number) => { await gravarDoc(`origensReposicao/${alunoId}_${origem(antes).getTime()}`, { alunoId, desmarcacaoId: id }) }
 
-  type Caso = { quem: string; aluno: string; agir: (p: Page) => Promise<void>; outroAparelho: () => Promise<void>; recusada: boolean; perfil: string; antes?: string[]; bundle?: string }
+  type Caso = { quem: string; aluno: string; agir: (p: Page) => Promise<void>; outroAparelho: () => Promise<void>; perfil: string; antes?: string[]; bundle?: string }
   const casos: Caso[] = []
   const caso = (c: Omit<Caso, 'perfil'>) => casos.push({ ...c, perfil: mkdtempSync(join(tmpdir(), `transicao-${c.quem}-`)) })
   const marcar = async (p: Page) => { await tocarVaga(p) }
 
   // 1. O mesmo crédito já foi reposto em outro horário.
   const a = await aluno('duda', 'Duda Ficticia'); const a1 = await credito(a, 3, 1)
-  caso({ quem: 'duda', aluno: a, agir: marcar, recusada: true, outroAparelho: async () => { await repor(a, a1, -20); await trava(a, a1, 3) } })
+  caso({ quem: 'duda', aluno: a, agir: marcar, outroAparelho: async () => { await repor(a, a1, -20); await trava(a, a1, 3) } })
   // 2. A mesma aula (outro n) já foi reposta: origem protegida.
   const b = await aluno('enzo', 'Enzo Ficticio'); await credito(b, 4, 1); const b2 = await credito(b, 4, 2)
-  caso({ quem: 'enzo', aluno: b, agir: marcar, recusada: true, outroAparelho: async () => { await repor(b, b2, -20); await trava(b, b2, 4) } })
+  caso({ quem: 'enzo', aluno: b, agir: marcar, outroAparelho: async () => { await repor(b, b2, -20); await trava(b, b2, 4) } })
   // 3. O coach desfez a desmarcação: a fila antiga não pode recriar nada.
   const c = await aluno('lia', 'Lia Ficticia'); const c1 = await credito(c, 5, 1)
-  caso({ quem: 'lia', aluno: c, agir: marcar, recusada: true, outroAparelho: async () => { await apagar(`desmarcacoes/${c1}`) } })
+  caso({ quem: 'lia', aluno: c, agir: marcar, outroAparelho: async () => { await apagar(`desmarcacoes/${c1}`) } })
   // 4. Coach antigo "Repor aula" pendente; a mesma aula já foi reposta pelo app novo.
   const d = await aluno('rui', 'Rui Ficticio'); await credito(d, 6, 1)
   const semMarca = origem(7)
-  caso({ quem: 'coach', aluno: d, recusada: true,
+  caso({ quem: 'coach', aluno: d,
     agir: async (p) => {
       await p.goto(`${URL_APP}/#/agenda`)
       await p.getByRole('button', { name: /Incluir aula/ }).first().click()
@@ -212,14 +223,25 @@ test('fila offline do app antigo, reenviada depois da atualização', async () =
       await repor(d, id, -20)
       await gravarDoc(`origensReposicao/${d}_${semMarca.getTime()}`, { alunoId: d, desmarcacaoId: id })
     } })
-  // 5. Limite conhecido: o cancelamento antigo atrasado é um delete sem conteúdo; as regras o aceitam.
+  // 5. Cancelamento antigo atrasado, depois de a reposição ser remarcada em outro aparelho.
   const e = await aluno('teo', 'Teo Ficticio'); const e1 = await credito(e, 3, 1); await repor(e, e1, -18); await trava(e, e1, 3)
-  caso({ quem: 'teo', aluno: e, recusada: false,
+  caso({ quem: 'teo', aluno: e,
     agir: async (p) => {
       await p.getByRole('button', { name: 'Cancelar reposição' }).click()
       await p.getByRole('button', { name: 'Cancelar reposição' }).click()
     },
     outroAparelho: async () => { await apagar(`reposicoes/${e1}`); await repor(e, e1, -22) } })
+
+  // 6. O mesmo pelo coach antigo: "Apagar reposição" preso na fila, reposição remarcada depois.
+  const g = await aluno('noa', 'Noa Ficticia'); const g1 = await credito(g, 3, 1)
+  await gravarDoc(`reposicoes/${g1}`, { alunoId: g, em: new Date(`${dia(0)}T21:00:00-03:00`), criadaEm: new Date() })
+  caso({ quem: 'coach', aluno: g,
+    agir: async (p) => {
+      await p.getByRole('button', { name: /21:00.*Noa/ }).click()
+      await p.getByRole('dialog').getByRole('button', { name: 'Apagar reposição' }).click()
+      await p.getByRole('dialog').getByRole('button', { name: 'Apagar', exact: true }).click()
+    },
+    outroAparelho: async () => { await apagar(`reposicoes/${g1}`); await gravarDoc(`reposicoes/${g1}`, { alunoId: g, em: new Date(`${dia(0)}T22:00:00-03:00`), criadaEm: new Date() }) } })
 
   await test.step('antigo: entra, fica sem Firestore, age e fecha o navegador', async () => {
     for (const k of casos) {
@@ -265,16 +287,13 @@ test('fila offline do app antigo, reenviada depois da atualização', async () =
       await page.reload()
       await expect.poll(() => naFila(page), { timeout: 45_000, message: 'fila enviada' }).toBe(0)
       const depois = await retrato(k.aluno)
-      if (k.recusada) expect(depois).toEqual(k.antes)
-      else {
-        // O destino novo é apagado; crédito e trava ficam intactos, nada é duplicado.
-        expect(depois).toEqual(k.antes!.filter((x) => !x.startsWith('reposicoes/')))
-      }
-      console.log(`${k.quem}: recusada=${k.recusada}\n antes:  ${k.antes!.length} docs\n depois: ${depois.length} docs`)
+      expect(depois).toEqual(k.antes) // recusada: nada apagado, alterado, recriado nem duplicado
+      console.log(`${k.quem}: recusada, ${depois.length} docs intactos`)
 
       // A tela converge para o servidor, sem o horário que ficou preso na fila. A recusa não gera aviso na tela.
       await expect(page.getByText(/Não deu|não confirmada/i)).toHaveCount(0)
-      if (k.quem === 'coach') {
+      if (k.aluno === g) await expect(page.getByRole('button', { name: /22:00.*Noa/ })).toBeVisible() // a remarcada continua
+      if (k.quem === 'coach' && k.aluno === d) {
         await page.getByRole('button', { name: /Incluir aula/ }).first().click()
         await page.getByRole('dialog').getByLabel('Aluno').selectOption({ label: 'Rui Ficticio' })
         await expect(page.getByRole('dialog').getByLabel('Qual aula está sendo reposta?').locator('option').nth(1)).toBeAttached()
@@ -282,7 +301,7 @@ test('fila offline do app antigo, reenviada depois da atualização', async () =
       }
       if (k.quem !== 'coach') {
         const tela = page.getByRole('main')
-        if (k.quem === 'duda' || k.quem === 'enzo') {
+        if (['duda', 'enzo', 'teo'].includes(k.quem)) {
           await expect(tela.getByText(/15:00|15h/).first()).toBeVisible()
           await expect(tela.getByText(/10:00|10h/)).toHaveCount(0)
         }
@@ -290,7 +309,6 @@ test('fila offline do app antigo, reenviada depois da atualização', async () =
           await expect(tela.getByText(/10:00|10h/)).toHaveCount(0)
           await expect(page.getByRole('button', { name: 'Marcar reposição' })).toHaveCount(0)
         }
-        if (k.quem === 'teo') await expect(page.getByRole('button', { name: 'Marcar reposição' })).toBeVisible()
       }
       await ctx.close()
       rmSync(k.perfil, { recursive: true, force: true })

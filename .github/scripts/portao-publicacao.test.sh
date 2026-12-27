@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Teste do portão da publicação (issue #250), sem rede e sem Actions: troca o gh por um falso que responde com JSON fixo.
-# Rodar à mão quando mexer no portão: bash .github/scripts/portao-publicacao.test.sh
+# Roda no CI (ci.yml). À mão, quando mexer no portão: bash .github/scripts/portao-publicacao.test.sh
 set -euo pipefail
 
 aqui=$(cd "$(dirname "$0")" && pwd)

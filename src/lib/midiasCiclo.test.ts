@@ -1,4 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ATUALIZACOES } from '../data/atualizacoes'
 import { resumoPorExercicio, situacaoExecucao, type DocMidia } from './midias'
 import { ORIENTACAO_POR_CICLO, resumoPorCiclo, situacaoPorCiclo } from './midiasCiclo'
 
@@ -12,7 +14,12 @@ describe('orientação por ciclo (#275, desligada)', () => {
   beforeEach(() => vi.useFakeTimers({ now: 1000, toFake: ['Date'] }))
   afterEach(() => vi.useRealTimers())
 
-  it('desligada por padrão', () => expect(ORIENTACAO_POR_CICLO).toBe(false))
+  it('desligada: nenhuma marca, build ou publicação define a chave, e o histórico não a anuncia', () => {
+    expect(ORIENTACAO_POR_CICLO).toBe(false)
+    const arquivos = ['.env.production', '.env.gislane', '.env.example', 'vite.config.ts', 'package.json', ...readdirSync('.github/workflows').map((f) => `.github/workflows/${f}`)]
+    for (const f of arquivos) expect(readFileSync(f, 'utf8'), f).not.toContain('VITE_ORIENTACAO_POR_CICLO')
+    expect(ATUALIZACOES.map((a) => a.id)).not.toContain('orientacao-por-ciclo')
+  })
 
   it('#275: mesmo exercício em dois ciclos adjacentes — a orientação de A não aparece em B e o envio novo aguarda', () => {
     const lista = [

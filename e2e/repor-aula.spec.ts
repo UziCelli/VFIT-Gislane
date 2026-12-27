@@ -624,7 +624,8 @@ test('coach: Cancelada ↔ Faltou pela tela grava a prova e não muda o pacote q
   const [aluno, coach] = [await ctxAluno.newPage(), await ctxCoach.newPage()]
   await entrar(aluno, 'zeca')
   await aluno.goto('/#/')
-  const saldo = aluno.getByText(/Faltam \d+ de 8 aulas/)
+  // Só o texto carregado: antes dos horários chegarem o cartão mostra a contagem sem a última aula.
+  const saldo = aluno.getByText(/Faltam \d+ de 8 aulas · última em /)
   const antes = await saldo.innerText()
   await entrar(coach, 'coach')
   await coach.goto('/#/agenda')

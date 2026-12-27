@@ -47,45 +47,32 @@ O script constrói o app anterior (`aadd63677`; outro commit: `BASE_ANTIGA`) e o
 | Aluno cancela | reposição remarcada | recusada (antes apagava o horário novo) |
 | Coach apaga | reposição remarcada | recusada |
 | Coach “Desfazer” aula sem reposição | desmarcação refeita igual | recusada |
-| Coach Cancelada → Faltou | número reaproveitado por outra aula cancelada | **aceita**: muda só o `tipo` (ver [Dívida](#dívida-classificação-cancelada--faltou)) |
+| Coach Cancelada → Faltou | número reaproveitado por outra aula, em horário que outro aluno ocupou | recusada |
+| Coach Cancelada → Faltou | o mesmo aluno repôs no horário | recusada |
+| Coach Cancelada → Faltou | marcação refeita idêntica | recusada |
 
 - Escrita recusada da fila some **sem aviso**.
 - A atualização do service worker do ensaio é intermitente: numa rodada da Gislane o app novo não assumiu em 60 s; a repetição, sem mudança, passou inteira. Online, o app antigo mostra só “Não deu para gravar”.
 - Inferido do código, não ensaiado: no “Repor aula” antigo só o primeiro passo fica na fila; sem conflito, sobraria um crédito sem reposição.
 
 ## Prova de cancelamento
-Apagar uma reposição **ou uma desmarcação** exige `cancelamentosReposicao/{mesmo id}` = `{ alunoId, em, revisao, origemEm, tipo, marca, quando }` gravado na **mesma transação** (`em`/`revisao` = a reposição; `origemEm`/`tipo`/`marca` = a desmarcação; o que não existe vai `null`). `marca` é a `criadaEm` da desmarcação e `revisao` é a `criadaEm` da reposição (remarcar apaga e recria, então muda). Vale a `criadaEm` **que a tela mostrava ao abrir a confirmação** (com nanos), nunca a relida na hora de gravar: cancelada e recriada com os mesmos campos, a confirmação antiga é recusada (aluno: “Essa reposição mudou”; coach: “Alteração não confirmada”). A desmarcação segue a mesma regra, com ou sem reposição. Sem a revisão na tela, o app não apaga; `quando` é a hora da transação, então a prova não vale duas vezes. Delete sozinho é recusado, para aluno e coach. Exceção: coach com `exclusoes/{aluno}` (LGPD). Sem migração. A prova (aluno e horários) fica guardada até a exclusão do aluno. Ela entra na exclusão pelo app e em `tools/limpeza-lgpd.mjs`; o que um app antigo deixar ao excluir um aluno, a limpeza diária apaga.
+Apagar uma reposição **ou uma desmarcação**, ou **trocar o tipo** dela, exige `cancelamentosReposicao/{mesmo id}` = `{ alunoId, em, revisao, origemEm, tipo, marca, novoTipo (só na troca), quando }` gravado na **mesma transação** (`em`/`revisao` = a reposição; `origemEm`/`tipo`/`marca` = a desmarcação; o que não existe vai `null`). `marca` é a `criadaEm` da desmarcação e `revisao` é a `criadaEm` da reposição (remarcar apaga e recria, então muda). Vale a `criadaEm` **que a tela mostrava ao abrir a confirmação** (com nanos), nunca a relida na hora de gravar: cancelada e recriada com os mesmos campos, a confirmação antiga é recusada (aluno: “Essa reposição mudou”; coach: “Alteração não confirmada”). A desmarcação segue a mesma regra, com ou sem reposição. Sem a revisão na tela, o app não apaga; `quando` é a hora da transação, então a prova não vale duas vezes. Delete ou troca de tipo sozinhos são recusados. Na troca, `tipo` é a classificação anterior, `novoTipo` a pretendida e `em`/`revisao` são `null`. Exceção: coach com `exclusoes/{aluno}` (LGPD). Sem migração. A prova (aluno e horários) fica guardada até a exclusão do aluno. Ela entra na exclusão pelo app e em `tools/limpeza-lgpd.mjs`; o que um app antigo deixar ao excluir um aluno, a limpeza diária apaga.
 
-- **No app antigo param de funcionar:** cancelar/apagar reposição (inclusive “Desfazer” do aviso), **desfazer qualquer desmarcação** e trocar tipo que apague a marca (de/para “Desmarcou”), com ou sem reposição. Marcar e excluir aluno continuam.
+- **No app antigo param de funcionar:** cancelar/apagar reposição (inclusive “Desfazer” do aviso), **desfazer qualquer desmarcação** e **qualquer troca de tipo**, inclusive Cancelada ↔ Faltou. Online mostra erro; na fila, some sem aviso. Marcar e excluir aluno continuam.
 - **Ordem:** regras primeiro, app em seguida (ver [Publicar](#publicar-regras-primeiro)). App novo com regra antiga não cancela nem exclui aluno (a coleção nova é negada).
 - **Reverter:** um procedimento só, em [Reverter](#reverter).
 - **Aviso de “marcada”:** não apaga nada; “Conferir reposição” abre o estado atual e cancela pelo caminho normal, com confirmação.
 - **Limite:** as regras ligam a prova ao estado atual do servidor; só o app atualizado garante que esse estado é o que a tela mostrou.
-- **Limite:** Cancelada ↔ Faltou não exige prova (dívida abaixo).
-
-## Dívida: classificação Cancelada ↔ Faltou
-Trocar entre as duas no mesmo número é `update` só do `tipo`, sem prova. Um pedido antigo preso na fila é aceito quando a rede volta, mesmo que o número já seja de outra aula do mesmo mês.
-
-**Não muda** (ensaio de transição, 8º caso, duas marcas; `reposicoes.test.ts`):
-- crédito e saldo (só “Desmarcou” dá crédito);
-- pacote (as duas contam como aula usada);
-- reposição, trava, prova e os outros campos da marcação;
-- direitos nas regras (só olham `tipo == 'repoe'`).
-
-**Pode mudar** (classificação e agenda):
-- o selo “Cancelada” / “Faltou”, inclusive na aula errada;
-- “Cancelada” tira a aula da lista; “Faltou” a mantém, sem ações, e ocupa o horário;
-- a fila antiga não refaz a conferência de horário: se o horário liberado já foi usado, “Faltou” cria sobreposição (inferido do código, não ensaiado).
-
-Nenhum relatório, aviso push ou conector lê `desmarcacoes`. **Premissa:** o app só grava “Desmarcou” nos números 1–49 (aluno: até 8), então esse pedido não alcança um crédito. As regras deixariam o coach trocar de/para “Desmarcou” por `update` sem prova, quando não há reposição; o app não faz isso.
-
-**Para quitar (PR própria, com aprovação):** exigir prova também no `update` do tipo.
+- **Limite:** a revisão é a `criadaEm`, que a troca de tipo não muda. Uma marcação que foi e voltou ao mesmo tipo é indistinguível (é o mesmo estado que a tela mostrou).
+- **Limite:** não resolve concorrência de horário. A conferência de sobreposição continua só na tela; dois aparelhos online ainda podem ocupar o mesmo horário (ver [Lacuna](#lacuna-mesmo-horário-portão-separado-sem-código)).
 
 ## Publicar: regras primeiro
 **Não executado. Exige aprovação do Victor.** Vale para VFIT (`forca--app`) e Gislane (`gislane`) juntas.
 
 1. CI verde, revisões no commit exato e checklist de aparelho abaixo.
-2. Avisar: entre as regras e o app novo, o app antigo não cancela nem desfaz; marcar continua.
+2. Avisar: entre as regras e o app novo, o app antigo não cancela, não desfaz e não troca tipo; marcar continua.
+
+**Gates antes de publicar (nenhum cumprido):** aceite explícito do Celli sobre os efeitos no app antigo e o checklist em aparelho.
 3. Congelar outros merges e disparos do `deploy.yml` (republicariam as regras antigas).
 4. Do commit aprovado: `npx firebase deploy --only firestore:rules --project forca--app`, depois `--project gislane`. Conferir as regras ativas no Console.
 5. Juntar a PR: o `deploy.yml` publica o app (e as mesmas regras). Conferir os dois jobs: são separados e um pode falhar sozinho.
@@ -94,25 +81,27 @@ Nenhum relatório, aviso push ou conector lê `desmarcacoes`. **Premissa:** o ap
 Se o passo 5 falhar, as regras ficam: nada é apagado por engano. Publicar o app de novo, sem voltar as regras. Para reverter, também regras primeiro: [Reverter](#reverter).
 
 ## Checklist em aparelho (Android; ainda não executado)
-Só emuladores e dados fictícios, **uma vez para cada marca** (`vfit`, `gislane`).
+Só emuladores e dados fictícios, **uma vez para cada marca** (`vfit`, `gislane`). Senha de todas as contas: `senha123`.
 
-Preparar:
-- [ ] Build antigo (commit `aadd63677`) e novo: `VITE_USE_EMULATOR=1 npx vite build --mode <marca> --outDir <pasta>`.
-- [ ] `npx firebase emulators:start --only auth,firestore --project demo-forca`, na versão nova (regras novas).
-- [ ] Servir o antigo: `npx vite preview --outDir <pasta> --port 5173 --strictPort`.
+Preparar (na raiz do repositório, com `npm ci` feito):
+- [ ] Build antigo: num `git worktree` de `aadd63677` (com `node_modules` ligado), `VITE_USE_EMULATOR=1 npx vite build --mode <marca> --outDir /tmp/p544/antigo`.
+- [ ] Build novo, no commit a publicar: o mesmo comando, `--outDir /tmp/p544/novo`.
+- [ ] `npx -y firebase-tools@14 emulators:start --only auth,firestore --project demo-forca`, na versão nova (regras novas).
+- [ ] `node tools/semente-teste-fisico.mjs` (de novo antes de cada linha abaixo).
+- [ ] Servir: `VITE_USE_EMULATOR=1 npx vite preview --outDir /tmp/p544/antigo --port 5173 --strictPort`. Sem a variável, o CSP bloqueia os emuladores e o login diz “Sem internet”.
 - [ ] `adb reverse` das portas 5173, 8080 e 9099.
-- [ ] Criar coach e alunos fictícios (não há script de carga pronto: escrever antes).
 - [ ] No celular, abrir `http://127.0.0.1:5173`, entrar e instalar na tela inicial.
 
-Cache e reconexão. Para cada linha: desligar o repasse da 8080, agir no app antigo, fechar o app, mudar o servidor pelo computador, trocar para o build novo, abrir, esperar 10 s, fechar, abrir, religar a 8080.
-- [ ] Marcar reposição; no computador, repor o mesmo crédito em outro horário → só o horário do computador.
-- [ ] Cancelar reposição; no computador, remarcá-la → o horário novo continua.
-- [ ] Desfazer marcação sem reposição; no computador, refazê-la igual → continua.
-- [ ] Cancelada → Faltou; no computador, refazer a marcação → só o selo muda.
-- [ ] Depois de cada uma: continua logado, app é o novo, saldo de créditos igual ao do servidor.
+Cache e reconexão. Para cada linha: `adb reverse --remove tcp:8080`, agir no app antigo, fechar o app, subir o **novo** na mesma porta, mudar o servidor pelo computador (janela anônima), abrir no celular, esperar 10 s, fechar, abrir, religar a 8080.
+- [ ] `ana` marca reposição; no computador, repor o mesmo crédito em outro horário → só o horário do computador.
+- [ ] `bia` cancela reposição; no computador, remarcá-la → o horário novo continua.
+- [ ] Coach desfaz a marcação da Duda; no computador, refazê-la igual → continua.
+- [ ] Coach troca Caio (hoje 22:00) de Cancelada para Faltou; no computador, repor a Eva hoje 22:00 → **recusado**: Caio segue Cancelada, só a Eva ocupa as 22:00. Fazer antes das 22:00 (Brasília).
+- [ ] Depois de cada uma: continua logado, app é o novo, saldo e “Faltam X de 8” iguais aos do computador.
 
 No app novo:
-- [ ] Sem internet: cancelar, desfazer e trocar tipo ficam desligados.
+- [ ] Sem internet: cancelar, desfazer e trocar tipo ficam desligados ou não gravam.
+- [ ] Trocar Caio Cancelada ↔ Faltou: funciona; “Faltam X de 8” não muda.
 - [ ] Abrir a confirmação, refazer no computador, confirmar → recusa; confirmar de novo → funciona.
 - [ ] Marcar reposição → “Conferir reposição” → cancelar com confirmação.
 - [ ] Cortar a rede logo após confirmar → “Alteração não confirmada”; ao voltar, a tela mostra o servidor.
@@ -138,12 +127,12 @@ Versões: **A** = `aadd63677` (app apaga direto, regras aceitam). **B** = esta e
 
 Sempre que as regras mudam, elas são publicadas **primeiro**.
 
-**Piso de segurança:** depois de publicar B, não publicar as regras nem o app de A. Só o app de A: cancelar reposição, desfazer qualquer desmarcação e trocar tipo de/para “Desmarcou” param. Regras de A: apagar sem prova volta a valer, e um pedido antigo na fila pode apagar um horário remarcado.
+**Piso de segurança:** depois de publicar B, não publicar as regras nem o app de A. Só o app de A: cancelar reposição, desfazer e trocar qualquer tipo param. Regras de A: apagar e trocar sem prova voltam a valer, e um pedido antigo na fila pode apagar um horário remarcado ou criar sobreposição.
 
-1. **Defeito fora da reposição:** corrigir ou reverter só aquilo, numa versão nova que mantém `src/lib/reporAula.ts`, quem o chama, os blocos `desmarcacoes`/`reposicoes`/`cancelamentosReposicao` de `firestore.rules` e a limpeza LGPD. Antes de publicar: `tests/cancelamento.test.ts`, `e2e/repor-aula.spec.ts` e o ensaio de transição, nas duas marcas. Regras iguais às de B: não há janela.
-2. **Defeito na prova ou nas regras (cancelar legítimo recusado, ou apagando errado):** abrir a **janela de segurança**. Nela `reposicoes` e `desmarcacoes` só aceitam delete do coach com `exclusoes/{aluno}` (LGPD): cancelar, desfazer e trocar tipo de/para “Desmarcou” ficam suspensos para todos (Cancelada ↔ Faltou continua: só muda o campo `tipo`); marcar continua; nada é apagado.
+1. **Defeito fora da reposição:** corrigir ou reverter só aquilo, numa versão nova que mantém `src/lib/reporAula.ts`, quem o chama, os blocos `desmarcacoes`/`reposicoes`/`cancelamentosReposicao` de `firestore.rules` e a limpeza LGPD. Antes de publicar: `tests/rules.test.ts`, `tests/cancelamento.test.ts`, `e2e/repor-aula.spec.ts` e o ensaio de transição, nas duas marcas. Regras iguais às de B: não há janela.
+2. **Defeito na prova ou nas regras (cancelar legítimo recusado, ou apagando errado):** abrir a **janela de segurança**. Nela `reposicoes` e `desmarcacoes` só aceitam delete do coach com `exclusoes/{aluno}` (LGPD) e nenhuma marcação muda de tipo: cancelar, desfazer e trocar ficam suspensos para todos; marcar continua; nada é apagado. A proteção não é afrouxada em nenhum passo.
    - **Antes:** aprovação; congelar merges na `main`, não disparar o `deploy.yml` à mão e cancelar execuções na fila (qualquer uma republica as regras do repositório e fecha a janela); avisar coach e alunos.
-   - **Gerar:** `node tools/regras-janela.mjs > /tmp/firestore.janela.rules`, a partir do commit que está publicado. Conferir o diff: só mudam as duas regras de delete.
+   - **Gerar:** `node tools/regras-janela.mjs > /tmp/firestore.janela.rules`, a partir do commit que está publicado. Conferir o diff: só mudam as duas regras de delete e a de `update` de `desmarcacoes`.
    - **Publicar:** manual, só as regras, por quem o Victor autorizar. O `firebase.json` publica o arquivo `firestore.rules`, então: numa cópia descartável do repositório, `cp /tmp/firestore.janela.rules firestore.rules` e `npx firebase deploy --only firestore:rules --project forca--app`, depois o mesmo com `--project gislane`. Conferir as regras ativas dos dois no Console. Não commitar essa cópia. Pelo `deploy.yml` não passa: o CI reprovaria os testes de cancelamento legítimo; esse caminho exigiria outra PR, a abrir só no incidente.
    - **Fechar:** corrigir para a frente, passar os testes do passo 1 e `tests/janela-seguranca.test.ts`, publicar regras e app juntos e conferir um cancelamento real com aprovação.
 3. **Voltar a apagar sem prova (A):** não faz parte deste procedimento. Exigiria plano próprio aprovado: não há como saber que aparelhos ainda têm pedidos na fila.

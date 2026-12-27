@@ -3644,6 +3644,16 @@ describe('agenda', () => {
   });
   // Reposições (fase 6): desmarcacoes/{alunoId}_{AAAA-MM-DD}_{HHMM} e reposicoes/{mesmo id}.
   describe('reposições', () => {
+    // Troca de tipo como o app faz: prova e update no mesmo lote (`updateDoc` sozinho é recusado). `extra`: campo a mais no update.
+    const trocarTipo = async (id: string, novoTipo: string, extra: object = {}, uid = 'coach') => {
+      let x: Record<string, unknown> = {};
+      await env.withSecurityRulesDisabled(async (ctx) => { x = (await getDoc(doc(ctx.firestore() as unknown as Firestore, 'desmarcacoes', id))).data()!; });
+      const f = db(uid);
+      const b = writeBatch(f);
+      b.set(doc(f, 'cancelamentosReposicao', id), { alunoId: x.alunoId, em: null, revisao: null, origemEm: x.em, tipo: x.tipo, marca: x.criadaEm, novoTipo, quando: serverTimestamp() });
+      b.update(doc(f, 'desmarcacoes', id), { tipo: novoTipo, ...extra });
+      return b.commit();
+    };
     // desmarcacoes/{alunoId}_{AAAA-MM}_{n}: mês de SP da aula e n de 1 até reposicoesMes do plano (o coach vai a 99).
     const idAula = (uid: string, t: number, n = 1) => `${uid}_${new Date(t - 3 * H).toISOString().slice(0, 7)}_${n}`;
     beforeEach(() => env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore() as unknown as Firestore, 'planos', 'p1'), plano({ reposicoesMes: 2 })); }));
@@ -3755,12 +3765,14 @@ describe('agenda', () => {
         const id = idAula('ana', DE);
         await semearD(id);
         await assertFails(updateDoc(refD('ana', id), { tipo: 'cancelada' }));
-        await assertSucceeds(updateDoc(refD('coach', id), { tipo: 'cancelada' }));
-        await assertSucceeds(updateDoc(refD('coach', id), { tipo: 'falta' }));
-        await assertFails(updateDoc(refD('coach', id), { tipo: 'x' }));
-        await assertFails(updateDoc(refD('coach', id), { em: Timestamp.fromMillis(DE + DIA) }));
-        await assertFails(updateDoc(refD('coach', id), { alunoId: 'bia' }));
-        await assertFails(updateDoc(refD('coach', id), { tipo: 'repoe', extra: 1 }));
+        await assertFails(trocarTipo(id, 'cancelada', {}, 'ana'));
+        await assertFails(updateDoc(refD('coach', id), { tipo: 'cancelada' })); // sem a prova (app antigo)
+        await assertSucceeds(trocarTipo(id, 'cancelada'));
+        await assertSucceeds(trocarTipo(id, 'falta'));
+        await assertFails(trocarTipo(id, 'x'));
+        await assertFails(trocarTipo(id, 'repoe', { em: Timestamp.fromMillis(DE + DIA) }));
+        await assertFails(trocarTipo(id, 'repoe', { alunoId: 'bia' }));
+        await assertFails(trocarTipo(id, 'repoe', { extra: 1 }));
       });
       it('aluno apaga a própria repoe a mais de 24 h e sem reposição ligada', async () => {
         const id = idAula('ana', DE);
@@ -3777,7 +3789,7 @@ describe('agenda', () => {
         const id = idAula('ana', DE);
         await semearD(id);
         await assertFails(apagarD('bia', id));
-        await updateDoc(refD('coach', id), { tipo: 'falta' });
+        await trocarTipo(id, 'falta');
         await assertFails(apagarD('ana', id));
         await assertSucceeds(apagarD('coach', id));
         await assertSucceeds(apagarD('coach', idAula('ana', perto, 2)));
@@ -3801,9 +3813,9 @@ describe('agenda', () => {
     };
 
     // Como o app apaga a reposição: a prova do estado atual no mesmo lote (tests/cancelamento.test.ts).
-    const comProva = async (f: ReturnType<typeof db>, b: ReturnType<typeof writeBatch>, id: string) => {
+    const comProva = async (f: ReturnType<typeof db>, b: ReturnType<typeof writeBatch>, id: string, novoTipo?: string) => {
       const [r, d] = [await ler('reposicoes', id), await ler('desmarcacoes', id)];
-      b.set(doc(f, 'cancelamentosReposicao', id), { alunoId: r!.alunoId, em: r!.em, revisao: r!.criadaEm, origemEm: d?.em ?? null, tipo: d?.tipo ?? null, marca: d?.criadaEm ?? null, quando: serverTimestamp() });
+      b.set(doc(f, 'cancelamentosReposicao', id), { alunoId: r!.alunoId, em: r!.em, revisao: r!.criadaEm, origemEm: d?.em ?? null, tipo: d?.tipo ?? null, marca: d?.criadaEm ?? null, ...(novoTipo && { novoTipo }), quando: serverTimestamp() });
       b.delete(doc(f, 'reposicoes', id));
     };
     // A revisão que a tela captura da reposição atual.
@@ -3854,7 +3866,7 @@ describe('agenda', () => {
         await assertFails(updateDoc(refD('coach', id), { tipo: 'falta' }));
         const f = db('coach');
         const b = writeBatch(f);
-        await comProva(f, b, id);
+        await comProva(f, b, id, 'falta');
         b.update(doc(f, 'desmarcacoes', id), { tipo: 'falta' });
         await assertSucceeds(b.commit());
         expect(await ler('reposicoes')).toBeUndefined();
@@ -4037,7 +4049,7 @@ describe('agenda', () => {
         await semearR(ids[0]); // outro aparelho marcou a reposição
         await expect(desfazer('repoe')).rejects.toThrow('mudou');
         await cancelar('coach', ids[0]);
-        await updateDoc(refD('coach', ids[0]), { tipo: 'cancelada' }); // outro aparelho trocou o tipo
+        await admin((a) => updateDoc(doc(a, 'desmarcacoes', ids[0]), { tipo: 'cancelada' })); // outro aparelho trocou o tipo
         await expect(desfazer('repoe')).rejects.toThrow('mudou');
         expect(await quantas('desmarcacoes')).toBe(1);
         await desfazer('cancelada');
@@ -4113,6 +4125,76 @@ describe('agenda', () => {
         // Prova nas regras, sem a guarda: gravar por cima é recusado (o `criadaEm` mudaria).
         await assertFails(setDoc(refD('coach', novoId), { alunoId: 'ana', em: Timestamp.fromMillis(DE + H), tipo: 'falta', criadaEm: serverTimestamp() }));
       });
+      describe('Cancelada ↔ Faltou exige a prova da intenção', () => {
+        const id = idAula('ana', DE, 50);
+        const tela = async () => ({ id, alunoId: 'ana', origemEm: DE, tipo: 'cancelada' as const, repoEm: null, repoRev: undefined, marcaRev: await revM(id), novoTipo: 'falta' as const, novoId: id });
+        const tipo = async () => (await ler('desmarcacoes', id))?.tipo;
+        // Troca à mão: prova e update no mesmo lote, com um campo da prova trocado (`muda`).
+        const lote = async (muda: Record<string, unknown> = {}, novoTipo = 'falta', quem = 'coach', tira?: string) => {
+          const x = (await ler('desmarcacoes', id))!;
+          const f = db(quem);
+          const prova: Record<string, unknown> = { alunoId: x.alunoId, em: null, revisao: null, origemEm: x.em, tipo: x.tipo, marca: x.criadaEm, novoTipo, quando: serverTimestamp(), ...muda };
+          if (tira) delete prova[tira];
+          const b = writeBatch(f);
+          b.set(doc(f, 'cancelamentosReposicao', id), prova);
+          b.update(doc(f, 'desmarcacoes', id), { tipo: novoTipo });
+          return b.commit();
+        };
+        beforeEach(async () => { await semearD(id, { tipo: 'cancelada' }); });
+
+        it('o update direto do app antigo é recusado, nos dois sentidos', async () => {
+          await assertFails(updateDoc(refD('coach', id), { tipo: 'falta' }));
+          await assertFails(updateDoc(refD('coach', id), { tipo: 'repoe' }));
+          await admin((a) => updateDoc(doc(a, 'desmarcacoes', id), { tipo: 'falta' }));
+          await assertFails(updateDoc(refD('coach', id), { tipo: 'cancelada' }));
+          expect(await tipo()).toBe('falta');
+        });
+        it('a troca legítima grava o tipo e a prova; vai e volta', async () => {
+          await trocarMarcacao(db('coach'), await tela());
+          expect(await tipo()).toBe('falta');
+          expect(await ler('cancelamentosReposicao', id)).toMatchObject({ tipo: 'cancelada', novoTipo: 'falta' });
+          await trocarMarcacao(db('coach'), { ...(await tela()), tipo: 'falta', novoTipo: 'cancelada' });
+          expect(await tipo()).toBe('cancelada');
+        });
+        it('prova que não bate em um campo é recusada', async () => {
+          const x = (await ler('desmarcacoes', id))!;
+          const c = x.criadaEm as Timestamp;
+          const vizinha = new Timestamp(c.seconds, c.nanoseconds + 1000); // 1 microssegundo: a menor diferença que o Firestore guarda
+          for (const muda of [{ alunoId: 'bia' }, { origemEm: Timestamp.fromMillis(DE + H) }, { tipo: 'falta' }, { marca: vizinha }, { marca: null },
+            { novoTipo: 'repoe' }, { quando: Timestamp.now() }, { em: Timestamp.fromMillis(PARA) }, { extra: 1 }]) await assertFails(lote(muda));
+          await assertFails(lote({}, 'falta', 'coach', 'novoTipo'));
+          await assertFails(lote({}, 'falta', 'ana'));
+          expect(await tipo()).toBe('cancelada');
+          await assertSucceeds(lote());
+        });
+        it('a prova não existe sozinha nem serve duas vezes', async () => {
+          await lote();
+          await admin((a) => updateDoc(doc(a, 'desmarcacoes', id), { tipo: 'cancelada' }));
+          await assertFails(updateDoc(refD('coach', id), { tipo: 'falta' })); // a prova antiga continua lá
+          await assertFails(setDoc(doc(db('coach'), 'cancelamentosReposicao', id), { ...(await ler('cancelamentosReposicao', id))!, quando: serverTimestamp() }));
+        });
+        it('recriada idêntica: a confirmação da tela antiga é recusada', async () => {
+          const antiga = await tela();
+          await admin((a) => deleteDoc(doc(a, 'desmarcacoes', id)));
+          await semearD(id, { tipo: 'cancelada', criadaEm: Timestamp.fromMillis(2000) }); // mesmos campos, outra revisão
+          await expect(trocarMarcacao(db('coach'), antiga)).rejects.toThrow('mudou');
+          await assertFails(lote({ marca: antiga.marcaRev }));
+          expect(await tipo()).toBe('cancelada');
+        });
+        it('repetir o mesmo pedido já aplicado não grava de novo', async () => {
+          const antiga = await tela();
+          await trocarMarcacao(db('coach'), antiga);
+          const antes = await ler('cancelamentosReposicao', id);
+          await expect(trocarMarcacao(db('coach'), antiga)).rejects.toThrow('mudou');
+          expect(await ler('cancelamentosReposicao', id)).toEqual(antes);
+          expect(await tipo()).toBe('falta');
+        });
+        it('com reposição ligada ao mesmo número, a troca à mão é recusada', async () => {
+          await semearR(id);
+          await assertFails(lote());
+          expect(await tipo()).toBe('cancelada');
+        });
+      });
       it('crédito: aluno marca, repete sem erro e não troca o horário', async () => {
         await semearD(ids[0]);
         const marcar = (novoEm: number) => reporCredito(db('ana'), { alunoId: 'ana', desmarcacaoId: ids[0], origemEm: DE, novoEm });
@@ -4131,11 +4213,11 @@ describe('agenda', () => {
       });
       it('exige desmarcação repoe do mesmo aluno com o mesmo id', async () => {
         await assertFails(setDoc(refR('ana', idAula('ana', DE, 2)), repo())); // sem desmarcação
-        await updateDoc(refD('coach', id), { tipo: 'cancelada' });
+        await trocarTipo(id, 'cancelada');
         await assertFails(setDoc(refR('ana', id), repo()));
-        await updateDoc(refD('coach', id), { tipo: 'falta' });
+        await trocarTipo(id, 'falta');
         await assertFails(setDoc(refR('ana', id), repo()));
-        await updateDoc(refD('coach', id), { tipo: 'repoe' });
+        await trocarTipo(id, 'repoe');
         await assertSucceeds(lote('ana', { id, d: null }));
       });
       it('uma reposição por desmarcação: o id amarra e não há update', async () => {

@@ -875,12 +875,14 @@ service cloud.firestore {
       allow read: if isCoach() || (signedIn() && resource.data.alunoId == request.auth.uid);
       allow create: if (isCoach() && desmarcacaoBasica(request.resource.data, id))
         || (signedIn() && desmarcacaoDoAluno(request.resource.data, id));
-      // O coach só troca o tipo (campos fechados e id intactos); o aluno não altera.
+      // O coach só troca o tipo (campos fechados e id intactos), com a prova da intenção na mesma transação: o `updateDoc`
+      // do app antigo (inclusive preso na fila) é recusado. O aluno não altera.
       allow update: if isCoach() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tipo'])
         && request.resource.data.tipo in ['repoe', 'cancelada', 'falta']
         && (request.resource.data.tipo == 'repoe'
             ? semOutraTravaViva(id, resource.data.alunoId + '_' + string(resource.data.em.toMillis()))
-            : !existsAfter(/databases/$(database)/documents/reposicoes/$(id)));
+            : !existsAfter(/databases/$(database)/documents/reposicoes/$(id)))
+        && trocaProvada(id, resource.data, request.resource.data.tipo);
       // Com o pedido de exclusão do aluno (só o coach grava), o crédito pode sair antes da reposição: o app já publicado apaga
       // nessa ordem, em lotes grandes (o `exists` do pedido é o mesmo documento no lote todo, não estoura o limite de leituras).
       // Fora a exclusão LGPD, apagar exige a prova gravada nesta mesma transação: o delete direto do app antigo é recusado.
@@ -949,6 +951,17 @@ service cloud.firestore {
         && getAfter(prova).data.alunoId == d.alunoId && getAfter(prova).data.origemEm == d.em
         && getAfter(prova).data.tipo == d.tipo && getAfter(prova).data.marca == d.criadaEm;
     }
+    // Troca de tipo: a mesma prova da marcação (aluno, origem, revisão e tipo anterior) mais o tipo pretendido.
+    function trocaProvada(id, d, novoTipo) {
+      let prova = /databases/$(database)/documents/cancelamentosReposicao/$(id);
+      return desmarcacaoProvada(id, d) && getAfter(prova).data.novoTipo == novoTipo;
+    }
+    // A marcação continua e muda, nesta mesma transação, do tipo anterior da prova para o pretendido.
+    function trocaAgora(caminho, p) {
+      return exists(caminho) && existsAfter(caminho) && get(caminho).data.alunoId == p.alunoId
+        && get(caminho).data.tipo == p.tipo && getAfter(caminho).data.tipo == p.get('novoTipo', null)
+        && get(caminho).data.tipo != getAfter(caminho).data.tipo;
+    }
     // O documento sai nesta mesma transação e é do aluno da prova.
     function saiAgora(caminho, alunoId) {
       return exists(caminho) && !existsAfter(caminho) && get(caminho).data.alunoId == alunoId;
@@ -956,13 +969,14 @@ service cloud.firestore {
     match /cancelamentosReposicao/{id} {
       allow read, delete: if isCoach();
       allow create, update: if (isCoach() || (signedIn() && request.resource.data.alunoId == request.auth.uid))
-        && request.resource.data.keys().hasOnly(['alunoId', 'em', 'revisao', 'origemEm', 'tipo', 'marca', 'quando'])
+        && request.resource.data.keys().hasOnly(['alunoId', 'em', 'revisao', 'origemEm', 'tipo', 'marca', 'novoTipo', 'quando'])
         && request.resource.data.quando == request.time
-        // Só junto do delete (da reposição, ou da desmarcação sem reposição): a prova não existe sozinha.
+        // Só junto do delete (da reposição, ou da desmarcação sem reposição) ou da troca de tipo: a prova não existe sozinha.
         && (saiAgora(/databases/$(database)/documents/reposicoes/$(id), request.resource.data.alunoId)
           || (!exists(/databases/$(database)/documents/reposicoes/$(id))
             && request.resource.data.em == null && request.resource.data.revisao == null
-            && saiAgora(/databases/$(database)/documents/desmarcacoes/$(id), request.resource.data.alunoId)));
+            && (saiAgora(/databases/$(database)/documents/desmarcacoes/$(id), request.resource.data.alunoId)
+              || trocaAgora(/databases/$(database)/documents/desmarcacoes/$(id), request.resource.data))));
     }
 
     // origensReposicao/{alunoId}_{ms da aula de origem} = { alunoId, desmarcacaoId }. Um n pode ser reutilizado para outra

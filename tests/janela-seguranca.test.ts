@@ -2,7 +2,7 @@
 // Nada é publicado. Dados fictícios, só emulador.
 import { readFileSync } from 'node:fs'
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, Timestamp, writeBatch, type Firestore } from 'firebase/firestore'
+import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, Timestamp, writeBatch, type Firestore, updateDoc } from 'firebase/firestore'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { regrasDaJanela } from '../tools/regras-janela.mjs'
 
@@ -72,10 +72,11 @@ describe('janela de segurança', () => {
     expect(await ler(`reposicoes/${id(2)}`)).toBeDefined()
   })
 
-  it('Cancelada ↔ Faltou continua na janela: só muda o tipo, nada é apagado', async () => {
+  it('Cancelada ↔ Faltou fica suspensa na janela: nem o app atual nem o antigo trocam', async () => {
     await semear((a) => setDoc(doc(a, 'desmarcacoes', id(60)), { alunoId: 'ana', em: Timestamp.fromMillis(ORIGEM + 60 * 60_000), tipo: 'cancelada', criadaEm: Timestamp.now() }))
-    await trocarMarcacao(db('coach'), { ...(await tela(60)), tipo: 'cancelada', novoTipo: 'falta', novoId: id(60) })
-    expect((await ler(`desmarcacoes/${id(60)}`))!.tipo).toBe('falta')
+    await expect(trocarMarcacao(db('coach'), { ...(await tela(60)), tipo: 'cancelada', novoTipo: 'falta', novoId: id(60) })).rejects.toThrow()
+    await assertFails(updateDoc(doc(db('coach'), 'desmarcacoes', id(60)), { tipo: 'falta' }))
+    expect((await ler(`desmarcacoes/${id(60)}`))!.tipo).toBe('cancelada')
   })
 
   it('ao voltar às regras atuais, o antigo continua recusado e a confirmação atual cancela', async () => {

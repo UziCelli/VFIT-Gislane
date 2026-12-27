@@ -109,6 +109,22 @@ test('app antigo com regras novas, depois a troca para o novo no mesmo aparelho'
     await pAna.goto(`${URL_APP}/#/aulas`)
   })
 
+  await test.step('antigo, online: coach trocando Cancelada → Faltou é recusado, com aviso', async () => {
+    const eva = await aluno('eva', 'Eva Ficticia')
+    const caminho = `desmarcacoes/${eva}_${dia(0).slice(0, 7)}_50`
+    await gravarDoc(caminho, { alunoId: eva, em: new Date(`${dia(0)}T21:00:00-03:00`), tipo: 'cancelada', criadaEm: new Date() })
+    const ctx = await browser.newContext(opcoes)
+    const p = await ctx.newPage()
+    await entrar(p, 'coach')
+    await p.goto(`${URL_APP}/#/agenda`)
+    await p.getByRole('button', { name: /21:00 Eva / }).click()
+    await p.getByRole('dialog').getByRole('button', { name: 'Faltou' }).click()
+    await expect(p.getByText(/Não deu|não confirmada/i).first()).toBeVisible()
+    expect((await retrato(eva)).map((x) => x.split(' ')[0])).toEqual([caminho])
+    await expect(p.getByRole('button', { name: /21:00 Eva .*Cancelada/ })).toBeVisible()
+    await ctx.close()
+  })
+
   const antigo = await bundle(pAna)
   await test.step('publica o novo: a tela antiga aberta continua mostrando os dados', async () => {
     raiz = process.env.NOVO_DIST!
@@ -173,6 +189,7 @@ const abrir = async (perfil: string) => {
 }
 
 test('fila offline do app antigo, reenviada depois da atualização', async () => {
+  test.setTimeout(360_000) // dez aparelhos, cada um com a sua atualização do service worker
   raiz = process.env.ANTIGO_DIST!
   await limparEmuladores()
   await criarCoach('Coach', email('coach'), senha)
@@ -183,7 +200,7 @@ test('fila offline do app antigo, reenviada depois da atualização', async () =
   const repor = async (alunoId: string, id: string, antes: number) => { await gravarDoc(`reposicoes/${id}`, { alunoId, em: outroHorario(antes), criadaEm: new Date() }) }
   const trava = async (alunoId: string, id: string, antes: number) => { await gravarDoc(`origensReposicao/${alunoId}_${origem(antes).getTime()}`, { alunoId, desmarcacaoId: id }) }
 
-  type Caso = { classifica?: string; quem: string; aluno: string; agir: (p: Page) => Promise<void>; outroAparelho: () => Promise<void>; perfil: string; antes?: string[]; bundle?: string }
+  type Caso = { ver?: (p: Page) => Promise<unknown>; quem: string; aluno: string; agir: (p: Page) => Promise<void>; outroAparelho: () => Promise<void>; perfil: string; antes?: string[]; bundle?: string }
   const casos: Caso[] = []
   const caso = (c: Omit<Caso, 'perfil'>) => casos.push({ ...c, perfil: mkdtempSync(join(tmpdir(), `transicao-${c.quem}-`)) })
   const marcar = async (p: Page) => { await tocarVaga(p) }
@@ -255,18 +272,35 @@ test('fila offline do app antigo, reenviada depois da atualização', async () =
     },
     outroAparelho: async () => { await apagar(`desmarcacoes/${h1}`); await marcaH() } })
 
-  // 8. Classificação Cancelada → Faltou: o antigo grava só `tipo` (update, sem prova), e as regras aceitam. Em outro aparelho o
-  // número foi reaproveitado por OUTRA aula cancelada. Só a classificação dela pode mudar: crédito, reposição e trava ficam.
-  const m = await aluno('bel', 'Bel Ficticia'); const m1 = await credito(m, 3, 1); await repor(m, m1, -18); await trava(m, m1, 3)
-  const m50 = `${m}_${dia(0).slice(0, 7)}_50`
-  const cancelada = (hora: string) => gravarDoc(`desmarcacoes/${m50}`, { alunoId: m, em: new Date(`${dia(0)}T${hora}:00-03:00`), tipo: 'cancelada', criadaEm: new Date() })
-  await cancelada('19:00')
-  caso({ quem: 'coach', aluno: m, classifica: m50,
-    agir: async (p) => {
-      await p.getByRole('button', { name: /19:00 Bel / }).click()
-      await p.getByRole('dialog').getByRole('button', { name: 'Faltou' }).click()
-    },
-    outroAparelho: async () => { await apagar(`desmarcacoes/${m50}`); await cancelada('18:00') } })
+  // 8 a 10. Cancelada → Faltou preso na fila: o antigo grava só `tipo`, sem prova, e as regras novas recusam.
+  // 8: o número foi reaproveitado por outra aula, num horário que outro aluno já ocupa. 9: o próprio aluno repôs no
+  // horário. 10: a marcação foi refeita idêntica (outra revisão).
+  const marcaHoje = (id: string, hora: string) => gravarDoc(`desmarcacoes/${id}_${dia(0).slice(0, 7)}_50`, { alunoId: id, em: new Date(`${dia(0)}T${hora}:00-03:00`), tipo: 'cancelada', criadaEm: new Date() })
+  const desmarcar50 = (id: string) => apagar(`desmarcacoes/${id}_${dia(0).slice(0, 7)}_50`)
+  const reporHoje = async (id: string, cred: string, hora: string) => {
+    await gravarDoc(`reposicoes/${cred}`, { alunoId: id, em: new Date(`${dia(0)}T${hora}:00-03:00`), criadaEm: new Date() })
+    await trava(id, cred, 3)
+  }
+  const faltou = (nome: string, hora: string) => async (p: Page) => {
+    await p.getByRole('button', { name: new RegExp(`${hora}:00 ${nome} `) }).click()
+    await p.getByRole('dialog').getByRole('button', { name: 'Faltou' }).click()
+  }
+  const semFaltou = (nome: string) => (p: Page) => expect(p.getByRole('button', { name: new RegExp(`${nome} .*Faltou`) })).toHaveCount(0)
+  const m = await aluno('bel', 'Bel Ficticia'); await marcaHoje(m, '19:00')
+  const o = await aluno('cal', 'Cal Ficticio'); const o1 = await credito(o, 3, 1)
+  caso({ quem: 'coach', aluno: m, agir: faltou('Bel', '19'),
+    outroAparelho: async () => { await desmarcar50(m); await marcaHoje(m, '18:00'); await reporHoje(o, o1, '18:00') },
+    ver: async (p) => {
+      await semFaltou('Bel')(p)
+      await expect(p.getByRole('button', { name: /18:00 Bel .*Cancelada/ })).toBeVisible()
+      await expect(p.getByRole('button', { name: /18:00 Cal .*Mesmo horário/ })).toHaveCount(0)
+    } })
+  const q = await aluno('mia', 'Mia Ficticia'); const q1 = await credito(q, 3, 1); await marcaHoje(q, '17:00')
+  caso({ quem: 'coach', aluno: q, agir: faltou('Mia', '17'), outroAparelho: () => reporHoje(q, q1, '17:00'),
+    ver: async (p) => { await semFaltou('Mia')(p); await expect(p.getByRole('button', { name: /17:00 Mia .*Reposição/ })).toBeVisible() } })
+  const w = await aluno('ivo', 'Ivo Ficticio'); await marcaHoje(w, '16:00')
+  caso({ quem: 'coach', aluno: w, agir: faltou('Ivo', '16'), outroAparelho: async () => { await desmarcar50(w); await marcaHoje(w, '16:00') },
+    ver: async (p) => { await semFaltou('Ivo')(p); await expect(p.getByRole('button', { name: /16:00 Ivo .*Cancelada/ })).toBeVisible() } })
 
   await test.step('antigo: entra, fica sem Firestore, age e fecha o navegador', async () => {
     for (const k of casos) {
@@ -286,13 +320,7 @@ test('fila offline do app antigo, reenviada depois da atualização', async () =
     }
   })
 
-  const campos = async (id: string) => (await (await fetch(`${FS}/desmarcacoes/${id}`, { headers: { Authorization: 'Bearer owner' } })).json()).fields as Record<string, unknown>
-  const camposAntes: Record<string, Record<string, unknown>> = {}
-  for (const k of casos) {
-    await k.outroAparelho()
-    k.antes = await retrato(k.aluno)
-    if (k.classifica) camposAntes[k.classifica] = await campos(k.classifica)
-  }
+  for (const k of casos) { await k.outroAparelho(); k.antes = await retrato(k.aluno) }
   raiz = process.env.NOVO_DIST!
 
   for (const k of casos) {
@@ -318,19 +346,8 @@ test('fila offline do app antigo, reenviada depois da atualização', async () =
       await page.reload()
       await expect.poll(() => naFila(page), { timeout: 45_000, message: 'fila enviada' }).toBe(0)
       const depois = await retrato(k.aluno)
-      if (k.classifica) {
-        // Aceita: os mesmos documentos, só a marcação reclassificada foi reescrita, e só o campo `tipo`.
-        const outros = (r: string[]) => r.filter((x) => !x.startsWith(`desmarcacoes/${k.classifica} `))
-        expect(depois.map((x) => x.split(' ')[0])).toEqual(k.antes!.map((x) => x.split(' ')[0]))
-        expect(outros(depois)).toEqual(outros(k.antes!))
-        expect(await campos(k.classifica)).toEqual({ ...camposAntes[k.classifica], tipo: { stringValue: 'falta' } })
-        await expect(page.getByRole('button', { name: /18:00 Bel .*Faltou/ })).toBeVisible()
-        console.log(`${k.quem}: classificação aplicada (cancelada → falta), crédito, reposição e trava intactos`)
-      } else {
-        expect(depois).toEqual(k.antes) // recusada: nada apagado, alterado, recriado nem duplicado
-        console.log(`${k.quem}: recusada, ${depois.length} docs intactos`)
-      }
-
+      expect(depois).toEqual(k.antes) // recusada: nada apagado, alterado, recriado nem duplicado
+      console.log(`${k.quem}: recusada, ${depois.length} docs intactos`)
       // A tela converge para o servidor, sem o horário que ficou preso na fila. A recusa não gera aviso na tela.
       await expect(page.getByText(/Não deu|não confirmada/i)).toHaveCount(0)
       if (k.aluno === g) await expect(page.getByRole('button', { name: /22:00.*Noa/ })).toBeVisible() // a remarcada continua
@@ -351,6 +368,7 @@ test('fila offline do app antigo, reenviada depois da atualização', async () =
           await expect(page.getByRole('button', { name: 'Marcar reposição' })).toHaveCount(0)
         }
       }
+      await k.ver?.(page)
       await ctx.close()
       rmSync(k.perfil, { recursive: true, force: true })
     })

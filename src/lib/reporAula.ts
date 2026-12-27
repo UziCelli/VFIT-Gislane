@@ -112,10 +112,11 @@ async function vinculo(db: Firestore, t: Transaction, p: Vinculo) {
   const x = (await t.get(marca)).data()
   if (p.origemEm === undefined ? x !== undefined : x?.alunoId !== p.alunoId || x.tipo !== (p.tipo ?? 'repoe') || ms(x.em) !== p.origemEm || !mesma(p.marcaRev, x.criadaEm))
     throw new Error('mudou')
-  // Nada sai sem a prova do que a tela mostrava (as regras recusam o delete sozinho): `provar` antes de qualquer delete.
-  const provar = () => t.set(doc(db, 'cancelamentosReposicao', p.id), {
+  // Nada sai nem muda de tipo sem a prova do que a tela mostrava (as regras recusam a escrita sozinha): `provar` antes de
+  // qualquer delete ou troca. `novoTipo`: só na troca de tipo.
+  const provar = (novoTipo?: string) => t.set(doc(db, 'cancelamentosReposicao', p.id), {
     alunoId: p.alunoId, em: r.exists() ? r.data().em : null, revisao: r.exists() ? rev : null,
-    origemEm: x?.em ?? null, tipo: x?.tipo ?? null, marca: x ? p.marcaRev : null, quando: serverTimestamp(),
+    origemEm: x?.em ?? null, tipo: x?.tipo ?? null, marca: x ? p.marcaRev : null, ...(novoTipo && { novoTipo }), quando: serverTimestamp(),
   })
   const apagar = r.exists() ? () => t.delete(r.ref) : null
   return { marca, provar, apagar }
@@ -142,8 +143,11 @@ export function trocarMarcacao(db: Firestore, p: Vinculo & { origemEm: number; n
     // Número novo já usado por outra marcação: não sobrescreve (as regras também recusam).
     const nova = doc(db, 'desmarcacoes', p.novoId)
     if (p.novoId !== p.id && (await t.get(nova)).exists()) throw new Error('mudou')
-    // Mesmo id (cancelada e faltou): a regra só deixa mudar `tipo`.
-    if (p.novoId === p.id && !apagar) return void t.update(marca, { tipo: p.novoTipo })
+    // Mesmo id (cancelada e faltou): a regra só deixa mudar `tipo`, com a prova.
+    if (p.novoId === p.id && !apagar) {
+      provar(p.novoTipo)
+      return void t.update(marca, { tipo: p.novoTipo })
+    }
     provar()
     apagar?.()
     t.delete(marca)

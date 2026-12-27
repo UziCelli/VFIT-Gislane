@@ -609,3 +609,38 @@ test('coach: Desfazer de aula sem reposição não apaga a desmarcação recriad
   await expect.poll(() => marcaRev(id)).toBeUndefined()
   await ctx.close()
 })
+
+test('coach: Cancelada ↔ Faltou pela tela grava a prova e não muda o pacote que o aluno vê', async ({ browser }) => {
+  const uid = await novoAluno('zeca', 'Zeca Ficticio')
+  await gravarDoc('planos/pac', { nome: 'Pacote', valor: 1, tipo: 'pacote', aulasSemana: 1, remarcacoesSemana: 1, aulasPacote: 8, reposicoesMes: 2, ativo: true })
+  await atualizarCampos(`usuarios/${uid}`, { planoId: 'pac', pacoteDesde: new Date(Date.now() - 2 * DIA), pacoteFeitas: 0 })
+  const semana = new Date(`${dia(0)}T12:00:00-03:00`).getUTCDay()
+  await gravarDoc(`agenda/${uid}`, { fixos: [{ dia: semana, hora: '21:00' }], atualizadoEm: new Date(Date.now() - 100 * DIA) })
+  const id = `${uid}_${dia(0).slice(0, 7)}_50`
+  await gravarDoc(`desmarcacoes/${id}`, { alunoId: uid, em: new Date(`${dia(0)}T21:00:00-03:00`), tipo: 'cancelada', criadaEm: new Date() })
+  const rev = await marcaRev(id)
+
+  const [ctxAluno, ctxCoach] = [await browser.newContext(celular), await browser.newContext(celular)]
+  const [aluno, coach] = [await ctxAluno.newPage(), await ctxCoach.newPage()]
+  await entrar(aluno, 'zeca')
+  await aluno.goto('/#/')
+  const saldo = aluno.getByText(/Faltam \d+ de 8 aulas/)
+  const antes = await saldo.innerText()
+  await entrar(coach, 'coach')
+  await coach.goto('/#/agenda')
+
+  for (const [de, para, tipo] of [['Cancelada', 'Faltou', 'falta'], ['Faltou', 'Cancelada', 'cancelada']]) {
+    await coach.getByRole('button', { name: new RegExp(`21:00 Zeca .*${de}`) }).click()
+    await coach.getByRole('dialog').getByRole('button', { name: new RegExp(`^${para}`) }).click()
+    await expect(coach.getByRole('button', { name: new RegExp(`21:00 Zeca .*${para}`) })).toBeVisible()
+    await expect.poll(async () => (await lerDoc(`desmarcacoes/${id}`) as { fields: { tipo: { stringValue: string } } }).fields.tipo.stringValue).toBe(tipo)
+    const prova = await lerDoc(`cancelamentosReposicao/${id}`) as { fields: { novoTipo: { stringValue: string } } }
+    expect(prova.fields.novoTipo.stringValue).toBe(tipo)
+    expect(await marcaRev(id)).toBe(rev)
+    await aluno.reload()
+    await expect(saldo).toHaveText(antes)
+  }
+  console.log(`pacote na tela do aluno, antes e depois das duas trocas: ${antes}`)
+  await ctxAluno.close()
+  await ctxCoach.close()
+})

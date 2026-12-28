@@ -3,7 +3,7 @@ import { salvarFixos } from '../../../lib/acoes'
 import { DURACAO_PADRAO, FIXOS_MAX, feitasDoPacote, mesmoHorario, ordenarHorarios, passaDoPlano, remarcacoesEmConflito, rotuloAula, rotuloHorario, type Horario, type PacoteBase, type Remarcacao } from '../../../lib/aulas'
 import { aulasDoAluno, type PlanoComId } from '../../../lib/planos'
 import { registrarErro } from '../../../lib/log'
-import { conflitosDaMudanca, instantesQueNaoContam, reposicoesPorVir, reposicoesQueSubstituem, SEMANAS_SIMULACAO } from '../../../lib/reposicoes'
+import { conflitosDaMudanca, instantesQueNaoContam, reposicoesPorVir, reposicoesQueSubstituem, semReposicao, SEMANAS_SIMULACAO } from '../../../lib/reposicoes'
 import { rotuloAvaliacao } from '../../../lib/avaliacaoAgenda'
 import { useAgendamentosDoAluno, useDesmarcacoes, useReposicoes, useFixos, useHorariosCoach, useOcupacaoGeral, useRemarcacoesDoAluno } from '../../../lib/useAgenda'
 import { choquesDosFixos, rotuloOcupantes } from '../../../lib/ocupacao'
@@ -77,9 +77,23 @@ export default function EditorFixos({ alunoId, nome, plano, pacote, onFechar, on
     // Regra única: simula as aulas antes e depois de salvar (fixos novos, remarcações que serão apagadas, pacote recomeçando agora) e
     // confere as que entram contra avaliações e reposições. Cobre fixo adicionado, fixo removido (o pacote avança) e aula restaurada.
     const agora = Date.now()
-    // Pacote com reposição por vir: recomeçar a contagem agora perderia a vaga dela (ou contaria duas vezes). Espera a reposição ou cancela antes.
-    const porVir = pacote && plano?.tipo === 'pacote' ? reposicoesPorVir(desm.dados, repos.dados, pacote.desde, agora) : []
-    if (porVir.length > 0) return setErro(`${nome} tem ${porVir.length === 1 ? 'uma reposição pendente' : `${porVir.length} reposições pendentes`} (${rotuloAula(porVir[0])}). Troque os horários depois dela ou cancele a reposição antes.`)
+    // Reiniciar a contagem agora perderia a vaga da reposição ou contaria duas vezes, mesmo quando é só um crédito.
+    if (pacote && plano?.tipo === 'pacote') {
+      const pendentes = reposicoesPorVir(desm.dados, repos.dados, pacote.desde, agora)
+      if (pendentes.length > 0) {
+        const creditos = reposicoesPorVir(semReposicao(desm.dados, repos.dados), [], pacote.desde, agora).length
+        const marcadas = pendentes.length - creditos
+        const avisos: string[] = []
+        if (marcadas > 0) {
+          const quando = creditos === 0 ? ` (${rotuloAula(pendentes[0])})` : ''
+          avisos.push(`${marcadas === 1 ? 'Uma reposição marcada' : `${marcadas} reposições marcadas`}${quando}. Apagar o horário devolve o crédito e mantém o bloqueio.`)
+        }
+        if (creditos > 0) {
+          avisos.push(`${creditos === 1 ? 'Um crédito a marcar' : `${creditos} créditos a marcar`}. Marque em Agenda → Reposições a marcar.`)
+        }
+        return setErro([...avisos, 'Troque os horários depois de cumprir as reposições.'].join(' '))
+      }
+    }
     const c = remarcacoesEmConflito(sel ?? [], rem.dados, agora)
     const apagadas = new Set(c.map((r) => r.id))
     const antes = aulasDoAluno(plano ?? null, atuais.dados, rem.dados, pacote, agora, SEMANAS_SIMULACAO, desm.dados, repos.dados).fixas

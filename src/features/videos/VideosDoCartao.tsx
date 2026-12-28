@@ -4,6 +4,7 @@ import { IcCamera, IcSom } from '../../icones'
 import { cancelarEnvio, enviarVideo, retomarEnvio, useEnvios } from '../../lib/envioVideo'
 import { db } from '../../lib/firebase'
 import { MAX_S_ALUNO, MAX_S_COACH, situacaoExecucao, type Resumo, type Sessao } from '../../lib/midias'
+import { ORIENTACAO_POR_CICLO, situacaoPorCiclo } from '../../lib/midiasCiclo'
 import type { Gravado } from './Gravador'
 
 const Gravador = lazy(() => import('./Gravador'))
@@ -27,7 +28,7 @@ export default function VideosDoCartao({ alunoId, nome, exercicioId, sessao, coa
   const envio = [...envios.values()].find((e) => e.alunoId === alunoId && e.exercicioId === exercicioId && e.tipo === (coach ? 'orientacao' : 'execucao') && e.fase !== 'pronto')
   const orient = resumo?.orientacao
   const exec = resumo?.execucao
-  const situacao = situacaoExecucao(resumo)
+  const situacao = ORIENTACAO_POR_CICLO ? situacaoPorCiclo(resumo) : situacaoExecucao(resumo)
   const nova = !coach && orient && !orient.vistoEm
 
   const abrirOrientacao = () => {

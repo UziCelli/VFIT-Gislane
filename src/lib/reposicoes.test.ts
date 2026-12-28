@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { aulasDoPacote, type Horario, type Remarcacao } from './aulas'
 import {
   aplicarDesmarcacoes, aulasDeReposicao, conflitosDaMudanca, mostraCartaoAulas, aulasQueEntram, textoPacoteMaior, textoPacoteEstendido, textoConflitoRenovacao, conflitoNoHorario, textoConflito, horariosParaReposicao, idDaTroca, idDesmarcacao, lerDesmarcacao, lerReposicao, nDoCoach, podeDesmarcar, primeiroNLivre,
-  POLITICA_REPOSICAO_DESDE, reposicoesPorVir, reposicoesQueSubstituem, saldoReposicao, semReposicao, temVagaNoMes, usadasNoMes, type Desmarcacao, type Reposicao,
+  POLITICA_REPOSICAO_DESDE, reposicoesPorVir, reposicoesQueSubstituem, saldoReposicao, semReposicao, temVagaNoMes, origensEmConflito, usadasNoMes, type Desmarcacao, type Reposicao,
 } from './reposicoes'
 import { aulasDoAluno } from './planos'
+import { feitasDoPacote } from './aulas'
 import { podeCancelar, podeRemarcar } from './aulas'
 
 const H = 3600_000
@@ -429,5 +430,52 @@ describe('mostraCartaoAulas', () => {
     expect(mostraCartaoAulas({ ...base, pacoteFechado: true, nFuturas: 0 })).toBe(false)
     expect(mostraCartaoAulas({ ...base, pacoteFechado: true, nFuturas: 0, saldo: 1 })).toBe(true)
     expect(mostraCartaoAulas({ ...base, pacoteFechado: true, nFuturas: 1, nReposFuturas: 1 })).toBe(true)
+  })
+})
+
+describe('créditos repetidos da mesma aula (legado, #498)', () => {
+  const d = (id: string, em: number, alunoId = 'ana') => ({ id, alunoId, em, tipo: 'repoe' as const })
+  it('nenhum é escondido nem apagado: o saldo mostra todos e a aula é apontada', () => {
+    const l = [d('a_1', 10), d('a_2', 10)]
+    expect(semReposicao(l, []).map((x) => x.id)).toEqual(['a_1', 'a_2'])
+    expect(semReposicao(l, [{ id: 'a_2', alunoId: 'ana', em: 99 }]).map((x) => x.id)).toEqual(['a_1'])
+    expect([...origensEmConflito(l)]).toEqual(['ana_10'])
+    expect(origensEmConflito([d('a_1', 10), d('b_1', 10, 'bia'), { ...d('a_2', 10), tipo: 'falta' as const }]).size).toBe(0)
+  })
+})
+
+describe('pacote de 8 com reposição registrada antes do início (#544)', () => {
+  const desde = Date.parse('2026-12-21T00:00:00-03:00')
+  const origem = Date.parse('2026-12-21T07:00:00-03:00')
+  const antes = Date.parse('2026-12-20T15:00:00-03:00')
+  const fixos = [{ dia: 1, hora: '07:00' }, { dia: 3, hora: '07:00' }]
+  const desm = [{ id: 'a_1', alunoId: 'ana', em: origem, tipo: 'repoe' as const }]
+  const repos = [{ id: 'a_1', alunoId: 'ana', em: antes }]
+  it('continua 8 = 7 originais + 1 reposição, e a reposição conta como feita', () => {
+    const r = aulasDoAluno({ tipo: 'pacote', aulasPacote: 8 }, fixos, [], { desde, feitas: 0 }, desde + 1, 6, desm, repos)
+    expect(r.doPlano).toHaveLength(8)
+    expect(r.doPlano.filter((a) => a.reposicao)).toHaveLength(1)
+    expect(r.pacote).toMatchObject({ feitas: 1, restantes: 7 })
+  })
+})
+
+describe('pacote de 8 com marcação repetida e horário fixo trocado (#544)', () => {
+  const t = (s: string) => Date.parse(`2026-12-${s}:00-03:00`)
+  const antigos = [{ dia: 1, hora: '08:00' }, { dia: 3, hora: '08:00' }]
+  const novos = [{ dia: 1, hora: '09:00' }, { dia: 3, hora: '09:00' }]
+  const d = (id: string) => ({ id, alunoId: 'ana', em: t('21T08:00'), tipo: 'repoe' as const })
+  const desm = [d('a_1'), d('a_2')]
+  const repos = [{ id: 'a_1', alunoId: 'ana', em: t('22T15:00') }]
+  // Como o app troca os horários: guarda as feitas com os fixos antigos e recomeça a contagem no momento da troca.
+  const troca = t('23T00:00')
+  const feitas = feitasDoPacote(antigos, [], { desde: t('21T00:00'), feitas: 0 }, 8, troca, [], reposicoesQueSubstituem(desm, repos))
+  it('8 = 7 + 1 antes e depois de desfazer a repetida', () => {
+    expect(feitas).toBe(1)
+    for (const l of [desm, desm.slice(0, 1)]) {
+      const r = aulasDoAluno({ tipo: 'pacote', aulasPacote: 8 }, novos, [], { desde: troca, feitas }, troca, 8, l, repos)
+      expect(r.doPlano.filter((a) => !a.reposicao)).toHaveLength(7)
+      expect(r.doPlano.filter((a) => a.reposicao)).toHaveLength(1)
+      expect(r.pacote).toMatchObject({ feitas: 1, restantes: 7 })
+    }
   })
 })

@@ -77,8 +77,10 @@ for (const pedido of (await db.collection('exclusoes').get()).docs) {
     ...(await refsDe('fisioCheckins', 'alunoId', uid)),
     ...(await refsDe('remarcacoes', 'alunoId', uid)), // agenda das aulas (fase 3)
     ...(await refsDe('agendamentosAvaliacao', 'alunoId', uid)), // avaliações agendadas (fase 5b)
-    ...(await refsDe('desmarcacoes', 'alunoId', uid)), // desmarcações e reposições (fase 6)
-    ...(await refsDe('reposicoes', 'alunoId', uid)),
+    ...(await refsDe('reposicoes', 'alunoId', uid)), // reposições antes dos créditos (fase 6)
+    ...(await refsDe('cancelamentosReposicao', 'alunoId', uid)), // prova de cancelamento (#498)
+    ...(await refsDe('desmarcacoes', 'alunoId', uid)),
+    ...(await refsDe('origensReposicao', 'alunoId', uid)), // trava por aula de origem (#498)
     ...midias, // vídeos privados (#253); os arquivos já saíram no /esquecer do Worker
     ...(await refsDe('usuarios', 'migradoPara', uid)),
     ...(await refsDe('logs', 'uid', uid)),

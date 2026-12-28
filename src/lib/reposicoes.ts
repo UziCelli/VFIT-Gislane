@@ -1,6 +1,7 @@
 // Reposições de aulas (docs/plano-demo-planos-agenda.md, fase 6). Funções puras; a gravação fica em acoes.ts.
 // desmarcacoes/{alunoId}_{AAAA-MM}_{n} = { alunoId, em, tipo, criadaEm }: `em` = instante da aula fixa original (a origem, `deEm`, se a aula foi remarcada), `AAAA-MM` = mês de SP de `em`.
 // reposicoes/{mesmo id} = { alunoId, em, criadaEm }: `em` = horário da reposição. Horário sempre de São Paulo (UTC−03:00 fixo).
+import type { Timestamp } from 'firebase/firestore'
 import { comAntecedencia, instanteNaSemana, mesmoHorario, segundaSP, sobrepoe, type Aula, type Horario } from './aulas'
 import { mesDe, rotuloAvaliacao, type Agendamento } from './avaliacaoAgenda'
 
@@ -19,11 +20,13 @@ export interface Desmarcacao {
   em: number
   tipo: TipoDesmarcacao
   criadaEm?: number // ms; ausente (gravação pendente ou desmarcação simulada) = política nova do pacote
+  rev?: Timestamp // `criadaEm` exata: a revisão que autoriza mudar ou desfazer
 }
 export interface Reposicao {
   id: string
   alunoId: string
   em: number
+  rev?: Timestamp // `criadaEm` exata: a revisão que autoriza apagar (muda a cada remarcação)
 }
 
 const MIN = 60_000
@@ -50,14 +53,14 @@ export function lerDesmarcacao(id: string, d: unknown): Desmarcacao | null {
   const em = ms(x.em)
   if (typeof x.alunoId !== 'string' || em === null || !tipoValido(x.tipo)) return null
   const criadaEm = ms(x.criadaEm)
-  return { id, alunoId: x.alunoId, em, tipo: x.tipo, ...(criadaEm === null ? {} : { criadaEm }) }
+  return { id, alunoId: x.alunoId, em, tipo: x.tipo, ...(criadaEm === null ? {} : { criadaEm, rev: x.criadaEm as Timestamp }) }
 }
 export function lerReposicao(id: string, d: unknown): Reposicao | null {
   if (!d || typeof d !== 'object') return null
   const x = d as Record<string, unknown>
   const em = ms(x.em)
   if (typeof x.alunoId !== 'string' || em === null) return null
-  return { id, alunoId: x.alunoId, em }
+  return { id, alunoId: x.alunoId, em, ...(ms(x.criadaEm) === null ? {} : { rev: x.criadaEm as Timestamp }) }
 }
 
 export const idDesmarcacao = (uid: string, mes: string, n: number) => `${uid}_${mes}_${n}`
@@ -89,6 +92,19 @@ export const semReposicao = (desm: Desmarcacao[], repos: Reposicao[]): Desmarcac
   const com = new Set(repos.map((r) => r.id))
   return desm.filter((d) => d.tipo === 'repoe' && !com.has(d.id)).sort((a, b) => a.em - b.em)
 }
+// A mesma aula com 2+ créditos (legado, outro `n`). Nada é escondido nem apagado: o saldo mostra todos, e nenhum deles pode ser
+// marcado (seria uma aula a mais) até alguém desfazer a marcação repetida.
+export const origemDoCredito = (d: Pick<Desmarcacao, 'alunoId' | 'em'>) => `${d.alunoId}_${d.em}`
+export function origensEmConflito(desm: Desmarcacao[]): Set<string> {
+  const vistas = new Set<string>()
+  const r = new Set<string>()
+  for (const d of desm) if (d.tipo === 'repoe') (vistas.has(origemDoCredito(d)) ? r : vistas).add(origemDoCredito(d))
+  return r
+}
+export const textoCreditoRepetido = (quando: string, porCoach: boolean) =>
+  porCoach
+    ? `A aula de ${quando} está desmarcada mais de uma vez. Na Agenda, toque em Conciliar para desfazer a repetida.`
+    : `A aula de ${quando} está desmarcada mais de uma vez. Fale com seu coach antes de marcar essa reposição.`
 // Saldo: quantas reposições o aluno tem para marcar. Não vence e não tem teto (o limite é por mês, na hora de desmarcar).
 export const saldoReposicao = (desm: Desmarcacao[], repos: Reposicao[]) => semReposicao(desm, repos).length
 

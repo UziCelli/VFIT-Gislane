@@ -80,6 +80,11 @@ async function versaoDaRede(ms: number): Promise<string | null> {
   }
 }
 
+// Antes de gravar algo cuja regra muda entre versões (reposição): há versão publicada mais nova que esta tela?
+// Sem resposta em `ms`, segue (não trava a gravação por rede lenta; sem rede a própria gravação falha).
+export const TEXTO_RECARREGAR = 'Há uma versão nova do app. Recarregue a página antes de marcar.'
+export const haVersaoNova = async (ms = 3000) => ((await versaoDaRede(ms)) ?? '') > __VERSAO__
+
 // Espera o service worker novo (se houver) terminar de instalar e assumir, por no máximo `ms`.
 async function esperarNovo(reg: ServiceWorkerRegistration, ms: number) {
   const w = reg.installing ?? reg.waiting

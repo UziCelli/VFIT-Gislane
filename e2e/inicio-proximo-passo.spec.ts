@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { criarAluno, criarCoach, criarMeso, criarRegistro, hojeSaoPaulo, limparEmuladores } from './seed'
+import { atualizarCampos, criarAluno, criarCoach, criarMeso, criarRegistro, hojeSaoPaulo, limparEmuladores } from './seed'
 
 // Início do aluno (#171): um próximo passo por vez (retomar > treino do dia > estado explicado).
 // PRINTS_DIR=<pasta> também grava as prévias em 360 e 820 px (dados fictícios).
@@ -11,7 +11,10 @@ const ALUNOS = {
   retomar: 'ret.proximo-e2e@teste.com',
   esquecido: 'esq.proximo-e2e@teste.com',
   semTreino: 'sem.proximo-e2e@teste.com',
+  vence: 'ven.proximo-e2e@teste.com',
 }
+
+let mesoVence = ''
 
 test.beforeAll(async () => {
   await limparEmuladores()
@@ -27,6 +30,7 @@ test.beforeAll(async () => {
       divisao: { t1: slots(['Agachamento Livre Barra', 'Supino Reto Barra']), t2: slots(['Stiff Barra', 'Puxada Frente Aberta']), t3: slots(['Leg Press 45', 'Rosca Direta Barra']) },
       progressao: { principais: progressao, auxiliares: progressao },
     })
+    if (caso === 'vence') mesoVence = mesoId
     // Treino 2 iniciado há 10 min (retomar) ou há 5 h (esquecido: não vira "Retomar").
     const ha = caso === 'retomar' ? 10 : caso === 'esquecido' ? 300 : 0
     if (ha) await criarRegistro(mesoId, alunoId, 1, 2, { inicioEm: new Date(Date.now() - ha * 60_000) })
@@ -88,4 +92,17 @@ test('sem treino: estado explicado', async ({ page }) => {
   await entrar(page, ALUNOS.semTreino)
   await expect(page.getByRole('heading', { name: 'Sem treino por enquanto' })).toBeVisible()
   await expect(page.getByText('Seu coach ainda não montou seu treino.')).toBeVisible()
+})
+
+test('iniciado nesta abertura do app: retoma até 3 h, depois volta o treino do dia', async ({ page }) => {
+  await entrar(page, ALUNOS.vence)
+  await page.getByRole('button', { name: 'Ver treino de hoje' }).click()
+  await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await expect(page.getByRole('button', { name: 'Iniciar treino' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Voltar' }).click()
+  await expect(page.getByRole('button', { name: 'Retomar treino' })).toBeVisible()
+  // Sem recarregar: a memória do aparelho ainda tem o treino, mas o início já passou do teto.
+  await atualizarCampos(`registros/${mesoVence}_s01_t1`, { inicioEm: new Date(Date.now() - 5 * 3600_000) })
+  await expect(page.getByRole('button', { name: 'Retomar treino' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Ver treino de hoje' })).toBeVisible()
 })

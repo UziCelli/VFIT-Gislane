@@ -35,7 +35,6 @@ import { useAnamnese } from '../anamnese/useAnamnese'
 import BotaoSair from '../auth/BotaoSair'
 import { useOrientacoes } from '../fisio/useOrientacoes'
 import FitaFesta from '../festivo/Festivo'
-import { useEmAndamento } from '../../lib/emAndamento'
 import { treinoEmCurso } from './treinoEmCurso'
 
 // Sem treino para abrir: diz o que acontece, com o mesmo peso de um próximo passo.
@@ -90,12 +89,12 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
   const [corrida, setCorrida] = useState(false) // spoiler da prescrição de corrida (em breve)
   const [previa, setPrevia] = useState(false) // prévia de 2027, aberta pelo cartão (a automática fica no AlunoApp)
   const anamnese = useAnamnese(uid)
-  // Próximo passo: retomar o treino em andamento (na memória desta abertura ou pelo registro) vem antes do treino do dia.
-  const andamento = useEmAndamento().find((a) => a.uid === uid)
   if (carregando || carregandoReg) return <Centro>Carregando…</Centro>
 
+  // Próximo passo: retomar o treino em andamento vem antes do treino do dia. Só pelo registro (o cache responde offline):
+  // a memória da bolha não sabe do teto de 3 h nem do treino concluído em outro aparelho.
   const salvo = atual && treinoEmCurso(registros, Date.now())
-  const retomar = andamento?.rota ?? (salvo ? `/treino/${atual.doc.id}/${salvo.semana}/${salvo.treino}` : null)
+  const retomar = salvo ? `/treino/${atual.doc.id}/${salvo.semana}/${salvo.treino}` : null
   const data = hoje.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }).replace('-feira', '') // cabe numa linha ao lado do "Sair" em 360 px
   return (
     <main className="mx-auto max-w-md space-y-4 px-4 py-4">

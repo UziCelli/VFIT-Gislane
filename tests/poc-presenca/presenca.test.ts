@@ -141,6 +141,24 @@ describe('idempotência e offline', () => {
     expect((await ler(aula())).criadaEm).toEqual(primeira)
   })
 
+  it('confirmação offline sincronizada durante ou depois da exclusão do aluno é recusada e não recria dados', async () => {
+    const durante = coach()
+    const depois = coach()
+    await disableNetwork(durante)
+    await disableNetwork(depois)
+    const recusas = [assertFails(gravar(durante, aula())), assertFails(gravar(depois, aula()))]
+    await semRegras((d) => setDoc(doc(d, 'exclusoes', 'ana'), { em: Timestamp.now() })) // pedido aberto, perfil ainda existe
+    await enableNetwork(durante)
+    await recusas[0]
+    await semRegras(async (d) => { // limpeza terminou: apaga o perfil e também o pedido
+      await deleteDoc(doc(d, 'usuarios', 'ana'))
+      await deleteDoc(doc(d, 'exclusoes', 'ana'))
+    })
+    await enableNetwork(depois)
+    await recusas[1]
+    expect(await total()).toBe(0)
+  })
+
   it('reenvio antigo não desfaz uma anulação', async () => {
     const db = coach()
     await confirmarPresenca(db, 'coach', aula())
@@ -199,7 +217,10 @@ describe('correção com histórico', () => {
     const nova = aula({ alunoId: 'ana-app' })
     const copia = { ...antiga, alunoId: 'ana-app', migradaDe: id }
     await assertFails(setDoc(ref(db, nova), copia)) // ainda sem migradoPara
-    await semRegras((d) => updateDoc(doc(d, 'usuarios', 'ana'), { migradoPara: 'ana-app' }))
+    await semRegras(async (d) => {
+      await setDoc(doc(d, 'usuarios', 'ana-app'), { papel: 'aluno', status: 'ativo' }) // o app cria o perfil novo antes de levar os dados
+      await updateDoc(doc(d, 'usuarios', 'ana'), { migradoPara: 'ana-app' })
+    })
     await assertFails(setDoc(ref(db, nova), { ...copia, estado: 'presente' }))
     await assertFails(deleteDoc(ref(db, aula()))) // sem a cópia junto
     const lote = writeBatch(db)

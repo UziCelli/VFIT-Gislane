@@ -28,13 +28,18 @@ service cloud.firestore {
     function minutoCheio(t) {
       return t is timestamp && t.seconds() == 0 && t.nanos() == 0;
     }
+    // Confirmação guardada offline não recria dados de aluno já excluído (LGPD) nem do perfil antigo já migrado.
+    function alunoExiste(alunoId) {
+      return exists(/databases/$(database)/documents/usuarios/$(alunoId))
+        && !exists(/databases/$(database)/documents/exclusoes/$(alunoId));
+    }
     function presencaNova(d, id) {
       let campos = ['alunoId', 'especie', 'origemEm', 'inicioEm', 'fimEm', 'reposicaoId', 'estado', 'criadaEm', 'criadaPor', 'atualizadaEm', 'atualizadaPor', 'historico'];
       return d.keys().hasOnly(campos) && d.keys().hasAll(campos)
         && d.alunoId is string && d.alunoId.size() >= 1 && d.alunoId.size() <= 128
         && d.especie in ['fixa', 'reposicao']
         && minutoCheio(d.origemEm) && minutoCheio(d.inicioEm)
-        && id == idPresenca(d)
+        && id == idPresenca(d) && alunoExiste(d.alunoId)
         // Condição para o coach confirmar (pós-aula), nunca prova: a aula já terminou (hora do servidor).
         // Duração entre 30 e 180 min (DURACAO_MIN e DURACAO_MAX de src/lib/aulas.ts).
         && minutoCheio(d.fimEm) && d.fimEm <= request.time
@@ -68,7 +73,7 @@ service cloud.firestore {
       let origem = get(/databases/$(database)/documents/presencas/$(d.migradaDe)).data;
       return id == idPresenca(d)
         && d.diff(origem).affectedKeys().hasOnly(['alunoId', 'migradaDe'])
-        && migradoPara(origem.alunoId) == d.alunoId;
+        && migradoPara(origem.alunoId) == d.alunoId && alunoExiste(d.alunoId);
     }
     function saiPorMigracao(id) {
       let d = resource.data;

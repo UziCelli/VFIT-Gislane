@@ -73,10 +73,11 @@ Correção só com internet (transação). Quem estava com versão velha é recu
 
 ## LGPD, app antigo e leituras
 
+- Confirmação guardada offline e sincronizada durante ou depois da exclusão é recusada: a regra exige perfil existente e sem pedido em `exclusoes` (provado).
 - Exclusão: incluir `presencas` em `apagarAluno` (`acoes.ts:514`) e `tools/limpeza-lgpd.mjs`. App antigo apagando aluno deixa o pedido em `exclusoes`; o workflow atualizado completa. A regra só permite apagar com esse pedido.
 - Exportação: não há botão no app (cópia é pedida ao responsável); incluir a coleção no procedimento e citar a presença na Política.
 - **Migração presencial → app** (`acoes.ts:361`): o id contém o uid, então é copiar e apagar no mesmo lote (provado). **Risco:** um app antigo migra sem a presença e apaga o perfil antigo; ela fica órfã, fora da exclusão pelo uid novo. Mitigar antes de ativar (ver checklist).
-- Achado à parte, não alterado: essa migração hoje também não leva `agenda`, `remarcacoes`, `desmarcacoes` e `reposicoes`.
+- A migração também não leva `agenda`, `remarcacoes`, `desmarcacoes` e `reposicoes`. A tela só oferece "Horários das aulas" a quem não é presencial (`Alunos.tsx:361`); reconferir se isso mudar.
 - Leituras: Agenda consulta `inicioEm` dentro do período visível (índice automático; `firestore.indexes.json` não muda). Cobra 1 leitura por documento devolvido, mínimo 1 por consulta; nunca a coleção inteira. Cada gravação soma as leituras das regras.
 
 ## Por que a fixture não é publicada
@@ -87,7 +88,7 @@ Correção só com internet (transação). Quem estava com versão velha é recu
 
 ```diff
 # PROPOSTA · firestore.rules
-+ // funções de tests/poc-presenca/presenca.rules, de idPresenca até saiPorMigracao, sem alteração
++ // funções de tests/poc-presenca/presenca.rules, de idPresenca até saiPorMigracao (inclui alunoExiste), sem alteração
 + match /presencas/{id} {
 +   allow read: if isCoach();
 +   allow create: if isCoach() && (presencaNova(request.resource.data, id) || copiaDeMigracao(request.resource.data, id));

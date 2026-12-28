@@ -59,6 +59,7 @@ flowchart TD
 | Referências de 1RM e séries equivalentes | [rm.md](rm.md) | #529 |
 | Aquecimento e mobilidade | [aquecimento.md](aquecimento.md) | #529 |
 | Carga, unidade e registro | [carga.md](carga.md) | #528 |
+| Presença por ocorrência (contrato proposto) | [presenca.md](presenca.md) | #546, #532, #502, #498 |
 | Academia, mapa, agenda e máquina | [contexto.md](contexto.md) | #530–#533, #497–#502, #541, #546 |
 | Evolução, volume previsto e pendências | [decisao.md](decisao.md) | #524, #534, #535 |
 | Evidência científica e lacunas | [evidencia.md](evidencia.md) | #527, #529 |

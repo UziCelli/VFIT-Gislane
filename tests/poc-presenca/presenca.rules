@@ -1,0 +1,89 @@
+rules_version = '2';
+
+// NÃO É PUBLICADA. Fixture isolada da prova de conceito de presença por ocorrência (#546), só para o emulador
+// (projeto demo-poc-presenca). firebase.json publica apenas firestore.rules. Contrato: docs/epico-527/presenca.md.
+// signedIn, segundoFator, me e isCoach são cópia de firestore.rules.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.firebase.get('sign_in_provider', '') != 'anonymous';
+    }
+    function me() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+    function segundoFator() {
+      return request.auth.token.firebase.get('sign_in_second_factor', null) != null
+        || request.auth.token.get('mfaDispensado', false) == true;
+    }
+    function isCoach() {
+      return signedIn() && segundoFator() && me().papel == 'coach';
+    }
+
+    // presencas/{alunoId}_{especie}_{ms da aula de origem}. O id não usa o `n` de desmarcacoes/reposicoes.
+    function idPresenca(d) {
+      return d.alunoId + '_' + d.especie + '_' + string(d.origemEm.toMillis());
+    }
+    function minutoCheio(t) {
+      return t is timestamp && t.seconds() == 0 && t.nanos() == 0;
+    }
+    function presencaNova(d, id) {
+      let campos = ['alunoId', 'especie', 'origemEm', 'inicioEm', 'reposicaoId', 'estado', 'criadaEm', 'criadaPor', 'atualizadaEm', 'atualizadaPor', 'historico'];
+      return d.keys().hasOnly(campos) && d.keys().hasAll(campos)
+        && d.alunoId is string && d.alunoId.size() >= 1 && d.alunoId.size() <= 128
+        && d.especie in ['fixa', 'reposicao']
+        && minutoCheio(d.origemEm) && minutoCheio(d.inicioEm)
+        && id == idPresenca(d)
+        // Condição para o coach confirmar, nunca prova: a aula já começou (hora do servidor).
+        && d.inicioEm <= request.time
+        && ((d.especie == 'fixa' && d.reposicaoId == null)
+            || (d.especie == 'reposicao' && d.reposicaoId is string && d.reposicaoId.size() <= 160
+                && d.reposicaoId.size() > d.alunoId.size() + 1 && d.reposicaoId[0:d.alunoId.size() + 1] == d.alunoId + '_'))
+        && d.estado == 'presente'
+        && d.criadaEm == request.time && d.atualizadaEm == request.time
+        && d.criadaPor == request.auth.uid && d.atualizadaPor == request.auth.uid
+        && d.historico is list && d.historico.size() == 0;
+    }
+    // Correção: muda só o estado e guarda no fim de `historico` a versão anterior, igual à que está no servidor.
+    // Quem leu uma versão velha manda uma lista que não bate e é recusado (nada se perde sem aviso).
+    function correcao() {
+      let antes = resource.data;
+      let d = request.resource.data;
+      let n = antes.historico.size();
+      return d.diff(antes).affectedKeys().hasOnly(['estado', 'atualizadaEm', 'atualizadaPor', 'historico'])
+        && d.estado in ['presente', 'anulada'] && d.estado != antes.estado
+        && d.atualizadaEm == request.time && d.atualizadaPor == request.auth.uid
+        && d.historico is list && d.historico.size() == n + 1 && n < 10
+        && (n == 0 || d.historico[0:n] == antes.historico)
+        && d.historico[n] == {'estado': antes.estado, 'em': antes.atualizadaEm, 'por': antes.atualizadaPor};
+    }
+    // Presencial que ganhou o app (darAcessoAoApp): a presença vai para o uid novo, sem mudar nenhum outro campo.
+    function migradoPara(alunoId) {
+      return get(/databases/$(database)/documents/usuarios/$(alunoId)).data.get('migradoPara', null);
+    }
+    function copiaDeMigracao(d, id) {
+      let origem = get(/databases/$(database)/documents/presencas/$(d.migradaDe)).data;
+      return id == idPresenca(d)
+        && d.diff(origem).affectedKeys().hasOnly(['alunoId', 'migradaDe'])
+        && migradoPara(origem.alunoId) == d.alunoId;
+    }
+    function saiPorMigracao(id) {
+      let d = resource.data;
+      let novo = migradoPara(d.alunoId);
+      return novo is string
+        && getAfter(/databases/$(database)/documents/presencas/$(novo + '_' + d.especie + '_' + string(d.origemEm.toMillis()))).data.migradaDe == id;
+    }
+
+    match /presencas/{id} {
+      // Só o coach lê (menor acesso: nenhuma tela do aluno precisa disso na Entrega 1).
+      allow read: if isCoach();
+      allow create: if isCoach()
+        && (presencaNova(request.resource.data, id) || copiaDeMigracao(request.resource.data, id));
+      allow update: if isCoach() && correcao();
+      // Nunca apagar em silêncio: só com o pedido de exclusão do aluno (LGPD) ou junto da cópia da migração.
+      allow delete: if isCoach()
+        && (exists(/databases/$(database)/documents/exclusoes/$(resource.data.alunoId)) || saiPorMigracao(id));
+    }
+  }
+}

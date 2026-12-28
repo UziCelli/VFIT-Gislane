@@ -159,6 +159,34 @@ describe('idempotência e offline', () => {
     expect(await total()).toBe(0)
   })
 
+  it('confirmação offline sincronizada no meio da migração não cria presença no perfil antigo', async () => {
+    const atrasado = coach()
+    await disableNetwork(atrasado)
+    const recusa = assertFails(gravar(atrasado, aula({ origemEm: ontem - DIA, inicioEm: ontem - DIA })))
+    const db = coach()
+    await confirmarPresenca(db, 'coach', aula())
+    await semRegras(async (d) => { // passos 1 e 2 de darAcessoAoApp: perfil novo criado e o antigo ainda existe
+      await setDoc(doc(d, 'usuarios', 'ana-app'), { papel: 'aluno', status: 'ativo' })
+      await updateDoc(doc(d, 'usuarios', 'ana'), { migradoPara: 'ana-app' })
+    })
+    const antiga = await ler(aula())
+    const lote = writeBatch(db)
+    lote.set(ref(db, aula({ alunoId: 'ana-app' })), { ...antiga, alunoId: 'ana-app', migradaDe: idPresenca(aula()) })
+    lote.delete(ref(db, aula()))
+    await assertSucceeds(lote.commit()) // a cópia da migração continua passando
+    await enableNetwork(atrasado) // o lote já leu a lista: o que chegar agora ficaria de fora
+    await recusa
+    await assertFails(gravar(db, aula())) // nem a mesma aula volta no id antigo
+    expect(await total()).toBe(1)
+  })
+
+  it('mesmo início com outra duração é conflito, não "já confirmada"', async () => {
+    const db = coach()
+    await confirmarPresenca(db, 'coach', aula())
+    expect(await confirmarPresenca(coach(), 'coach', aula({ duracaoMin: 90 }))).toBe('conflito')
+    expect((await ler(aula())).fimEm.toMillis()).toBe(ontem + H)
+  })
+
   it('reenvio antigo não desfaz uma anulação', async () => {
     const db = coach()
     await confirmarPresenca(db, 'coach', aula())

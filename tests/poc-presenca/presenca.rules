@@ -40,6 +40,8 @@ service cloud.firestore {
         && d.especie in ['fixa', 'reposicao']
         && minutoCheio(d.origemEm) && minutoCheio(d.inicioEm)
         && id == idPresenca(d) && alunoExiste(d.alunoId)
+        // Perfil antigo de quem ganhou o app: fila atrasada escaparia do lote de migração. Só a cópia entra no id novo.
+        && migradoPara(d.alunoId) == null
         // Condição para o coach confirmar (pós-aula), nunca prova: a aula já terminou (hora do servidor).
         // Duração entre 30 e 180 min (DURACAO_MIN e DURACAO_MAX de src/lib/aulas.ts).
         && minutoCheio(d.fimEm) && d.fimEm <= request.time

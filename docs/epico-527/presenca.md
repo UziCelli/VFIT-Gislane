@@ -43,7 +43,7 @@ A regra confere o formato, não se a aula existe na agenda: exigir isso recusari
 
 ## Idempotência e offline
 
-Repetir um `setDoc` é `update`, e a regra recusa (preserva a primeira). A função de escrita lê o documento depois da recusa e devolve `ja-confirmada`, `anulada` ou `conflito` (outro horário efetivo). Provado: duplo toque, resposta perdida, dois aparelhos, reconexão, reenvio após anulação.
+Repetir um `setDoc` é `update`, e a regra recusa (preserva a primeira). A função de escrita lê o documento depois da recusa e devolve `ja-confirmada`, `anulada` ou `conflito` (outro início ou fim). Provado: duplo toque, resposta perdida, dois aparelhos, reconexão, reenvio após anulação.
 
 - Offline a tela mostra "aguardando internet" enquanto `hasPendingWrites`, nunca "salvo".
 - Se o app fechar antes de sincronizar, a recusa de um reenvio só devolve o cache ao que está no servidor.
@@ -74,6 +74,7 @@ Correção só com internet (transação). Quem estava com versão velha é recu
 ## LGPD, app antigo e leituras
 
 - Confirmação guardada offline e sincronizada durante ou depois da exclusão é recusada: a regra exige perfil existente e sem pedido em `exclusoes` (provado).
+- Presença **nova** em perfil antigo com `migradoPara` é recusada, mesmo com o perfil ainda existindo: a fila atrasada ficaria fora do lote de migração. A cópia da migração continua passando (provado). O que foi recusado não é reenviado sozinho: a tela precisa avisar e o coach confirma no perfil novo.
 - Exclusão: incluir `presencas` em `apagarAluno` (`acoes.ts:514`) e `tools/limpeza-lgpd.mjs`. App antigo apagando aluno deixa o pedido em `exclusoes`; o workflow atualizado completa. A regra só permite apagar com esse pedido.
 - Exportação: não há botão no app (cópia é pedida ao responsável); incluir a coleção no procedimento e citar a presença na Política.
 - **Migração presencial → app** (`acoes.ts:361`): o id contém o uid, então é copiar e apagar no mesmo lote (provado). **Risco:** um app antigo migra sem a presença e apaga o perfil antigo; ela fica órfã, fora da exclusão pelo uid novo. Mitigar antes de ativar (ver checklist).
@@ -126,7 +127,15 @@ export const fatosDe = (c: Compromisso): Omit<FatosDaAula, 'reposicaoId' | 'espe
 | 3. Escritor com chave desligada | build com a chave desligada | reverter o commit |
 | 4. Teste físico, depois ligar | 2 aparelhos, avião, dupla, remarcada, reposição, correção | desligar a chave; registros permanecem |
 
-Checklist antes do passo 3: [ ] Política atualizada [ ] exclusão nas duas vias [ ] migração coberta, inclusive app antigo (ex.: só liberar quando versões antigas não puderem migrar, ou rotina administrativa que reconcilie órfãs) [ ] convivência com as regras do #544 revista [ ] leituras medidas no emulador.
+## Falta antes do escritor
+
+- [ ] **Visibilidade:** só o coach lê (proposta); decidir se o aluno vê e atualizar a Política.
+- [ ] **Retroatividade:** decidir se e até quando se confirma aula antiga; a regra de hoje não limita. Nada em massa nem automático.
+- [ ] **Migração e app antigo:** `darAcessoAoApp` copiar as presenças; um app antigo migra sem elas e apaga o perfil antigo (órfãs). Só liberar quando versões antigas não puderem migrar, ou com rotina que reconcilie.
+- [ ] **Custo de leitura:** medir no emulador (consulta por período e `get` das regras em cada gravação).
+- [ ] **Exportação e exclusão:** `apagarAluno` e `tools/limpeza-lgpd.mjs`; incluir no pedido de cópia dos dados.
+- [ ] **Aparelhos nas duas marcas:** 2 aparelhos, modo avião e reconexão, com a regra publicada em cada projeto.
+- [ ] Convivência com as regras do #544 revista.
 
 Não provado aqui: telas, app antigo real, teste físico, custo medido, convivência com as regras do #544.
 

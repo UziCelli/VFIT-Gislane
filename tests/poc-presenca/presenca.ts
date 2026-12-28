@@ -39,7 +39,8 @@ export async function confirmarPresenca(db: Firestore, coach: string, o: FatosDa
     if ((e as { code?: string }).code !== 'permission-denied') throw e
     const d = (await getDocFromServer(ref)).data()
     if (!d) throw e // recusa de verdade (sem permissão, aula ainda não terminou...)
-    if ((d.inicioEm as Timestamp).toMillis() !== o.inicioEm) return 'conflito'
+    const { inicioEm, fimEm } = novaPresenca(o, coach)
+    if (!inicioEm.isEqual(d.inicioEm) || !fimEm.isEqual(d.fimEm)) return 'conflito'
     return d.estado === 'anulada' ? 'anulada' : 'ja-confirmada'
   }
 }

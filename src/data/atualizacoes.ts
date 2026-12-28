@@ -7,6 +7,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'rm-sem-niveis', // #528/#529: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: '1RM só com carga em kg',
+        texto: 'Máquina marcada em níveis não gera mais 1RM estimado: o número do pino não é kg. O que o aluno anotou não muda.',
+        onde: 'Evolução do aluno → exercício.',
+      },
+    ],
+  },
+  {
     id: 'academias-vincular-alunos', // #530: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-25',
     notas: [

@@ -12,8 +12,8 @@ test('1ª visita: boas-vindas, folha do iPhone e "Já tenho conta" grava a marca
   await forcar(page)
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Seu treino na palma da mão' })).toBeVisible()
-  await page.getByRole('button', { name: 'Como instalar' }).click()
-  const folha = page.getByRole('dialog', { name: 'Instalar no iPhone' })
+  await page.getByRole('button', { name: 'Como adicionar' }).click()
+  const folha = page.getByRole('dialog', { name: 'Adicionar à Tela de Início' })
   await expect(folha).toBeVisible()
   await expect(folha.getByText('Adicionar à Tela de Início').first()).toBeVisible() // aparece no passo e no menu desenhado
   await folha.getByRole('button', { name: 'Agora não' }).click()
@@ -60,11 +60,11 @@ test('"Esqueci minha senha" abre tela própria e envia o link', async ({ page })
   await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible()
 })
 
-test('link do QR Code (/cadastro): cai direto no cadastro, sem boas-vindas, com o cartão de instalar', async ({ page }) => {
+test('link do QR Code (/cadastro): cai direto no cadastro, sem boas-vindas, com o cartão do atalho', async ({ page }) => {
   await forcar(page) // mesmo forçando as boas-vindas, o QR vai direto ao cadastro
   await page.goto('/cadastro')
   await expect(page.getByRole('heading', { name: 'Criar conta' })).toBeVisible()
-  await expect(page.getByText('Instale o app antes de criar a conta')).toBeVisible()
+  await expect(page.getByText('Quer um atalho na tela inicial?')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Criar minha conta' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Já tenho conta' }).click()
   await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible()

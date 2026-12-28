@@ -23,7 +23,7 @@ export function passosDoGuia({ comecou, aulas, avisos }: { comecou: boolean; aul
     {
       id: 'depois',
       titulo: aulas ? 'Evolução e aulas' : 'Evolução',
-      texto: `Saindo do treino, "Evolução", no menu de baixo, mostra suas cargas.${aulas ? ' Suas aulas ficam no Início, em "Minhas aulas".' : ''}`,
+      texto: `Saindo do treino, "Evolução", no menu de baixo, mostra suas cargas.${aulas ? ' Com aula marcada, ela aparece no Início, em "Minhas aulas".' : ''}`,
     },
     ...(avisos ? [{ id: 'avisos' as const, titulo: 'Avisos (opcional)', texto: 'Quer um aviso no celular quando o descanso acabar?' }] : []),
   ]

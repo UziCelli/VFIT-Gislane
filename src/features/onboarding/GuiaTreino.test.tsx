@@ -58,7 +58,7 @@ describe('guia do treino', () => {
     const tudo = JSON.stringify(todos({ aulas: true, avisos: true }))
     expect(tudo).not.toMatch(/vídeo|GPS|Apple|aquecimento|recorde|algoritmo/i)
     expect(JSON.stringify(todos())).not.toMatch(/aulas|Avisos/i)
-    expect(todos({ aulas: true }).find((x) => x.id === 'depois')!.texto).toContain('Minhas aulas')
+    expect(todos({ aulas: true }).find((x) => x.id === 'depois')!.texto).toContain('Com aula marcada, ela aparece no Início')
     expect(todos({ avisos: true }).at(-1)!.id).toBe('avisos')
     expect(todos({ comecou: true })[0].texto).not.toContain('Iniciar treino')
   })

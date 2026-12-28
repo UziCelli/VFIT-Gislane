@@ -1,5 +1,5 @@
 import { expect, test, devices, type Page } from '@playwright/test'
-import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
+import { atualizarCampos, criarAluno, criarCoach, criarMeso, gravarDoc, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
 
 const COACH = { nome: 'Victor', email: 'victor.pres-e2e@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Bia Presencial', email: 'bia.pres-e2e@teste.com', senha: 'senha123' }
@@ -311,4 +311,30 @@ test('Início: Treino presencial em 2 toques, com Voltar para a lista e recentes
   await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible() // volta para onde estava
   await page.getByRole('button', { name: 'Treino presencial' }).click()
   await expect(page.getByRole('dialog').getByText('Recentes')).toBeVisible()
+})
+
+test('vínculo com a aula da agenda sobrevive a trocar de treino, voltar e recarregar', async ({ page }) => {
+  const { alunoId, mesoId } = await semear(false)
+  // Aula fixa que começou há 5 min (São Paulo, UTC−03:00 fixo).
+  const sp = new Date(Date.now() - 5 * 60_000 - 3 * 3600_000)
+  await gravarDoc('planos/p', { nome: 'Mensal', tipo: 'mensal', aulasSemana: 1, remarcacoesSemana: 0 })
+  await atualizarCampos(`usuarios/${alunoId}`, { planoId: 'p' })
+  await gravarDoc(`agenda/${alunoId}`, { fixos: [{ dia: sp.getUTCDay(), hora: sp.toISOString().slice(11, 16) }] })
+
+  await entrar(page, COACH.email, COACH.senha)
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await page.goto(`/#/aluno/${alunoId}/presencial`)
+  const vinculo = () => page.evaluate((id) => JSON.parse(sessionStorage.getItem('forca-presencial-aulas') ?? '{}')[id] as string | undefined, alunoId)
+  await expect.poll(vinculo).toMatch(new RegExp(`^f~${alunoId}~\\d+~\\d+~60$`))
+  const antes = await vinculo()
+
+  await page.goto(`/#/aluno/${alunoId}/presencial/treino/${mesoId}/1/2`) // troca o treino de hoje pelo outro
+  await expect(page.getByRole('heading', { name: 'Treino 2' })).toBeVisible()
+  await page.goBack()
+  await page.reload()
+  await expect(page.getByRole('region', { name: 'Presencial' }).getByText(ALUNO.nome)).toBeVisible()
+  expect(await vinculo()).toBe(antes)
+
+  await page.getByRole('region', { name: 'Presencial' }).getByRole('button', { name: 'Encerrar' }).click()
+  await expect.poll(vinculo).toBeUndefined()
 })

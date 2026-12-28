@@ -2,8 +2,9 @@
 // nada no app importa. A saída é uma proposta para o coach, nunca uma execução. Sem ML.
 // Ordem decidida: (1) mais carga e menos reps; (2) mais reps com a carga recalculada; (3) próximo degrau com as mesmas
 // séries e reps; (4) manter e explicar. Desempate (PROPOSTO): a menor mudança que passar.
-import { arredondarNoAparelho, proximoValor, type Aparelho } from './aparelho'
-import { cargaDaReferencia, parametrosIndefinidos, referencias, type EntradaReferencia, type Evidencia } from './referencia'
+import { arredondarNoAparelho, problemasAparelho, proximoValor, type Aparelho } from './aparelho'
+import { cargaDaReferencia, entradaInvalida, parametrosIndefinidos, referencias, type EntradaReferencia, type Evidencia } from './referencia'
+import { REPS_MAX_ALVO } from './rm'
 
 export const VERSAO_MOTOR = 'hipertrofia-1'
 
@@ -41,22 +42,34 @@ export type Proposta =
   | (Rastro & { tipo: 'manter'; motivo: 'QUEDA_NA_ULTIMA_SESSAO' | 'SEM_ALTERNATIVA' })
 
 const arred = (x: number) => Math.round(x * 1000) / 1000
-const positivo = (x?: number) => x != null && Number.isFinite(x) && x > 0
+const inteiro = (x: unknown, min = 1): x is number => Number.isSafeInteger(x) && (x as number) >= min
+// Limite de PROCESSAMENTO (não é critério de treino): degraus que o passo 1 aceita percorrer. Máquina real fica na casa das centenas.
+const TETO_DEGRAUS = 10_000
+
+// Também de processamento: acima disto a conta de degraus perde precisão em ponto flutuante e os laços do aparelho não andam.
+const contavel = (kg: number, incremento: number) => kg / incremento <= 1e12
+
+// O catálogo confere a escala; aqui não importam nome e local. Incremento menor que 0,001 kg não existe nas contas do app.
+const escalaValida = (ap: Aparelho) =>
+  !problemasAparelho({ ...ap, id: 'x', nome: 'x', local: 'x' }).length &&
+  (ap.unidade !== 'kg' || (ap.incremento >= 0.001 && [ap.minimo ?? 0, ...(ap.complementos ?? [])].every((kg) => contavel(kg, ap.incremento))))
 
 function faltas(e: EntradaHipertrofia): string[] {
-  const f = parametrosIndefinidos(e.politica)
+  const f = [...entradaInvalida(e), ...parametrosIndefinidos(e.politica)]
   const falta = (ok: unknown, nome: string) => ok || f.push(`FALTA:${nome}`)
   falta(e.dor === false, 'dor')
   falta(e.restricao === false, 'restricao')
-  falta(e.recuperacao, 'recuperacao')
-  falta(e.fase, 'fase')
-  falta(e.objetivo, 'objetivo')
-  falta(e.estrategia, 'estrategia')
-  falta(e.base && positivo(e.base.series) && positivo(e.base.reps) && positivo(e.base.kg), 'base')
-  falta(e.faixa && positivo(e.faixa.min) && e.faixa.max >= e.faixa.min, 'faixa')
-  falta(positivo(e.repsMaxNoTempo), 'tempo')
-  falta(e.repsReservaMin != null && e.repsReservaMin >= 0, 'esforco')
-  falta(e.aparelho, 'escala')
+  falta(e.recuperacao === 'ok', 'recuperacao')
+  falta(['progressao', 'manutencao', 'polimento', 'retorno'].includes(e.fase!), 'fase')
+  falta(['hipertrofia', 'forca', 'resistencia'].includes(e.objetivo!), 'objetivo')
+  falta(['acumulo', 'intensificacao'].includes(e.estrategia!), 'estrategia')
+  const b = e.base
+  const passo = e.aparelho?.unidade === 'kg' && e.aparelho.incremento > 0 ? e.aparelho.incremento : null
+  falta(b && inteiro(b.series) && inteiro(b.reps) && typeof b.kg === 'number' && b.kg > 0 && Number.isFinite(b.series * b.reps * b.kg) && (!passo || contavel(b.kg, passo)), 'base')
+  falta(e.faixa && inteiro(e.faixa.min) && inteiro(e.faixa.max, e.faixa.min), 'faixa')
+  falta(inteiro(e.repsMaxNoTempo), 'tempo')
+  falta(inteiro(e.repsReservaMin, 0), 'esforco')
+  falta(e.aparelho && escalaValida(e.aparelho), 'escala')
   if (!e.chaveAparelho) f.push('SEM_IDENTIDADE')
   if ((e.fase && e.fase !== 'progressao') || (e.objetivo && e.objetivo !== 'hipertrofia')) f.push('FORA_DO_ESCOPO')
   if (e.aparelho?.unidade === 'nivel') f.push('ESCALA_EM_NIVEL') // kg de nível é estimativa: não vira proposta em kg
@@ -81,11 +94,12 @@ export function motivoDaAlternativa(e: EntradaHipertrofia, rm: number, reps: num
   if (kg * reps < base!.kg * base!.reps - 1e-9) return 'VOLUME_MENOR' // as séries são as mesmas
   if (reps < faixa!.min || reps > faixa!.max) return 'FORA_DA_FAIXA'
   if (reps > e.repsMaxNoTempo!) return 'FORA_DO_TEMPO'
-  const teto = cargaDaReferencia(rm, reps, e.repsReservaMin)
+  const teto = cargaDaReferencia(rm, reps, e.repsReservaMin!)
   return teto == null || kg > teto + 1e-9 ? 'SEM_EVIDENCIA' : null
 }
 
 export function proporHipertrofia(e: EntradaHipertrofia): Proposta {
+  if (!e || typeof e !== 'object') return { tipo: 'abstencao', faltas: ['ENTRADA_INVALIDA'] }
   if (e.dor) return { tipo: 'guarda', codigo: 'DOR' }
   if (e.restricao) return { tipo: 'guarda', codigo: 'RESTRICAO' }
   if (e.recuperacao === 'ruim') return { tipo: 'guarda', codigo: 'RECUPERACAO_RUIM' }
@@ -109,6 +123,8 @@ export function proporHipertrofia(e: EntradaHipertrofia): Proposta {
   }
   // Queda isolada: manter, sem aumento. Reduzir por queda persistente depende de parâmetros ainda não definidos.
   if (refs.queda) return { ...rastro, tipo: 'manter', motivo: 'QUEDA_NA_ULTIMA_SESSAO' }
+  // A consolidada continua visível, mas sem confirmação recente não sustenta proposta.
+  if (!refs.provisoria && refs.estado !== 'vigente') return { tipo: 'abstencao', faltas: ['REFERENCIA_SEM_CONFIRMACAO_NA_JANELA'] }
   const testar = (passo: 1 | 2 | 3, reps: number, kg: number | null, motivo = motivoDaAlternativa(e, usada.rm, reps, kg)): Proposta | null => {
     const volume = kg == null ? null : arred(series * reps * kg)
     if (!motivo) return { ...rastro, tipo: 'proposta', alternativa: { passo, series, reps, kg: kg!, volume: volume! } }
@@ -117,10 +133,14 @@ export function proporHipertrofia(e: EntradaHipertrofia): Proposta {
   }
 
   // 1) Mais carga, menos reps: do menor degrau para cima, com o máximo de reps que ainda é "menos".
-  const tetoCurto = cargaDaReferencia(usada.rm, e.faixa!.min, e.repsReservaMin) ?? 0
+  const tetoCurto = cargaDaReferencia(usada.rm, e.faixa!.min, e.repsReservaMin!) ?? 0
+  // Degraus a percorrer: da carga atual até a mais pesada com evidência (as plaquinhas multiplicam os degraus).
+  const degraus = ap.unidade === 'kg' ? (Math.floor(Math.max(0, tetoCurto - kgBase) / ap.incremento) + 2) * 2 ** (ap.complementos?.length ?? 0) : 0
+  if (degraus > TETO_DEGRAUS) return { tipo: 'abstencao', faltas: ['ESCALA_FINA_DEMAIS'] }
   let kg = degrauAcima(ap, kgBase)
-  while (kg != null) {
-    for (let reps = Math.ceil(repsBase) - 1; reps >= e.faixa!.min; reps--) {
+  for (let i = 0; kg != null && i < degraus; i++) {
+    // Acima da tabela de RM não há evidência: os laços de reps param nela.
+    for (let reps = Math.min(repsBase - 1, REPS_MAX_ALVO); reps >= e.faixa!.min; reps--) {
       const p = testar(1, reps, kg)
       if (p) return p
     }
@@ -128,8 +148,8 @@ export function proporHipertrofia(e: EntradaHipertrofia): Proposta {
     kg = proximoValor(ap, kg, 1)
   }
   // 2) Mais reps, carga recalculada pela referência (sem passar da carga atual).
-  for (let reps = Math.floor(repsBase) + 1; reps <= e.faixa!.max; reps++) {
-    const teto = cargaDaReferencia(usada.rm, reps, e.repsReservaMin)
+  for (let reps = repsBase + 1; reps <= Math.min(e.faixa!.max, REPS_MAX_ALVO); reps++) {
+    const teto = cargaDaReferencia(usada.rm, reps, e.repsReservaMin!)
     // Fora da tabela de RM não há evidência (não é falta de degrau).
     const p = teto == null ? testar(2, reps, null, 'SEM_EVIDENCIA') : testar(2, reps, degrauAte(ap, Math.min(teto, kgBase)))
     if (p) return p

@@ -1,6 +1,6 @@
 # Motor determinístico de progressão
 
-[Índice](README.md) · [Referências](rm.md) · [Evidência](evidencia.md) · [Plano](plano.md) · **Nada aqui está implementado.**
+[Índice](README.md) · [Referências](rm.md) · [Evidência](evidencia.md) · [Plano](plano.md) · **Ligado ao app: nada.** Há um módulo puro e desligado ([abaixo](#módulo-puro-desligado)).
 
 ## Fluxo
 
@@ -115,3 +115,25 @@ Repetir o mesmo pedido não duplica. Conflito preserva a evidência e abstém.
 - Onde o motor roda está **em avaliação** (esforço, custo, latência e compatibilidade). Nada foi contratado ou alterado.
 - Onde quer que rode: acesso autorizado, versão conhecida, revalidação ao confirmar e repetição sem duplicar.
 - **Offline:** registrar treino normalmente e mostrar a última prescrição confirmada com data. Sem proposta nem confirmação nova. O motor indisponível não trava o treino.
+
+## Módulo puro (desligado)
+
+[`referencia.ts`](../../src/engine/referencia.ts) e [`progressaoHipertrofia.ts`](../../src/engine/progressaoHipertrofia.ts). Nenhuma tela ou gravação importa. Entrada inválida vira abstenção com o motivo, sem exceção.
+
+- **Parâmetros sem valor padrão** (ausente ou inválido → nenhuma referência nem proposta): `versao`, `sessoesParaConsolidar`, `janelaSemanas`, `tolerancia`, `saltoMaximo`.
+- **Consolidada:** maior nível que N sessões alcançaram dentro de uma mesma janela, em qualquer época. O tempo não apaga nem rebaixa; sem N sessões na janela atual, `estado = sem_confirmacao_na_janela` e não há proposta (salvo provisória). O motor não reduz sozinho.
+- **Salto** acima de `saltoMaximo` sobre o já visto: não vira recorde nem referência até outra sessão da janela repetir (`SALTO_A_CONFIRMAR`). Limite: o primeiro registro do histórico não tem com o que comparar.
+- **Processamento** (não é critério de treino): reps param na tabela de RM; no máximo 10.000 degraus (`ESCALA_FINA_DEMAIS`); incremento mínimo de 0,001 kg.
+
+### Adaptador esperado (recorte A3, ainda não escrito)
+
+Cada série entra como `SerieInterpretada`, de um aluno e um exercício:
+
+| Leitura da máquina por série | `maquina` |
+| --- | --- |
+| `{maquina}` com máquina registrada | `{ chave, unidade }`: `chave` = `ref` + escala (unidade, polia, por lado) |
+| `'legado'` | `'legado'` |
+| `'desconhecida'` | `'desconhecida'` |
+| `{maquina: null}` (sem máquina, sabido) | `'desconhecida'` até o dono decidir se peso livre compara |
+
+Só `unidade: 'kg'` entra na conta; legado, desconhecida, nível ou unidade não reconhecida nunca viram kg, recorde ou referência. `modalidade` (lado e forma) e `esforco` (método, até a falha) vêm preenchidos: vazio não compara. Aquecimento, drop, polimento e isometria vêm em `motivoExclusao`. `chaveAparelho` e `aparelho` da proposta são da mesma máquina.

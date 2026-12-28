@@ -7,10 +7,10 @@ import type { SerieInterpretada } from './referencia'
 // VALORES FICTÍCIOS de teste (política, faixa, tempo, esforço): não são recomendação.
 const polia: Aparelho = { id: 'p', nome: 'Polia', local: 'x', tipo: 'polia', unidade: 'kg', incremento: 2.5, maximo: 100 }
 const hist = (kg: number, reps = 10): SerieInterpretada[] =>
-  [1, 2].map((n) => ({ sessao: `${n}`, ordem: n, kg, reps, chaveAparelho: 'A', modalidade: 'bilateral', comprovada: true }))
+  [1, 2].map((n) => ({ sessao: `${n}`, ordem: n, kg, reps, maquina: { chave: 'A', unidade: 'kg' }, modalidade: 'bilateral', esforco: 'padrao', comprovada: true }))
 const entrada = (extra: Partial<EntradaHipertrofia> = {}): EntradaHipertrofia => ({
-  series: hist(50), corte: 5, chaveAparelho: 'A', modalidade: 'bilateral',
-  politica: { versao: 'ficticia-teste', sessoesParaConsolidar: 2, janelaSemanas: 8, tolerancia: 0.02 },
+  series: hist(50), corte: 5, chaveAparelho: 'A', modalidade: 'bilateral', esforco: 'padrao',
+  politica: { versao: 'ficticia-teste', sessoesParaConsolidar: 2, janelaSemanas: 8, tolerancia: 0.02, saltoMaximo: 0.25 },
   dor: false, restricao: false, recuperacao: 'ok', fase: 'progressao', objetivo: 'hipertrofia', estrategia: 'intensificacao',
   base: { series: 3, reps: 10, kg: 50 }, faixa: { min: 8, max: 12 }, repsMaxNoTempo: 12, repsReservaMin: 0, aparelho: polia,
   ...extra,
@@ -107,5 +107,43 @@ describe('proporHipertrofia', () => {
   it('determinismo', () => {
     const series = [...hist(60), ...hist(50, 12)]
     expect(proporHipertrofia(entrada({ series: [...series].reverse() }))).toEqual(proporHipertrofia(entrada({ series })))
+  })
+})
+
+describe('entrada adversarial (abstém, sem exceção nem travar)', () => {
+  const LIMITE = { timeout: 5000 }
+  const RUINS = [Infinity, -Infinity, NaN, -0, 0, -1, 1.5, '10', undefined, null]
+  const abstem = (extra: Partial<EntradaHipertrofia>, falta: string) =>
+    expect(proporHipertrofia(entrada(extra)), JSON.stringify(extra)).toEqual({ tipo: 'abstencao', faltas: [falta] })
+
+  it('faixa, base, tempo e esforço', LIMITE, () => {
+    for (const v of RUINS as number[]) {
+      abstem({ faixa: { min: 8, max: v } }, 'FALTA:faixa')
+      abstem({ faixa: { min: v, max: 12 } }, 'FALTA:faixa')
+      abstem({ base: { series: v, reps: 10, kg: 50 } }, 'FALTA:base')
+      abstem({ base: { series: 3, reps: v, kg: 50 } }, 'FALTA:base')
+      if (v !== 1.5) abstem({ base: { series: 3, reps: 10, kg: v } }, 'FALTA:base')
+      abstem({ repsMaxNoTempo: v }, 'FALTA:tempo')
+      if (v !== 0 && !Object.is(v, -0)) abstem({ repsReservaMin: v }, 'FALTA:esforco')
+    }
+    abstem({ faixa: { min: 12, max: 8 } }, 'FALTA:faixa')
+    abstem({ recuperacao: 'x' as never }, 'FALTA:recuperacao')
+    abstem({ estrategia: 'x' as never }, 'FALTA:estrategia')
+    expect(proporHipertrofia(undefined as never).tipo).toBe('abstencao')
+  })
+  it('máquina incoerente', LIMITE, () => {
+    const kg = (extra: object) => ({ aparelho: { ...polia, ...extra } as Aparelho })
+    for (const v of [Infinity, NaN, -0, 0, -2.5, '2.5', undefined, 1e-9]) abstem(kg({ incremento: v }), 'FALTA:escala')
+    for (const extra of [{ maximo: Infinity }, { maximo: NaN }, { minimo: -1 }, { minimo: 10, maximo: 5 }, { complementos: Array(40).fill(0.625) }, { unidade: 'lb' }])
+      abstem(kg(extra), 'FALTA:escala')
+  })
+  it('incremento fino demais e faixas enormes terminam', LIMITE, () => {
+    abstem({ aparelho: { ...polia, incremento: 0.001, maximo: undefined } as Aparelho, series: hist(70) }, 'ESCALA_FINA_DEMAIS')
+    const enorme = Number.MAX_SAFE_INTEGER
+    for (const extra of [{ faixa: { min: 8, max: enorme } }, { base: { series: 3, reps: enorme, kg: 50 } }, { repsMaxNoTempo: enorme, repsReservaMin: enorme }, { base: { series: 3, reps: 10, kg: 1e300 } }])
+      expect(['proposta', 'manter', 'abstencao']).toContain(proporHipertrofia(entrada(extra)).tipo)
+  })
+  it('consolidada sem confirmação recente não sustenta proposta', () => {
+    abstem({ corte: 40 }, 'REFERENCIA_SEM_CONFIRMACAO_NA_JANELA')
   })
 })

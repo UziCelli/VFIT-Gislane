@@ -6,7 +6,9 @@ import { diaSP } from './acesso'
 import { chaveExercicio } from '../data/catalogo'
 import { doisLados, lerCelula } from './lados'
 import { chaveModelo } from './rmPessoal'
-import { aparelhoDeHoje, aparelhoDoTreino, foiEmNivel } from './maquinas'
+import { aparelhoDeHoje, aparelhoDoTreino, chaveMaquina, foiEmNivel } from './maquinas'
+import { colunasPorAparelho, soColunas, temMaquinaPorSerie, type RegistroSerie } from './maquinaSerie'
+import type { MaquinaTreino } from '../engine/aparelho'
 import { emNivelDoPino } from './unidade'
 
 // Semana w cobre os dias [inicio + 7(w−1), inicio + 7w), contados no calendário de São Paulo.
@@ -20,7 +22,8 @@ export function semanaAtual(meso: Meso, hoje: Date) {
 
 export type Pcs = Record<string, Record<string, number> | undefined>
 // Registros de um meso, já convertidos (docsParaRegistros e companhia). `meso` com as prescrições registradas aplicadas.
-export type Fonte = { meso: Meso; registros: Registros; reps?: Registros; lados?: Registros; pcs?: Pcs }
+// `series`: registro bruto por `${semana}-${treino}` (seriesDe); sem ele, vale a máquina da sessão (#533).
+export type Fonte = { meso: Meso; registros: Registros; reps?: Registros; lados?: Registros; pcs?: Pcs; series?: Record<string, RegistroSerie> }
 export type Origem = { semana: number; treino: number; anterior?: true } // anterior: veio do meso anterior
 
 // Mesmo exercício para a carga anterior (e para a sugestão de carga, lib/sugestaoCarga.ts). No meso anterior, só pela
@@ -56,17 +59,20 @@ export function cargaAnterior(
   // modelos: modeloPorExercicio (lib/rmPessoal.ts). aparelho: o do catálogo (engine/aparelho.ts) em que o aluno treina hoje;
   // passa por cima do degrau padrão do tipo. Aparelho em nível: o anotado é nível, então não há ajuste por reps.
   // qualquerMaquina: ignora a máquina (só para a tela saber se há histórico em OUTRA máquina e dizer "Sem referência nesta máquina").
-  opcoes?: { anterior?: Fonte | null; modelos?: Map<string, ModeloRm> | null; aparelho?: Aparelho | null; qualquerMaquina?: boolean },
+  // #533: `series` = registro bruto dos treinos DESTE meso (o anterior traz o seu). `maquina` = a da série que se quer
+  // preencher, quando difere da sessão (null = sem máquina): chame uma vez por máquina e use as séries dela.
+  opcoes?: { anterior?: Fonte | null; modelos?: Map<string, ModeloRm> | null; aparelho?: Aparelho | null; qualquerMaquina?: boolean; series?: Fonte['series']; maquina?: MaquinaTreino | null },
 ) {
   const hoje = prescreverSessao(meso, semana, treino)?.exercicios[pos - 1]
-  const alvo = hoje?.slot
-  if (!hoje || !alvo) return null
+  if (!hoje?.slot) return null
+  const alvo = opcoes?.maquina === undefined ? hoje.slot : { ...hoje.slot, maquina: opcoes.maquina ?? undefined }
   const dois = doisLados(alvo)
   const iso = isometrico(alvo)
   const ajusta = !!repsFeitas
   // Máquina (#262): com máquina hoje, só vale registro comprovado na MESMA máquina e escala (cópia daquele treino, nunca o
   // plano atual); legado sem cópia não ganha máquina por inferência. Sem máquina hoje, o fluxo de antes (qualquer registro).
-  const hojeAp = opcoes?.qualquerMaquina ? '' : aparelhoDeHoje(meso, semana, treino, alvo)
+  const hojeAp = opcoes?.qualquerMaquina ? ''
+    : opcoes?.maquina === undefined ? aparelhoDeHoje(meso, semana, treino, alvo) : opcoes.maquina ? chaveMaquina(opcoes.maquina) : ''
   const modelo = ajusta ? opcoes?.modelos?.get(chaveModelo(alvo.nome, dois, iso, hojeAp)) : undefined
   const emNivel = emNivelDoPino(alvo) || opcoes?.aparelho?.unidade === 'nivel'
   // 2 lados: o aparelho do catálogo só vale se for por lado (`porLado`); senão, o degrau por lado do tipo (passoPorLado).
@@ -82,18 +88,29 @@ export function cargaAnterior(
     const reg = f.registros[chave]
     if (!reg) return null // sem registro: nem monta a sessão daquele dia
     const exs = prescreverSessao(f.meso, w, t)?.exercicios ?? []
-    const mesmo = (e: (typeof exs)[number]) => mesmoExercicio(e.slot, alvo, doAnterior) && (!hojeAp || aparelhoDoTreino(f.meso, w, t, e.slot).aparelho === hojeAp)
-      // #528: nível não vira kg (nem o contrário). `qualquerMaquina` só pergunta se há histórico: não mostra o número.
-      && (!!opcoes?.qualquerMaquina || foiEmNivel(f.meso, w, t, e.slot) === emNivelDoPino(alvo))
+    const porSerie = (slotId: string) => temMaquinaPorSerie(f.series?.[chave], slotId)
+    const mesmo = (e: (typeof exs)[number]) => mesmoExercicio(e.slot, alvo, doAnterior) && (porSerie(e.slot.slotId) // por série: filtrado nas colunas
+      || ((!hojeAp || aparelhoDoTreino(f.meso, w, t, e.slot).aparelho === hojeAp)
+        // #528: nível não vira kg (nem o contrário). `qualquerMaquina` só pergunta se há histórico: não mostra o número.
+        && (!!opcoes?.qualquerMaquina || foiEmNivel(f.meso, w, t, e.slot) === emNivelDoPino(alvo))))
+    // Cargas que servem hoje: com máquina por série (#533), só as colunas de um aparelho (o de hoje; sem máquina hoje,
+    // o da última série) e na mesma unidade. O resto vira vazio, sem mudar de posição.
+    const cargasDe = (e: (typeof exs)[number]): (number | null)[] | undefined => {
+      const cs = reg[e.slot.slotId]
+      if (!cs || opcoes?.qualquerMaquina || !porSerie(e.slot.slotId)) return cs
+      const grupos = colunasPorAparelho(f.meso, w, t, e.slot, cs, f.series?.[chave])
+      const g = hojeAp ? grupos.find((x) => x.ap.aparelho === hojeAp) : grupos.at(-1)
+      return soColunas(cs, g && g.ap.emNivel === emNivelDoPino(alvo) ? g.colunas : new Set())
+    }
     // 2 lados: só vale célula no formato novo (a antiga não diz se o número era por lado ou total).
     const comCarga = (e: (typeof exs)[number]) => {
-      const cs = reg[e.slot.slotId]
+      const cs = cargasDe(e)
       const ls = f.lados?.[chave]?.[e.slot.slotId]
       return e.polimento == null && mesmo(e) && !!cs?.some((c, i) => c != null && (!dois || ls?.[i] != null))
     }
     const e = (t === treino ? [exs[pos - 1], ...exs] : exs).find((x) => x && comCarga(x))
     if (!e) return null
-    const cargas = reg[e.slot.slotId]
+    const cargas = cargasDe(e)!
     const corpo = f.pcs?.[chave]?.[e.slot.slotId] ?? 0
     const cels = dois ? cargas.map((c, i) => lerCelula(c, f.lados?.[chave]?.[e.slot.slotId]?.[i], corpo)) : null
     const extra: (number | null | undefined)[] = [...(cels ? cels.map((c) => c.esq) : corpo > 0 ? cargas.map((c) => (c == null ? null : Math.max(0, Math.round((c - corpo) * 100) / 100))) : cargas)] // cópia: abaixo pode ser ajustada
@@ -184,7 +201,7 @@ export function cargaAnterior(
       estimada,
     }
   }
-  const atual: Fonte = { meso, registros, reps: repsFeitas, lados, pcs }
+  const atual: Fonte = { meso, registros, reps: repsFeitas, lados, pcs, series: opcoes?.series }
   const fontes: [Fonte, boolean][] = [[atual, false]]
   if (opcoes?.anterior) fontes.push([opcoes.anterior, true])
   for (const [f, doAnterior] of fontes) {

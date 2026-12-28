@@ -15,7 +15,7 @@ import { docParaMesoSeguro } from './conversores'
 import { fonteDe } from './fonteAnterior'
 export { definirAjustes } from '../data/catalogo' // o tool aplica os ajustes do coach na MESMA instância do catálogo
 import { doisLados, lerCelula } from './lados'
-import { maquinaUsada } from './maquinas'
+import { aparelhoDaSerie } from './maquinaSerie'
 import { corpoEhCarga } from './pesoCorporal'
 import type { Fonte } from './treino'
 
@@ -74,15 +74,13 @@ export function sessoesDoMeso({ fonte: f, quando }: MesoDaPessoa): SessaoVariaca
       if (e.polimento != null || isometrico(e.slot) || corpoEhCarga(e.slot.nome) || (f.pcs?.[chave]?.[id] ?? 0) > 0) continue
       const ex = resolverExercicio(e.slot.nome)
       if (!ex?.movimento || ex.carga === 'corporal') continue
-      const u = maquinaUsada(f.meso, w, t, id)
-      const maquina = u === 'legado' ? e.slot.maquina : u.maquina
-      if (maquina?.unidade === 'nivel') continue // o número anotado é o nível do pino, não kg
       const cargas = reg[id]
       if (!cargas) continue
       const dois = doisLados(e.slot)
       const feitas = repsEfetivas(e.reps, f.reps?.[chave]?.[id])
       const k = variacao(ex.id, dois)
       for (let s = 0; s < e.n; s++) {
+        if (aparelhoDaSerie(f.meso, w, t, e.slot, s, f.series?.[chave]).emNivel) continue // o número anotado é o nível do pino, não kg
         const cel = dois ? lerCelula(cargas[s], f.lados?.[chave]?.[id]?.[s]) : null
         const kg = cel ? (cel.esq != null && cel.dir != null ? (cel.esq + cel.dir) / 2 : null) : cargas[s]
         const rm = kg == null ? null : rmEstimado(kg, feitas[s])

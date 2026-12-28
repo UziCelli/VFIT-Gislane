@@ -403,9 +403,9 @@ describe('docParaMesoSeguro (doc de terceiros malformado)', () => {
 })
 
 describe('máquina por série (#533)', () => {
-  it('só s1..s40; "" é sem máquina, ausente fica vazio e o resto é inválido', () => {
-    const r = docParaMaquinas({ a: { s1: '', s3: 'lixo', s41: '', x: '' }, b: 7 as never })
-    expect(r.a).toEqual([null, undefined, 'invalida'])
+  it('só s1..s40; {carga, maquina} é válido, ausente fica vazio e o resto é inválido', () => {
+    const r = docParaMaquinas({ a: { s1: '{"carga":20,"maquina":null}', s3: 'lixo', s4: '', s41: '', x: '' }, b: 7 as never })
+    expect(r.a).toEqual([{ carga: 20, maquina: null }, undefined, 'invalida', 'invalida'])
     expect(r.a[1]).toBeUndefined()
     expect(r.b).toEqual([])
     expect(docParaMaquinas(undefined)).toEqual({})

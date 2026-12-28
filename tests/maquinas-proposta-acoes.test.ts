@@ -18,6 +18,7 @@ vi.mock('../src/features/coach/meso/protegerPassado', async (original) => {
 
 import { prescreverSessao, type Meso } from '../src/engine'
 import { mesoPadrao } from '../src/features/coach/meso/mesoPadrao'
+import { dataSP } from '../src/features/aluno/mesoAtual'
 import { associarMaquinasDaProposta } from '../src/lib/acoes'
 import { docParaMeso, mesoParaDoc, registroId } from '../src/lib/conversores'
 
@@ -29,7 +30,9 @@ beforeAll(async () => {
 afterAll(() => env.cleanup())
 
 const REF = 'mq-eeeeeeeeeeeeeeeeeeee'
-const inicio = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10) // hoje é a semana 3
+// Relógio fixo, depois das 21h em São Paulo (já é o dia seguinte em UTC): a data do ciclo é a de São Paulo (#527).
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-18T23:30:00-03:00') })
+const inicio = dataSP(new Date(Date.now() - 14 * 864e5)) // hoje é a semana 3
 const meso = (): Meso => ({ ...mesoPadrao(), inicio, semanas: 6, frequencia: 1, divisao: [[{ slotId: 'ext', nome: 'Cadeira Extensora Tradicional' }]] })
 const semear = (colecao: string, id: string, dados: object) =>
   env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore() as unknown as Firestore, colecao, id), dados))

@@ -9,6 +9,7 @@ const atual = vi.hoisted(() => ({ db: null as unknown }))
 vi.mock('../src/lib/firebase', () => ({ get db() { return atual.db }, auth: { currentUser: null }, app: {}, appCheck: null }))
 
 import { aplicarSugestao, prescreverSessao, type Meso } from '../src/engine'
+import { dataSP } from '../src/features/aluno/mesoAtual'
 import { sugestaoProtegida } from '../src/features/coach/alertas/sugestaoProtegida'
 import { mesoPadrao } from '../src/features/coach/meso/mesoPadrao'
 import { aplicarSugestaoNoMeso, TREINO_MUDOU } from '../src/lib/acoes'
@@ -21,8 +22,10 @@ beforeAll(async () => {
 })
 afterAll(() => env.cleanup())
 
+// Relógio fixo, depois das 21h em São Paulo (já é o dia seguinte em UTC): a data do ciclo é a de São Paulo (#527).
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-18T23:30:00-03:00') })
 const hoje = new Date()
-const inicio = new Date(hoje.getTime() - 14 * 864e5).toISOString().slice(0, 10) // hoje é a semana 3
+const inicio = dataSP(new Date(hoje.getTime() - 14 * 864e5)) // hoje é a semana 3
 const meso = (): Meso => ({ ...mesoPadrao(), inicio, semanas: 6, frequencia: 1, divisao: [[{ slotId: 'a', nome: 'Rosca Direta' }, { slotId: 'b', nome: 'Triceps Corda' }]] })
 const semear = (colecao: string, id: string, dados: object) =>
   env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore() as unknown as Firestore, colecao, id), dados))

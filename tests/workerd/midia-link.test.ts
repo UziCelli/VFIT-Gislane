@@ -5,7 +5,7 @@ import { createHmac, generateKeyPairSync, createSign } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Miniflare, Response, type MiniflareOptions, type Request } from 'miniflare'
+import { Miniflare, Response, convertV4MiniflareOptions, type MiniflareOptions, type Request } from 'miniflare'
 import { rolldown } from 'rolldown'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -50,10 +50,15 @@ let pasta = ''
 let script = ''
 let mf: Miniflare
 
+// Miniflare 5 pede `workers: [...]`: o conversor oficial aceita o formato da v4 (como no conector).
+// A persistência agora é global (`resourcePersistencePath`); `durableObjectsPersist` seria descartado em silêncio.
 const opcoes = (codigo: string): MiniflareOptions => ({
-  name: 'vfit-descanso', modules: true, script: codigo, compatibilityDate: '2026-06-01', bindings: { VIDEOS: '1' },
-  durableObjects: { DESCANSO: { className: 'Descanso', useSQLite: true }, MIDIA: { className: 'Midia', useSQLite: true } },
-  durableObjectsPersist: pasta, outboundService: firestore,
+  ...convertV4MiniflareOptions({
+    name: 'vfit-descanso', modules: true, script: codigo, compatibilityDate: '2026-06-01', bindings: { VIDEOS: '1' },
+    durableObjects: { DESCANSO: { className: 'Descanso', useSQLite: true }, MIDIA: { className: 'Midia', useSQLite: true } },
+    outboundService: firestore,
+  }),
+  resourcePersistencePath: pasta,
 })
 
 // Grava a chave no armazenamento persistido, como se uma versão anterior do Worker a tivesse criado.

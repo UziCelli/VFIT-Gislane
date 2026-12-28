@@ -1,0 +1,91 @@
+import { mkdirSync } from 'node:fs'
+import { expect, test, type Page } from '@playwright/test'
+import { criarAluno, criarCoach, criarMeso, criarRegistro, hojeSaoPaulo, limparEmuladores } from './seed'
+
+// Início do aluno (#171): um próximo passo por vez (retomar > treino do dia > estado explicado).
+// PRINTS_DIR=<pasta> também grava as prévias em 360 e 820 px (dados fictícios).
+const MARCA = process.env.MARCA ?? 'vfit'
+const SENHA = 'senha123'
+const ALUNOS = {
+  iniciar: 'ini.proximo-e2e@teste.com',
+  retomar: 'ret.proximo-e2e@teste.com',
+  esquecido: 'esq.proximo-e2e@teste.com',
+  semTreino: 'sem.proximo-e2e@teste.com',
+}
+
+test.beforeAll(async () => {
+  await limparEmuladores()
+  await criarCoach('Victor', 'victor.proximo-e2e@teste.com', SENHA)
+  const semana = [10, 10, 10, null, null, null]
+  const progressao = { w1: semana, w2: semana, w3: semana, w4: semana }
+  const slots = (nomes: string[]) => nomes.map((nome, i) => ({ slotId: String.fromCharCode(97 + i), nome }))
+  for (const [caso, email] of Object.entries(ALUNOS)) {
+    const alunoId = await criarAluno('Ana Teste', email, SENHA)
+    if (caso === 'semTreino') continue
+    const mesoId = await criarMeso({
+      alunoId, nome: 'Mesociclo E2E', frequencia: 3, semanas: 4, inicio: hojeSaoPaulo(), pausaS: 60,
+      divisao: { t1: slots(['Agachamento Livre Barra', 'Supino Reto Barra']), t2: slots(['Stiff Barra', 'Puxada Frente Aberta']), t3: slots(['Leg Press 45', 'Rosca Direta Barra']) },
+      progressao: { principais: progressao, auxiliares: progressao },
+    })
+    // Treino 2 iniciado há 10 min (retomar) ou há 5 h (esquecido: não vira "Retomar").
+    const ha = caso === 'retomar' ? 10 : caso === 'esquecido' ? 300 : 0
+    if (ha) await criarRegistro(mesoId, alunoId, 1, 2, { inicioEm: new Date(Date.now() - ha * 60_000) })
+  }
+})
+
+async function entrar(page: Page, email: string, largura = 360) {
+  await page.setViewportSize({ width: largura, height: largura === 360 ? 740 : 1100 })
+  await page.goto('/')
+  await page.getByLabel('E-mail').fill(email)
+  await page.getByLabel('Senha').fill(SENHA)
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(page.getByRole('heading', { name: /Olá, Ana/ })).toBeVisible()
+}
+
+async function conferir(page: Page, nome: string) {
+  await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  const dir = process.env.PRINTS_DIR
+  if (!dir) return
+  mkdirSync(dir, { recursive: true })
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: `${dir}/${MARCA}-${nome}.jpg`, type: 'jpeg', quality: 55 })
+}
+
+for (const largura of [360, 820]) {
+  test(`treino do dia para iniciar (${largura} px)`, async ({ page }) => {
+    await entrar(page, ALUNOS.iniciar, largura)
+    await expect(page.getByRole('button', { name: 'Ver treino de hoje' })).toBeVisible()
+    await conferir(page, `iniciar-${largura}`)
+  })
+
+  test(`treino em andamento vira o próximo passo (${largura} px)`, async ({ page }) => {
+    await entrar(page, ALUNOS.retomar, largura)
+    await expect(page.getByText('Sua semana')).toBeVisible()
+    await conferir(page, `retomar-${largura}`)
+    const retomar = page.getByRole('button', { name: 'Retomar treino' })
+    await expect(retomar).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Ver treino de hoje' })).toHaveCount(0)
+    expect((await retomar.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await retomar.click()
+    await expect(page.getByRole('heading', { name: 'Treino 2' })).toBeVisible()
+    // De volta ao Início pelo app e depois recarregado: a volta vem do registro, não só da memória.
+    await page.getByRole('button', { name: 'Voltar' }).click()
+    await expect(page.getByRole('heading', { name: /Olá, Ana/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Retomar treino' })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Retomar treino' })).toBeVisible()
+  })
+}
+
+test('treino esquecido há mais de 3 h não toma o lugar do treino do dia', async ({ page }) => {
+  await entrar(page, ALUNOS.esquecido)
+  await expect(page.getByRole('button', { name: 'Ver treino de hoje' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retomar treino' })).toHaveCount(0)
+})
+
+test('sem treino: estado explicado', async ({ page }) => {
+  await entrar(page, ALUNOS.semTreino)
+  await expect(page.getByRole('heading', { name: 'Sem treino por enquanto' })).toBeVisible()
+  await expect(page.getByText('Seu coach ainda não montou seu treino.')).toBeVisible()
+})

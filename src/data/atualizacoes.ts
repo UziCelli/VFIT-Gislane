@@ -7,6 +7,17 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'inicio-proximo-passo', // #171 (redesenho, casca do aluno): VFIT e Gislane.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['aluno'],
+        titulo: 'Início mais direto',
+        texto: 'Treino começado e não concluído aparece primeiro, com "Retomar treino". Orientações do Físio e avisos do coach subiram na tela.',
+      },
+    ],
+  },
+  {
     id: 'academias-vincular-alunos', // #530: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-25',
     notas: [

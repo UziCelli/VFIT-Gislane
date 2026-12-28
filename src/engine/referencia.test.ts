@@ -143,4 +143,28 @@ describe('referencias: entrada adversarial (abstém, sem exceção nem travar)',
     const muitas = Array.from({ length: 20_000 }, (_, i) => s(`${i}`, i / 1000, 50))
     expect(carga10(referencias(entrada(muitas, { corte: 100 })).consolidada!.rm)).toBe(50)
   })
+  it('séries da mesma sessão com tempos diferentes: a sessão não vira referência', LIMITE, () => {
+    // Sessão tem um instante só. Antes, estes tempos finitos davam nível NaN (soma estoura) ou errado (peso quase zero).
+    for (const [a, b] of [[4, -1e300], [4, -Number.MAX_VALUE], [4, -14_000], [4, -6_430], [4, 3]]) {
+      const r = referencias(entrada([...habitual, s('3', a, 60), s('3', b, 60)]))
+      expect([carga10(r.consolidada!.rm), r.provisoria, r.recorde?.kg], `${b}`).toEqual([50, null, 50])
+      expect(r.excluidas.map((x) => x.motivo), `${b}`).toEqual(['TEMPO_DIVERGENTE', 'TEMPO_DIVERGENTE'])
+    }
+  })
+  it('sessão inteira em tempo gigante mantém o nível certo', LIMITE, () => {
+    for (const t of [-Number.MAX_VALUE, -1e300, -1e20, -1e17]) {
+      const r = referencias(entrada(['1', '2'].flatMap((n) => [s(n, t, 50), s(n, t, 50), s(n, t, 50)])))
+      expect([carga10(r.consolidada!.rm), r.estado], `${t}`).toEqual([50, 'sem_confirmacao_na_janela'])
+    }
+  })
+  it('carga grande demais para a conta não vira referência', LIMITE, () => {
+    for (const kg of [Number.MAX_VALUE * 0.79, 1e306, 1e13]) {
+      const r = referencias(entrada([s('1', 1, kg), s('2', 2, kg)]))
+      expect([r.consolidada, r.provisoria, r.recorde], `${kg}`).toEqual([null, null, null])
+      expect(r.excluidas.map((x) => x.motivo), `${kg}`).toEqual(['SEM_CARGA', 'SEM_CARGA'])
+    }
+  })
+  it('cargaDaReferencia só devolve kg finito e maior que zero', () => {
+    for (const rm of [NaN, Infinity, -Infinity, 0, -1]) expect(cargaDaReferencia(rm, 10, 0), `${rm}`).toBeNull()
+  })
 })

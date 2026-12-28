@@ -124,6 +124,8 @@ Repetir o mesmo pedido não duplica. Conflito preserva a evidência e abstém.
 - **Consolidada:** maior nível que N sessões alcançaram dentro de uma mesma janela, em qualquer época. O tempo não apaga nem rebaixa; sem N sessões na janela atual, `estado = sem_confirmacao_na_janela` e não há proposta (salvo provisória). O motor não reduz sozinho.
 - **Salto** acima de `saltoMaximo` sobre o já visto: não vira recorde nem referência até outra sessão da janela repetir (`SALTO_A_CONFIRMAR`). Limite: o primeiro registro do histórico não tem com o que comparar.
 - **Processamento** (não é critério de treino): reps param na tabela de RM; no máximo 10.000 degraus (`ESCALA_FINA_DEMAIS`); incremento mínimo de 0,001 kg.
+- **Resultado calculado** precisa ser finito e maior que zero; senão a série ou sessão fica de fora com o motivo e, sem outra evidência, o motor abstém. Acima de 2^53 gramas a conta perde precisão: carga (`SEM_CARGA`), base e escala são recusadas.
+- **Sessão é um instante só:** séries da mesma sessão com `ordem` diferente são registro inconsistente (`TEMPO_DIVERGENTE`). O adaptador A3 deve mandar a mesma `ordem` em todas.
 
 ### Adaptador esperado (recorte A3, ainda não escrito)
 

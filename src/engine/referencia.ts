@@ -57,6 +57,10 @@ export interface Referencias {
 }
 
 const naoNegativo = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0
+// Resultado de conta que pode seguir adiante. NaN passa em toda comparação do tipo `kg > teto`, por isso é barrado aqui.
+const positivo = (x: number) => Number.isFinite(x) && x > 0
+// Limite de PROCESSAMENTO (não é critério de treino): acima disto o arredondamento de 0,001 kg perde precisão e estoura.
+export const calculavel = (kg: number) => positivo(kg) && kg * 1000 <= Number.MAX_SAFE_INTEGER
 const texto = (x: unknown): x is string => typeof x === 'string' && x !== ''
 
 export function parametrosIndefinidos(p?: Politica): string[] {
@@ -98,7 +102,7 @@ function motivo(s: SerieInterpretada, e: EntradaReferencia): string | null {
   if (s.modalidade !== e.modalidade) return 'OUTRA_MODALIDADE'
   if (s.esforco !== e.esforco) return 'OUTRO_ESFORCO'
   if (!(s.reps >= 1 && s.reps <= REPS_MAX_ORIGEM && Number.isInteger(s.reps))) return 'REPS_FORA_DA_TABELA'
-  if (!(s.kg > 0 && Number.isFinite(rmEstimado(s.kg, s.reps)))) return 'SEM_CARGA'
+  if (!(s.kg > 0 && calculavel(rmEstimado(s.kg, s.reps)!))) return 'SEM_CARGA'
   return null
 }
 
@@ -166,6 +170,11 @@ export function referencias(e: EntradaReferencia): Referencias {
   }
   const sessoes: Sessao[] = []
   for (const [sessao, todos] of porSessao) {
+    // Uma sessão é um instante só (ver `ordem`): tempos diferentes nela são registro inconsistente.
+    if (todos.some((x) => x.t !== todos[0].t)) {
+      for (const { kg, reps } of todos) excluidas.push({ sessao, kg, reps, motivo: 'TEMPO_DIVERGENTE' })
+      continue
+    }
     // O mesmo corte de digitação do `ajustarRm` (3 séries ou mais): o que ele descarta também não é recorde nem evidência.
     const desvios = todos.map((x) => logDesvio(x.kg, x.reps)!)
     const ord = [...desvios].sort((a, b) => a - b)
@@ -175,14 +184,20 @@ export function referencias(e: EntradaReferencia): Referencias {
     if (pontos.length) for (const [i, { kg, reps }] of todos.entries()) if (digitacao(i)) excluidas.push({ sessao, kg, reps, motivo: 'DIGITACAO_PROVAVEL' })
     const evidencias = (pontos.length ? pontos : todos).map(({ kg, reps }) => ({ sessao, kg, reps }))
     // Séries incompatíveis entre si (o modelo descarta todas como digitação): a sessão não vira referência.
-    const m = ajustarRm(todos)
+    // Tempo zerado: dentro de uma sessão ele não muda o nível, e somar tempos gigantes estouraria a conta.
+    const m = ajustarRm(todos.map((x) => ({ ...x, t: 0 })))
     if (!m) {
       for (const x of evidencias) excluidas.push({ ...x, motivo: 'SERIES_DIVERGENTES' })
       continue
     }
-    const t = pontos.reduce((a, x) => Math.max(a, x.t), -Infinity)
+    const rm = Math.exp(m.nivelTabela)
+    if (!calculavel(rm)) {
+      for (const x of evidencias) excluidas.push({ ...x, motivo: 'NIVEL_INVALIDO' })
+      continue
+    }
+    const t = todos[0].t
     const pico = evidencias.reduce((a, x) => Math.max(a, rmEstimado(x.kg, x.reps)!), 0)
-    sessoes.push({ sessao, t, pico, rm: Math.exp(m.nivelTabela), evidencias })
+    sessoes.push({ sessao, t, pico, rm, evidencias })
   }
 
   // Sem os parâmetros não há como dizer o que é novo, confirmado ou salto: nenhuma das três sai.
@@ -213,5 +228,5 @@ export function referencias(e: EntradaReferencia): Referencias {
 // kg (sem arredondar para a máquina) que a referência sustenta para `reps`, deixando `reserva` reps sobrando.
 export function cargaDaReferencia(rm: number, reps: number, reserva: number): number | null {
   const f = fracaoDoRM(reps + reserva)
-  return f == null ? null : rm * f
+  return f == null || !positivo(rm * f) ? null : rm * f
 }

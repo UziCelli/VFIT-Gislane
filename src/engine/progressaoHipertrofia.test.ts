@@ -146,4 +146,36 @@ describe('entrada adversarial (abstém, sem exceção nem travar)', () => {
   it('consolidada sem confirmação recente não sustenta proposta', () => {
     abstem({ corte: 40 }, 'REFERENCIA_SEM_CONFIRMACAO_NA_JANELA')
   })
+  it('tempo gigante numa série não gera proposta', LIMITE, () => {
+    const [a, b] = hist(60)
+    for (const ordem of [-1e300, -Number.MAX_VALUE, -14_000])
+      abstem({ series: [{ ...a, sessao: '1', ordem: 4 }, { ...b, sessao: '1', ordem }] }, 'SEM_EVIDENCIA')
+  })
+  it('referência inválida não sustenta alternativa', () => {
+    for (const rm of [NaN, Infinity, 0, -1]) expect(motivoDaAlternativa(entrada(), rm, 10, 52.5), `${rm}`).toBe('SEM_EVIDENCIA')
+  })
+  it('carga, volume ou degrau grande demais para a conta abstém (antes travava)', LIMITE, () => {
+    abstem({ base: { series: 3, reps: 10, kg: 1e13 }, aparelho: { ...polia, incremento: 1e11, maximo: undefined } as Aparelho }, 'FALTA:base')
+    abstem({ base: { series: 3, reps: 10, kg: 1e-6 } }, 'FALTA:base') // volume arredonda para zero
+    for (const extra of [{ incremento: 1e306 }, { minimo: 1e306 }, { complementos: [1e306] }]) abstem({ aparelho: { ...polia, maximo: undefined, ...extra } as Aparelho }, 'FALTA:escala')
+    for (const kg of [1e306, 1e13]) abstem({ series: hist(kg) }, 'SEM_EVIDENCIA')
+  })
+  it('toda proposta sai com carga e volume finitos, positivos e sem perder volume', LIMITE, () => {
+    const ordens = [4, 3, -6_430, -14_000, -1e300, 1e300, Number.MAX_VALUE, -Number.MAX_VALUE]
+    const cargas = [1e-300, 1e-6, 0.5, 40, 52.5, 60, 1e12, 1e306]
+    let propostas = 0
+    for (const o1 of ordens) for (const o2 of ordens) for (const kg of cargas) for (const base of cargas) for (const incremento of [2.5, 1e11, 1e306]) {
+      const [a, b] = hist(kg)
+      const p = proporHipertrofia(entrada({
+        series: [...hist(50), { ...a, sessao: '3', ordem: o1 }, { ...b, sessao: '3', ordem: o2 }],
+        base: { series: 3, reps: 10, kg: base }, aparelho: { ...polia, incremento, maximo: undefined } as Aparelho,
+      }))
+      if (p.tipo !== 'proposta') continue
+      propostas++
+      const { kg: k, volume, reps } = p.alternativa
+      expect([k, volume, p.volumeBase].every((x) => Number.isFinite(x) && x > 0)).toBe(true)
+      expect(k * reps).toBeGreaterThanOrEqual(base * 10 - 1e-9)
+    }
+    expect(propostas).toBeGreaterThan(0)
+  })
 })

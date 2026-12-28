@@ -3,7 +3,7 @@
 // Ordem decidida: (1) mais carga e menos reps; (2) mais reps com a carga recalculada; (3) próximo degrau com as mesmas
 // séries e reps; (4) manter e explicar. Desempate (PROPOSTO): a menor mudança que passar.
 import { arredondarNoAparelho, problemasAparelho, proximoValor, type Aparelho } from './aparelho'
-import { cargaDaReferencia, entradaInvalida, parametrosIndefinidos, referencias, type EntradaReferencia, type Evidencia } from './referencia'
+import { calculavel, cargaDaReferencia, entradaInvalida, parametrosIndefinidos, referencias, type EntradaReferencia, type Evidencia } from './referencia'
 import { REPS_MAX_ALVO } from './rm'
 
 export const VERSAO_MOTOR = 'hipertrofia-1'
@@ -52,7 +52,7 @@ const contavel = (kg: number, incremento: number) => kg / incremento <= 1e12
 // O catálogo confere a escala; aqui não importam nome e local. Incremento menor que 0,001 kg não existe nas contas do app.
 const escalaValida = (ap: Aparelho) =>
   !problemasAparelho({ ...ap, id: 'x', nome: 'x', local: 'x' }).length &&
-  (ap.unidade !== 'kg' || (ap.incremento >= 0.001 && [ap.minimo ?? 0, ...(ap.complementos ?? [])].every((kg) => contavel(kg, ap.incremento))))
+  (ap.unidade !== 'kg' || (ap.incremento >= 0.001 && [ap.incremento, ap.minimo ?? ap.incremento, ...(ap.complementos ?? [])].every((kg) => calculavel(kg) && contavel(kg, ap.incremento))))
 
 function faltas(e: EntradaHipertrofia): string[] {
   const f = [...entradaInvalida(e), ...parametrosIndefinidos(e.politica)]
@@ -65,7 +65,7 @@ function faltas(e: EntradaHipertrofia): string[] {
   falta(['acumulo', 'intensificacao'].includes(e.estrategia!), 'estrategia')
   const b = e.base
   const passo = e.aparelho?.unidade === 'kg' && e.aparelho.incremento > 0 ? e.aparelho.incremento : null
-  falta(b && inteiro(b.series) && inteiro(b.reps) && typeof b.kg === 'number' && b.kg > 0 && Number.isFinite(b.series * b.reps * b.kg) && (!passo || contavel(b.kg, passo)), 'base')
+  falta(b && inteiro(b.series) && inteiro(b.reps) && typeof b.kg === 'number' && b.kg > 0 && calculavel(b.series * b.reps * b.kg) && arred(b.series * b.reps * b.kg) > 0 && (!passo || contavel(b.kg, passo)), 'base')
   falta(e.faixa && inteiro(e.faixa.min) && inteiro(e.faixa.max, e.faixa.min), 'faixa')
   falta(inteiro(e.repsMaxNoTempo), 'tempo')
   falta(inteiro(e.repsReservaMin, 0), 'esforco')

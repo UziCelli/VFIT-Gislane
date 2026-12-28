@@ -4,6 +4,7 @@ import { atualizarCampos, criarAluno, criarCoach, criarMeso, hojeSaoPaulo, limpa
 const marca = process.env.MARCA ?? 'vfit'
 const ALUNO = { nome: 'Gui Aluna', email: 'gui.guia-e2e@teste.com', senha: 'senha123' }
 const OUTRA = { nome: 'Lia Aluna', email: 'lia.guia-e2e@teste.com', senha: 'senha123' }
+const CONTA = { nome: 'Rui Aluno', email: 'rui.guia-e2e@teste.com', senha: 'senha123' }
 
 test.use({ viewport: { width: 360, height: 740 } })
 
@@ -11,7 +12,7 @@ test.beforeAll(async () => {
   await limparEmuladores()
   await criarCoach('Victor', 'victor.guia-e2e@teste.com', 'senha123')
   const semanas = { w1: [8, 8, 8, null, null, null] }
-  for (const a of [ALUNO, OUTRA]) {
+  for (const a of [ALUNO, OUTRA, CONTA]) {
     const alunoId = await criarAluno(a.nome, a.email, a.senha)
     await atualizarCampos(`usuarios/${alunoId}`, { estimativaRm: false }) // sem a pergunta da carga por reps
     await criarMeso({ alunoId, nome: 'Ciclo', frequencia: 1, semanas: 1, inicio: hojeSaoPaulo(), pausaS: 60, divisao: { t1: [{ slotId: 'a', nome: 'Agachamento Livre Halter' }, { slotId: 'b', nome: 'Supino Reto Barra' }] }, progressao: { principais: semanas, auxiliares: semanas } })
@@ -19,7 +20,7 @@ test.beforeAll(async () => {
 })
 
 // A faixa não abre com navigator.webdriver (como os outros tours): aqui o app vê um navegador comum, com os tours já vistos.
-async function abrirTreino(page: Page, a: typeof ALUNO) {
+async function entrar(page: Page, a: typeof ALUNO) {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'webdriver', { get: () => false })
     for (const k of ['forca-tutorial-v2-visto', 'forca-novidades-2026-12b', 'forca-onboarding-beta-2026-12-b']) localStorage.setItem(k, '1')
@@ -30,6 +31,10 @@ async function abrirTreino(page: Page, a: typeof ALUNO) {
   await page.getByLabel('Senha').fill(a.senha)
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await expect(page.getByText(`Olá, ${a.nome.split(' ')[0]}`)).toBeVisible()
+}
+
+async function abrirTreino(page: Page, a?: typeof ALUNO) {
+  if (a) await entrar(page, a)
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Treino', exact: true }).click()
   await page.getByRole('button', { name: /Treino 1/ }).click()
   await expect(page.getByRole('heading', { name: 'Treino 1' })).toBeVisible()
@@ -107,4 +112,15 @@ test('percurso na tela do treino, pular, não voltar e rever pela Conta', async 
   await linha.click()
   await page.keyboard.press('Escape')
   await expect(g).toHaveCount(0)
+})
+
+test('pular primeiro pela Conta: a faixa não aparece depois no treino', async ({ page }) => {
+  await entrar(page, CONTA)
+  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Conta', exact: true }).click()
+  await page.getByRole('button', { name: 'Guia do treino' }).click()
+  await guia(page).getByRole('button', { name: 'Pular' }).click()
+  await expect(guia(page)).toHaveCount(0)
+  await abrirTreino(page)
+  await expect(page.getByRole('button', { name: 'Iniciar treino' })).toBeVisible()
+  await expect(guia(page)).toHaveCount(0)
 })

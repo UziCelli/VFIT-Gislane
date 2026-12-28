@@ -70,7 +70,12 @@ export function Guia({ uid, comecou, fechar }: { uid: string; comecou: boolean; 
     setP(permissao())
     void inscreverAvisos()
   }
-  return <Passos passos={passos} permissao={p} ativar={ativar} fechar={fechar} />
+  // Pular ou concluir conta como visto também pela Conta: a faixa não volta no treino.
+  const sair = () => {
+    marcarVisto(CHAVE_GUIA)
+    fechar()
+  }
+  return <Passos passos={passos} permissao={p} ativar={ativar} fechar={sair} />
 }
 
 export function Passos({ passos, permissao: p, ativar, fechar }: { passos: PassoGuia[]; permissao: NotificationPermission | null; ativar: () => void; fechar: () => void }) {

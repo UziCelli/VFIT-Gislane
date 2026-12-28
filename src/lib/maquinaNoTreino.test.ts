@@ -5,7 +5,7 @@ import type { MaquinaTreino } from '../engine/aparelho'
 import { iniciarEdicao, trocarExercicio, trocarMaquina } from '../engine/editarSessao'
 import { metodosDaSessao, prescreverSessao } from '../engine/sessao'
 import type { Meso } from '../engine/tipos'
-import { deDoc, maquinaDesconhecida, maquinaUsada, mesmaEscala, paraSlot, textoMaquina, validarMaquina, type EntradaMaquina, type Maquina } from './maquinas'
+import { deDoc, maquinaDaSerie, maquinaDesconhecida, maquinaUsada, mesmaEscala, paraSlot, textoMaquina, validarMaquina, type EntradaMaquina, type Maquina } from './maquinas'
 import { comPrescricoesRegistradas, lerPrescricaoRegistrada } from './prescricaoRegistrada'
 import { mesoSchema } from './prescricaoSchema'
 
@@ -209,5 +209,54 @@ describe('identidade opaca', () => {
     if ('erro' in r2) throw new Error(r2.erro)
     expect(r2.id).toBe('m-academia-extensora')
     expect(r2.dados.ref).toMatch(/^mq-[a-z0-9]{20}$/)
+  })
+})
+
+describe('máquina por série (#533)', () => {
+  const txt = (m: MaquinaTreino) => JSON.stringify(m)
+  const meso = (maquina: MaquinaTreino | null) => comPrescricoesRegistradas(comMaquina(mesoPadrao(), maquina), [iniciar(comMaquina(mesoPadrao(), maquina), 1)])
+  const cargas = { ext: { s1: 3, s2: 20, s3: 4 } }
+  const serie = (m: Meso, coluna: number, registro?: Parameters<typeof maquinaDaSerie>[5]) => maquinaDaSerie(m, 1, 1, 'ext', coluna, registro)
+
+  it('A → B → A: cada série fica com a máquina em que foi feita', () => {
+    const registro = { cargas, maquinas: { ext: { s1: txt(A), s2: txt(B), s3: txt(A) } } }
+    expect([0, 1, 2].map((c) => serie(meso(A), c, registro))).toEqual([{ maquina: A }, { maquina: B }, { maquina: A }])
+  })
+
+  it('escala kg e nível na mesma célula não se misturam (o texto é trocado inteiro)', () => {
+    const r = serie(meso(A), 0, { cargas, maquinas: { ext: { s1: txt(B) } } })
+    expect(r).toEqual({ maquina: B })
+    expect(r).not.toHaveProperty('maquina.niveis')
+  })
+
+  it("'' é sem máquina, sabido; vale mesmo sem cópia da sessão", () => {
+    expect(serie(meso(A), 0, { cargas, maquinas: { ext: { s1: '' } } })).toEqual({ maquina: null })
+    expect(serie(comMaquina(mesoPadrao(), A), 0, { cargas, maquinas: { ext: { s1: txt(B) } } })).toEqual({ maquina: B })
+  })
+
+  it('valor inválido é "legado", nunca a máquina da sessão', () => {
+    for (const ruim of ['{', 'null', '{}', 'x'.repeat(3000), 5, null, { ...A }])
+      expect(serie(meso(A), 0, { cargas, maquinas: { ext: { s1: ruim } } }), String(ruim).slice(0, 20)).toBe('legado')
+  })
+
+  it('órfão (valor sem carga) é ignorado, na própria série e nas outras', () => {
+    expect(serie(meso(A), 0, { maquinas: { ext: { s1: txt(B) } } })).toEqual({ maquina: A })
+    expect(serie(meso(A), 0, { cargas: { ext: { s1: null } }, maquinas: { ext: { s1: 'lixo' } } })).toEqual({ maquina: A })
+    expect(serie(meso(A), 0, { cargas: { ext: { s1: 3 } }, maquinas: { ext: { s2: txt(B) } } })).toEqual({ maquina: A })
+  })
+
+  it('série sem valor: se outra série prova troca, "legado"; se concorda com a sessão, vale a sessão', () => {
+    expect(serie(meso(A), 0, { cargas, maquinas: { ext: { s2: txt(B) } } })).toBe('legado')
+    expect(serie(meso(A), 0, { cargas, maquinas: { ext: { s2: '' } } })).toBe('legado')
+    expect(serie(meso(null), 0, { cargas, maquinas: { ext: { s2: txt(B) } } })).toBe('legado')
+    expect(serie(meso(A), 0, { cargas, maquinas: { ext: { s2: txt({ ...A, nome: 'Outro rótulo' }) } } })).toEqual({ maquina: A })
+    expect(serie(meso(A), 0, { cargas, maquinas: { outro: { s2: txt(B) } } })).toEqual({ maquina: A })
+  })
+
+  it('legado sem cópia continua "legado"; sem o campo, igual a maquinaUsada', () => {
+    expect(serie(comMaquina(mesoPadrao(), A), 0, { cargas })).toBe('legado')
+    for (const m of [meso(A), meso(null), comMaquina(mesoPadrao(), A)])
+      for (const registro of [undefined, {}, { cargas }, { cargas, maquinas: {} }])
+        expect(serie(m, 0, registro)).toEqual(maquinaUsada(m, 1, 1, 'ext'))
   })
 })

@@ -53,6 +53,13 @@ Filtrar o acervo da unidade pelo exercício base ou próprio e requisitos mecân
 
 Respeitar escolha compatível. Com uma opção, associar. Com várias, destacar a habitual e pedir confirmação por rótulo reconhecível. Sem opção, permitir registrar sem inventar escala e encaminhar a pendência. GPS identifica o local, nunca o equipamento.
 
-**Proposto — resolução:** exercício/variante → requisitos → academia confirmada na sessão → máquinas compatíveis → escolha ou preferência clara → **cópia por série** (máquina, escala e versão). Nome ou aparência não provam equivalência. Máquina ou escala nova abre nova referência, salvo equivalência validada. Hoje a máquina é resolvida por slot/sessão, não por série (**Pendente**).
+**Proposto — resolução:** exercício/variante → requisitos → academia confirmada na sessão → máquinas compatíveis → escolha ou preferência clara → **cópia por série** (máquina, escala e versão). Nome ou aparência não provam equivalência. Máquina ou escala nova abre nova referência, salvo equivalência validada. Hoje o app grava e usa a máquina por slot/sessão; a cópia por série tem só a base abaixo, **sem escritor** (**Pendente**).
 
 Na troca pontual, preservar as séries feitas e resolver novamente [escala](carga.md) e [referência](rm.md) das próximas. Tornar padrão exige ação separada.
+
+**Base pronta — campo por série** (regras e leitura; nenhuma tela grava nem lê):
+
+- `registros/{id}.maquinas.<slotId>.sN` = texto JSON da `MaquinaTreino`; `''` = sem máquina, sabido; ausente = não informado. Texto, e não mapa, para o `merge` não misturar escalas kg/nível. `prescricaoRegistrada` segue `versao: 1`.
+- Leitura: `maquinaDaSerie` (`src/lib/maquinas.ts`) recebe o registro do treino. Valor válido vale; ilegível é `'legado'`; sem carga na série é ignorado; sem valor vale `maquinaUsada`, salvo se outra série com carga do exercício mostrar máquina diferente (`'legado'`).
+- Regras só conferem que é mapa; não impedem regravar. Manter as séries feitas é tarefa do app. Cancelar o treino apaga o campo.
+- Ao ligar a escrita: gravar o valor junto de **toda** carga (senão a série antiga perde a máquina na troca) e publicar as regras nas duas marcas antes do app. Com registros já preenchidos, não voltar as regras sem voltar o app: o cancelamento seria recusado.

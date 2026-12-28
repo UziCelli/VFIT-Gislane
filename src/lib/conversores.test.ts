@@ -3,6 +3,7 @@ import type { Meso, Slot } from '../engine'
 import {
   caminhoCarga,
   caminhosParaCancelar,
+  docParaMaquinas,
   docParaOk,
   docParaCargas,
   docParaMeso,
@@ -398,5 +399,19 @@ describe('docParaMesoSeguro (doc de terceiros malformado)', () => {
   it('doc nulo ou não-objeto: null', () => {
     expect(docParaMesoSeguro(null as never)).toBeNull()
     expect(docParaMesoSeguro('x' as never)).toBeNull()
+  })
+})
+
+describe('máquina por série (#533)', () => {
+  it('só s1..s40; "" é sem máquina, ausente fica vazio e o resto é inválido', () => {
+    const r = docParaMaquinas({ a: { s1: '', s3: 'lixo', s41: '', x: '' }, b: 7 as never })
+    expect(r.a).toEqual([null, undefined, 'invalida'])
+    expect(r.a[1]).toBeUndefined()
+    expect(r.b).toEqual([])
+    expect(docParaMaquinas(undefined)).toEqual({})
+  })
+
+  it('cancelar o treino apaga a máquina junto', () => {
+    expect(caminhosParaCancelar({ cargas: { a: { s1: 40 } }, maquinas: { a: { s1: '' } } }).sort()).toEqual(['cargas.a.s1', 'maquinas.a.s1'])
   })
 })

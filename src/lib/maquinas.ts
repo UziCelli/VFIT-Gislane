@@ -15,6 +15,7 @@ import { chaveExercicio, exercicioPorId, resolverExercicio } from '../data/catal
 import { prescreverSessao } from '../engine/sessao'
 import { kgDaPilha, problemasAparelho, type Aparelho, type MaquinaTreino, type RazaoPolia, type TipoAparelho, type Unidade } from '../engine/aparelho'
 import type { Meso } from '../engine/tipos'
+import { docParaCargas, docParaMaquinas, type RegistroDoc } from './conversores'
 import { proprioPorNome, proprios } from './catalogoProprio'
 
 export type TipoMaquina = Extract<TipoAparelho, 'maquina' | 'articulada' | 'polia' | 'duasPolias'>
@@ -240,6 +241,25 @@ export function maquinaUsada(meso: Pick<Meso, 'prescricoesRegistradas' | 'sessoe
   const slots = slotsConfiaveis(meso, semana, treino)
   const s = slots?.find((x) => x.slotId === slotId)
   return s ? { maquina: s.maquina ?? null } : 'legado'
+}
+
+// Máquina de UMA série (#533): trocar de máquina no meio do treino não muda as séries já feitas. Recebe o registro daquele
+// treino (o campo mora nele, não no meso; assim nada precisa ser copiado para o Meso). `coluna` é 0-based, como no motor.
+// Valor de série sem carga anotada é sobra de um cancelamento feito por app antigo e é ignorado. Valor ilegível: 'legado'
+// (não se adivinha). Série sem valor vale a máquina da sessão, salvo se outra série do exercício provar que houve troca.
+export function maquinaDaSerie(
+  meso: Pick<Meso, 'prescricoesRegistradas' | 'sessoes'>, semana: number, treino: number, slotId: string, coluna: number,
+  registro?: Pick<RegistroDoc, 'maquinas' | 'cargas'>,
+): { maquina: MaquinaTreino | null } | 'legado' {
+  const cargas = docParaCargas(registro?.cargas)[slotId] ?? []
+  const valores = (docParaMaquinas(registro?.maquinas)[slotId] ?? []).map((v, i) => (cargas[i] == null ? undefined : v))
+  const daSerie = valores[coluna]
+  if (daSerie !== undefined) return daSerie === 'invalida' ? 'legado' : { maquina: daSerie }
+  const sessao = maquinaUsada(meso, semana, treino, slotId)
+  if (sessao === 'legado') return sessao
+  const chave = (m: MaquinaTreino | null) => (m ? chaveMaquina(m) : '')
+  const trocou = valores.some((v) => v !== undefined && v !== 'invalida' && chave(v) !== chave(sessao.maquina))
+  return trocou ? 'legado' : sessao
 }
 
 // O número anotado naquele treino é nível do pino (#528)? Vale a cópia da execução; treino sem cópia, o plano.

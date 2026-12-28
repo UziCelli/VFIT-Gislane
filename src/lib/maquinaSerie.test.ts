@@ -105,12 +105,18 @@ describe('S1 A / S2 B / S3 A', () => {
   })
 
   it('sugestão: só as séries da máquina de hoje; nenhuma nela = outra máquina', () => {
-    const u = (m: MaquinaTreino) => ultimoTreinoDoExercicio(fonte(comMaquina(m), trocou()), 2, 1, 1)!
-    expect(u(A).series.map((s) => s.kg)).toEqual(Array(N - 1).fill(40))
-    expect(u(B).series.map((s) => s.kg)).toEqual([70])
-    expect(u(B).outraMaquina).toBe(false)
-    expect(u(A2)).toMatchObject({ outraMaquina: true })
-    expect(ultimoTreinoDoExercicio(fonte(comMaquina(A), trocou()), 2, 1, 1, null, true)).toBeNull() // foco automático se abstém
+    // As primeiras em A e a última em B: a posição de cada série em A continua a mesma.
+    const fim = reg(1, A, [...Array(N - 1).fill(40), 70], [...Array(N - 1).fill(A), B])
+    const u = (m: MaquinaTreino, r = fim) => ultimoTreinoDoExercicio(fonte(comMaquina(m), r), 2, 1, 1)
+    expect(u(A)!.series.map((s) => s.kg)).toEqual(Array(N - 1).fill(40))
+    expect(u(A)!.outraMaquina).toBe(false)
+    expect(u(A2, reg(1, A, Array(N).fill(40), Array(N).fill(A)))).toMatchObject({ outraMaquina: true })
+    expect(ultimoTreinoDoExercicio(fonte(comMaquina(A), fim), 2, 1, 1, null, true)).toBeNull() // foco automático se abstém
+  })
+
+  it('sugestão: S1 A / S2 B / S3 A não vira dica na série errada (sem posição confiável, não sugere)', () => {
+    const r = reg(1, A, [40, 70, 30, ...Array(Math.max(0, N - 3)).fill(30)].slice(0, N), abba(A, B))
+    for (const m of [A, B, A2]) expect(ultimoTreinoDoExercicio(fonte(comMaquina(m), r), 2, 1, 1)).toBeNull()
   })
 })
 

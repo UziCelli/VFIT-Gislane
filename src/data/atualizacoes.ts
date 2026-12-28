@@ -7,6 +7,17 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'guia-do-treino', // parte de #171: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['aluno'],
+        titulo: 'Guia do treino',
+        texto: 'Antes da 1ª série você pode ver, em 1 minuto, como usar o treino. É opcional. Reveja em Conta → Guia do treino.',
+      },
+    ],
+  },
+  {
     id: 'academias-vincular-alunos', // #530: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-25',
     notas: [

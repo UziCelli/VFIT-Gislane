@@ -3,7 +3,7 @@ import { FirebaseError } from 'firebase/app'
 import { doc } from 'firebase/firestore'
 import marca from '@marca/marca.json'
 import { Avatar } from '../../avatar'
-import { IcBalao, IcEstrela, IcLivro, IcPessoa, IcPrancheta, IcSair, IcSeta, IcSino } from '../../icones'
+import { IcBalao, IcEstrela, IcHaltere, IcLivro, IcPessoa, IcPrancheta, IcSair, IcSeta, IcSino } from '../../icones'
 import { coroaAtiva, type Foto, type Usuario } from '../../lib/acesso'
 import { apagarFoto, recuperarSenha, sair, salvarFoto, salvarNome, salvarPeso, salvarSelo } from '../../lib/acoes'
 import { db } from '../../lib/firebase'
@@ -18,6 +18,7 @@ import ChaveEstimativaRm from '../conta/ChaveEstimativaRm'
 import SobreApp from '../conta/SobreApp'
 import ChaveConvites from '../feedback/ChaveConvites'
 import { permissao } from './AvisoNotificacoes'
+import { Guia } from '../onboarding/GuiaTreino'
 import PagarPix, { dataCurta, PIX } from './PagarPix'
 
 const SEM_INTERNET = 'Sem internet. Verifique sua conexão e tente de novo.'
@@ -138,6 +139,8 @@ export default function ContaAluno({ uid, perfil, abrirTutorial, abrirNovidades 
   const [enviandoSenha, setEnviandoSenha] = useState(false)
   const [saindo, setSaindo] = useState(false)
   const [senhaOk, setSenhaOk] = useState('')
+  const [guia, setGuia] = useState(false)
+  const botaoGuia = useRef<HTMLButtonElement>(null)
   const nomeValido = nome.trim().length >= 1 && nome.trim().length <= 80
   const falhou = () => setErro(GRAVAR)
 
@@ -236,6 +239,12 @@ export default function ContaAluno({ uid, perfil, abrirTutorial, abrirNovidades 
         <button type="button" onClick={abrirTutorial} className="block w-full py-2">
           <Linha icone={<IcPrancheta className="size-5" />}>Como usar</Linha>
         </button>
+        <div>
+          <button ref={botaoGuia} type="button" aria-expanded={guia} onClick={() => setGuia((v) => !v)} className="block w-full py-2">
+            <Linha icone={<IcHaltere className="size-5" />}>Guia do treino</Linha>
+          </button>
+          {guia && <Guia uid={uid} comecou fechar={() => { setGuia(false); botaoGuia.current?.focus() }} />}
+        </div>
         <button type="button" onClick={abrirNovidades} className="block w-full py-2">
           <Linha icone={<IcEstrela className="size-5" />}>Novidades do app</Linha>
         </button>

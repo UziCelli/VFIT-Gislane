@@ -4,7 +4,7 @@
 
 ## Contratos A–F — Proposto, revisado por Astra 6.3 e Opus
 
-Implementado só o recorte de Alertas do A1 ([estado](#a1--estado-por-escritor-de-prescrição)). Os recortes A1–A4 não são os casos A1–A9 do [aceite](aceite.md).
+Implementados só recortes do A1: Alertas, máquinas da proposta e cópia deduzida do conector ([estado](#a1--estado-por-escritor-de-prescrição)). Os recortes A1–A4 não são os casos A1–A9 do [aceite](aceite.md).
 
 | | Recorte | Contrato | Depende de |
 | --- | --- | --- | --- |
@@ -33,20 +33,22 @@ C e D não recebem limiares universais: sem parâmetro aprovado, abstêm no que 
 
 ## A1 · estado por escritor de prescrição
 
-Triagem de 25/12/2026. **A1 não está concluído.**
+Triagem de 25/12/2026, atualizada em 28/12/2026. **A1 não está concluído.**
 
 | Escritor | Passado e iniciados | Concorrência |
 | --- | --- | --- |
 | Alertas → Aplicar (`aplicarSugestaoNoMeso`) | Protegidos (regra do editor, #551) | Transação: relê meso e registros; offline ou versão diferente não grava |
 | Editor do meso (inclui abas e proposta Físio) | Protegidos | Só aviso de conflito na tela; grava sem transação |
-| Máquinas após proposta do conector (`associarMaquinasDaProposta`) | **Sem proteção** | Lê do servidor, sem transação |
-| Conector, editar ciclo | Guarda cópia dos dias com registro; **semana passada vazia pode mudar** | Condições de versão no commit |
+| Máquinas após proposta do conector (`associarMaquinasDaProposta`) | Protegidos (regra do editor); ciclo encerrado não é gravado | Mesma transação da academia: relê perfil, meso e registros; offline não grava |
+| Conector, editar ciclo | Guarda cópia dos dias com registro; sem a cópia do aluno ela é marcada como referência (não atribui máquina), salvo ajuste presencial. **Semana passada vazia pode mudar** | Condições de versão no commit |
 | Presencial (`salvarSessaoEditada`, `voltarAoPlanejado`) | **Sem trava na gravação** | Grava só o campo da sessão |
 | Início do próximo ciclo (`MesosDoAluno`) | Ciclo ainda não visível ao aluno | Grava o meso inteiro da tela |
 | Dica e foco de carga | **Sem trava na gravação**; não mudam séries nem reps | Grava só o campo |
 | Novo, cópia, próximo, importação, demo | Criam documento; não alteram passado | — |
 
-Limites da rota de Alertas: treino iniciado só no aparelho do aluno (offline) não é visível ao servidor; versões antigas do app aberto continuam gravando sem a proteção; a data vem do relógio do aparelho do coach.
+Limites das rotas protegidas no app (Alertas, academia e máquinas da proposta): treino iniciado só no aparelho do aluno (offline) não é visível ao servidor; versões antigas do app aberto continuam gravando sem a proteção; a data vem do relógio do aparelho do coach. No conector, cópias deduzidas gravadas antes desta mudança continuam sem a marca.
+
+**Pendente no conector (semana passada vazia):** aplicar `protegerPassado` no Worker é tecnicamente possível, mas passaria a recusar pedidos que o lote aceita hoje: remover exercício quando há troca numa semana encerrada, e mudar a pausa geral quando há ajuste presencial numa semana encerrada (o ajuste não guarda a pausa). Alternativas a decidir: (a) recusar esses casos e orientar o próximo ciclo; (b) antes, ensinar a proteção a congelar esses dias (cópia da prescrição, como o conector já faz para dias com registro) e usá-la nos dois lados.
 
 ## Gates antes de qualquer PR de código
 

@@ -3,7 +3,8 @@ import { entradaPrescricaoSchema, prepararPrescricao, salvarPrescricao } from '.
 import type { Doc, Firestore } from './firestore'
 import { proximoMesoId } from '../../src/lib/proximoMesoId'
 import { mesoPadrao } from '../../src/features/coach/meso/mesoPadrao'
-import { mesoParaDoc } from '../../src/lib/conversores'
+import { docParaMeso, mesoParaDoc, type MesoDoc } from '../../src/lib/conversores'
+import { maquinaUsada } from '../../src/lib/maquinas'
 import { prescreverSessao } from '../../src/engine/sessao'
 
 const agora = Date.parse('2026-11-15T15:00:00Z')
@@ -219,5 +220,37 @@ describe('cópia da prescrição enviada pelo aluno', () => {
     const p = await prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', nome: 'Renomeado' }, agora)
     const copia = (p.dados.prescricoesRegistradas as Record<string, { sessao: { exercicios: { n: number }[] } }> | undefined)?.['1-1']
     expect(copia === undefined || copia.sessao.exercicios.some((e) => e.n > 0)).toBe(true)
+  })
+})
+
+// #527/#533 A1. `agora` = semana 3 (início 01/11). Dados sintéticos.
+describe('cópia deduzida na edição pelo conector', () => {
+  const maquina = { ref: 'mq-eeeeeeeeeeeeeeeeeeee', nome: 'Extensora', tipo: 'maquina' as const, unidade: 'kg' as const, incremento: 5, porLado: false }
+  const base = { ...mesoPadrao(), inicio: '2026-11-01', divisao: [[{ slotId: 'ext', nome: 'Cadeira Extensora Tradicional', maquina }, { slotId: 'sup', nome: 'Supino Reto Barra' }], [], []] }
+  const montar = (registros: Record<string, Record<string, unknown>> = {}, extra: Record<string, unknown> = {}) => {
+    const fs = banco()
+    const d = { ...documento, dados: { alunoId: 'aluno', nome: 'Ciclo 1', ...mesoParaDoc(base), ...extra } }
+    fs.doc.mockImplementation(async (p) => p === 'usuarios/aluno' ? { id: 'aluno', dados: { papel: 'aluno' } } : p === 'mesos/ciclo' ? d : null)
+    fs.lote.mockImplementation(async (caminhos: string[]) => caminhos.map((caminho) => {
+      const r = registros[caminho.slice('registros/'.length)]
+      return { caminho, doc: r ? { id: caminho, updateTime: documento.updateTime, dados: { alunoId: 'aluno', mesoId: 'ciclo', ...r } } : null }
+    }))
+    return fs
+  }
+  const editar = (fs: ReturnType<typeof banco>, entrada: object) => prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', ...entrada }, agora)
+  const vista = (p: { previaDados?: Record<string, unknown> }) => docParaMeso(p.previaDados as unknown as MesoDoc)
+  const legado = { ciclo_s01_t1: { semana: 1, treino: 1, cargas: { ext: { s1: 20 } } } }
+
+  it('registro antigo sem cópia ganha referência marcada: não herda a máquina atual e mostra a mesma prescrição', async () => {
+    const depois = vista(await editar(montar(legado), { meso: { ...base, pausaS: 45 } }))
+    expect(depois.prescricoesRegistradas?.['1-1']?.referenciaHistorica).toBe(true)
+    expect(maquinaUsada(depois, 1, 1, 'ext')).toBe('legado')
+    expect(prescreverSessao(depois, 1, 1)).toEqual(prescreverSessao(base, 1, 1))
+  })
+
+  it('ajuste presencial continua sendo fonte confiável', async () => {
+    const sessoes = { '1-1': { semana: 1, treino: 1, exercicios: [{ slotId: 'ext', nome: 'Cadeira Extensora Tradicional', maquina }], metodos: [] } }
+    const p = await editar(montar(legado, { sessoes, prescricoesRegistradas: { '1-1': null } }), { meso: { ...base, pausaS: 45 } })
+    expect(maquinaUsada(vista(p), 1, 1, 'ext')).toEqual({ maquina })
   })
 })

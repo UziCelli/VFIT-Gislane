@@ -37,6 +37,12 @@ describe('referencias', () => {
     expect(carga10(r.consolidada!.rm)).toBe(50)
     expect(r.provisoria).toBeNull()
   })
+  it('provável erro de digitação (600 no lugar de 60) não vira recorde nem evidência', () => {
+    const r = referencias(entrada([...habitual, s('3', 3, 60), s('3', 3, 600), s('3', 3, 60)]))
+    expect(r.recorde).toMatchObject({ kg: 60 })
+    expect(r.provisoria!.evidencias.map((x) => x.kg)).toEqual([60, 60])
+    expect(r.excluidas).toEqual([{ sessao: '3', kg: 600, reps: 10, motivo: 'DIGITACAO_PROVAVEL' }])
+  })
   it('sem política: consolidada indisponível, provisória e recorde saem', () => {
     const r = referencias(entrada(habitual, { politica: undefined }))
     expect(r.consolidada).toBeNull()

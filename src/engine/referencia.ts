@@ -5,7 +5,7 @@
 // - provisória: a sessão elegível mais recente, quando supera a consolidada (ou quando ainda não há consolidada);
 // - recorde: a melhor série válida. Só exibição, não governa a progressão.
 // Nível da sessão = o modelo pessoal existente (`ajustarRm`) com as séries dela; a ordem das séries não muda a base.
-import { fracaoDoRM, REPS_MAX_ORIGEM, rmEstimado } from './rm'
+import { fracaoDoRM, LIMITE_DIGITACAO, logDesvio, REPS_MAX_ORIGEM, rmEstimado } from './rm'
 import { ajustarRm, type PontoRm } from './rmPessoal'
 
 export interface SerieInterpretada {
@@ -80,10 +80,17 @@ export function referencias(e: EntradaReferencia): Referencias {
   }
   let recorde: Referencias['recorde'] = null
   const sessoes: (Referencia & { t: number })[] = []
-  for (const [sessao, pontos] of porSessao) {
-    const evidencias = pontos.map(({ kg, reps }) => ({ sessao, kg, reps }))
+  for (const [sessao, todos] of porSessao) {
+    // O mesmo corte de digitação do `ajustarRm` (3 séries ou mais): o que ele descarta também não é recorde nem evidência.
+    const desvios = todos.map((x) => logDesvio(x.kg, x.reps)!)
+    const ord = [...desvios].sort((a, b) => a - b)
+    const mediana = (ord[(ord.length - 1) >> 1] + ord[ord.length >> 1]) / 2
+    const digitacao = (i: number) => todos.length >= 3 && Math.abs(desvios[i] - mediana) > LIMITE_DIGITACAO
+    const pontos = todos.filter((_, i) => !digitacao(i))
+    if (pontos.length) excluidas.push(...todos.filter((_, i) => digitacao(i)).map(({ kg, reps }) => ({ sessao, kg, reps, motivo: 'DIGITACAO_PROVAVEL' })))
+    const evidencias = (pontos.length ? pontos : todos).map(({ kg, reps }) => ({ sessao, kg, reps }))
     // Séries incompatíveis entre si (o modelo descarta todas como digitação): a sessão não vira referência.
-    const m = ajustarRm(pontos)
+    const m = ajustarRm(todos)
     if (!m) {
       excluidas.push(...evidencias.map((x) => ({ ...x, motivo: 'SERIES_DIVERGENTES' })))
       continue

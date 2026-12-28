@@ -7,7 +7,7 @@
 ## Princípios
 
 - Só o coach confirma, com 2º fator (o mesmo `isCoach()`). Ato explícito.
-- Relógio: aula iniciada é condição para confirmar, nunca prova. Sem documento = **pendente**, inclusive o passado anterior ao recurso (nada é reclassificado).
+- Confirmação **pós-aula** (decisão do dono, 28/12/2026): a regra só aceita depois do fim (`fimEm`, hora do servidor). O relógio é condição, nunca prova. Sem documento = **pendente**, inclusive o passado anterior ao recurso (nada é reclassificado).
 - Não altera crédito, pacote, saldo, cobrança nem treino. Falta continua em `desmarcacoes`. Abrir treino não confirma.
 - Marca: cada marca é um projeto Firebase separado (`deploy.yml:73` e `:119`); não há campo de marca nem leitura cruzada.
 
@@ -37,7 +37,7 @@ Id: `{alunoId}_{fixa|reposicao}_{ms da origem}`. **Nunca** o `{aluno}_{AAAA-MM}_
 | Duas aulas no dia | origens distintas |
 | Fixos trocados depois | o documento guarda os fatos; a Agenda lista a presença mesmo sem linha correspondente (como `agendaCoach.ts:98`) |
 
-Campos: `alunoId, especie, origemEm, inicioEm, reposicaoId` (só referência; `null` na fixa), `estado` (`presente`|`anulada`), `criadaEm/Por`, `atualizadaEm/Por`, `historico`. Treino ligado fica **fora** da Entrega 1.
+Campos: `alunoId, especie, origemEm, inicioEm, fimEm, reposicaoId` (só referência; `null` na fixa), `estado` (`presente`|`anulada`), `criadaEm/Por`, `atualizadaEm/Por`, `historico`. Treino ligado fica **fora** da Entrega 1.
 
 A regra confere o formato, não se a aula existe na agenda: exigir isso recusaria confirmação legítima feita depois de a agenda mudar, inclusive a que ficou offline.
 
@@ -100,15 +100,15 @@ Correção só com internet (transação). Quem estava com versão velha é recu
 ```ts
 // PROPOSTA · src/lib/presenca.ts (novo): tipo, id e escrita = tests/poc-presenca/presenca.ts; acrescentar o conversor
 export const lerPresenca = (id: string, d: unknown): Presenca | null => /* como lerDesmarcacao: malformado = null */
-export const fatosDe = (c: Compromisso): Omit<FatosDaAula, 'reposicaoId' | 'especie'> | null => /* fixa: origem(c), c.inicio */
+export const fatosDe = (c: Compromisso): Omit<FatosDaAula, 'reposicaoId' | 'especie'> | null => /* fixa: origem(c), c.inicio, duração de config/horarios */
 // reposição: origemEm = desmarcação de id c.reposicaoId (.em); sem ela, null (botão desligado)
 ```
 
 ```diff
 # PROPOSTA · telas (chave desligada: PRESENCA_ATIVA = false)
-  Presencial.tsx (Membro, linha 265), depois de definida a aula do aluno (sugestão do #574 ou escolha manual):
+  Presencial.tsx (Membro, linha 265), aula definida (sugestão do #574 ou escolha manual) e já terminada:
 +   [Confirmar presença]  -> confirmarPresenca(...)   // um aluno por toque
-  Agenda.tsx (folhaDoCompromisso, linha 273), aula já iniciada:
+  Agenda.tsx (folhaDoCompromisso, linha 273), aula já terminada:
 +   [Confirmar presença] | "Presença confirmada" [Anular] | "Anulada" [Marcar presente] | "Conferir: faltou e presente"
 # PROPOSTA · exclusão e migração
   acoes.ts apagarAluno: + 'presencas' na lista · limpeza-lgpd.mjs: + refsDe('presencas', 'alunoId', uid)
@@ -131,6 +131,5 @@ Não provado aqui: telas, app antigo real, teste físico, custo medido, convivê
 
 ## Perguntas ao dono
 
-1. Pode confirmar assim que a aula começa, ou só depois de terminar? **Recomendo:** a partir do início (serve ao check-in).
-2. O aluno vê a própria presença? **Recomendo:** não na Entrega 1.
-3. O coach pode confirmar aulas antigas, de antes do recurso? **Recomendo:** sim, uma a uma; nada em massa nem automático.
+1. O aluno vê a própria presença? **Recomendo:** não na Entrega 1.
+2. O coach pode confirmar aulas antigas, de antes do recurso? **Recomendo:** sim, uma a uma; nada em massa nem automático.

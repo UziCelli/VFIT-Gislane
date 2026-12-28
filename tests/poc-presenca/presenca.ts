@@ -7,6 +7,7 @@ export interface FatosDaAula {
   especie: 'fixa' | 'reposicao'
   origemEm: number // instante da aula fixa de origem (`deEm` se remarcada; `desmarcacao.em` se reposição)
   inicioEm: number // início efetivo
+  duracaoMin: number // a de config/horarios na hora de confirmar; vira `fimEm`
   reposicaoId: string | null // só referência: o `n` desse id é reaproveitado
 }
 export type Estado = 'presente' | 'anulada'
@@ -18,6 +19,7 @@ export const novaPresenca = (o: FatosDaAula, coach: string) => ({
   especie: o.especie,
   origemEm: Timestamp.fromMillis(o.origemEm),
   inicioEm: Timestamp.fromMillis(o.inicioEm),
+  fimEm: Timestamp.fromMillis(o.inicioEm + o.duracaoMin * 60_000),
   reposicaoId: o.reposicaoId,
   estado: 'presente' as Estado,
   criadaEm: serverTimestamp(),
@@ -36,7 +38,7 @@ export async function confirmarPresenca(db: Firestore, coach: string, o: FatosDa
   } catch (e) {
     if ((e as { code?: string }).code !== 'permission-denied') throw e
     const d = (await getDocFromServer(ref)).data()
-    if (!d) throw e // recusa de verdade (sem permissão, aula ainda não começou...)
+    if (!d) throw e // recusa de verdade (sem permissão, aula ainda não terminou...)
     if ((d.inicioEm as Timestamp).toMillis() !== o.inicioEm) return 'conflito'
     return d.estado === 'anulada' ? 'anulada' : 'ja-confirmada'
   }

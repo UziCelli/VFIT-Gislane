@@ -14,7 +14,7 @@ const DIA = 24 * H
 const agora = Math.floor(Date.now() / 60_000) * 60_000
 const ontem = agora - DIA
 
-const aula = (mudar: Partial<FatosDaAula> = {}): FatosDaAula => ({ alunoId: 'ana', especie: 'fixa', origemEm: ontem, inicioEm: ontem, reposicaoId: null, ...mudar })
+const aula = (mudar: Partial<FatosDaAula> = {}): FatosDaAula => ({ alunoId: 'ana', especie: 'fixa', origemEm: ontem, inicioEm: ontem, duracaoMin: 60, reposicaoId: null, ...mudar })
 const reposicao = (mudar: Partial<FatosDaAula> = {}) => aula({ especie: 'reposicao', inicioEm: ontem + 2 * H, reposicaoId: 'ana_2026-12_1', ...mudar })
 
 const COM_FATOR = { firebase: { sign_in_provider: 'password', sign_in_second_factor: 'totp' } }
@@ -64,6 +64,17 @@ describe('quem pode', () => {
 })
 
 describe('formato e identidade', () => {
+  it('pós-aula: recusa durante a aula e aceita depois que ela termina', async () => {
+    const db = coach()
+    const emAndamento = agora - H / 2
+    await assertFails(gravar(db, aula({ origemEm: emAndamento, inicioEm: emAndamento })))
+    // Encurtar a duração para passar também não vale: mínimo de 30 min e máximo de 180.
+    await assertFails(gravar(db, aula({ origemEm: agora - H / 6, inicioEm: agora - H / 6, duracaoMin: 5 })))
+    await assertFails(gravar(db, aula({ duracaoMin: 181 })))
+    const terminou = agora - H
+    await assertSucceeds(gravar(db, aula({ origemEm: terminou, inicioEm: terminou })))
+  })
+
   it('recusa aula que ainda não começou, campo extra e id que não bate com aluno, origem ou espécie', async () => {
     const db = coach()
     await assertFails(gravar(db, aula({ origemEm: agora + DIA, inicioEm: agora + DIA })))

@@ -15,12 +15,13 @@ export type SugestaoPresencial =
 export function sugerirPresencial(d: DadosAgenda | null, agora: number): SugestaoPresencial {
   if (!d) return { tipo: 'escolher', motivo: 'incerto', opcoes: [] }
   const hoje = inicioDoDiaSP(diaSP(agora))
-  // Desde ontem: uma aula que começou antes da meia-noite pode estar em andamento.
-  const marcados = compromissosNoPeriodo(d, hoje - DIA, hoje + DIA).filter((c) => !c.riscada && !c.falta)
+  // Desde ontem: uma aula que começou antes da meia-noite pode estar em andamento. Até amanhã inteiro: uma aula das 23:30
+  // se sobrepõe à das 00:00 seguinte. As opções manuais continuam só as de hoje e as em andamento.
+  const marcados = compromissosNoPeriodo(d, hoje - DIA, hoje + 2 * DIA).filter((c) => !c.riscada && !c.falta)
   const emAndamento = (c: Compromisso) => c.inicio <= agora && sobrepoe(c.inicio, agora, d.duracaoMin)
   const aulas = marcados.filter((c) => c.tipo === 'aula')
   const atuais = aulas.filter(emAndamento)
-  const opcoes = aulas.filter((c) => c.inicio >= hoje || emAndamento(c))
+  const opcoes = aulas.filter((c) => (c.inicio >= hoje && c.inicio < hoje + DIA) || emAndamento(c))
   if (atuais.length === 0) return { tipo: 'escolher', motivo: 'nenhuma', opcoes }
   const [aula] = atuais
   if (marcados.some((c) => c !== aula && sobrepoe(aula.inicio, c.inicio, d.duracaoMin))) return { tipo: 'escolher', motivo: 'varias', opcoes }

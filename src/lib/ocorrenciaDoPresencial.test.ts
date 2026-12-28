@@ -51,6 +51,15 @@ describe('sugerirPresencial (#546)', () => {
     expect(quem(sugerirPresencial(com({ fixos: duas('19:00') }), AGORA))).toBe('ana') // em sequência não sobrepõe
   })
 
+  it('aula de amanhã que começa logo após a meia-noite também conta como sobreposição', () => {
+    const TER = 2
+    const fixos = new Map([['ana', [{ dia: SEG, hora: '23:30' }]], ['bia', [{ dia: TER, hora: '00:00' }]]])
+    const r = sugerirPresencial(com({ fixos }), sp('2026-12-28T23:40'))
+    expect(quem(r)).toBe('varias')
+    expect(r.tipo === 'escolher' && r.opcoes.map((a) => a.alunoId)).toEqual(['ana']) // amanhã não vira opção de hoje
+    expect(quem(sugerirPresencial(com({ fixos }), sp('2026-12-29T00:10')))).toBe('varias')
+  })
+
   it('avaliação de outra pessoa no mesmo horário também pede escolha', () => {
     const avaliacoes = [{ id: 'bia_2026-12_1', alunoId: 'bia', em: sp('2026-12-28T18:00') }] as DadosAgenda['avaliacoes']
     expect(quem(sugerirPresencial(com({ avaliacoes }), AGORA))).toBe('varias')

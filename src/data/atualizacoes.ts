@@ -13,7 +13,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       {
         publico: ['aluno'],
         titulo: 'Início mais direto',
-        texto: 'Treino começado e não concluído aparece primeiro, com "Retomar treino". Orientações do Físio e avisos do coach subiram na tela.',
+        texto: 'Treino começado há pouco e não concluído aparece primeiro, com "Retomar treino". Se começou sem internet, abra pelo cartão do dia ou pela aba Treino até sincronizar. Orientações do Físio e avisos do coach subiram na tela.',
       },
     ],
   },

@@ -91,8 +91,9 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
   const anamnese = useAnamnese(uid)
   if (carregando || carregandoReg) return <Centro>Carregando…</Centro>
 
-  // Próximo passo: retomar o treino em andamento vem antes do treino do dia. Só pelo registro (o cache responde offline):
+  // Próximo passo: retomar o treino em andamento vem antes do treino do dia. Só pelo registro:
   // a memória da bolha não sabe do teto de 3 h nem do treino concluído em outro aparelho.
+  // Início ainda sem hora do servidor (offline) não destaca (treinoEmCurso): o cartão do dia e a aba Treino abrem o treino.
   const salvo = atual && treinoEmCurso(registros, Date.now())
   const retomar = salvo ? `/treino/${atual.doc.id}/${salvo.semana}/${salvo.treino}` : null
   const data = hoje.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }).replace('-feira', '') // cabe numa linha ao lado do "Sair" em 360 px

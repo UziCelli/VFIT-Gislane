@@ -1,7 +1,7 @@
 # Redesenho 2027 — ponto de partida
 
 ## Situação em 28/12/2026
-- **Primeiro recorte (casca do Início)** em código, na candidata de 04/01/2027: um próximo passo por vez (retomar > treino do dia > estado explicado) e avisos do coach acima dos cartões opcionais. Nada foi tirado. Prévias antes/depois em `2027/`.
+- **Primeiro recorte (casca do Início)** em código, na candidata de 04/01/2027: um próximo passo por vez (retomar > treino do dia > estado explicado; início ainda não sincronizado não vira "Retomar") e avisos do coach acima dos cartões opcionais. Nada foi tirado. Prévias antes/depois em `2027/`.
 - As **decisões em aberto** abaixo continuam do Victor: barra, descanso, fila única, −/+ e "um exercício por vez" seguem como hoje.
 - `proposta.md`, `saas.md`, `previa/` e `atual/` são o rascunho de novembro (#171). O retrato de hoje é `estado-atual.md`.
 

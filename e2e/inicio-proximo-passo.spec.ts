@@ -12,6 +12,9 @@ const ALUNOS = {
   esquecido: 'esq.proximo-e2e@teste.com',
   semTreino: 'sem.proximo-e2e@teste.com',
   vence: 'ven.proximo-e2e@teste.com',
+  offline: 'off.proximo-e2e@teste.com',
+  guia360: 'g36.proximo-e2e@teste.com',
+  guia820: 'g82.proximo-e2e@teste.com',
 }
 
 let mesoVence = ''
@@ -31,6 +34,7 @@ test.beforeAll(async () => {
       progressao: { principais: progressao, auxiliares: progressao },
     })
     if (caso === 'vence') mesoVence = mesoId
+    if (caso.startsWith('guia')) await atualizarCampos(`usuarios/${alunoId}`, { estimativaRm: false }) // sem a pergunta da carga por reps
     // Treino 2 iniciado há 10 min (retomar) ou há 5 h (esquecido: não vira "Retomar").
     const ha = caso === 'retomar' ? 10 : caso === 'esquecido' ? 300 : 0
     if (ha) await criarRegistro(mesoId, alunoId, 1, 2, { inicioEm: new Date(Date.now() - ha * 60_000) })
@@ -74,7 +78,7 @@ for (const largura of [360, 820]) {
     await retomar.click()
     await expect(page.getByRole('heading', { name: 'Treino 2' })).toBeVisible()
     // De volta ao Início pelo app e depois recarregado: a volta vem do registro, não só da memória.
-    await page.getByRole('button', { name: 'Voltar' }).click()
+    await page.getByRole('button', { name: 'Voltar', exact: true }).click()
     await expect(page.getByRole('heading', { name: /Olá, Ana/ })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Retomar treino' })).toBeVisible()
     await page.reload()
@@ -99,10 +103,73 @@ test('iniciado nesta abertura do app: retoma até 3 h, depois volta o treino do 
   await page.getByRole('button', { name: 'Ver treino de hoje' }).click()
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
   await expect(page.getByRole('button', { name: 'Iniciar treino' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Voltar' }).click()
+  await page.getByRole('button', { name: 'Voltar', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Retomar treino' })).toBeVisible()
   // Sem recarregar: a memória do aparelho ainda tem o treino, mas o início já passou do teto.
   await atualizarCampos(`registros/${mesoVence}_s01_t1`, { inicioEm: new Date(Date.now() - 5 * 3600_000) })
   await expect(page.getByRole('button', { name: 'Retomar treino' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Ver treino de hoje' })).toBeVisible()
 })
+
+test('início offline (hora pendente): sem "Retomar", o cartão do dia abre o treino; sincronizado, "Retomar" aparece', async ({ page, context }) => {
+  await entrar(page, ALUNOS.offline)
+  const verHoje = page.getByRole('button', { name: 'Ver treino de hoje' })
+  const retomar = page.getByRole('button', { name: 'Retomar treino' })
+  await verHoje.click()
+  await expect(page.getByRole('button', { name: 'Iniciar treino' })).toBeVisible()
+  await context.setOffline(true)
+  await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await expect(page.getByRole('button', { name: 'Concluir treino' })).toBeVisible()
+  await page.getByRole('button', { name: 'Voltar', exact: true }).click()
+  await expect(verHoje).toBeVisible()
+  await expect(retomar).toHaveCount(0)
+  await verHoje.click()
+  await expect(page.getByRole('heading', { name: 'Treino 1' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Concluir treino' })).toBeVisible() // continua iniciado
+  await page.getByRole('button', { name: 'Voltar', exact: true }).click()
+  await expect(retomar).toHaveCount(0)
+  await context.setOffline(false)
+  await expect(retomar).toBeVisible({ timeout: 30_000 })
+  await expect(verHoje).toHaveCount(0)
+})
+
+// Junto com o guia do treino (#579). O guia não abre com navigator.webdriver: aqui o app vê um navegador comum, com os tours já vistos.
+for (const largura of [360, 820]) {
+  test(`guia do treino e "Retomar": pula, registra, volta e o guia não reaparece (${largura} px)`, async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'webdriver', { get: () => false })
+      for (const k of ['forca-tutorial-v2-visto', 'forca-novidades-2026-12b', 'forca-onboarding-beta-2026-12-b']) localStorage.setItem(k, '1')
+    })
+    await page.setViewportSize({ width: largura, height: largura === 360 ? 740 : 1100 })
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Já tenho conta' }).click()
+    await page.getByLabel('E-mail').fill(largura === 360 ? ALUNOS.guia360 : ALUNOS.guia820)
+    await page.getByLabel('Senha').fill(SENHA)
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+    const retomar = page.getByRole('button', { name: 'Retomar treino' })
+    const verHoje = page.getByRole('button', { name: 'Ver treino de hoje' })
+    await verHoje.click()
+    const iniciar = page.getByRole('button', { name: 'Iniciar treino' })
+    const guia = page.locator('[data-guia-treino]')
+    await expect(iniciar).toBeVisible()
+    await expect(guia).toHaveCount(0)
+    await iniciar.click()
+    await page.waitForTimeout(1200) // o check-in abre animando e empurra os exercícios
+    await page.getByRole('button', { name: 'Ver como funciona (1 min)' }).click()
+    await page.getByRole('region', { name: 'Guia do treino' }).getByRole('button', { name: 'Pular' }).click()
+    await expect(page.getByText('Para ver depois: Conta → Guia do treino.')).toBeVisible()
+    const exercicio = page.locator('.rounded-xl.border').filter({ hasText: 'Agachamento Livre Barra' })
+    const kg = exercicio.locator('input[inputmode="decimal"]').first()
+    await kg.fill('40')
+    await kg.blur()
+    const ok = exercicio.getByRole('button', { name: /^S1 de \d+ feita/ })
+    await ok.click()
+    await expect(ok).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: 'Voltar', exact: true }).click()
+    await expect(retomar).toBeVisible()
+    await retomar.click()
+    await expect(page.getByRole('heading', { name: 'Treino 1' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Concluir treino' })).toBeVisible()
+    await expect(guia).toHaveCount(0)
+  })
+}

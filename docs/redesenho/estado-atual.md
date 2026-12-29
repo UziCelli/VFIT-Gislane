@@ -10,7 +10,7 @@ Arquivos sem caminho ficam em `src/features/aluno/`.
 | Tela / estado | Onde está | Redesenho 2027 |
 |---|---|---|
 | Barra de abas: Início, Treino, Físio, Evolução, Conta | `AlunoApp.tsx` | **Manter** as 5 (4 abas é decisão em aberto) |
-| Treino em andamento (saiu da tela ou recarregou) | `InicioAluno.tsx` (`Retomar`), `treinoEmCurso.ts` | **Mudou:** vira o único próximo passo do Início |
+| Treino em andamento (saiu da tela ou recarregou) | `InicioAluno.tsx` (`Retomar`), `treinoEmCurso.ts` | **Mudou:** vira o único próximo passo do Início, se o início já tem hora do servidor e é de menos de 3 h. Hora pendente (offline) ou no futuro: fluxo normal (cartão do dia / aba Treino) |
 | Treino minimizado (bolha com descanso) | `features/treino/BolhaTreino.tsx`, `lib/emAndamento.ts` | Manter |
 | Treino do dia / próximo / descanso / semana concluída | `InicioAluno.tsx` (`Treinos`) | Manter o cartão |
 | Meso não iniciado, encerrado, sem treino | `InicioAluno.tsx` (`Estado`), `Hoje.tsx` | **Mudou** no Início: título + explicação |

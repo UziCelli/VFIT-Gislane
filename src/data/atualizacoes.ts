@@ -7,13 +7,14 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
-    id: 'guia-do-treino', // parte de #171: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    id: 'sinais-sem-carga', // #533 (A3): VFIT e Gislane.
     data: '2027-01-04',
     notas: [
       {
-        publico: ['aluno'],
-        titulo: 'Guia do treino',
-        texto: 'Depois de iniciar o treino, antes da 1ª série, veja em 1 minuto como usar a tela. É opcional. Reveja em Conta → Guia do treino.',
+        publico: ['coach'],
+        titulo: 'Aviso de exercício não comparado',
+        texto: 'O aviso agora diz "sem carga comparável", em vez de afirmar que o exercício trocou de aparelho.',
+        onde: 'Evolução do aluno → Para o próximo treino.',
       },
     ],
   },
@@ -75,6 +76,17 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
         titulo: 'Aluno novo recebe só o link',
         texto: 'Não envie mais o arquivo do app. Mande o link ou mostre o QR Code de cadastro.',
         onde: 'Início → QR Code de cadastro.',
+      },
+    ],
+  },
+  {
+    id: 'guia-do-treino', // parte de #171: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['aluno'],
+        titulo: 'Guia do treino',
+        texto: 'Depois de iniciar o treino, antes da 1ª série, veja em 1 minuto como usar a tela. É opcional. Reveja em Conta → Guia do treino.',
       },
     ],
   },

@@ -6,7 +6,7 @@ import { arredondarNoAparelho, problemasAparelho, proximoValor, type Aparelho } 
 import { calculavel, cargaDaReferencia, entradaInvalida, parametrosIndefinidos, referencias, type EntradaReferencia, type Evidencia } from './referencia'
 import { REPS_MAX_ALVO } from './rm'
 
-export const VERSAO_MOTOR = 'hipertrofia-1'
+export const VERSAO_MOTOR = 'hipertrofia-2'
 
 export interface EntradaHipertrofia extends EntradaReferencia {
   // undefined = não informado (abstém); true/'ruim' = a guarda vence.
@@ -98,6 +98,16 @@ export function motivoDaAlternativa(e: EntradaHipertrofia, rm: number, reps: num
   return teto == null || kg > teto + 1e-9 ? 'SEM_EVIDENCIA' : null
 }
 
+// PROVISÓRIO (motor.md): o RIR é o indicador de esforço comparável. Contam as séries de evidência da referência usada,
+// da consolidada e da sessão mais recente. Sem RIR em alguma, ou sessões com valores de RIR diferentes, não há sugestão
+// nova (a prescrição atual continua). Nada converte RIR em reps.
+function esforcoNaoSustenta(evidencias: Evidencia[]): 'FALTA:rir' | 'ESFORCO_NAO_COMPARAVEL' | null {
+  if (evidencias.some((x) => x.rir == null)) return 'FALTA:rir'
+  const porSessao = new Map<string, Set<number>>()
+  for (const x of evidencias) porSessao.set(x.sessao, (porSessao.get(x.sessao) ?? new Set()).add(x.rir!))
+  return new Set([...porSessao.values()].map((v) => [...v].sort().join())).size > 1 ? 'ESFORCO_NAO_COMPARAVEL' : null
+}
+
 export function proporHipertrofia(e: EntradaHipertrofia): Proposta {
   if (!e || typeof e !== 'object') return { tipo: 'abstencao', faltas: ['ENTRADA_INVALIDA'] }
   if (e.dor) return { tipo: 'guarda', codigo: 'DOR' }
@@ -121,6 +131,8 @@ export function proporHipertrofia(e: EntradaHipertrofia): Proposta {
     politica: e.politica!.versao,
     motor: VERSAO_MOTOR,
   }
+  const semEsforco = esforcoNaoSustenta([usada, refs.consolidada, refs.ultima].flatMap((r) => r?.evidencias ?? []))
+  if (semEsforco) return { tipo: 'abstencao', faltas: [semEsforco] }
   // Queda isolada: manter, sem aumento. Reduzir por queda persistente depende de parâmetros ainda não definidos.
   if (refs.queda) return { ...rastro, tipo: 'manter', motivo: 'QUEDA_NA_ULTIMA_SESSAO' }
   // A consolidada continua visível, mas sem confirmação recente não sustenta proposta.

@@ -103,7 +103,9 @@ describe('gravação REST com regras reais', () => {
     const entrada = { objetivo: 'Teste', acao: 'editar' as const, alunoId: 'aluno', mesoId: 'historico', alteracoes: [{ tipo: 'remover' as const, slotId: 'face' }] }
     const p = await prepararPrescricao(fs, entrada, agora)
     expect(prescreverSessao(docParaMeso(p.dados as MesoDoc), 1, 1)).toEqual(prescreverSessao(m, 1, 1))
-    expect(prescreverSessao(docParaMeso(p.dados as MesoDoc), 2, 1)?.exercicios.map((x) => x.slot.slotId)).toEqual(['sup'])
+    // A semana 2 já passou (vazia): fica como estava; a remoção vale da semana 3 em diante (#527 A1).
+    expect(prescreverSessao(docParaMeso(p.dados as MesoDoc), 2, 1)?.exercicios.map((x) => x.slot.slotId)).toEqual(['face', 'sup'])
+    expect(prescreverSessao(docParaMeso(p.dados as MesoDoc), 3, 1)?.exercicios.map((x) => x.slot.slotId)).toEqual(['sup'])
     await env.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(doc(ctx.firestore() as unknown as SDK, 'registros', 'historico_s02_t1'), { alunoId: 'aluno', mesoId: 'historico', semana: 2, treino: 1, cargas: {} })
     })

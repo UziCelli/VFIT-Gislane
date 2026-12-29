@@ -7,24 +7,39 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
-    id: 'inicio-proximo-passo', // #171 (redesenho, casca do aluno): VFIT e Gislane.
+    id: 'sinais-sem-carga', // #533 (A3): VFIT e Gislane.
     data: '2027-01-04',
     notas: [
       {
-        publico: ['aluno'],
-        titulo: 'Início mais direto',
-        texto: 'Treino começado há pouco e não concluído aparece primeiro, com "Retomar treino". Se começou sem internet, abra pelo cartão do dia ou pela aba Treino até sincronizar. Orientações do Físio e avisos do coach subiram na tela.',
+        publico: ['coach'],
+        titulo: 'Aviso de exercício não comparado',
+        texto: 'O aviso agora diz "sem carga comparável", em vez de afirmar que o exercício trocou de aparelho.',
+        onde: 'Evolução do aluno → Para o próximo treino.',
       },
     ],
   },
   {
-    id: 'guia-do-treino', // parte de #171: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    id: 'conector-passado', // #527/#533 (A1): edição pelo assistente (só VFIT grava pelo conector). Depende de publicar o Worker.
+    data: '2027-01-04',
+    marcas: ['vfit'],
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Ajuste do assistente preserva o que já passou',
+        texto: 'Editar um treino pelo assistente não muda mais semanas encerradas nem treinos iniciados (nem as datas deles), mesmo sem registro; a prévia avisa. Alguns pedidos são recusados: nesse caso, monte o próximo ciclo. Se a semana virar antes de salvar, peça de novo.',
+        onde: 'Treinos do assistente → abrir a proposta.',
+      },
+    ],
+  },
+  {
+    id: 'rm-sem-niveis', // #528/#529: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2027-01-04',
     notas: [
       {
-        publico: ['aluno'],
-        titulo: 'Guia do treino',
-        texto: 'Depois de iniciar o treino, antes da 1ª série, veja em 1 minuto como usar a tela. É opcional. Reveja em Conta → Guia do treino.',
+        publico: ['coach'],
+        titulo: '1RM só com carga em kg',
+        texto: 'Máquina marcada em níveis não gera mais 1RM estimado: o número do pino não é kg. O que o aluno anotou não muda.',
+        onde: 'Evolução do aluno → exercício.',
       },
     ],
   },
@@ -61,6 +76,28 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
         titulo: 'Aluno novo recebe só o link',
         texto: 'Não envie mais o arquivo do app. Mande o link ou mostre o QR Code de cadastro.',
         onde: 'Início → QR Code de cadastro.',
+      },
+    ],
+  },
+  {
+    id: 'guia-do-treino', // parte de #171: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['aluno'],
+        titulo: 'Guia do treino',
+        texto: 'Depois de iniciar o treino, antes da 1ª série, veja em 1 minuto como usar a tela. É opcional. Reveja em Conta → Guia do treino.',
+      },
+    ],
+  },
+  {
+    id: 'inicio-proximo-passo', // #171 (redesenho, casca do aluno): VFIT e Gislane.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['aluno'],
+        titulo: 'Início mais direto',
+        texto: 'Treino começado há pouco e não concluído aparece primeiro, com "Retomar treino". Se começou sem internet, abra pelo cartão do dia ou pela aba Treino até sincronizar. Orientações do Físio e avisos do coach subiram na tela.',
       },
     ],
   },

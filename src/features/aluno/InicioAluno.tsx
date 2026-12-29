@@ -34,7 +34,11 @@ import { FaixaFeedback } from '../feedback/ConviteFeedback'
 import { useAnamnese } from '../anamnese/useAnamnese'
 import BotaoSair from '../auth/BotaoSair'
 import { useOrientacoes } from '../fisio/useOrientacoes'
-import FitaFesta from '../festivo/Festivo'
+import FitaFesta, { LogoFestivo } from '../festivo/Festivo'
+import Logo from '@marca/Logo'
+import { INICIO_2027 } from '../../lib/inicio2027'
+import { avisoPagamento, ordenarFila } from '../../lib/paraVoce'
+import ParaVoce, { AvisoPagamento } from './ParaVoce'
 import { treinoEmCurso } from './treinoEmCurso'
 
 // Sem treino para abrir: diz o que acontece, com o mesmo peso de um próximo passo.
@@ -90,6 +94,8 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
   const [previa, setPrevia] = useState(false) // prévia de 2027, aberta pelo cartão (a automática fica no AlunoApp)
   const anamnese = useAnamnese(uid)
   if (carregando || carregandoReg) return <Centro>Carregando…</Centro>
+  const aoPagar = perfil?.status === 'ativo' && perfil.pagoAte ? () => setPix(true) : undefined
+  const pagamento = avisoPagamento(perfil, hoje)
 
   // Próximo passo: retomar o treino em andamento vem antes do treino do dia. Só pelo registro:
   // a memória da bolha não sabe do teto de 3 h nem do treino concluído em outro aparelho.
@@ -104,10 +110,12 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
           <p className="text-xs text-slate-400">{data[0].toUpperCase() + data.slice(1)}</p>
           <h1 className="truncate text-[28px] leading-tight">Olá, {nome.split(' ')[0]}</h1>
         </div>
-        <BotaoSair />
-        <a href="#/conta" aria-label="Minha conta" className="toque rounded-full">
-          <Avatar img={foto?.img} nome={nome} selo={perfil?.selo} coroa={coroaAtiva(perfil)} tamanho={44} />
-        </a>
+        {INICIO_2027 ? <LogoFestivo className="shrink-0"><Logo className="h-6 text-white" /></LogoFestivo> : <>
+          <BotaoSair />
+          <a href="#/conta" aria-label="Minha conta" className="toque rounded-full">
+            <Avatar img={foto?.img} nome={nome} selo={perfil?.selo} coroa={coroaAtiva(perfil)} tamanho={44} />
+          </a>
+        </>}
       </div>
       {anamnese.motivo && <AnamnesePendente primeira={anamnese.motivo === 'primeira'} />}
       {retomar && <Retomar rota={retomar} />}
@@ -119,23 +127,33 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
       </>}
       {(erro || erroReg || atual?.estado.estado !== 'durante') && <FitaFesta />}
       {fisio.dados.length > 0 && <a href="#/fisio" className="flex min-h-11 items-center rounded-2xl border border-marca-500/50 bg-marca-950/60 p-4 font-semibold">Físio · {fisio.dados.length} {fisio.dados.length === 1 ? 'orientação do seu coach' : 'orientações do seu coach'}</a>}
-      <RelatorioPronto relatorios={relatorios.dados} mesos={mesos} />
-      <AvaliacaoPronta a={avaliacoes.dados[0]} />
-      <CardioHoje uid={uid} hoje={hoje} />
-      <FaixaFeedback />
-      <Quadros pagoAte={perfil?.pagoAte?.toMillis()} ultima={avaliacoes.dados[0]} aoPagar={perfil?.status === 'ativo' && perfil.pagoAte ? () => setPix(true) : undefined} />
+      {INICIO_2027 ? <ParaVoce itens={ordenarFila([
+        pagamento && { id: 'pagamento' as const, conteudo: <AvisoPagamento perfil={perfil!} hoje={hoje} situacao={pagamento} aoPagar={aoPagar} /> },
+        relatorios.dados.length > 0 && { id: 'relatorio' as const, conteudo: <RelatorioPronto relatorios={relatorios.dados} mesos={mesos} /> },
+        avaliacaoRecente(avaliacoes.dados[0]) && { id: 'avaliacao' as const, conteudo: <AvaliacaoPronta a={avaliacoes.dados[0]} /> },
+        { id: 'cardio' as const, conteudo: <CardioHoje uid={uid} hoje={hoje} /> },
+        { id: 'feedback' as const, conteudo: <FaixaFeedback /> },
+      ])} /> : <>
+        <RelatorioPronto relatorios={relatorios.dados} mesos={mesos} />
+        <AvaliacaoPronta a={avaliacoes.dados[0]} />
+        <CardioHoje uid={uid} hoje={hoje} />
+        <FaixaFeedback />
+        <Quadros pagoAte={perfil?.pagoAte?.toMillis()} ultima={avaliacoes.dados[0]} aoPagar={aoPagar} />
+      </>}
       {plano && <CartaoDoPlano uid={uid} plano={plano} base={lerPacote(perfil)} />}
       <CartaoAvaliacao uid={uid} plano={plano} base={lerPacote(perfil)} />
       <CartaoAulas uid={uid} plano={plano ?? null} base={lerPacote(perfil)} />
-      <a href="#/ranking" className="toque block">
-        <Quadro className="flex items-center gap-3">
-          <IconeQuadrado><IcTrofeu className="size-5" /></IconeQuadrado>
-          <span className="flex-1 text-base font-semibold">Ranking dos alunos</span>
-          <IcSeta className="size-5 text-slate-500" />
-        </Quadro>
-      </a>
-      <CartaoCorrida abrir={() => setCorrida(true)} />
-      <CartaoPrevia abrir={() => setPrevia(true)} />
+      {!INICIO_2027 && <>
+        <a href="#/ranking" className="toque block">
+          <Quadro className="flex items-center gap-3">
+            <IconeQuadrado><IcTrofeu className="size-5" /></IconeQuadrado>
+            <span className="flex-1 text-base font-semibold">Ranking dos alunos</span>
+            <IcSeta className="size-5 text-slate-500" />
+          </Quadro>
+        </a>
+        <CartaoCorrida abrir={() => setCorrida(true)} />
+        <CartaoPrevia abrir={() => setPrevia(true)} />
+      </>}
       <AnimatePresence>{corrida && <CorridaEmBreve fechar={() => setCorrida(false)} />}</AnimatePresence>
       <AnimatePresence>{previa && <PreviaAno uid={uid} fechar={() => setPrevia(false)} />}</AnimatePresence>
       <AnimatePresence>{pix && perfil && <PixPopup uid={uid} perfil={perfil} hoje={hoje} copiar={copiarPix} fechar={() => { setPix(false); setCopiarPix(false) }} />}</AnimatePresence>
@@ -305,9 +323,11 @@ function AnamnesePendente({ primeira }: { primeira: boolean }) {
   )
 }
 
+const avaliacaoRecente = (a?: { liberadoEmMs?: number }) => !!a?.liberadoEmMs && Date.now() - a.liberadoEmMs <= 7 * 86400000
+
 // Avaliação física liberada mais recente (a lista já vem da mais nova para a mais antiga).
 function AvaliacaoPronta({ a }: { a?: { id: string; liberadoEmMs?: number } }) {
-  if (!a?.liberadoEmMs || Date.now() - a.liberadoEmMs > 7 * 86400000) return null
+  if (!a || !avaliacaoRecente(a)) return null
   return (
     <a href={`#/avaliacao/${a.id}`} className="toque block">
       <Quadro className="flex items-center gap-3">

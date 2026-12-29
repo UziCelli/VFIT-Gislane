@@ -131,6 +131,10 @@ test('início offline (hora pendente): sem "Retomar", o cartão do dia abre o tr
   await context.setOffline(false)
   await expect(retomar).toBeVisible({ timeout: 30_000 })
   await expect(verHoje).toHaveCount(0)
+  // Caiu a internet de novo: a leitura deixa de estar confirmada e o destaque sai.
+  await context.setOffline(true)
+  await expect(verHoje).toBeVisible({ timeout: 30_000 })
+  await expect(retomar).toHaveCount(0)
 })
 
 // Junto com o guia do treino (#579). O guia não abre com navigator.webdriver: aqui o app vê um navegador comum, com os tours já vistos.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { TETO_TREINO_MS } from '../../lib/resumo'
-import { treinoEmCurso } from './treinoEmCurso'
+import { confirmada } from '../../lib/hooks'
+import { rotaRetomar, treinoEmCurso } from './treinoEmCurso'
 
 const AGORA = Date.parse('2027-01-04T12:00:00-03:00')
 const ts = (haMs: number) => ({ toMillis: () => AGORA - haMs })
@@ -42,5 +43,32 @@ describe('treinoEmCurso', () => {
   it('cancelado (sem inicioEm) é ignorado', () => {
     expect(treinoEmCurso([reg(1, { realizado: false }), reg(2, { inicioEm: ts(1000) })], AGORA)?.treino).toBe(2)
     expect(treinoEmCurso([reg(1, { realizado: false })], AGORA)).toBeNull()
+  })
+})
+
+describe('rotaRetomar: só com as duas leituras confirmadas e da consulta atual', () => {
+  const consulta = { uid: 'ana', meso: 'm1' }
+  const lida = { dados: [], carregando: false, erro: null, pendente: false, cache: false, de: consulta as unknown }
+  const aberto = [reg(2, { inicioEm: ts(60_000) })]
+  const rota = (meso: typeof lida, registros: typeof lida, alvo: unknown = consulta, docs = aberto, id = 'm1') =>
+    rotaRetomar(id, confirmada(meso, alvo) && confirmada(registros, alvo), docs, AGORA)
+
+  it('confirmadas: monta a rota; o clique só vê rota já confirmada', () => {
+    expect(rota(lida, lida)).toBe('/treino/m1/1/2')
+  })
+  it('ciclo ou usuário trocado: os dados antigos não montam rota, nem no primeiro render', () => {
+    expect(rota(lida, lida, { uid: 'ana', meso: 'm2' }, aberto, 'm2')).toBeNull()
+    expect(rota(lida, lida, { uid: 'bia', meso: 'm1' })).toBeNull()
+    expect(rota(lida, { ...lida, de: undefined })).toBeNull()
+  })
+  it('cache antigo não destaca; o servidor diz que já concluiu', () => {
+    expect(rota(lida, { ...lida, cache: true })).toBeNull()
+    expect(rota(lida, lida, consulta, [reg(2, { inicioEm: ts(60_000), realizado: true })])).toBeNull()
+  })
+  it('qualquer uma das leituras pendente, do cache, carregando ou com erro: sem rota', () => {
+    for (const x of [{ pendente: true }, { cache: true }, { carregando: true }, { erro: new Error() as never }]) {
+      expect(rota({ ...lida, ...x }, lida)).toBeNull()
+      expect(rota(lida, { ...lida, ...x })).toBeNull()
+    }
   })
 })

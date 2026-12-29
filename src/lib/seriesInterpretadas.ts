@@ -24,8 +24,9 @@ export interface Fora { motivo: string; mesoId?: string; semana?: number; treino
 // Instante em semanas de uma linha de tempo única (dias de São Paulo / 7). O `corte` de `referencias` usa a mesma.
 export const instanteDe = (ms: number) => diaSP(ms) / 7
 const instanteDaData = (data: string) => instanteDe(Date.parse(`${String(data).slice(0, 10)}T00:00-03:00`))
+export const msDoMomento = (m: unknown): number => typeof (m as Momento)?.toMillis === 'function' ? (m as { toMillis(): number }).toMillis() : NaN
 const instanteDoMomento = (m: unknown) => {
-  const ms = typeof (m as Momento)?.toMillis === 'function' ? (m as { toMillis(): number }).toMillis() : NaN
+  const ms = msDoMomento(m)
   return Number.isFinite(ms) ? instanteDe(ms) : null
 }
 
@@ -137,8 +138,8 @@ function doRegistro(meso: Meso, mesoId: string, r: RegistroExecutado, registros:
     : copia?.referenciaHistorica ? 'CONTEXTO_DEDUZIDO'
       : meso.historicoIncerto?.includes(chave) ? 'HISTORICO_INCERTO'
         : !temCopia ? 'SEM_COPIA_DA_PRESCRICAO' : null
-  // Volta: nada da semana anterior tinha sido concluído até o dia deste treino.
-  const volta = semanaDeVolta(meso, registros.filter((x) => (instanteDoMomento(x.realizadoEm) ?? -Infinity) <= (feito ?? Infinity)), DEPOIS_DE_TUDO, semana)
+  // Volta: nada da semana anterior tinha sido concluído até o instante deste treino (sem data, conta).
+  const volta = semanaDeVolta(meso, registros.filter((x) => !(msDoMomento(x.realizadoEm) > msDoMomento(r.realizadoEm))), DEPOIS_DE_TUDO, semana)
   // Redução planejada pelo coach e a volta gradual dela, em qualquer exercício do meso: de propósito, nunca é queda.
   const reducao = (meso.receita?.ops ?? []).some((o) => o.tipo === 'red' && semana >= Math.max(2, o.de) && semana <= o.ate + (o.retorno ?? 2))
   const metodos = metodosDaSessao(meso, semana, treino).filter((m) => m.ativo)

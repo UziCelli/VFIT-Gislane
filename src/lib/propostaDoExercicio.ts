@@ -10,7 +10,7 @@ import { diaSP } from './acesso'
 import { diasDaSemana, semanaDeVolta } from './agenda'
 import { doisLados } from './lados'
 import { chaveMaquina } from './maquinas'
-import { instanteDe, seriesInterpretadas, type EntradaAdaptador, type Fora, type SerieAdaptada } from './seriesInterpretadas'
+import { instanteDe, msDoMomento, seriesInterpretadas, type EntradaAdaptador, type Fora, type SerieAdaptada } from './seriesInterpretadas'
 import { semanaAtual } from './treino'
 
 export interface Alvo { mesoId: string; semana: number; treino: number; slotId: string }
@@ -116,10 +116,12 @@ export function propostaDoExercicio(entrada: EntradaProposta): PropostaDoExercic
     const reducao = (meso.receita?.ops ?? []).some((o) => o.tipo === 'red' && semana >= Math.max(2, o.de) && semana <= o.ate + (o.retorno ?? 2))
     const descoberto = soConsolidada && !historicoCobreJanela(entrada.ciclos ?? [], mesos.map((m) => m.id), mesoId, agora)
     const incompleto = soConsolidada && lido.fora.some((x) => !FORA_TOLERADO.has(x.motivo))
+    // Registro com hora depois de agora ainda não aconteceu: não desfaz a volta.
+    const ateAgora = registros.filter((r) => !(msDoMomento(r?.realizadoEm) > agora.getTime()))
     const protecao = emSegundos ? 'ALVO_ISOMETRICO'
       : e.polimento != null ? 'POLIMENTO'
       : reducao ? 'REDUCAO_PLANEJADA'
-        : semanaDeVolta(meso, registros, agora, semana) ? 'SEMANA_DE_VOLTA'
+        : semanaDeVolta(meso, ateAgora, agora, semana) ? 'SEMANA_DE_VOLTA'
           : esforcos.length > 1 ? 'ESFORCO_MISTO_NA_SESSAO'
             : descoberto ? 'HISTORICO_NAO_COBRE_JANELA'
               : incompleto ? 'HISTORICO_INCOMPLETO' : null

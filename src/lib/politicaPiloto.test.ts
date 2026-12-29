@@ -143,6 +143,15 @@ describe('incerteza com duas sessões boas: abstém', () => {
     })
     expect(faltas(r)).toEqual(['HISTORICO_NAO_COBRE_JANELA'])
   })
+  // Alvo na semana atual (6): a semana 5 só existe no registro extra.
+  const naAtual = (atras: number) => pedir({ alvo: { mesoId: 'm1', semana: 6, treino: 1, slotId: 'ex' }, registros: [...HISTORICO, reg(5, atras)] })
+  it('registro com hora futura na semana anterior não desfaz a semana de volta', () => {
+    expect(faltas(naAtual(-1))).toEqual(['SEMANA_DE_VOLTA'])
+    expect(faltas(naAtual(-1 / 24))).toEqual(['SEMANA_DE_VOLTA']) // ainda hoje, daqui a 1 h
+  })
+  it('o mesmo registro feito mais cedo hoje desfaz a volta: propõe', () => {
+    expect(naAtual(1 / 24).proposta.tipo).toBe('proposta')
+  })
   it('treino marcado para mais tarde hoje não é evidência e aparece como APOS_CORTE', () => {
     const r = pedir({ registros: [reg(1, 7), reg(2, -0.1)] })
     expect(faltas(r)).toEqual(['SESSOES_INSUFICIENTES'])

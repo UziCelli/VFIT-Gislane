@@ -6,7 +6,7 @@ import { rankingAlunos, type LinhaRanking, type RegistroEvolucao } from '../../l
 import { db } from '../../lib/firebase'
 import { docRanking, mudancasRanking, type DocRanking } from '../../lib/rankingPublico'
 import { registrarErro } from '../../lib/log'
-import { janelaSemanas, ordenarPor, rankingXp, type ExtrasXp, type LinhaXp } from '../../lib/xp'
+import { janelaSemanas, ordenarPor, rankingXp, semPosicaoVolume, textoVolumeRanking, valorVolume, type ExtrasXp, type LinhaXp } from '../../lib/xp'
 import { TEXTO_SEM_INTERNET, useLista, useSemInternet } from '../../lib/hooks'
 import { Cartao, Pagina, grupoSeletor, PilulaSeletora, segmento } from '../../ui'
 import { BotaoVoltar } from '../../voltar'
@@ -35,7 +35,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
 // Valor de cada quadro novo: número para ordenar e texto com unidade.
 const QUADROS: Record<'xp' | 'volume' | 'frequencia' | 'sequencia' | 'recordes', { valor: (l: LinhaXp) => number; texto: (l: LinhaXp) => string }> = {
   xp: { valor: (l) => l.xp, texto: (l) => `${l.xp.toLocaleString('pt-BR')} XP` },
-  volume: { valor: (l) => l.volumeKg, texto: (l) => (l.volumeDesconhecido ? '— sem kg medido' : kgTexto(l.volumeKg)) },
+  volume: { valor: valorVolume, texto: (l) => textoVolumeRanking(l, kgTexto) },
   frequencia: { valor: (l) => l.treinos, texto: (l) => plural(l.treinos, 'treino', 'treinos') },
   sequencia: { valor: (l) => l.semanasSeguidas, texto: (l) => plural(l.semanasSeguidas, 'semana', 'semanas') },
   recordes: { valor: (l) => l.recordes, texto: (l) => plural(l.recordes, 'recorde', 'recordes') },
@@ -260,7 +260,7 @@ export default function RankingAlunos() {
           <ol className="divide-y divide-slate-800">
             {listaXp.map((l, i) => (
               <li key={l.id} className="flex min-w-0 gap-3 py-3">
-                <Posicao i={i} medalha />
+                <Posicao i={i} medalha sem={aba === 'volume' && semPosicaoVolume(l)} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
                     <a href={`#/aluno/${l.id}/evolucao`} className="truncate font-semibold hover:underline">
@@ -319,7 +319,8 @@ export default function RankingAlunos() {
 }
 
 // Posição: medalha nos 3 primeiros com o número ao lado em texto (cor sozinha não informa).
-function Posicao({ i, medalha }: { i: number; medalha: boolean }) {
+function Posicao({ i, medalha, sem }: { i: number; medalha: boolean; sem?: boolean }) {
+  if (sem) return <span className="w-8 shrink-0 text-center text-lg text-slate-500">—</span>
   return (
     <span className="w-8 shrink-0 text-center text-lg">
       {medalha && i < 3 ? (

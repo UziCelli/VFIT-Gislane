@@ -7,6 +7,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'sinais-sem-carga', // #533 (A3): VFIT e Gislane.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Aviso de exercício não comparado',
+        texto: 'O aviso agora diz "sem carga comparável", em vez de afirmar que o exercício trocou de aparelho.',
+        onde: 'Evolução do aluno → Para o próximo treino.',
+      },
+    ],
+  },
+  {
     id: 'conector-passado', // #527/#533 (A1): edição pelo assistente (só VFIT grava pelo conector). Depende de publicar o Worker.
     data: '2027-01-04',
     marcas: ['vfit'],

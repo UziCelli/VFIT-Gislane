@@ -9,7 +9,7 @@ vi.mock('../../lib/usePlanos', () => ({ usePlanoDoAluno: () => null }))
 vi.mock('../../lib/push', () => ({ inscreverAvisos: vi.fn() }))
 vi.mock('../aluno/Tutorial', () => ({ tutorialNaoVisto: () => false }))
 
-import GuiaTreino, { Passos } from './GuiaTreino'
+import GuiaTreino, { Guia, Passos } from './GuiaTreino'
 import { CHAVE_GUIA, guardarPasso, lerPasso, passosDoGuia } from './percursoTreino'
 
 let memoria: Record<string, string>
@@ -65,6 +65,21 @@ describe('guia do treino', () => {
     expect(todos({ aulas: true }).find((x) => x.id === 'depois')!.texto).toContain('Com aula marcada, ela aparece no Início')
     expect(todos({ avisos: true }).at(-1)!.id).toBe('avisos')
     expect(JSON.stringify(todos())).not.toContain('Iniciar treino') // o guia só abre com o treino iniciado
+  })
+
+  it('avisos: só pede no toque; quem já recusou não vê o passo de novo', () => {
+    const requestPermission = vi.fn()
+    const guiaCom = (permission: NotificationPermission) => {
+      vi.stubGlobal('window', { Notification: { permission } })
+      vi.stubGlobal('Notification', { permission, requestPermission })
+      return renderToStaticMarkup(<Guia uid="a" fechar={() => {}} />)
+    }
+    guardarPasso(4)
+    expect(guiaCom('default')).toContain('Ativar avisos')
+    expect(requestPermission).not.toHaveBeenCalled()
+    const recusou = guiaCom('denied')
+    expect(recusou).toContain('4 de 4')
+    expect(recusou).not.toContain('Ativar avisos')
   })
 
   it('não abre na mesma abertura de outra janela (tour, novidades, beta, prévia)', () => {

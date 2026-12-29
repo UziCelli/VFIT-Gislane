@@ -517,3 +517,39 @@ describe('sinal de desempenho: a parte em kg da sessão mais recente vale, nunca
     expect([s.subiram, s.cairam, s.mantiveram, s.outroAparelho]).toEqual([[], [], [], [NOME]])
   })
 })
+
+describe('série de máquina desconhecida ou sessão sem kg: não vira tendência', () => {
+  const datas = (rs: RegistroEvolucao[]) => rs.map((r, i) => ({ ...r, realizadoEm: { toMillis: () => Date.parse(`2026-12-0${i + 1}T15:00:00Z`) } as never }))
+  const sinal = (...r: RegistroEvolucao[]) => sinalDesempenho(mesos(), datas(r), Math.floor(Date.parse('2026-12-10T15:00:00Z') / 86_400_000))
+  const seg = (...r: RegistroEvolucao[]) => Object.values(cargaPorSegmento(hist(...datas(r)), '2026-11-30', '2026-12-31'))
+  const em = (m: MaquinaTreino, kg: number, semana: number) => reg(semana, m, Array(N).fill(kg), Array(N).fill(m))
+  // Séries em A e a última ilegível (e mais pesada).
+  const comUmaDesconhecida = (kg: number, semana: number) => {
+    const fim = <T,>(a: T, b: T) => Array.from({ length: N }, (_, i) => (i === N - 1 ? b : a))
+    return reg(semana, A, fim(kg, 90), fim<MaquinaTreino | string>(A, '{x'))
+  }
+  const todaDesconhecida = reg(3, A, Array(N).fill(30), Array(N).fill('{x'))
+
+  it.each([
+    ['toda não confirmada', todaDesconhecida],
+    ['toda em nível', em(NIVEL, 8, 3)],
+  ])('segmentos, sessão mais recente %s: não mostra a tendência antiga', (_, ultima) => {
+    expect(seg(em(A, 40, 1), em(A, 50, 2), ultima)).toEqual([])
+  })
+
+  it.each([
+    ['na sessão mais recente', [em(A, 50, 1), comUmaDesconhecida(30, 2)]],
+    ['na sessão de comparação', [comUmaDesconhecida(50, 1), em(A, 30, 2)]],
+  ])('série desconhecida %s: sinal e segmentos abstêm', (_, r) => {
+    const s = sinal(...r)
+    expect([s.subiram, s.cairam, s.mantiveram, s.outroAparelho]).toEqual([[], [], [], [NOME]])
+    expect(seg(...r)).toEqual([])
+  })
+
+  it('sem o campo: sinal e segmentos como antes', () => {
+    const r = [reg(1, A, Array(N).fill(50)), reg(2, A, Array(N).fill(30))]
+    expect(sinal(...r).cairam).toMatchObject([{ antes: 50, agora: 30 }])
+    expect(seg(...r)[0].melhor).toMatchObject({ de: 50, ate: 30 })
+    expect(oc(...r).some((o) => 'semMaquina' in o)).toBe(false)
+  })
+})

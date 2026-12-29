@@ -141,7 +141,7 @@ export default function SinaisCoach({ sinais, acoes = {} }: { sinais: Sinais; ac
             <p>Nenhum exercício com treino anterior comparável.</p>
           )}
           {d.outroAparelho.length > 0 && (
-            <p className="text-xs text-slate-400">{n(d.outroAparelho.length, 'exercício trocou', 'exercícios trocaram')} de aparelho e não {d.outroAparelho.length === 1 ? 'foi comparado' : 'foram comparados'}.</p>
+            <p className="text-xs text-slate-400">{n(d.outroAparelho.length, 'exercício', 'exercícios')} sem carga comparável: não {d.outroAparelho.length === 1 ? 'foi comparado' : 'foram comparados'}.</p>
           )}
           {comparados > 0 && (
             <details className="group">

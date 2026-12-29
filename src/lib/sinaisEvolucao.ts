@@ -2,7 +2,7 @@
 // Só descreve o que mudou, com período e evidência. Nunca sugere subir ou baixar carga. Funções puras.
 import { diaSP } from './acesso'
 import { somaRecuperacao, type Checkin } from './checkin'
-import { historicoExercicios, nivelPorSerie, partes, segunda, treinosFeitos, type MesoEvolucao, type RegistroEvolucao } from './evolucao'
+import { historicoExercicios, mesmaSessao, nivelPorSerie, partes, segunda, treinosFeitos, type MesoEvolucao, type RegistroEvolucao, type TreinoFeito } from './evolucao'
 import { faixaMedia } from './historicoAluno'
 
 // bom = progresso; neutro = estável; atencao = pede olhar; semDados = falta dado para comparar (nunca vira alerta).
@@ -64,12 +64,14 @@ export function sinalDesempenho(mesos: MesoEvolucao[], registros: RegistroEvoluc
     // A sessão mais recente manda, mesmo sem nada em kg (nível ou máquina não confirmada): nunca volta a uma antiga.
     const ultima = todas.filter((o) => o.porSerie || (o.cargaMax != null && o.cargaMax > 0)).at(-1)
     if (!ultima || ultima.dia == null || ultima.dia < periodo.de || ultima.dia > periodo.ate) continue
-    const daUltima = (o: typeof ultima) => o.mesoId === ultima.mesoId && o.semana === ultima.semana && o.treino === ultima.treino
     const u = comCarga.at(-1)
-    const a = u && daUltima(u) ? comCarga.slice(0, -1).reverse().find((o) => (o.aparelho ?? '') === (u.aparelho ?? '')) : undefined
-    if (!u || !a) {
-      // Havia carga antes, mas em outro aparelho (ou a sessão mais recente não tem kg comparável).
-      if (comCarga.length > (u && daUltima(u) ? 1 : 0)) out.outroAparelho.push(nome)
+    const daUltima = !!u && mesmaSessao(u, ultima)
+    const a = daUltima ? comCarga.slice(0, -1).reverse().find((o) => (o.aparelho ?? '') === (u.aparelho ?? '')) : undefined
+    // Série de máquina não confirmada pode ser a mais pesada: não se compara a sessão que a tem.
+    const incerta = (s: TreinoFeito) => todas.some((o) => o.semMaquina && mesmaSessao(o, s))
+    if (!u || !a || incerta(ultima) || incerta(a)) {
+      // Havia carga antes, mas não dá para comparar (outro aparelho, só nível ou máquina não confirmada).
+      if (comCarga.length > (daUltima ? 1 : 0)) out.outroAparelho.push(nome)
       continue
     }
     const c: Comparacao = { nome, antes: a.cargaMax!, agora: u.cargaMax!, dia: ultima.dia, ...(u.aparelho && { aparelho: u.aparelho }), ...(u.aparelhoNome && { aparelhoNome: u.aparelhoNome }) }

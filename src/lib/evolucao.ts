@@ -27,6 +27,7 @@ export type Ocorrencia = TreinoFeito & { conta: boolean; cargaMax: number | null
   volumeEstimado?: number; semEquivalencia?: number; escalaEstimada?: string
   emNiveis?: true; somaDosLados?: true
   porSerie?: true // #533: há máquina por série neste exercício (ausente em todo dado atual)
+  semMaquina?: true // #533: alguma série com carga sem máquina confirmada (pode ser a mais pesada); só com `porSerie`
   // #533: máquina trocada no meio do treino. Os campos acima (`cargaMax`, aparelho, nível) são os da última série feita;
   // aqui, os dos outros aparelhos. A ocorrência continua uma só (volume do exercício inteiro).
   outros?: ParteAparelho[] }
@@ -202,19 +203,23 @@ function ocorrencias(mesos: MesoEvolucao[], feitos: Feito[]): Record<string, Oco
       const nivel = (emNivel: boolean) => emNivel && { emNiveis: true as const, ...(doisLados(e.slot) && { somaDosLados: true as const }) }
       // #533: máquina por série separa a carga máxima; desconhecida não tem carga a comparar. Sem o campo, vale a sessão.
       const porSerie = temMaquinaPorSerie(doc, e.slot.slotId)
+      const porAp = porSerie ? colunasPorAparelho(l.meso, semana, treino, e.slot, cargas, doc) : []
+      const semMaquina = porAp.some(({ ap }) => ap.aparelho === APARELHO_NAO_CONFIRMADO)
       const grupos: ParteAparelho[] = porSerie
-        ? colunasPorAparelho(l.meso, semana, treino, e.slot, cargas, doc).filter(({ ap }) => ap.unidade !== 'desconhecida').map(({ ap, colunas }) => ({
+        ? porAp.filter(({ ap }) => ap.unidade !== 'desconhecida').map(({ ap, colunas }) => ({
             cargaMax: metricasExercicio(reps, soColunas(cargas, colunas), isometrico(e.slot)).cargaMax,
             ...(ap.aparelho && { aparelho: ap.aparelho, aparelhoNome: ap.aparelhoNome }), ...nivel(ap.unidade === 'nivel'), porSerie: true as const,
           }))
         : []
       const principal = grupos.pop() ?? (porSerie ? { cargaMax: null, aparelho: APARELHO_NAO_CONFIRMADO, aparelhoNome: 'Aparelho não confirmado', porSerie: true as const }
         : { cargaMax, ...aparelhoDoTreino(l.meso, semana, treino, e.slot), ...nivel(foiEmNivel(l.meso, semana, treino, e.slot)) })
-      ;(out[nomeAtualizado(e.slot.nome)] ??= []).push({ mesoId, semana, treino, dia, conta, ...principal, ...(grupos.length && { outros: grupos }), volume: v.medido, movimentos, ...(tempoSobTensaoS > 0 && { tempoSobTensaoS }), ...(v.estimado > 0 && { volumeEstimado: v.estimado, escalaEstimada: v.escala }), ...(v.semEquivalencia > 0 && { semEquivalencia: v.semEquivalencia }) })
+      ;(out[nomeAtualizado(e.slot.nome)] ??= []).push({ mesoId, semana, treino, dia, conta, ...principal, ...(grupos.length && { outros: grupos }), ...(semMaquina && { semMaquina: true as const }), volume: v.medido, movimentos, ...(tempoSobTensaoS > 0 && { tempoSobTensaoS }), ...(v.estimado > 0 && { volumeEstimado: v.estimado, escalaEstimada: v.escala }), ...(v.semEquivalencia > 0 && { semEquivalencia: v.semEquivalencia }) })
     }
   }
   return out
 }
+
+export const mesmaSessao = (a: TreinoFeito, b: TreinoFeito) => a.mesoId === b.mesoId && a.semana === b.semana && a.treino === b.treino
 
 // Nível anotado por série não é kg: não entra em recorde, evolução ou carga "em kg" (#533). Sem o campo, nada muda.
 export const nivelPorSerie = (o: Pick<Ocorrencia, 'porSerie' | 'emNiveis'>) => !!(o.porSerie && o.emNiveis)

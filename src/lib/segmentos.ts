@@ -6,7 +6,7 @@ import { diaSP } from './acesso'
 import { mudancaReal, type Etm } from './etm'
 import { DESCE, fmtDelta, fmtNum, lerSegmento, LIMIAR_TRONCO_CM, PAR_DOBRA, TRONCO_PERIM, PERIMETROS, REGIAO, type Avaliacao, type Leitura, type Tom } from './avaliacao'
 import { norm } from './busca'
-import { nivelPorSerie, porAparelho, type Ocorrencia } from './evolucao'
+import { mesmaSessao, nivelPorSerie, porAparelho, type Ocorrencia } from './evolucao'
 
 type PerimetroId = (typeof PERIMETROS)[number]['id']
 export type SegmentoId = 'ombros' | 'peito' | 'costas' | 'bracos' | 'antebracos' | 'abdomen' | 'quadril' | 'coxas' | 'panturrilhas'
@@ -72,11 +72,16 @@ export function cargaPorSegmento(hist: Record<string, Ocorrencia[]>, desdeISO: s
   for (const [nome, os] of Object.entries(hist)) {
     const seg = segmentoDoExercicio(nome)
     if (!seg) continue
-    const vale = (o: Ocorrencia) => o.conta && o.dia != null && o.dia >= de && o.dia <= ate && o.cargaMax != null && o.cargaMax > 0
-    let janela = os.filter(vale).sort((a, b) => a.dia! - b.dia!)
+    const naJanela = (o: Ocorrencia) => o.conta && o.dia != null && o.dia >= de && o.dia <= ate
+    const vale = (o: Ocorrencia) => naJanela(o) && o.cargaMax != null && o.cargaMax > 0
+    const porDia = (a: Ocorrencia, b: Ocorrencia) => a.dia! - b.dia!
+    let janela = os.filter(vale).sort(porDia)
     // #533: com máquina por série, só a máquina do treino mais recente, e nível nunca é kg.
-    if (janela.some((o) => o.porSerie)) {
-      const ultimo = janela.at(-1)!
+    const feitas = os.filter((o) => naJanela(o) && (o.porSerie || vale(o))).sort(porDia)
+    if (feitas.some((o) => o.porSerie)) {
+      const ultimo = janela.at(-1)
+      // O treino mais recente manda: sem carga nele, não volta a um antigo.
+      if (!ultimo || !mesmaSessao(ultimo, feitas.at(-1)!)) continue
       janela = porAparelho(janela).find((g) => g.some((o) => o.dia === ultimo.dia && (o.aparelho ?? '') === (ultimo.aparelho ?? '')))!
         .filter((o) => vale(o) && !nivelPorSerie(o))
     }
@@ -85,6 +90,8 @@ export function cargaPorSegmento(hist: Record<string, Ocorrencia[]>, desdeISO: s
     // A maior carga só vale se passar do limiar sobre a primeira; senão vale a última (assim a queda aparece).
     const maior = Math.max(...cargas)
     const fim = maior >= cargas[0] * (1 + LIMIAR_CARGA / 100) ? maior : cargas.at(-1)!
+    // Série de máquina não confirmada num treino usado na conta (primeiro, o do valor final ou o último): abstém.
+    if ([janela[0], janela[cargas.indexOf(fim)], janela.at(-1)!].some((s) => os.some((o) => o.semMaquina && mesmaSessao(o, s)))) continue
     porSeg.set(seg, [...(porSeg.get(seg) ?? []), { nome, de: cargas[0], ate: fim, pct: ((fim - cargas[0]) / cargas[0]) * 100 }])
   }
   for (const [seg, xs] of porSeg) {

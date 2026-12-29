@@ -40,7 +40,7 @@ describe('sinais do topo da Evolução (coach)', () => {
     expect(html).toContain('<b class="text-slate-100">5</b> de 8 treinos previstos feitos')
     expect(html).toContain('Caiu em 1')
     expect(html).toContain('1 subiu · 1 manteve · 1 caiu')
-    expect(html).toContain('1 exercício trocou de aparelho e não foi comparado.')
+    expect(html).toContain('1 exercício sem carga comparável: não foi comparado.')
     expect(html).toMatch(/Remada Máquina A[\s\S]*?50 → 45 kg[\s\S]*?<span aria-hidden="true">↓<\/span>Caiu/)
     expect(html).toMatch(/Agachamento[\s\S]*?40 → 45 kg[\s\S]*?<span aria-hidden="true">↑<\/span>Subiu/)
     expect(html).toMatch(/Supino[\s\S]*?20 → 20 kg[\s\S]*?<span aria-hidden="true">=<\/span>Manteve/)

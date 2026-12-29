@@ -612,7 +612,7 @@ describe('campo presente e ilegível nunca é lido como legado; ausente fica com
   const slot = { slotId: 'ext', nome: NOME, maquina: A }
   const com = (maquinas: unknown) => ({ ...reg(1, A, kgs), maquinas: maquinas as never })
   const ruins: [string, unknown][] = [
-    ['slot lista vazia', { ext: [] }], ['chaves erradas', { ext: { s0: serie(A, 40), s41: 'x', serie1: serie(A, 40) } }],
+    ['slot lista vazia', { ext: [] }], ['chave ruim + sobra válida sem carga', { ext: { x: 1, s9: serie(A, 40) } }], ['chave ruim + s1 válido', { ext: { x: 1, s1: serie(A, 40) } }], ['chaves erradas', { ext: { s0: serie(A, 40), s41: 'x', serie1: serie(A, 40) } }],
     ['slot texto', { ext: 'lixo' }], ['slot lista', { ext: [serie(A, 40)] }], ['slot número', { ext: 7 }], ['slot null', { ext: null }],
     ['campo texto', 'lixo'], ['campo lista', [{ s1: serie(A, 40) }]], ['campo número', 7], ['campo null', null],
   ]

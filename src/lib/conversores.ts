@@ -267,18 +267,18 @@ export function docParaMaquinas(maquinas: RegistroDoc['maquinas']): Record<strin
 
 const ehMapa = (v: unknown): v is Record<string, unknown> => Object.prototype.toString.call(v) === '[object Object]'
 const ILEGIVEL: readonly MaquinaLida[] = Array<MaquinaLida>(MAX_COLUNAS_REGISTRO).fill('invalida')
+const ehColuna = (k: string) => /^s([1-9]|[1-3]\d|40)$/.test(k) // s1..s40
 
 // ÚNICA decisão do leitor sobre um exercício. Campo ausente, exercício ausente num mapa, ou `{}` exato (é o que sobra ao
-// apagar os valores um a um): [] (como sempre foi). Presente e ilegível (não é mapa, ou só chaves fora de s1..s40):
-// todas as séries 'invalida', nunca legado.
+// apagar os valores um a um): [] (como sempre foi). Presente e ilegível (não é mapa, ou QUALQUER chave fora de s1..s40,
+// mesmo ao lado de coluna válida): todas as séries 'invalida', nunca legado.
 export function maquinasDoSlot(maquinas: unknown, slotId: string): readonly (MaquinaLida | undefined)[] {
   if (maquinas === undefined) return []
   if (!ehMapa(maquinas)) return ILEGIVEL
   if (!Object.hasOwn(maquinas, slotId)) return []
   const cols = maquinas[slotId]
   if (!ehMapa(cols)) return ILEGIVEL
-  const lidas = docParaMaquinas({ [slotId]: cols })[slotId]
-  return lidas.length || !Object.keys(cols).length ? lidas : ILEGIVEL
+  return Object.keys(cols).every(ehColuna) ? docParaMaquinas({ [slotId]: cols })[slotId] : ILEGIVEL
 }
 
 // Peso do corpo por exercício: o que não é número de 0 a 300 conta como 0 (desligado).

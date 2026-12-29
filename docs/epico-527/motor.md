@@ -139,7 +139,7 @@ Repetir o mesmo pedido não duplica. Conflito preserva a evidência e abstém.
 
 ### Adaptador (recorte A3, escrito e desligado)
 
-[`seriesInterpretadas.ts`](../../src/lib/seriesInterpretadas.ts): meso + **todos** os registros do meso, de um aluno e um exercício → `{ series, fora }`. Nada no app, conector ou push importa (há teste de guarda).
+[`seriesInterpretadas.ts`](../../src/lib/seriesInterpretadas.ts): meso + **todos** os registros do meso, de um aluno e um exercício → `{ series, fora }`. Só o consumidor abaixo, também desligado, importa (há teste de guarda).
 
 | Campo | Regra |
 | --- | --- |
@@ -157,3 +157,28 @@ Mesmo exercício em dois slots do treino: **uma** sessão; cada série uma vez, 
 **Limites:** exercício fora do catálogo e sem resumo não compara (forma desconhecida); 2 lados, forma e peso do corpo usam o catálogo atual quando a cópia não diz; anotação num slot que não aparece em lugar nenhum do meso não é ligada ao exercício; volta de interrupção **entre** mesos (semana 1) não é detectada; `frequencia` mudada depois desloca a posição dentro da semana; redução feita à mão (sem receita, ou com a receita apagada por edição) não é reconhecida.
 
 **Pendente (dono):** política definitiva de RIR (a de cima é provisória); se `{maquina: null}` (peso livre) compara; exercício de texto livre.
+
+### Consumidor (escrito e desligado)
+
+[`propostaDoExercicio.ts`](../../src/lib/propostaDoExercicio.ts): mesos + registros de um aluno, alvo (`mesoId`, semana, treino, `slotId`), `agora`, leitura confirmada, contexto do coach e política → `{ alvo, proposta, base, versoes, series, excluidas, fora }`. Nada no app importa (há teste de guarda). Não grava nada.
+
+- **Do app:** exercício, séries e reps (só quando iguais em todas), aparelho e chave, modalidade, esforço (métodos) e o histórico (adaptador).
+- **Do coach, sem padrão:** fase, objetivo, estratégia, dor, restrição, recuperação, faixa, `repsReservaMin`, `repsMaxNoTempo` e `kgBase`. O que faltar vira `FALTA:…` no motor.
+- **Protegida ou não comparável** (só abstenção, nesta ordem): `LEITURA_NAO_CONFIRMADA`, `SESSAO_CONCLUIDA`, `SESSAO_AJUSTADA_NO_PRESENCIAL`, `SESSAO_INICIADA`, `SESSAO_PASSADA`, `ALVO_NAO_ENCONTRADO`. Depois da guarda de dor, restrição e recuperação: `POLIMENTO`, `REDUCAO_PLANEJADA`, `SEMANA_DE_VOLTA`, `ESFORCO_MISTO_NA_SESSAO`.
+- O corte inclui o que foi feito hoje. Sessão passada = semana encerrada ou, com dias marcados, data anterior a hoje.
+
+**Gate para ligar — o app ainda não guarda:**
+
+- fase, objetivo e estratégia do ciclo;
+- faixa de reps e reserva mínima (`repsReservaMin`);
+- dor, restrição e recuperação por exercício;
+- **carga prescrita** (`kgBase`): a prescrição não tem kg, e a dica do coach é só texto;
+- **maior nº de reps que cabe no tempo** (`repsMaxNoTempo`): o motor não tem essa função;
+- os números da política (`versao`, sessões, janela, tolerância e salto).
+
+**Backlog (não implementar agora):**
+
+- Calculadora do aluno ligada à proposta.
+- Feedback curto depois da série.
+- Ranking por maior volume.
+- Regra de progressão para força.

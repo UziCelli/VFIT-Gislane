@@ -333,11 +333,11 @@ describe('RIR, esforço, ordem, abstenção e o motor (com o motor)', () => {
 })
 
 describe('guarda: o adaptador está desligado', () => {
-  it('nada em src/ (fora de testes), conector/ ou push/ importa', () => {
+  it('em src/ (fora de testes), conector/ e push/, só o consumidor (também desligado) importa', () => {
     const arquivos = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
       d.isDirectory() ? (d.name === 'node_modules' ? [] : arquivos(join(dir, d.name))) : /\.[cm]?[jt]sx?$/.test(d.name) && !/\.test\./.test(d.name) ? [join(dir, d.name)] : [])
     const todos = ['src', 'conector', 'push'].flatMap(arquivos)
     expect(todos.length).toBeGreaterThan(100)
-    expect(todos.filter((a) => /['"/]seriesInterpretadas(\.[jt]s)?['"]/.test(readFileSync(a, 'utf8')))).toEqual([])
+    expect(todos.filter((a) => /['"/]seriesInterpretadas(\.[jt]s)?['"]/.test(readFileSync(a, 'utf8')))).toEqual([join('src', 'lib', 'propostaDoExercicio.ts')])
   })
 })

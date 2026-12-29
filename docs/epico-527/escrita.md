@@ -24,9 +24,12 @@ Não há outra fila: não criar uma.
 ## Contexto da série
 
 - O aparelho gravado é o que vale naquela hora para o treino (cópia ou ajuste presencial), nunca o do plano atual.
+- Contrato pronto e desligado: `src/lib/escritaMaquina.ts` (devolve o pedaço de `maquinas` ou o motivo para não gravar).
 - **Imutável depois da série feita:** corrigir a carga mantém o mesmo `maquina` e atualiza só `carga`.
 - Refazer o peso do corpo regrava as cargas (`Treino.tsx`, `gravaPc`): regravar junto a `carga` de cada valor, sem trocar o aparelho.
 - Apagar a carga apaga o valor (`deleteField`). Senão, um app antigo digitando o mesmo kg reaproveita contexto velho.
+- Valor que já não confere com a carga vira um **marcador ilegível** (`VALOR_ILEGIVEL`, texto vazio): a série fica desconhecida mesmo que o número antigo volte.
+- Série nova que não ganha valor tem a sobra do campo apagada. Apagar o único valor marca as outras séries com carga.
 - **Não começar no meio:** só gravar se o exercício, naquele treino, ainda não tem carga ou já tem valores. Senão as séries anteriores viram `desconhecida`.
 - Nunca preencher o passado com o aparelho atual.
 
@@ -35,7 +38,7 @@ Não há outra fila: não criar uma.
 - Grava com `merge` sem o campo: **não apaga** os valores que já existem.
 - Série nova em exercício que tem valores: `desconhecida`. Em exercício sem valores: continua como hoje.
 - Mudou a carga: diverge, vira `desconhecida`. Certo.
-- **Limite:** mesma carga refeita em outro aparelho pelo app antigo mantém o contexto velho. Não há como o leitor perceber.
+- **Limite:** mesma carga refeita em outro aparelho pelo app antigo, ou mudada e devolvida ao número original sem o app novo gravar no meio, mantém o contexto velho. O leitor não percebe.
 - Cancelar em versão anterior ao campo deixa valores órfãos; sem carga eles são ignorados.
 - O app atualiza sozinho (`vite.config.ts:77`), mas aba ou celular aberto e sem internet pode ficar antigo por dias.
 
@@ -49,6 +52,17 @@ O arquivo de regras é o mesmo para VFIT e Gislane, publicado em dois jobs (`dep
 4. **Ligar:** decisão do dono, marca por marca.
 
 **Volta atrás:** só desligar a chave. **Não voltar as regras**: a fila offline ainda pode ter `maquinas`, e a recusa perde a carga junto. Os dados gravados ficam e continuam legíveis.
+
+## Gates antes de ligar
+
+- **Carga e `maquinas` na mesma gravação**, sempre. Separadas, podem chegar pela metade.
+- **Offline, mesma série em dois aparelhos:** vale a última gravação. Risco: o que chega por último pode ser o mais velho e trazer o aparelho dele; a decisão foi tomada sobre uma cópia atrasada do registro.
+- **Apagar o último valor** marca as outras séries. Pode colidir com outra gravação na mesma série: o marcador apaga um valor bom (vira desconhecida) ou é apagado por ele.
+- **Escala e identidade** válidas no momento da série (cópia do treino ou ajuste presencial); inválida não grava.
+- **Transação ou versão** resolveria as colisões só com internet. A fila offline não roda transação, e recusar por versão derrubaria a carga junto. Fica "vale a última", a aceitar pelo dono.
+- **Regras das duas marcas** publicadas antes do escritor.
+- **Chave também no presencial:** o coach já passa por `allow write: if isCoach()` (`firestore.rules`).
+- **Ranking público pronto** (abaixo).
 
 ## Testes exigidos
 
@@ -64,19 +78,12 @@ O arquivo de regras é o mesmo para VFIT e Gislane, publicado em dois jobs (`dep
 - O coach publica `volume4 = Math.round(volumeKg)` (`src/lib/rankingPublico.ts:30`, gravação em `RankingAlunos.tsx:196-210`).
 - A tela do coach sabe que é parcial (`RankingAlunos.tsx:38`); o documento público não leva a marca. O aluno vê o número como completo, ou `0 kg` quando é desconhecido (`RankingAluno.tsx:20-22`).
 
-| | 1. Campo novo `volumeParcial` | 2. Não publicar o kg quando parcial |
-| --- | --- | --- |
-| Regras | somar ao `hasOnly` (`firestore.rules:197`), opcional, `bool` | tirar `volume4` do `hasAll` (`:198`) |
-| App antigo do aluno | mostra o número sem a marca | **quebra** (`volume4.toLocaleString` sem valor) |
-| App antigo do coach | regrava sem a marca | regrava o número parcial |
-| Custo | pequeno; nenhuma leitura ou gravação a mais | maior; o aluno some do quadro Volume |
-
-**Recomendação: 1.** Ordem: regras, leitor que mostra "(parcial)" ou "sem kg medido", depois o coach que grava. Incluir o campo em `CHAVES` (`rankingPublico.ts:36`). Publicar 0 ou omitir o documento inteiro não serve: engana ou tira também o XP.
+**Decidido:** com volume parcial ou desconhecido o documento leva `volumeParcial: true` e `volume4: 0`. Kg incompleto nunca é publicado, nem para o app antigo (ele mostra `0 kg`). Sem parcial, sai como hoje, sem o campo. A tela nova mostra "Volume indisponível", sem posição nem medalha. Vai em PR separada, com as regras de `maquinas`.
 
 ## Decisões do dono (a decidir)
 
 - **A decidir:** quando ligar a gravação, e em qual marca primeiro.
-- **A decidir:** quem ligou o ranking com volume parcial continua ordenado pelo número parcial?
+- **A decidir:** aceitar "vale a última gravação" no offline.
 - **A decidir:** o aluno ou o coach pode corrigir o aparelho de uma série já feita?
 - **A decidir:** aceitar o limite do app antigo (mesma carga, outro aparelho) ou esperar um prazo antes de ligar.
 - **Provisório:** sem RIR comparável o motor não sugere progressão nova ([motor.md](motor.md#esforço-e-rir--provisório-2912)). A política definitiva fica a decidir.

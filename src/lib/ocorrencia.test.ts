@@ -164,8 +164,10 @@ describe('vinculoDaAula: números e instantes são number de verdade', () => {
   })
 })
 
-it('desligado: nenhum módulo do app importa ocorrencia.ts', () => {
+it('desligado: nenhum módulo do app importa ocorrencia.ts nem ocorrenciaDaTela.ts', () => {
   const fontes = import.meta.glob<string>(['../**/*.{ts,tsx}', '!../**/*.test.{ts,tsx}'], { query: '?raw', import: 'default', eager: true })
   expect(Object.keys(fontes).length).toBeGreaterThan(100)
-  expect(Object.keys(fontes).filter((f) => /['"/]ocorrencia(\.ts)?['"]/.test(fontes[f]))).toEqual([])
+  const quemImporta = (m: string) => Object.keys(fontes).filter((f) => new RegExp(`['"/]${m}(\\.ts)?['"]`).test(fontes[f]))
+  expect(quemImporta('ocorrencia')).toEqual(['./ocorrenciaDaTela.ts']) // o adaptador puro, que ninguém importa
+  expect(quemImporta('ocorrenciaDaTela')).toEqual([])
 })

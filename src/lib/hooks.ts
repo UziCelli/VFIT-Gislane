@@ -23,7 +23,7 @@ interface Estado<T> {
 }
 
 // Veio inteiro do servidor, da consulta de agora. Sem consulta (null) ou ainda não iniciada: não.
-const confirmada = (e: Estado<unknown>, alvo: unknown) => !!alvo && e.de === alvo && !e.carregando && !e.erro && !e.cache && !e.pendente
+export const confirmada = (e: Estado<unknown>, alvo: unknown) => !!alvo && e.de === alvo && !e.carregando && !e.erro && !e.cache && !e.pendente
 
 // Mantém a mesma referência enquanto o alvo for igual: evita reinscrever a cada render
 // quando a tela cria doc()/query() sem useMemo.

@@ -51,6 +51,11 @@ test(`prévia do motor (${LIGADA ? 'ligada: propõe e não grava' : 'desligada: 
   const folha = page.getByRole('dialog', { name: 'Prévia do motor' })
   await expect(folha).toContainText('Nada é salvo')
   await expect(folha).toContainText('Números de exemplo, não aprovados')
+  await expect(folha.getByRole('button', { name: NOME })).toHaveCount(0) // antes de confirmar, não escolhe exercício
+  const confirmar = folha.getByRole('button', { name: 'É este aluno e este ciclo' })
+  await expect(folha).toContainText(`${ALUNO.nome} · Mesociclo 1 · Semana 3`)
+  if (process.env.CAPTURA && MARCA === 'vfit') { await page.waitForTimeout(1200); await page.screenshot({ path: `${process.env.CAPTURA}/previa-confirmar.png` }) }
+  await confirmar.click()
   await folha.getByRole('button', { name: NOME }).click()
   await expect(folha).toContainText('Séries do histórico: 4 contam · 0 fora')
   const ver = folha.getByRole('button', { name: 'Ver proposta' })
@@ -72,6 +77,7 @@ test(`prévia do motor (${LIGADA ? 'ligada: propõe e não grava' : 'desligada: 
   await ver.click()
   await expect(resultado).toContainText('De 2 × 10 × 50 kg para')
   await expect(resultado).toContainText('exemplo-sintetico')
+  await expect(resultado).toContainText('Exemplo, não aprovado')
 
   await page.setViewportSize({ width: 360, height: 740 })
   expect(await folha.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)

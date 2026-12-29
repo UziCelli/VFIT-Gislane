@@ -1,9 +1,11 @@
 // Prévia da proposta do motor (#527) para o coach, num exercício de sessão futura. Só leitura: o que o coach informa
 // fica na memória da folha; nada é salvo, aplicado nem registrado. Carregada só com a chave ligada (VisaoSemana).
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { doc as ref, getDocFromServer } from 'firebase/firestore'
 import type { ExercicioPrescrito } from '../../../engine'
 import type { Politica } from '../../../engine/referencia'
 import { docParaMeso, docParaMesoSeguro, type MesoDoc } from '../../../lib/conversores'
+import { db } from '../../../lib/firebase'
 import { doisLados } from '../../../lib/lados'
 import { propostaDoExercicio, type ContextoDoCoach, type EntradaProposta, type PropostaDoExercicio } from '../../../lib/propostaDoExercicio'
 import { Botao, campoBase, classesOpcao, Folha } from '../../../ui'
@@ -117,8 +119,28 @@ const BLOQUEIOS = new Set(['LEITURA_NAO_CONFIRMADA', 'SESSAO_CONCLUIDA', 'SESSAO
 type Registros = EntradaProposta['mesos'][number]['registros']
 const n = (x: number) => x.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
 
+// Ciclo anterior que não dá para ler some de `anteriorDe` (ou dá lugar a um mais velho): a folha precisa dizer.
+export function anteriorIlegivel(ciclos: readonly (MesoDoc & { id: string })[], mesoId: string, inicio: string, inicioLido?: string): boolean {
+  const dia = (x: unknown) => String(x ?? '').slice(0, 10)
+  return ciclos.some((c) => c.id !== mesoId && !docParaMesoSeguro(c) && dia(c.inicio) < dia(inicio) && (!inicioLido || dia(c.inicio) > dia(inicioLido)))
+}
+
+// Nome para o coach conferir: uma leitura do servidor, sem listener. null = não confirmado; undefined = lendo.
+function useNomeConfirmado(alunoId: string) {
+  const [lido, setLido] = useState<{ id: string; nome: string | null }>()
+  useEffect(() => {
+    let vivo = true
+    const guardar = (nome: unknown) => { if (vivo) setLido({ id: alunoId, nome: typeof nome === 'string' && nome.trim() ? nome.trim() : null }) }
+    getDocFromServer(ref(db, 'usuarios', alunoId)).then((d) => guardar(d.id === alunoId ? d.data()?.nome : null), () => guardar(null))
+    return () => { vivo = false }
+  }, [alunoId])
+  return lido?.id === alunoId ? lido.nome : undefined
+}
+
 interface Props {
+  alunoId: string
   ciclo: string
+  ciclos: readonly (MesoDoc & { id: string })[] // os do aluno, como a tela já escuta
   cicloAnterior?: string
   alvo: { mesoId: string; semana: number; treino: number }
   exercicios: ExercicioPrescrito[]
@@ -158,12 +180,17 @@ const Parte = ({ titulo, children }: { titulo: string; children: ReactNode }) =>
   </section>
 )
 
-export default function FolhaPreviaMotor({ ciclo, cicloAnterior, alvo, exercicios, doc, registros, anterior, leituraConfirmada, onFechar }: Props) {
+export default function FolhaPreviaMotor({ alunoId, ciclo, ciclos, cicloAnterior, alvo, exercicios, doc, registros, anterior, leituraConfirmada, onFechar }: Props) {
   const [slotId, setSlotId] = useState('')
   const [form, setForm] = useState<Form>(FORM_VAZIO)
   const [pedido, setPedido] = useState<{ r: PropostaDoExercicio; de: unknown[] } | null>(null)
   const politica = politicaDaPrevia(import.meta.env.VITE_USE_EMULATOR)
-  const e = exercicios.find((x) => x.slot.slotId === slotId)
+  const nome = useNomeConfirmado(alunoId)
+  const [confirmado, setConfirmado] = useState('')
+  const quem = JSON.stringify([alunoId, nome, alvo.mesoId, alvo.semana]) // mudou algum: pede de novo
+  const conferido = !!nome && confirmado === quem
+  const e = conferido ? exercicios.find((x) => x.slot.slotId === slotId) : undefined
+  const ilegivel = anteriorIlegivel(ciclos, alvo.mesoId, doc.inicio, anterior?.doc.inicio)
 
   // Resultado só vale para exatamente o que foi usado: mudou campo, exercício, registro ou meso, ele some.
   const de = [form, slotId, doc, registros, anterior?.doc, anterior?.registros, leituraConfirmada]
@@ -171,7 +198,7 @@ export default function FolhaPreviaMotor({ ciclo, cicloAnterior, alvo, exercicio
 
   const pedir = (contexto: ContextoDoCoach) => {
     const meso = docParaMesoSeguro(doc) ?? docParaMeso(doc)
-    const antes = anterior && docParaMesoSeguro(anterior.doc)
+    const antes = anterior && docParaMesoSeguro(anterior.doc) // `anteriorDe` só devolve legível
     return propostaDoExercicio({
       mesos: [{ id: alvo.mesoId, meso, registros }, ...(antes ? [{ id: anterior!.doc.id, meso: antes, registros: anterior!.registros }] : [])],
       alvo: { ...alvo, slotId }, agora: new Date(), leituraConfirmada, contexto, politica,
@@ -194,19 +221,27 @@ export default function FolhaPreviaMotor({ ciclo, cicloAnterior, alvo, exercicio
       <div data-previa-motor className="space-y-4">
         <div className="space-y-1 text-sm">
           <p className="font-semibold text-amber-300">Prévia. Nada é salvo.</p>
-          <p className="wrap-anywhere text-slate-300">Aluno deste ciclo · {ciclo} · Semana {alvo.semana} · Treino {alvo.treino}{e ? ` · ${e.slot.nome}` : ''}</p>
+          <p className="wrap-anywhere text-slate-300">{nome ?? (nome === null ? 'Aluno não confirmado' : 'Conferindo o aluno…')} · {ciclo} · Semana {alvo.semana} · Treino {alvo.treino}{e ? ` · ${e.slot.nome}` : ''}</p>
           {politica
             ? <p className="rounded-lg border border-amber-400 p-2 font-bold text-amber-300">Números de exemplo, não aprovados</p>
             : <p className="rounded-lg border border-slate-700 p-2 text-slate-300">{POLITICA_AUSENTE}</p>}
         </div>
 
-        <Escolha rotulo="Exercício" valor={slotId} opcoes={exercicios.map((x) => [x.slot.slotId, x.slot.nome])} onEscolher={(v) => { setSlotId(v); setForm(FORM_VAZIO); setPedido(null) }} />
+        {nome === null && <p role="alert" className="text-sm font-semibold text-slate-100">Aluno não confirmado. Confira a internet e abra de novo.</p>}
+        {nome && !conferido && (
+          <div className="space-y-2">
+            <p className="wrap-anywhere text-sm text-slate-300">{nome} · {ciclo} · Semana {alvo.semana}</p>
+            <Botao tipo="primario" className="w-full" onClick={() => { setConfirmado(quem); setSlotId(''); setForm(FORM_VAZIO); setPedido(null) }}>É este aluno e este ciclo</Botao>
+          </div>
+        )}
+
+        {conferido && <Escolha rotulo="Exercício" valor={slotId} opcoes={exercicios.map((x) => [x.slot.slotId, x.slot.nome])} onEscolher={(v) => { setSlotId(v); setForm(FORM_VAZIO); setPedido(null) }} />}
 
         {e && sabe && (bloqueio ? <p role="status" className="text-sm font-semibold text-slate-100">{textoDoCodigo(bloqueio)}</p> : (
           <>
             <Parte titulo="O app já sabe">
               <OQueSabe e={e} sabe={sabe} />
-              <p className="wrap-anywhere text-xs text-slate-400">Histórico lido de: {ciclo} (este){cicloAnterior ? ` e ${cicloAnterior} (anterior)` : '. Não há ciclo anterior'}.</p>
+              <p className="wrap-anywhere text-xs text-slate-400">Histórico lido de: {ciclo} (este){cicloAnterior ? ` e ${cicloAnterior} (anterior)` : ilegivel ? '' : '. Não há ciclo anterior'}.{ilegivel ? ' Ciclo anterior ilegível, fora da conta.' : ''}</p>
             </Parte>
             <Parte titulo="Falta você informar">
               <Escolha rotulo="Fase" valor={form.fase} onEscolher={mudar('fase')} opcoes={[['progressao', 'Progressão'], ['manutencao', 'Manutenção'], ['polimento', 'Polimento'], ['retorno', 'Retorno']]} />
@@ -254,6 +289,7 @@ function Resultado({ r, onde }: { r: PropostaDoExercicio; onde: (sessao: string)
   const p = r.proposta
   return (
     <section data-resultado role="status" className="space-y-2 rounded-xl border border-slate-700 p-3 text-sm">
+      {r.versoes.politica === 'exemplo-sintetico' && <p className="inline-block rounded-md border border-amber-400 px-2 py-0.5 text-xs font-bold text-amber-300">Exemplo, não aprovado</p>}
       {p.tipo === 'guarda' && <p className="font-semibold">{textoDoCodigo(p.codigo)}</p>}
       {p.tipo === 'abstencao' && (
         <>

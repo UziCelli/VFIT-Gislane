@@ -211,7 +211,9 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
         return (
           <Suspense key={previa} fallback={null}>
             <FolhaPreviaMotor
+              alunoId={dados.alunoId}
               ciclo={dados.nome}
+              ciclos={mesosAluno}
               cicloAnterior={ant?.nome}
               alvo={{ mesoId: id, semana: semanaAtual, treino: s.treino }}
               exercicios={s.exercicios}

@@ -176,7 +176,7 @@ Mesmo exercício em dois slots do treino: **uma** sessão; cada série uma vez, 
 - **maior nº de reps que cabe no tempo** (`repsMaxNoTempo`): o motor não tem essa função;
 - os números da política (`versao`, sessões, janela, tolerância e salto).
 
-**Separar em outra PR:** guardar fase, objetivo e demais dados do coach (muda o modelo de dados) e mostrar o nome do aluno na prévia (a semana não o carrega hoje).
+**Separar em outra PR:** guardar fase, objetivo e demais dados do coach (muda o modelo de dados).
 
 **Backlog (não implementar agora):**
 

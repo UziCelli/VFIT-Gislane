@@ -201,7 +201,12 @@ test('aviso mais importante que chega depois não tira o cardio em uso', async (
 
 test('pagamento vencido: tela de atraso como antes, depois o aviso na fila e em "Você"', async ({ page }) => {
   await entrar(page, ALUNOS.vencido)
-  await page.getByRole('dialog', { name: 'Mensalidade vencida' }).getByRole('button', { name: /Ciente/ }).click()
+  // O botão do aviso pode ligar e desligar por um instante enquanto os registros chegam: clica até o aviso fechar.
+  const atraso = page.getByRole('dialog', { name: 'Mensalidade vencida' })
+  await expect(async () => {
+    await atraso.getByRole('button', { name: /Ciente/ }).click({ timeout: 2000 })
+    await expect(atraso).toBeHidden({ timeout: 2000 })
+  }).toPass()
   await page.goto('/#/')
   await expect(fila(page).getByText('Mensalidade vencida', { exact: true })).toBeVisible()
   await menu(page).getByRole('link', { name: 'Você' }).click()

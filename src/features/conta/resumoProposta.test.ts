@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Meso } from '../../engine'
 import { mesoPadrao } from '../coach/meso/mesoPadrao'
 import { resumirProposta } from './resumoProposta'
+import { protegerPassado } from '../coach/meso/protegerPassado'
+import { removerExercicio } from '../coach/meso/util'
 
 const base = (): Meso => ({ ...mesoPadrao(), inicio: '2026-11-01', divisao: [[{ slotId: 'sup', nome: 'Supino Reto Barra' }, { slotId: 'rem', nome: 'Remada Curvada Barra' }], [], []] })
 
@@ -144,5 +146,22 @@ describe('resumirProposta', () => {
     expect(r.mudancas).toEqual([])
     // O resumo deve receber a prévia: sem as sessões (só `dados`) a S2 pareceria cair de 3×12 para o plano.
     expect(resumirProposta(antes, base(), { acao: 'editar' }).prescricao.length).toBeGreaterThan(0)
+  })
+})
+
+describe('proposta com o passado protegido (#527)', () => {
+  const hoje = new Date('2026-11-15T15:00:00Z') // semana 3
+  const salvo: Meso = { ...mesoPadrao(), inicio: '2026-11-01', frequencia: 1, divisao: [[{ slotId: 'a', nome: 'Supino Reto Barra' }, { slotId: 'b', nome: 'Remada Curvada Barra' }]] }
+  const protegido = (pedido: Meso) => {
+    const r = protegerPassado(salvo, pedido, [], hoje)
+    if (!('meso' in r)) throw new Error(r.bloqueio)
+    return resumirProposta(salvo, r.meso, { acao: 'editar' })
+  }
+  it('o que foi reposto nas semanas encerradas não aparece como mudança', () => {
+    const pausa = protegido({ ...salvo, pausaS: 45 })
+    expect(pausa.mudancas).toEqual([])
+    expect(pausa.prescricao).toEqual([])
+    const removido = protegido({ ...salvo, ...removerExercicio(salvo, 1, 1) })
+    expect(removido.mudancas.map((m) => [m.tipo, m.nome])).toEqual([['saiu', 'Supino Reto Barra']])
   })
 })

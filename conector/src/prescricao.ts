@@ -11,8 +11,9 @@ import { mesoPadrao } from '../../src/features/coach/meso/mesoPadrao'
 import { copiaVazia, prescreverSessao, metodosDaSessao } from '../../src/engine/sessao'
 import { lerPrescricaoRegistrada, comPrescricoesRegistradas } from '../../src/lib/prescricaoRegistrada'
 import { diasDaSemana, DIAS_AUTO } from '../../src/lib/agenda'
-import { registroId } from '../../src/lib/conversores'
+import { registroId, type RegistroDoc } from '../../src/lib/conversores'
 import { removerExercicio } from '../../src/features/coach/meso/util'
+import { assinatura, contextoDoMeso, protegerPassado, treinoProtegido } from '../../src/features/coach/meso/protegerPassado'
 import { ErroConector, ErroPrescricaoRecusada, type Firestore, type Condicao } from './firestore'
 
 import { idSchema as id, nomeSchema as nome, mesoSchema } from '../../src/lib/prescricaoSchema'
@@ -76,12 +77,6 @@ export async function prepararPrescricao(fs: Firestore, entrada: EntradaPrescric
   if (e.meso) escolhido = normalizarSlots(escolhido, base, catalogo)
   if (e.alteracoes) escolhido = aplicarAlteracoes(escolhido, e.alteracoes, { catalogo, maquinas })
   const nomeDe = new Map(base.divisao.flat().map((x) => [x.slotId, x.nome]))
-  const alteracoes: AlteracaoResumo[] = (e.alteracoes ?? []).flatMap((a) => {
-    if (!a.motivo) return []
-    const slotId = 'slotId' in a ? a.slotId : a.tipo === 'metodo' ? a.slotIds[0] : a.tipo === 'adicionar' ? a.referencia : undefined
-    const nomeA = 'nome' in a ? a.nome : slotId ? nomeDe.get(slotId) : undefined
-    return [{ tipo: a.tipo, ...(slotId && { slotId }), ...(nomeA && { nome: nomeA }), motivo: a.motivo }]
-  })
   if (e.acao === 'proximo' && escolhido.inicio < base.inicio) throw new ErroConector('O próximo ciclo deve começar após o ciclo atual. Confira a data de início.', 'CALENDARIO', 'validacao', false)
   if (e.acao === 'editar' && base.inicio <= hoje && (escolhido.inicio !== base.inicio || escolhido.semanas < base.semanas || escolhido.frequencia < base.frequencia)) throw new ErroConector('Em ciclo já iniciado, não reduza duração/frequência nem mude o início: pode haver registros offline. Prepare um próximo ciclo.', 'HISTORICO_OFFLINE', 'validacao', false)
   const remocoes: NonNullable<PropostaPrescricao['remocoes']> = []
@@ -129,7 +124,10 @@ export async function prepararPrescricao(fs: Firestore, entrada: EntradaPrescric
   // Cópia congelada sem nenhuma série é defeito (a leitura já a ignora): não a carrega para a edição nem a recria.
   const preservadas = Object.fromEntries(Object.entries(base.prescricoesRegistradas ?? {}).filter(([, p]) => !copiaVazia(p))) as NonNullable<Meso['prescricoesRegistradas']>
   const anteriores = structuredClone(base.prescricoesAnteriores ?? {})
+  let ajustado = false
+  const inertes = new Set<unknown>() // alterações que só mexiam no que já passou: não são anunciadas
   if (e.acao === 'editar') {
+    const feitos: RegistroDoc[] = []
     const caminhos = Array.from({ length: Math.max(base.semanas, escolhido.semanas) }, (_, w) => Array.from({ length: Math.max(base.frequencia, escolhido.frequencia) }, (_, t) => `registros/${registroId(e.mesoId!, w + 1, t + 1)}`)).flat()
     const registros = await fs.lote(caminhos)
     for (const r of registros) {
@@ -142,6 +140,7 @@ export async function prepararPrescricao(fs: Firestore, entrada: EntradaPrescric
       const data = (m: Meso) => m.dias?.length ? diasDaSemana(m, w).find((d) => d.treino === t)?.data : somarDias(m.inicio, 7 * (w - 1) + DIAS_AUTO[m.frequencia - 1][t - 1])
       if (data(base) !== data(escolhido)) throw new ErroConector('Os dias propostos deslocariam uma sessão registrada.', 'HISTORICO', 'validacao', false)
       const chave = `${w}-${t}`
+      feitos.push({ ...r.doc.dados, semana: w, treino: t } as unknown as RegistroDoc)
       // A cópia vem do aluno: se contradiz as identidades do plano ou do histórico, é ignorada (nunca trava a edição).
       let registrada = lerPrescricaoRegistrada(r.doc.dados.prescricaoRegistrada)
       const slotsCopia = registrada?.sessao.exercicios.map((x) => x.slot) ?? []
@@ -155,6 +154,27 @@ export async function prepararPrescricao(fs: Firestore, entrada: EntradaPrescric
       const presencial = base.prescricoesRegistradas?.[chave] === null && !!base.sessoes?.[chave]
       const copiaDoDia = base.prescricoesRegistradas?.[chave] !== null && registrada && registrada.sessao.semana === w && registrada.sessao.treino === t ? registrada : { versao: 1 as const, sessao, metodos: metodosDaSessao(baseRegistrada, w, t), ...(!presencial && { referenciaHistorica: true }) }
       if (!copiaVazia(copiaDoDia)) preservadas[chave] ??= copiaDoDia
+    }
+    // Passado e treinos iniciados (#527 A1): a mesma regra do editor do app, sobre o plano (as cópias acima ficam
+    // como estão). `depois` leva os mesmos ajustes e cópias do salvo para a comparação ser só do plano pedido.
+    const hojeDate = new Date(agoraMs)
+    const depois = { ...escolhido, sessoes: base.sessoes, prescricoesRegistradas: base.prescricoesRegistradas }
+    const protecao = protegerPassado(base, depois, feitos, hojeDate)
+    const recusar = (motivo: string) => new ErroConector(`${motivo} Nada foi preparado: monte o próximo ciclo ou peça só mudanças para as próximas sessões.`, 'HISTORICO', 'validacao', false)
+    if ('bloqueio' in protecao) throw recusar(protecao.bloqueio)
+    ajustado = protecao.meso !== depois
+    if (ajustado) {
+      const meso = protecao.meso
+      const mudaAlgo = Array.from({ length: meso.semanas }, (_, w) => w + 1).some((w) => Array.from({ length: meso.frequencia }, (_, t) => t + 1).some((t) => assinatura(meso, w, t) !== assinatura(base, w, t)))
+      if (!mudaAlgo) throw recusar('Esse pedido só mudaria semanas encerradas ou treinos iniciados.')
+      escolhido = { ...meso, sessoes: escolhido.sessoes, prescricoesRegistradas: escolhido.prescricoesRegistradas }
+      const protegido = treinoProtegido(base, feitos, hojeDate)
+      for (const a of e.alteracoes ?? []) {
+        if (a.tipo !== 'metodo' && !(a.tipo === 'prescricao' && a.pausaS === undefined && a.doisLados === undefined)) continue
+        const slotId = a.tipo === 'metodo' ? a.slotIds[0] : a.slotId
+        const t = base.divisao.findIndex((slots) => slots.some((s) => s.slotId === slotId)) + 1
+        if (t && a.semanas.every((w) => protegido(w, t))) inertes.add(a)
+      }
     }
     // Mantém referências para filas de clientes antigos que só sincronizem depois do commit.
     for (let w = 1; w <= base.semanas; w++) for (let t = 1; t <= base.frequencia; t++) {
@@ -179,6 +199,12 @@ export async function prepararPrescricao(fs: Firestore, entrada: EntradaPrescric
     const regiao = typeof campo === 'string' ? regioes[campo] ?? 'configuração geral' : 'configuração geral'
     throw new ErroConector(`Não foi possível preparar: confira ${regiao} do mesociclo no app.`)
   }
+  const alteracoes: AlteracaoResumo[] = (e.alteracoes ?? []).filter((a) => !inertes.has(a)).flatMap((a) => {
+    if (!a.motivo) return []
+    const slotId = 'slotId' in a ? a.slotId : a.tipo === 'metodo' ? a.slotIds[0] : a.tipo === 'adicionar' ? a.referencia : undefined
+    const nomeA = 'nome' in a ? a.nome : slotId ? nomeDe.get(slotId) : undefined
+    return [{ tipo: a.tipo, ...(slotId && { slotId }), ...(nomeA && { nome: nomeA }), motivo: a.motivo }]
+  })
   const validado = analise.data
   const n = e.nome ?? titulo
   // Calculado no servidor a partir do dado real (não do texto do assistente): o coach vê cada exercício retirado ou incluído.
@@ -188,11 +214,23 @@ export async function prepararPrescricao(fs: Firestore, entrada: EntradaPrescric
     const antes = mapa(base), depois = mapa(validado)
     for (const [slotId, x] of antes) if (!depois.has(slotId)) diferencas.push({ tipo: 'retirado', ...x })
     for (const [slotId, x] of depois) if (!antes.has(slotId)) diferencas.push({ tipo: 'incluido', ...x })
+    // Num ciclo com passado, o exercício novo entra como adição só nas sessões editáveis (não na divisão).
+    if (ajustado) for (const [chave, slots] of Object.entries(validado.adicoes ?? {})) for (const x of slots) {
+      if (antes.has(x.slotId) || depois.has(x.slotId)) continue
+      const item = { nome: x.nome, treino: Number(chave.split('-')[1]) }
+      depois.set(x.slotId, item)
+      diferencas.push({ tipo: 'incluido', ...item })
+    }
   }
   const historico = e.acao === 'editar' ? { ...(Object.keys(preservadas).length && { prescricoesRegistradas: preservadas }), ...(Object.keys(anteriores).length && { prescricoesAnteriores: anteriores }) } : {}
   const tamanho = new TextEncoder().encode(JSON.stringify({ ...mesoParaDoc(validado), ...historico })).byteLength
   if (tamanho > 900_000) throw new ErroConector('A prescrição e seu histórico excedem o limite seguro. Prepare um próximo ciclo.', 'TAMANHO', 'validacao', false)
-  return { objetivo: e.objetivo, ...(e.destaques?.length && { destaques: e.destaques }), ...(e.motivos && { motivos: e.motivos }), ...(alteracoes.length && { alteracoes }), ...(e.respondeA && { respondeA: e.respondeA }), acao: e.acao, alunoId: e.alunoId, alunoNome: typeof aluno.dados.nome === 'string' ? aluno.dados.nome : 'Aluno', mesoId: e.mesoId, nome: n, resumo: `${n}: ${validado.frequencia} treinos por semana, ${validado.semanas} semanas, início ${validado.inicio}.${diferencas.length ? ` Retirar/incluir: ${diferencas.map((d) => `${d.tipo === 'retirado' ? '−' : '+'} ${d.nome} (treino ${d.treino})`).join('; ')}.` : ''}`, dados: { nome: n, ...mesoParaDoc(validado), ...historico }, ...(e.acao === 'editar' ? { antes: { nome: titulo, ...mesoParaDoc(base), ...(base.prescricoesRegistradas && { prescricoesRegistradas: base.prescricoesRegistradas }), ...(sessoes ? { sessoes } : {}) }, previaDados: { nome: n, ...mesoParaDoc(validado), ...historico, ...(sessoes ? { sessoes } : {}) } } : {}), ...(remocoes.length ? { remocoes, avisos: ['As cargas registradas continuam guardadas.', 'Os exercícios removidos deixam de aparecer no treino planejado.', 'As sessões presenciais já ajustadas permanecem como estão.'] } : {}), ...(diferencas.length ? { diferencas } : {}), ...(antesProximo ? { antes: antesProximo } : {}), esperado, origem, criadaEm: agoraMs, condicoes, sessoesPreservadas: Object.keys(historico.prescricoesRegistradas ?? {}) }
+  const avisos = remocoes.length || ajustado ? [
+    'As cargas registradas continuam guardadas.',
+    ...(ajustado ? ['Semanas encerradas e treinos iniciados ficaram como estavam: a mudança vale só nas próximas sessões.'] : []),
+    ...(remocoes.length ? ['Os exercícios removidos deixam de aparecer no treino planejado.', 'As sessões presenciais já ajustadas permanecem como estão.'] : []),
+  ] : []
+  return { objetivo: e.objetivo, ...(e.destaques?.length && { destaques: e.destaques }), ...(e.motivos && { motivos: e.motivos }), ...(alteracoes.length && { alteracoes }), ...(e.respondeA && { respondeA: e.respondeA }), acao: e.acao, alunoId: e.alunoId, alunoNome: typeof aluno.dados.nome === 'string' ? aluno.dados.nome : 'Aluno', mesoId: e.mesoId, nome: n, resumo: `${n}: ${validado.frequencia} treinos por semana, ${validado.semanas} semanas, início ${validado.inicio}.${diferencas.length ? ` Retirar/incluir: ${diferencas.map((d) => `${d.tipo === 'retirado' ? '−' : '+'} ${d.nome} (treino ${d.treino})`).join('; ')}.` : ''}`, dados: { nome: n, ...mesoParaDoc(validado), ...historico }, ...(e.acao === 'editar' ? { antes: { nome: titulo, ...mesoParaDoc(base), ...(base.prescricoesRegistradas && { prescricoesRegistradas: base.prescricoesRegistradas }), ...(sessoes ? { sessoes } : {}) }, previaDados: { nome: n, ...mesoParaDoc(validado), ...historico, ...(sessoes ? { sessoes } : {}) } } : {}), ...(remocoes.length ? { remocoes } : {}), ...(avisos.length ? { avisos } : {}), ...(diferencas.length ? { diferencas } : {}), ...(antesProximo ? { antes: antesProximo } : {}), esperado, origem, criadaEm: agoraMs, condicoes, sessoesPreservadas: Object.keys(historico.prescricoesRegistradas ?? {}) }
 }
 
 export async function salvarPrescricao(fs: Firestore, proposta: PropostaPrescricao, idOperacao: string, _agoraMs: number, uid?: string, antesDoCommit?: () => Promise<void>): Promise<{ mesoId: string }> {
@@ -203,6 +241,14 @@ export async function salvarPrescricao(fs: Firestore, proposta: PropostaPrescric
   if (proposta.acao === 'proximo') {
     const mesos = (await fs.consulta('mesos', 'alunoId', proposta.alunoId)).map((d) => ({ ...d.dados, id: d.id }) as unknown as MesoSalvo & { id: string })
     if (proximoMeso(mesos, new Date(_agoraMs))) throw new ErroPrescricaoRecusada('Este aluno já tem um próximo mesociclo. Prepare e confirme novamente.')
+  }
+  // A proteção do passado foi calculada no preparo: se a semana virou até a confirmação, ela não vale mais (#527 A1).
+  if (proposta.acao === 'editar') {
+    const antes = (proposta.antes ?? proposta.dados) as unknown as Meso
+    const virou = !Number.isFinite(proposta.criadaEm)
+      || [antes, proposta.dados as unknown as Meso].some((m) => contextoDoMeso(m, new Date(proposta.criadaEm)).primeiraEditavel !== contextoDoMeso(m, new Date(_agoraMs)).primeiraEditavel)
+      || (antes.inicio !== proposta.dados.inicio && contextoDoMeso(antes, new Date(_agoraMs)).estado !== 'antes')
+    if (virou) throw new ErroPrescricaoRecusada('A semana do ciclo virou depois que o treino foi preparado. Nada foi salvo: prepare de novo pelo assistente.', 'SEMANA_VIROU')
   }
   if (new TextEncoder().encode(JSON.stringify(proposta.dados)).byteLength > 900_000) throw new ErroPrescricaoRecusada('O histórico excede o limite seguro do documento. Nenhuma alteração foi salva.', 'TAMANHO')
   // A partir daqui a gravação pode ter acontecido: o chamador marca o resultado como pendente.

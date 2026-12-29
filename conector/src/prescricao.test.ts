@@ -148,18 +148,18 @@ describe('métodos em exercícios adicionados', () => {
 describe('remoção de exercícios por ID', () => {
   const exemplo = () => {
     const padrao = mesoPadrao()
-    return { ...padrao, inicio: '2026-11-01', frequencia: 5, divisao: [
+    return { ...padrao, inicio: '2026-11-23', frequencia: 5, divisao: [
       [{ slotId: 'face1', nome: 'Facepull' }, { slotId: 'sup', nome: 'Supino Reto Barra' }, { slotId: 'rem', nome: 'Remada Curvada Barra' }], [], [], [],
       [{ slotId: 'face5', nome: 'Facepull' }, { slotId: 'perna', nome: 'Agachamento Livre' }],
-    ], trocas: { '1-1-2': { slotId: 'troca', nome: 'Supino Inclinado Halteres' } }, metodos: [
-      { ativo: true, semana: 1, treino: 1, exercicio: 1, metodo: 'Biset' as const, escopo: 'Todas as séries' as const, grupo: 1 },
-      { ativo: true, semana: 1, treino: 1, exercicio: 2, metodo: 'Biset' as const, escopo: 'Todas as séries' as const, grupo: 1 },
-      { ativo: true, semana: 1, treino: 1, exercicio: 3, metodo: 'Dropset' as const, escopo: 'Todas as séries' as const },
+    ], trocas: { '2-1-2': { slotId: 'troca', nome: 'Supino Inclinado Halteres' } }, metodos: [
+      { ativo: true, semana: 2, treino: 1, exercicio: 1, metodo: 'Biset' as const, escopo: 'Todas as séries' as const, grupo: 1 },
+      { ativo: true, semana: 2, treino: 1, exercicio: 2, metodo: 'Biset' as const, escopo: 'Todas as séries' as const, grupo: 1 },
+      { ativo: true, semana: 2, treino: 1, exercicio: 3, metodo: 'Dropset' as const, escopo: 'Todas as séries' as const },
     ], sessoes: { '1-1': { semana: 1, treino: 1, exercicios: [{ slotId: 'face1', nome: 'Facepull', origemSlotId: 'face1' }], metodos: [] } } }
   }
-  const montar = () => {
+  const montar = (extra: object = {}) => {
     const fs = banco()
-    const meso = exemplo()
+    const meso = { ...exemplo(), ...extra }
     const d = { ...documento, dados: { ...documento.dados, ...mesoParaDoc(meso), sessoes: meso.sessoes } }
     fs.doc.mockImplementation(async (p) => p === 'usuarios/aluno' ? { id: 'aluno', dados: { papel: 'aluno', nome: 'Ana' } } : p === 'mesos/ciclo' ? d : null)
     return { fs, meso }
@@ -173,7 +173,7 @@ describe('remoção de exercícios por ID', () => {
     expect(p.avisos).toHaveLength(3)
     expect(p.dados.divisao).toMatchObject({ t1: [{ slotId: 'sup' }, { slotId: 'rem' }], t5: [{ slotId: 'perna' }] })
     expect(p.dados.metodos).toEqual([expect.objectContaining({ metodo: 'Dropset', exercicio: 2 })])
-    expect(p.dados.trocas).toHaveProperty('1-1-1.slotId', 'troca')
+    expect(p.dados.trocas).toHaveProperty('2-1-1.slotId', 'troca')
     expect(p.dados.progressaoExercicio).toHaveProperty('face1.w1')
     expect(p.dados.progressaoExercicio).toHaveProperty('face5.w1')
     expect(p.antes?.sessoes).toEqual(meso.sessoes)
@@ -182,6 +182,12 @@ describe('remoção de exercícios por ID', () => {
     expect(p.dados).not.toHaveProperty('alunoId')
     await salvarPrescricao(fs as unknown as Firestore, p, 'op-remover', agora)
     expect(fs.gravarMeso.mock.calls[0][2]).toBe(documento.updateTime)
+  })
+  // Limite da proteção, igual ao editor do app: numa semana passada o exercício voltaria como troca e noutra como adição,
+  // o que o formato do meso não aceita (um slotId, um só lugar).
+  it('ciclo iniciado: remover um exercício que vem antes de uma troca de semana encerrada é recusado', async () => {
+    const { fs } = montar({ inicio: '2026-11-01', sessoes: {} }) // semanas 1 e 2 são passado; só a 2 tem a troca
+    await expect(prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', removerSlotIds: ['face1'] }, agora)).rejects.toMatchObject({ codigo: 'HISTORICO', message: expect.stringContaining('próximo ciclo') })
   })
   it('recusa IDs repetidos, antigos ou combinados com outro mesociclo', async () => {
     const { fs, meso } = montar()
@@ -250,7 +256,8 @@ describe('cópia deduzida na edição pelo conector', () => {
 
   it('ajuste presencial continua sendo fonte confiável', async () => {
     const sessoes = { '1-1': { semana: 1, treino: 1, exercicios: [{ slotId: 'ext', nome: 'Cadeira Extensora Tradicional', maquina }], metodos: [] } }
-    const p = await editar(montar(legado, { sessoes, prescricoesRegistradas: { '1-1': null } }), { meso: { ...base, pausaS: 45 } })
+    // A pausa geral não serve aqui: o ajuste presencial não guarda pausa, e a proteção do passado a recusa (abaixo).
+    const p = await editar(montar(legado, { sessoes, prescricoesRegistradas: { '1-1': null } }), { alteracoes: [{ tipo: 'substituir', slotId: 'sup', nome: 'Rosca Direta Barra' }] })
     expect(maquinaUsada(vista(p), 1, 1, 'ext')).toEqual({ maquina })
   })
 
@@ -259,10 +266,131 @@ describe('cópia deduzida na edição pelo conector', () => {
     expect(prescreverSessao(depois, 1, 1)).toEqual(prescreverSessao(base, 1, 1))
   })
 
-  it('lacuna A1: semana passada vazia (sem registro) muda com a edição; a anterior fica só em prescricoesAnteriores', async () => {
-    const depois = vista(await editar(montar(), { meso: { ...base, pausaS: 45 } }))
-    expect(prescreverSessao(depois, 1, 1)!.pausaS).toBe(45)
-    expect(depois.prescricoesRegistradas).toBeUndefined()
-    expect(depois.prescricoesAnteriores?.['1-1']?.[0].sessao).toEqual(prescreverSessao(base, 1, 1))
+})
+
+describe('A1: edição pelo conector protege o passado', () => {
+  // agora = 15/11: semana 3 de um ciclo que começou em 01/11. Semanas 1 e 2 sem nenhum registro.
+  const base = { ...mesoPadrao(), inicio: '2026-11-01', frequencia: 1, divisao: [[{ slotId: 'a', nome: 'Supino Reto Barra' }, { slotId: 'b', nome: 'Remada Curvada Barra' }]] }
+  const montar = (m: typeof base = base, registros: Record<string, Record<string, unknown>> = {}, extra: Record<string, unknown> = {}) => {
+    const fs = banco()
+    const d = { ...documento, dados: { alunoId: 'aluno', nome: 'Ciclo 1', ...mesoParaDoc(m), ...extra } }
+    fs.doc.mockImplementation(async (p) => p === 'usuarios/aluno' ? { id: 'aluno', dados: { papel: 'aluno' } } : p === 'mesos/ciclo' ? d : null)
+    fs.lote.mockImplementation(async (caminhos: string[]) => caminhos.map((caminho) => {
+      const r = registros[caminho.slice('registros/'.length)]
+      return { caminho, doc: r ? { id: caminho, updateTime: documento.updateTime, dados: { alunoId: 'aluno', mesoId: 'ciclo', ...r } } : null }
+    }))
+    return fs
+  }
+  const editar = (fs: ReturnType<typeof banco>, entrada: object, quando = agora) => prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', ...entrada }, quando)
+  const vista = (p: { previaDados?: Record<string, unknown> }) => docParaMeso(p.previaDados as unknown as MesoDoc)
+  const dia = (m: Parameters<typeof prescreverSessao>[0], w: number) => prescreverSessao(m, w, 1)!.exercicios.map(({ slot, n, reps, pausaS }) => [slot.slotId, slot.nome, n, reps, pausaS])
+  const passadoIgual = (m: Parameters<typeof prescreverSessao>[0], semanas = [1, 2]) => { for (const w of semanas) expect(dia(m, w)).toEqual(dia(base, w)) }
+  const AVISO = 'Semanas encerradas e treinos iniciados ficaram como estavam'
+  const avisou = (p: { avisos?: string[] }) => expect(p.avisos?.join(' ')).toContain(AVISO)
+
+  it.each([['meso inteiro', { meso: { ...base, pausaS: 45 } }], ['alteração', { alteracoes: [{ tipo: 'configurar', pausaS: 45 }] }]])('pausa geral (%s) só muda da semana atual em diante', async (_, entrada) => {
+    const p = await editar(montar(), entrada)
+    const m = vista(p)
+    passadoIgual(m)
+    expect(prescreverSessao(m, 3, 1)!.exercicios.map((e) => e.pausaS)).toEqual([45, 45])
+    expect(m.prescricoesRegistradas).toBeUndefined()
+    avisou(p)
+  })
+
+  it('troca, remoção e exercício novo não mudam semana passada vazia e aparecem na prévia', async () => {
+    const troca = await editar(montar(), { alteracoes: [{ tipo: 'substituir', slotId: 'a', nome: 'Rosca Martelo Halter', motivo: 'Variar' }] })
+    passadoIgual(vista(troca))
+    expect(dia(vista(troca), 3)[0][1]).toContain('Rosca Martelo')
+    avisou(troca)
+
+    const remocao = await editar(montar(), { removerSlotIds: ['a'] })
+    passadoIgual(vista(remocao))
+    expect(dia(vista(remocao), 3).map((x) => x[0])).toEqual(['b'])
+    expect(remocao.diferencas).toEqual([{ tipo: 'retirado', nome: 'Supino Reto Barra', treino: 1 }])
+    expect(remocao.avisos).toContain('As cargas registradas continuam guardadas.')
+    avisou(remocao)
+
+    const novo = await editar(montar(), { alteracoes: [{ tipo: 'adicionar', treino: 1, nome: 'Agachamento Livre Barra', motivo: 'Pernas' }] })
+    passadoIgual(vista(novo))
+    expect(dia(vista(novo), 3).map((x) => x[1])).toContain('Agachamento Livre Barra')
+    expect(novo.diferencas).toEqual([{ tipo: 'incluido', nome: 'Agachamento Livre Barra', treino: 1 }])
+    avisou(novo)
+  })
+
+  it('ciclo ainda não iniciado recebe o pedido como veio, sem aviso', async () => {
+    const futuro = { ...base, inicio: '2026-12-01' }
+    const p = await editar(montar(futuro), { meso: { ...futuro, pausaS: 45 } })
+    expect(p.dados).toMatchObject(mesoParaDoc({ ...futuro, pausaS: 45 }))
+    expect(vista(p).trocas).toEqual({})
+    expect(p.avisos).toBeUndefined()
+  })
+
+  it('ciclo encerrado: recusa o que não teria efeito e aceita só renomear', async () => {
+    const fim = { ...base, inicio: '2026-08-01' }
+    await expect(editar(montar(fim), { meso: { ...fim, pausaS: 45 } })).rejects.toMatchObject({ codigo: 'HISTORICO', podeTentarNovamente: false, message: expect.stringContaining('próximo ciclo') })
+    const p = await editar(montar(fim), { nome: 'Outro nome' })
+    expect(p.nome).toBe('Outro nome')
+    expect(p.avisos).toBeUndefined()
+  })
+
+  it.each([['iniciado', { inicioEm: 'x' }], ['concluído', { realizado: true }]])('treino %s hoje fica como estava; as semanas seguintes mudam', async (_, estado) => {
+    const p = await editar(montar(base, { ciclo_s03_t1: { semana: 3, treino: 1, ...estado } }), { meso: { ...base, pausaS: 45 } })
+    const m = vista(p)
+    passadoIgual(m, [1, 2, 3])
+    expect(prescreverSessao(m, 4, 1)!.exercicios[0].pausaS).toBe(45)
+    avisou(p)
+  })
+
+  it('a cópia do aluno continua valendo, mesmo diferente do plano salvo', async () => {
+    const feito = { ...base, pausaS: 111 }
+    const copia = { versao: 1, sessao: prescreverSessao(feito, 1, 1), metodos: [] }
+    const p = await editar(montar(base, { ciclo_s01_t1: { semana: 1, treino: 1, prescricaoRegistrada: JSON.stringify(copia) } }), { meso: { ...base, pausaS: 45 } })
+    expect(vista(p).prescricoesRegistradas?.['1-1']).toEqual(JSON.parse(JSON.stringify(copia)))
+  })
+
+  it('presencial em semana passada: o ajuste fica; pausa geral é recusada porque o ajuste não guarda a pausa', async () => {
+    const sessoes = { '1-1': { semana: 1, treino: 1, exercicios: [{ slotId: 'a', nome: 'Supino Reto Barra' }], metodos: [] } }
+    const extra = { sessoes, prescricoesRegistradas: { '1-1': null } }
+    const p = await editar(montar(base, {}, extra), { alteracoes: [{ tipo: 'substituir', slotId: 'a', nome: 'Rosca Martelo Halter' }] })
+    expect(dia(vista(p), 1).map((x) => x[1])).toEqual(['Supino Reto Barra'])
+    expect(vista(p).prescricoesRegistradas?.['1-1']).toBeNull()
+    await expect(editar(montar(base, {}, extra), { meso: { ...base, pausaS: 45 } })).rejects.toMatchObject({ codigo: 'HISTORICO' })
+  })
+
+  it('reordenar a divisão num ciclo iniciado é recusado com orientação', async () => {
+    await expect(editar(montar(), { alteracoes: [{ tipo: 'mover', slotId: 'b', antesDeSlotId: 'a' }] })).rejects.toMatchObject({ codigo: 'HISTORICO', message: expect.stringContaining('próximo ciclo') })
+  })
+
+  it('alteração só de semana encerrada não é anunciada; sozinha, é recusada', async () => {
+    const passada = { tipo: 'prescricao', slotId: 'a', semanas: [1], reps: [5, 5, 5], motivo: 'S1' }
+    await expect(editar(montar(), { alteracoes: [passada] })).rejects.toMatchObject({ codigo: 'HISTORICO' })
+    const p = await editar(montar(), { alteracoes: [passada, { tipo: 'configurar', pausaS: 45, motivo: 'Pausa' }] })
+    expect(p.alteracoes?.map((a) => a.motivo)).toEqual(['Pausa'])
+  })
+
+  it('virada de semana entre preparar e confirmar recusa antes do commit; na mesma semana grava', async () => {
+    const sabado = agora - 864e5 // semana 2
+    const fs = montar()
+    const p = await editar(fs, { meso: { ...base, pausaS: 45 } }, sabado)
+    const antesDoCommit = vi.fn(async () => {})
+    await expect(salvarPrescricao(fs as unknown as Firestore, p, 'op', agora, undefined, antesDoCommit)).rejects.toMatchObject({ codigo: 'SEMANA_VIROU', message: expect.stringContaining('prepare de novo') })
+    expect(antesDoCommit).not.toHaveBeenCalled()
+    expect(fs.gravarMeso).not.toHaveBeenCalled()
+    await salvarPrescricao(fs as unknown as Firestore, p, 'op', sabado)
+    expect(fs.gravarMeso).toHaveBeenCalledTimes(1)
+    // Operação já gravada continua devolvendo sucesso, mesmo depois da virada.
+    fs.doc.mockImplementation(async () => ({ id: 'ciclo', dados: { mcpOperacao: 'op' } }))
+    expect(await salvarPrescricao(fs as unknown as Firestore, p, 'op', agora)).toEqual({ mesoId: 'ciclo' })
+  })
+
+  it('proposta antiga sem data de preparo é recusada; início mudado não vale depois que o ciclo começou', async () => {
+    const fs = montar()
+    const p = await editar(fs, { nome: 'X' })
+    await expect(salvarPrescricao(fs as unknown as Firestore, { ...p, criadaEm: undefined as unknown as number }, 'op', agora)).rejects.toMatchObject({ codigo: 'SEMANA_VIROU' })
+    const futuro = { ...base, inicio: '2026-11-16' }
+    const fs2 = montar(futuro)
+    const adiado = await editar(fs2, { meso: { ...futuro, inicio: '2026-11-30' } })
+    await expect(salvarPrescricao(fs2 as unknown as Firestore, adiado, 'op', agora + 864e5)).rejects.toMatchObject({ codigo: 'SEMANA_VIROU' })
+    expect(fs2.gravarMeso).not.toHaveBeenCalled()
   })
 })

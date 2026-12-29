@@ -13,7 +13,7 @@ export const navegadorEmbutido = () => /CriOS|FxiOS|FBAN|FBAV|Instagram|WhatsApp
 export const jaInstalado = () =>
   matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true
 
-// Guarda o evento do Chrome que abre o "Instalar" nativo (só existe no Android/Chrome).
+// Guarda o evento do Chrome que abre a janela nativa de "Instalar/Adicionar" (só existe no Android/Chrome).
 export function useEventoInstalar() {
   const [evento, setEvento] = useState<EventoInstalar | null>(null)
   useEffect(() => {
@@ -43,32 +43,34 @@ const Passo = ({ n, children }: { n: number; children: React.ReactNode }) => (
   </li>
 )
 
+// O app é usado pelo link, no navegador (#565: nada de APK nem loja). O atalho na tela inicial é só um extra.
+// A rota /instalar continua: links antigos já enviados caem aqui.
 export default function Instalar() {
   const promptEvento = useEventoInstalar()
   const [copiado, setCopiado] = useState<boolean | 'erro'>(false)
-
-  if (jaInstalado()) {
-    return (
-      <Centro>
-        <h1 className="text-2xl font-bold">O app já está instalado <IcCheck className="inline size-6 align-[-3px]" /></h1>
-        <Botao tipo="primario" className="w-full" onClick={() => (location.href = '/')}>
-          Abrir o {marca.nome}
-        </Botao>
-      </Centro>
-    )
-  }
+  const atalho = jaInstalado() // inclui quem ainda usa o app antigo (abre como standalone)
 
   return (
     <main className="mx-auto max-w-md space-y-4 px-4 pb-8 pt-[calc(2rem+env(safe-area-inset-top))]">
       <h1 className="flex flex-col items-center gap-3 text-center text-2xl font-bold">
         <Logo className="h-10 text-white" />
-        Instalar o app
+        {atalho ? <span>Tudo certo <IcCheck className="inline size-6 align-[-3px]" /></span> : 'Usar no celular'}
       </h1>
+      <p className="text-center text-sm">
+        {atalho ? 'Você já abre o app pelo atalho.' : 'Funciona direto no navegador, sem instalar nada.'}
+      </p>
+      <Botao tipo="primario" className="w-full" onClick={() => (location.href = '/')}>
+        Abrir o app
+      </Botao>
 
-      {eAndroid() && <PassosAndroid promptEvento={promptEvento} />}
-      {eIOS() && <PassosIOS copiado={copiado} onCopiar={() => copiarLink(setCopiado)} />}
-      {!eAndroid() && !eIOS() && <PassosDesktop />}
-      <a href="/" className="block text-center text-sm text-slate-400 underline hover:text-slate-200">Voltar ao app</a>
+      {!atalho && (
+        <>
+          <h2 className="pt-2 text-base font-bold">Atalho na tela inicial (opcional)</h2>
+          {eAndroid() && <PassosAndroid promptEvento={promptEvento} />}
+          {eIOS() && <PassosIOS copiado={copiado} onCopiar={() => copiarLink(setCopiado)} />}
+          {!eAndroid() && !eIOS() && <PassosDesktop />}
+        </>
+      )}
     </main>
   )
 }
@@ -87,36 +89,26 @@ function copiarLink(setCopiado: (v: boolean | 'erro') => void) {
 }
 
 function PassosAndroid({ promptEvento }: { promptEvento: EventoInstalar | null }) {
-  const [usado, setUsado] = useState(false) // prompt() só vale 1 vez: depois, só o menu do Chrome
+  const [usado, setUsado] = useState(false) // prompt() só vale 1 vez: depois, só o menu do navegador
   return (
-    <>
-      {marca.apk && (
-      <Cartao>
-        <ol className="space-y-3 text-sm">
-          <Passo n={1}>Abra o arquivo <strong>{marca.apk}</strong> que seu coach enviou no WhatsApp.</Passo>
-          <Passo n={2}>Se o celular pedir, permita "instalar apps desconhecidos" para o app que abriu o arquivo (WhatsApp ou Arquivos).</Passo>
-          <Passo n={3}>Toque em <strong>Instalar</strong> e depois abra o <strong>{marca.nome}</strong>.</Passo>
-          <Passo n={4}>Entre com seu e-mail e senha.</Passo>
-        </ol>
-        <p className="mt-3 text-xs text-slate-500">Não recebeu o arquivo? Peça ao seu coach.</p>
-        <p className="text-xs text-slate-500">Precisa do Google Chrome instalado (já vem na maioria dos celulares).</p>
-      </Cartao>
-      )}
-
-      <Cartao>
-        <p className="mb-3 text-sm font-semibold">{marca.apk ? 'Ou instale direto pelo Chrome' : 'Instale pelo Chrome'}</p>
-        {promptEvento && !usado ? (
+    <Cartao className="space-y-3">
+      {promptEvento && !usado ? (
+        <>
           <Botao tipo="secundario" className="w-full" onClick={() => { promptEvento.prompt(); setUsado(true) }}>
-            Instalar pelo Chrome
+            Adicionar à tela inicial
           </Botao>
-        ) : (
-          <p className="text-sm text-slate-400">
-            No Chrome, toque no menu <strong>⋮</strong> (três pontinhos) e escolha <strong>"Instalar app"</strong> ou{' '}
-            <strong>"Adicionar à tela inicial"</strong>.
+          <p className="text-xs text-slate-400">O navegador pode chamar isso de "Instalar app".</p>
+        </>
+      ) : (
+        <>
+          <p className="text-sm">
+            No Chrome, toque em <strong>⋮</strong> e escolha <strong>"Adicionar à tela inicial"</strong> ou{' '}
+            <strong>"Instalar app"</strong>.
           </p>
-        )}
-      </Cartao>
-    </>
+          <p className="text-xs text-slate-400">Outro navegador? Procure a mesma opção no menu dele.</p>
+        </>
+      )}
+    </Cartao>
   )
 }
 
@@ -127,7 +119,7 @@ function PassosIOS({ copiado, onCopiar }: { copiado: boolean | 'erro'; onCopiar:
         <p className="text-sm font-semibold text-marca-300">
           Abriu pelo WhatsApp ou Instagram? Toque na bússola do Safari <IcBussola className="inline size-4 align-[-2px]" /> (canto de baixo) para abrir no Safari — ou copie o link e cole no Safari.
         </p>
-        <Botao tipo="primario" className="w-full" onClick={onCopiar}>
+        <Botao tipo="secundario" className="w-full" onClick={onCopiar}>
           {copiado === true ? <>Link copiado <IcCheck className="inline size-4 align-[-2px]" /></> : 'Copiar link'}
         </Botao>
         {copiado === 'erro' && <p className="text-sm text-amber-300">Não deu para copiar. Toque e segure o endereço lá em cima e copie.</p>}
@@ -142,9 +134,9 @@ function PassosIOS({ copiado, onCopiar }: { copiado: boolean | 'erro'; onCopiar:
             Role a lista para baixo e toque em "Adicionar à Tela de Início". Não apareceu? Toque em "Ver mais" ou "Editar ações" e procure lá.
           </Passo>
           <Passo n={3}>Toque em "Adicionar"</Passo>
-          <Passo n={4}>Sempre abra o {marca.nome} pela tela inicial — assim seus treinos ficam guardados no celular</Passo>
+          <Passo n={4}>Abra pelo novo ícone do {marca.nome} e entre com seu e-mail e senha.</Passo>
         </ol>
-        <p className="mt-3 text-xs text-slate-500">Precisa do iOS 16.4 ou mais novo.</p>
+        <p className="mt-3 text-xs text-slate-400">Avisos no iPhone só funcionam pelo ícone na tela inicial (iOS 16.4 ou mais novo).</p>
       </Cartao>
     </>
   )
@@ -153,8 +145,8 @@ function PassosIOS({ copiado, onCopiar }: { copiado: boolean | 'erro'; onCopiar:
 function PassosDesktop() {
   return (
     <Cartao className="space-y-3 text-center">
-      <p className="text-sm">Abra este link no celular para instalar o app:</p>
-      <p className="break-all text-lg font-bold text-marca-300">{marca.dominio}/instalar</p>
+      <p className="text-sm">No celular, abra este link:</p>
+      <p className="break-all text-lg font-bold text-marca-300">{marca.dominio}</p>
     </Cartao>
   )
 }

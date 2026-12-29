@@ -55,6 +55,10 @@ const reduzIniciado = (base: Meso, novo: Meso, hoje: string) => base.inicio <= h
 const caminhosDosRegistros = (mesoId: string, a: Meso, b: Meso) =>
   Array.from({ length: Math.max(a.semanas, b.semanas) }, (_, w) => Array.from({ length: Math.max(a.frequencia, b.frequencia) }, (_, t) => `registros/${registroId(mesoId, w + 1, t + 1)}`)).flat()
 
+// Campos do `antes` guardado que o calendário usa; o resto do ciclo antigo não precisa caber no schema.
+const { inicio, semanas, frequencia, dias } = mesoSchema.shape
+const calendarioSchema = z.object({ inicio, semanas, frequencia, dias })
+
 // Plano de uma proposta guardada; null = ilegível ou incompleto.
 function lerPlano(dados: unknown): Meso | null {
   try {
@@ -73,7 +77,7 @@ async function passadoIntacto(fs: Firestore, p: PropostaPrescricao, novo: Meso, 
   try { base = docParaMeso(atual.dados as unknown as MesoSalvo) } catch { return false }
   if (reduzIniciado(base, novo, dataSP(agora))) return false
   const caminhos = caminhosDosRegistros(p.mesoId, base, novo)
-  const verificados = new Set(p.condicoes?.map((c) => c.caminho))
+  const verificados = new Set(Array.isArray(p.condicoes) ? p.condicoes.map((c) => c?.caminho) : [])
   if (!caminhos.every((c) => verificados.has(c))) return false
   const feitos: RegistroDoc[] = []
   for (const r of await fs.lote(caminhos)) {
@@ -297,7 +301,9 @@ export async function salvarPrescricao(fs: Firestore, proposta: PropostaPrescric
   if (proposta.acao === 'editar') {
     const recusada = () => new ErroPrescricaoRecusada('Nada foi salvo: a proposta mudaria o que já passou ou não dá mais para conferir. Prepare de novo pelo assistente.', 'HISTORICO')
     const novo = lerPlano(proposta.dados)
-    if (!novo || !proposta.antes) throw recusada()
+    // Antes de qualquer conta de calendário: dado incompleto encerra a proposta, não vira erro "temporário".
+    const dataIlegivel = Number.isFinite(proposta.criadaEm) && Number.isNaN(new Date(proposta.criadaEm).getTime())
+    if (!novo || !calendarioSchema.safeParse(proposta.antes).success || dataIlegivel) throw recusada()
     const antes = proposta.antes as unknown as Meso
     const virou = !Number.isFinite(proposta.criadaEm)
       || [antes, proposta.dados as unknown as Meso].some((m) => contextoDoMeso(m, new Date(proposta.criadaEm)).primeiraEditavel !== contextoDoMeso(m, new Date(_agoraMs)).primeiraEditavel)

@@ -526,6 +526,23 @@ describe('A1: proposta do Worker antigo é reconferida na confirmação', () => 
   it.each([['sem versão', { esperado: undefined }], ['sem o antes', { antes: undefined }], ['sem a data de início', { dados: { nome: 'x' } }], ['sem as condições dos registros', { condicoes: [] }]])('faltou informação (%s): recusa sem gravar', async (_, falta) => {
     await recusa(montar(base), { ...antiga(base, base), ...falta })
   })
+  // #585 P2: sem estes campos o calendário quebrava (TypeError) ou comparava datas sem sentido.
+  const ruins: [string, Record<string, unknown>][] = [['vazio', {}], ['sem início', { inicio: undefined }], ['início não é texto', { inicio: 20261101 }], ['data impossível', { inicio: '2026-02-31' }], ['data ilegível', { inicio: 'abc' }], ['sem semanas', { semanas: undefined }], ['semanas quebradas', { semanas: 2.5 }], ['sem frequência', { frequencia: undefined }], ['frequência fora do limite', { frequencia: 9 }], ['dias não é lista', { dias: 'seg' }], ['dia inexistente', { dias: [9] }]]
+  it.each(ruins.flatMap(([nome, campos]) => (['antes', 'dados'] as const).map((onde) => [onde, nome, campos] as const)))('%s %s: recusa definitiva sem gravar', async (onde, nome, campos) => {
+    const p = antiga(base, base)
+    await recusa(montar(base), { ...p, [onde]: nome === 'vazio' ? {} : { ...p[onde], ...campos } })
+  })
+  it('criadaEm fora do intervalo de datas e condições ilegíveis também são recusados', async () => {
+    await recusa(montar(base), { ...antiga(base, base), criadaEm: 1e20 })
+    await recusa(montar(base), { ...antiga(base, base), condicoes: {} as never })
+    await recusa(montar(base), { ...antiga(base, base), condicoes: [null] as never })
+  })
+  it('campo antigo fora do schema no antes não impede a edição válida', async () => {
+    const fs = montar(base)
+    const p = antiga(base, { ...base, trocas: { '4-1-1': { slotId: 'n', nome: 'Rosca Martelo Halter' } } })
+    await confirmar(fs, { ...p, antes: { ...p.antes, pausaS: undefined, campoLegado: true } })
+    expect(fs.gravarMeso).toHaveBeenCalledTimes(1)
+  })
   it('ciclo alterado depois do preparo é recusado antes do commit', async () => {
     const fs = montar(base)
     await expect(confirmar(fs, { ...antiga(base, base), esperado: '2026-10-01T00:00:00Z' })).rejects.toMatchObject({ codigo: 'VERSAO', message: expect.stringContaining('mudou') })

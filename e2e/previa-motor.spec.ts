@@ -51,7 +51,7 @@ test(`prévia do motor (${LIGADA ? 'ligada: propõe e não grava' : 'desligada: 
   await botao.click()
   const folha = page.getByRole('dialog', { name: 'Prévia do motor' })
   await expect(folha).toContainText('Nada é salvo')
-  await expect(folha).toContainText('Números de exemplo, não aprovados')
+  await expect(folha).toContainText('Piloto conservador. Só o coach vê. Confira antes de usar.')
   await expect(folha.getByRole('button', { name: NOME })).toHaveCount(0) // antes de confirmar, não escolhe exercício
   const confirmar = folha.getByRole('button', { name: 'É este aluno e este ciclo' })
   await expect(folha).toContainText(`${ALUNO.nome} · Mesociclo 1 · Semana 3`)
@@ -83,8 +83,8 @@ test(`prévia do motor (${LIGADA ? 'ligada: propõe e não grava' : 'desligada: 
   await marcar('Recuperação', 'Boa')
   await ver.click()
   await expect(resultado).toContainText('De 2 × 10 × 50 kg para')
-  await expect(resultado).toContainText('exemplo-sintetico')
-  await expect(resultado).toContainText('Exemplo, não aprovado')
+  await expect(resultado).toContainText('política piloto-coach-hipertrofia-v1')
+  await expect(folha.getByRole('button', { name: /aplicar/i })).toHaveCount(0)
 
   await page.setViewportSize({ width: 360, height: 740 })
   expect(await folha.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)

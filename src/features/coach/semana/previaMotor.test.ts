@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { confirmada } from '../../../lib/hooks'
-import { anteriorIlegivel, contextoDo, FORM_VAZIO, politicaDaPrevia, textoDoCodigo } from './FolhaPreviaMotor'
+import { anteriorIlegivel, contextoDo, FORM_VAZIO, textoDoCodigo } from './FolhaPreviaMotor'
 import SessaoCard from './SessaoCard'
 
 describe('prévia do motor', () => {
@@ -16,10 +16,9 @@ describe('prévia do motor', () => {
     expect(contextoDo({ ...FORM_VAZIO, dor: 'nao', restricao: 'sim', reserva: '0', kgBase: '52,5', faixaMin: '8', faixaMax: '12' }))
       .toEqual({ dor: false, restricao: true, repsReservaMin: 0, kgBase: 52.5, faixa: { min: 8, max: 12 } })
   })
-  it('política só no emulador: para aluno real ela não existe', () => {
-    for (const v of [undefined, '', '0', 'true']) expect(politicaDaPrevia(v)).toBeUndefined()
-    expect(politicaDaPrevia('1')?.versao).toBe('exemplo-sintetico')
+  it('textos dos códigos; código novo aparece cru', () => {
     expect(textoDoCodigo('PARAMETRO_INDEFINIDO:versao')).toBe('Falta aprovar a política do motor')
+    expect(textoDoCodigo('SESSOES_INSUFICIENTES')).toBe('Faltam 2 sessões confirmadas neste aparelho.')
     expect(textoDoCodigo('CODIGO_NOVO')).toBe('CODIGO_NOVO')
   })
   it('desligada: sem botão, e a folha só é importada de forma preguiçosa atrás da chave', () => {

@@ -6,7 +6,7 @@ import { arredondarNoAparelho, problemasAparelho, proximoValor, type Aparelho } 
 import { calculavel, cargaDaReferencia, entradaInvalida, parametrosIndefinidos, referencias, type EntradaReferencia, type Evidencia } from './referencia'
 import { REPS_MAX_ALVO } from './rm'
 
-export const VERSAO_MOTOR = 'hipertrofia-2'
+export const VERSAO_MOTOR = 'hipertrofia-3'
 
 export interface EntradaHipertrofia extends EntradaReferencia {
   // undefined = não informado (abstém); true/'ruim' = a guarda vence.
@@ -117,8 +117,13 @@ export function proporHipertrofia(e: EntradaHipertrofia): Proposta {
   if (f.length) return { tipo: 'abstencao', faltas: f }
   const refs = referencias(e)
   // A evidência nova e superior vale para a próxima sessão, identificada como provisória; o recorde não governa.
-  const usada = refs.provisoria ?? refs.consolidada
-  if (!usada) return { tipo: 'abstencao', faltas: ['SEM_EVIDENCIA'] }
+  // Com `soConsolidadaVigente` ela não governa: só a consolidada, e confirmada dentro da janela.
+  const so = e.politica!.soConsolidadaVigente === true
+  const provisoria = so ? null : refs.provisoria
+  const usada = provisoria ?? refs.consolidada
+  if (!usada) return { tipo: 'abstencao', faltas: [so ? 'SESSOES_INSUFICIENTES' : 'SEM_EVIDENCIA'] }
+  const semConfirmacao: Proposta = { tipo: 'abstencao', faltas: ['REFERENCIA_SEM_CONFIRMACAO_NA_JANELA'] }
+  if (so && refs.estado !== 'vigente') return semConfirmacao
 
   const { series, reps: repsBase, kg: kgBase } = e.base!
   const ap = e.aparelho!
@@ -126,7 +131,7 @@ export function proporHipertrofia(e: EntradaHipertrofia): Proposta {
   const rastro: Rastro = {
     volumeBase: arred(series * repsBase * kgBase),
     rejeitadas,
-    referencia: refs.provisoria ? 'provisoria' : 'consolidada',
+    referencia: provisoria ? 'provisoria' : 'consolidada',
     evidencias: usada.evidencias,
     politica: e.politica!.versao,
     motor: VERSAO_MOTOR,
@@ -136,7 +141,7 @@ export function proporHipertrofia(e: EntradaHipertrofia): Proposta {
   // Queda isolada: manter, sem aumento. Reduzir por queda persistente depende de parâmetros ainda não definidos.
   if (refs.queda) return { ...rastro, tipo: 'manter', motivo: 'QUEDA_NA_ULTIMA_SESSAO' }
   // A consolidada continua visível, mas sem confirmação recente não sustenta proposta.
-  if (!refs.provisoria && refs.estado !== 'vigente') return { tipo: 'abstencao', faltas: ['REFERENCIA_SEM_CONFIRMACAO_NA_JANELA'] }
+  if (!provisoria && refs.estado !== 'vigente') return semConfirmacao
   const testar = (passo: 1 | 2 | 3, reps: number, kg: number | null, motivo = motivoDaAlternativa(e, usada.rm, reps, kg)): Proposta | null => {
     const volume = kg == null ? null : arred(series * reps * kg)
     if (!motivo) return { ...rastro, tipo: 'proposta', alternativa: { passo, series, reps, kg: kg!, volume: volume! } }

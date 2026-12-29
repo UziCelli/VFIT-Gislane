@@ -3,16 +3,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { doc as ref, getDocFromServer } from 'firebase/firestore'
 import type { ExercicioPrescrito } from '../../../engine'
-import type { Politica } from '../../../engine/referencia'
+import { POLITICA_PILOTO } from '../../../engine/politicaPiloto'
 import { docParaMeso, docParaMesoSeguro, type MesoDoc } from '../../../lib/conversores'
 import { db } from '../../../lib/firebase'
 import { doisLados } from '../../../lib/lados'
 import { propostaDoExercicio, type ContextoDoCoach, type EntradaProposta, type PropostaDoExercicio } from '../../../lib/propostaDoExercicio'
 import { Botao, campoBase, classesOpcao, Folha } from '../../../ui'
-
-// Os números da política NÃO foram aprovados: a de exemplo só existe no emulador. Fora dele o motor nunca propõe.
-export const politicaDaPrevia = (emulador: string | undefined): Politica | undefined =>
-  emulador === '1' ? { versao: 'exemplo-sintetico', sessoesParaConsolidar: 2, janelaSemanas: 8, tolerancia: 0.02, saltoMaximo: 0.25 } : undefined
 
 // Tudo começa vazio: sem padrão, sem sugestão, sem ler anamnese, dica ou semana.
 export const FORM_VAZIO = { fase: '', objetivo: '', estrategia: '', faixaMin: '', faixaMax: '', reserva: '', maxNoTempo: '', kgBase: '', dor: '', restricao: '', recuperacao: '' }
@@ -35,6 +31,7 @@ export function contextoDo(f: Form): ContextoDoCoach {
   return Object.fromEntries(Object.entries(c).filter(([, v]) => v !== undefined))
 }
 
+// Única política da prévia. Quem liga a prévia é só a chave VITE_MOTOR_PREVIA (VisaoSemana).
 const POLITICA_AUSENTE = 'Falta aprovar a política do motor'
 const TEXTOS: Record<string, string> = {
   // Antes do motor: não há o que perguntar.
@@ -51,6 +48,8 @@ const TEXTOS: Record<string, string> = {
   ESFORCO_MISTO_NA_SESSAO: 'As séries têm métodos diferentes: não dá para comparar.',
   ENTRADA_MALFORMADA: 'Há um dado ilegível.',
   ENTRADA_INVALIDA: 'Há um dado inválido.',
+  HISTORICO_NAO_COBRE_JANELA: 'O histórico lido não cobre os últimos 28 dias.',
+  SESSOES_INSUFICIENTES: 'Faltam 2 sessões confirmadas neste aparelho.',
   // Guardas
   DOR: 'Há dor: sem proposta.',
   RESTRICAO: 'Há restrição: sem proposta.',
@@ -114,7 +113,7 @@ export const textoDoCodigo = (c: string) => (c.startsWith('PARAMETRO_INDEFINIDO:
 
 // Motivos que encerram a conversa antes de pedir qualquer campo.
 const BLOQUEIOS = new Set(['LEITURA_NAO_CONFIRMADA', 'SESSAO_CONCLUIDA', 'SESSAO_AJUSTADA_NO_PRESENCIAL', 'SESSAO_INICIADA', 'SESSAO_PASSADA', 'ALVO_NAO_ENCONTRADO',
-  'ALVO_ISOMETRICO', 'POLIMENTO', 'REDUCAO_PLANEJADA', 'SEMANA_DE_VOLTA', 'ESFORCO_MISTO_NA_SESSAO', 'ENTRADA_MALFORMADA'])
+  'ALVO_ISOMETRICO', 'POLIMENTO', 'REDUCAO_PLANEJADA', 'SEMANA_DE_VOLTA', 'ESFORCO_MISTO_NA_SESSAO', 'ENTRADA_MALFORMADA', 'HISTORICO_NAO_COBRE_JANELA'])
 
 type Registros = EntradaProposta['mesos'][number]['registros']
 const n = (x: number) => x.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
@@ -184,7 +183,6 @@ export default function FolhaPreviaMotor({ alunoId, ciclo, ciclos, cicloAnterior
   const [slotId, setSlotId] = useState('')
   const [form, setForm] = useState<Form>(FORM_VAZIO)
   const [pedido, setPedido] = useState<{ r: PropostaDoExercicio; de: unknown[] } | null>(null)
-  const politica = politicaDaPrevia(import.meta.env.VITE_USE_EMULATOR)
   const nome = useNomeConfirmado(alunoId)
   const [confirmado, setConfirmado] = useState('')
   const quem = JSON.stringify([alunoId, nome, alvo.mesoId, alvo.semana]) // mudou algum: pede de novo
@@ -201,7 +199,7 @@ export default function FolhaPreviaMotor({ alunoId, ciclo, ciclos, cicloAnterior
     const antes = anterior && docParaMesoSeguro(anterior.doc) // `anteriorDe` só devolve legível
     return propostaDoExercicio({
       mesos: [{ id: alvo.mesoId, meso, registros }, ...(antes ? [{ id: anterior!.doc.id, meso: antes, registros: anterior!.registros }] : [])],
-      alvo: { ...alvo, slotId }, agora: new Date(), leituraConfirmada, contexto, politica,
+      alvo: { ...alvo, slotId }, agora: new Date(), leituraConfirmada, contexto, politica: POLITICA_PILOTO, ciclos,
     })
   }
   // Sem contexto do coach o motor não propõe: serve para saber o que o app já tem e se há motivo para parar.
@@ -222,9 +220,7 @@ export default function FolhaPreviaMotor({ alunoId, ciclo, ciclos, cicloAnterior
         <div className="space-y-1 text-sm">
           <p className="font-semibold text-amber-300">Prévia. Nada é salvo.</p>
           <p className="wrap-anywhere text-slate-300">{nome ?? (nome === null ? 'Aluno não confirmado' : 'Conferindo o aluno…')} · {ciclo} · Semana {alvo.semana} · Treino {alvo.treino}{e ? ` · ${e.slot.nome}` : ''}</p>
-          {politica
-            ? <p className="rounded-lg border border-amber-400 p-2 font-bold text-amber-300">Números de exemplo, não aprovados</p>
-            : <p className="rounded-lg border border-slate-700 p-2 text-slate-300">{POLITICA_AUSENTE}</p>}
+          <p className="rounded-lg border border-amber-400 p-2 font-bold text-amber-300">Piloto conservador. Só o coach vê. Confira antes de usar.</p>
         </div>
 
         {nome === null && <p role="alert" className="text-sm font-semibold text-slate-100">Aluno não confirmado. Confira a internet e abra de novo.</p>}
@@ -289,7 +285,6 @@ function Resultado({ r, onde }: { r: PropostaDoExercicio; onde: (sessao: string)
   const p = r.proposta
   return (
     <section data-resultado role="status" className="space-y-2 rounded-xl border border-slate-700 p-3 text-sm">
-      {r.versoes.politica === 'exemplo-sintetico' && <p className="inline-block rounded-md border border-amber-400 px-2 py-0.5 text-xs font-bold text-amber-300">Exemplo, não aprovado</p>}
       {p.tipo === 'guarda' && <p className="font-semibold">{textoDoCodigo(p.codigo)}</p>}
       {p.tipo === 'abstencao' && (
         <>
@@ -319,7 +314,7 @@ function Resultado({ r, onde }: { r: PropostaDoExercicio; onde: (sessao: string)
           )}
         </>
       )}
-      <p className="text-xs text-slate-500">Motor {r.versoes.motor}{r.versoes.politica ? ` · números ${r.versoes.politica}` : ''}</p>
+      <p className="text-xs text-slate-500">Motor {r.versoes.motor}{r.versoes.politica ? ` · política ${r.versoes.politica}` : ''}</p>
     </section>
   )
 }

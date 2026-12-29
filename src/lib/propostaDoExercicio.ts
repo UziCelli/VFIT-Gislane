@@ -23,6 +23,8 @@ export interface EntradaProposta {
   leituraConfirmada: boolean // mesos e registros vieram inteiros do servidor, sem pendência
   contexto: ContextoDoCoach
   politica?: Politica
+  // TODOS os ciclos do aluno (lidos ou não), para saber se os lidos cobrem a janela. Exigido com `soConsolidadaVigente`.
+  ciclos?: readonly { id: string; inicio?: unknown }[]
 }
 export interface PropostaDoExercicio {
   alvo: Alvo & { exercicio?: string }
@@ -32,6 +34,23 @@ export interface PropostaDoExercicio {
   series: SerieAdaptada[] // tudo que foi lido e entregue ao motor
   excluidas: Referencias['excluidas'] // as que o motor deixou fora, com motivo
   fora: Fora[] // as que nem viraram série
+}
+
+const diaDe = (x: unknown) => {
+  const d = String(x ?? '').slice(0, 10)
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(`${d}T00:00Z`) / 86400_000 : NaN
+}
+
+// Os ciclos lidos (o do alvo e o anterior) cobrem a janela de `semanas` que termina em `hoje`? Ciclo não lido só não
+// importa se começa no futuro, ou se é mais velho que um anterior lido que já começou até o 1º dia da janela. Ciclo
+// ilegível é um não lido. Limite: treino antigo lançado com atraso num ciclo mais velho não é visto.
+export function historicoCobreJanela(ciclos: readonly { id: string; inicio?: unknown }[], lidos: readonly string[], alvo: string, agora: Date, semanas: number): boolean {
+  const hoje = diaSP(agora.getTime())
+  const primeiro = hoje - semanas * 7 + 1
+  if (!ciclos.some((c) => c.id === alvo)) return false // sem o ciclo do alvo, a lista não é a do aluno
+  const anteriores = ciclos.filter((c) => c.id !== alvo && lidos.includes(c.id)).map((c) => diaDe(c.inicio)).filter((d) => d <= primeiro)
+  const ate = anteriores.length ? Math.max(...anteriores) : -Infinity
+  return ciclos.every((c) => lidos.includes(c.id) || diaDe(c.inicio) > hoje || diaDe(c.inicio) < ate)
 }
 
 export function propostaDoExercicio(entrada: EntradaProposta): PropostaDoExercicio {
@@ -95,11 +114,14 @@ export function propostaDoExercicio(entrada: EntradaProposta): PropostaDoExercic
 
     // Semanas que o adaptador não usa como evidência também não recebem proposta. Dor e restrição seguem na frente.
     const reducao = (meso.receita?.ops ?? []).some((o) => o.tipo === 'red' && semana >= Math.max(2, o.de) && semana <= o.ate + (o.retorno ?? 2))
+    const descoberto = politica?.soConsolidadaVigente === true
+      && !historicoCobreJanela(entrada.ciclos ?? [], mesos.map((m) => m.id), mesoId, agora, politica.janelaSemanas!)
     const protecao = emSegundos ? 'ALVO_ISOMETRICO'
       : e.polimento != null ? 'POLIMENTO'
       : reducao ? 'REDUCAO_PLANEJADA'
         : semanaDeVolta(meso, registros, agora, semana) ? 'SEMANA_DE_VOLTA'
-          : esforcos.length > 1 ? 'ESFORCO_MISTO_NA_SESSAO' : null
+          : esforcos.length > 1 ? 'ESFORCO_MISTO_NA_SESSAO'
+            : descoberto ? 'HISTORICO_NAO_COBRE_JANELA' : null
     if (protecao && proposta.tipo !== 'guarda') return abster(protecao)
     return { ...saida, proposta }
   } catch {

@@ -2,7 +2,7 @@
 // Só descreve o que mudou, com período e evidência. Nunca sugere subir ou baixar carga. Funções puras.
 import { diaSP } from './acesso'
 import { somaRecuperacao, type Checkin } from './checkin'
-import { historicoExercicios, segunda, treinosFeitos, type MesoEvolucao, type RegistroEvolucao } from './evolucao'
+import { historicoExercicios, nivelPorSerie, segunda, treinosFeitos, type MesoEvolucao, type RegistroEvolucao } from './evolucao'
 import { faixaMedia } from './historicoAluno'
 
 // bom = progresso; neutro = estável; atencao = pede olhar; semDados = falta dado para comparar (nunca vira alerta).
@@ -59,7 +59,7 @@ export function sinalDesempenho(mesos: MesoEvolucao[], registros: RegistroEvoluc
   const periodo = { de: hoje - 7 * SEMANAS + 1, ate: hoje }
   const out: SinalDesempenho = { estado: 'semDados', periodo, subiram: [], mantiveram: [], cairam: [], outroAparelho: [] }
   for (const [nome, todas] of Object.entries(historicoExercicios(mesos, registros))) {
-    const comCarga = todas.filter((o) => o.cargaMax != null && o.cargaMax > 0)
+    const comCarga = todas.filter((o) => o.cargaMax != null && o.cargaMax > 0 && !nivelPorSerie(o))
     const u = comCarga.at(-1)
     if (!u || u.dia == null || u.dia < periodo.de || u.dia > periodo.ate) continue
     const a = comCarga.slice(0, -1).reverse().find((o) => (o.aparelho ?? '') === (u.aparelho ?? ''))

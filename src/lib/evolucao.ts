@@ -26,10 +26,11 @@ export type Ocorrencia = TreinoFeito & { conta: boolean; cargaMax: number | null
   // #528: `volume` é só kg medido. Nível convertido pela escala do dia fica à parte; série sem conversão segura é contada.
   volumeEstimado?: number; semEquivalencia?: number; escalaEstimada?: string
   emNiveis?: true; somaDosLados?: true
+  porSerie?: true // #533: há máquina por série neste exercício (ausente em todo dado atual)
   // #533: máquina trocada no meio do treino. Os campos acima (`cargaMax`, aparelho, nível) são os da última série feita;
   // aqui, os dos outros aparelhos. A ocorrência continua uma só (volume do exercício inteiro).
   outros?: ParteAparelho[] }
-export type ParteAparelho = Pick<Ocorrencia, 'cargaMax' | 'aparelho' | 'aparelhoNome' | 'emNiveis' | 'somaDosLados'>
+export type ParteAparelho = Pick<Ocorrencia, 'cargaMax' | 'aparelho' | 'aparelhoNome' | 'emNiveis' | 'somaDosLados' | 'porSerie'>
 export type Evolucao = { nome: string; de: number; ate: number; kg: number; pct: number; aparelhoNome?: string }
 export type Conquista = {
   id: string
@@ -204,15 +205,32 @@ function ocorrencias(mesos: MesoEvolucao[], feitos: Feito[]): Record<string, Oco
       const grupos: ParteAparelho[] = porSerie
         ? colunasPorAparelho(l.meso, semana, treino, e.slot, cargas, doc).filter(({ ap }) => ap.unidade !== 'desconhecida').map(({ ap, colunas }) => ({
             cargaMax: metricasExercicio(reps, soColunas(cargas, colunas), isometrico(e.slot)).cargaMax,
-            ...(ap.aparelho && { aparelho: ap.aparelho, aparelhoNome: ap.aparelhoNome }), ...nivel(ap.unidade === 'nivel'),
+            ...(ap.aparelho && { aparelho: ap.aparelho, aparelhoNome: ap.aparelhoNome }), ...nivel(ap.unidade === 'nivel'), porSerie: true as const,
           }))
         : []
-      const principal = grupos.pop() ?? (porSerie ? { cargaMax: null, aparelho: APARELHO_NAO_CONFIRMADO, aparelhoNome: 'Aparelho não confirmado' }
+      const principal = grupos.pop() ?? (porSerie ? { cargaMax: null, aparelho: APARELHO_NAO_CONFIRMADO, aparelhoNome: 'Aparelho não confirmado', porSerie: true as const }
         : { cargaMax, ...aparelhoDoTreino(l.meso, semana, treino, e.slot), ...nivel(foiEmNivel(l.meso, semana, treino, e.slot)) })
       ;(out[nomeAtualizado(e.slot.nome)] ??= []).push({ mesoId, semana, treino, dia, conta, ...principal, ...(grupos.length && { outros: grupos }), volume: v.medido, movimentos, ...(tempoSobTensaoS > 0 && { tempoSobTensaoS }), ...(v.estimado > 0 && { volumeEstimado: v.estimado, escalaEstimada: v.escala }), ...(v.semEquivalencia > 0 && { semEquivalencia: v.semEquivalencia }) })
     }
   }
   return out
+}
+
+// Nível anotado por série não é kg: não entra em recorde, evolução ou carga "em kg" (#533). Sem o campo, nada muda.
+export const nivelPorSerie = (o: Pick<Ocorrencia, 'porSerie' | 'emNiveis'>) => !!(o.porSerie && o.emNiveis)
+
+// Pontos de um treino no quadro "Por exercício": um por aparelho, para nunca juntar máquinas ou unidades na mesma série.
+// O volume é do exercício inteiro e aparece uma vez, no aparelho principal (o último da lista).
+export type PontoExercicio<T> = T & { volume: number | null; estimado: number; sem: number; aparelho?: string; aparelhoNome?: string; emNiveis?: true; cargaMedia: number | null }
+export function pontosDaOcorrencia<T extends { cargaMax: number | null; cargaMedia: number | null }>(x: T, o: Ocorrencia | undefined): PontoExercicio<T>[] {
+  const estimado = o?.volumeEstimado ?? 0
+  const volume = { volume: (o?.volume ?? 0) + estimado || null, estimado, sem: o?.semEquivalencia ?? 0 }
+  if (!o?.porSerie) return [{ ...x, ...volume }]
+  return partes([o]).map((p, i, todas) => ({
+    ...x, aparelho: p.aparelho, aparelhoNome: p.aparelhoNome, cargaMax: p.cargaMax, ...(p.emNiveis && { emNiveis: true as const }),
+    ...(todas.length > 1 && { cargaMedia: null }),
+    ...(i === todas.length - 1 ? volume : { volume: null, estimado: 0, sem: 0 }),
+  }))
 }
 
 // Uma entrada por aparelho de cada ocorrência (#533), só para COMPARAR cargas. O volume fica só na principal.
@@ -286,6 +304,7 @@ function calcular(mesos: MesoEvolucao[], registros: RegistroEvolucao[], hoje: nu
     .flatMap(([nome, os]) => {
       const grupos = porAparelho(os)
       return grupos
+        .filter((g) => !g.some(nivelPorSerie))
         .flatMap((g): Evolucao[] => {
           const cs = cargasPositivas(g)
           const de = cs[0]
@@ -486,7 +505,8 @@ export type SemanaRealizada = { reps: number; kg: number; estimado?: number; sem
 // Cobertura da semana: treinos concluídos, treino previsto sem concluir e lacunas (série sem carga ou registro aberto).
 // Duas coberturas só são comparáveis com as mesmas lacunas.
 export type CoberturaSemana = { treinos: number; faltaTreino: boolean; lacunas: string[] }
-export type FiltroSemana = (slot: Slot, meso: Meso, semana: number, treino: number, id: string) => boolean
+// `aparelho`: só chega quando há máquina por série (#533); o filtro decide cada parte do exercício.
+export type FiltroSemana = (slot: Slot, meso: Meso, semana: number, treino: number, id: string, aparelho?: string) => boolean
 export function realizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvolucao[], incluir?: FiltroSemana) {
   return prepararRealizadoPorSemana(mesos, registros)(incluir)
 }
@@ -557,7 +577,14 @@ export function prepararRealizadoPorSemana(mesos: MesoEvolucao[], registros: Reg
       const anotadasComCarga = carga.slice(0, e.reps.length).filter((c) => (c ?? 0) > 0).length + minis.filter((i) => (carga[i] ?? 0) > 0 && (anotadas[i] ?? 0) > 0).length
       const incompleta = anotadasComCarga < previstas && (anotadasComCarga > 0 || comCarga.has(`${mesoId}|${e.slot.slotId}`))
       const lacuna = !conta ? `${nomeAtualizado(e.slot.nome)} aberto` : incompleta ? `${nomeAtualizado(e.slot.nome)} ${anotadasComCarga}/${previstas}` : null
-      return [{ slot: e.slot, reps: movimentos, v, lacuna }]
+      // #533: com máquina por série, uma parte por aparelho, para o filtro contar só as séries da escolhida.
+      const partes = temMaquinaPorSerie(doc, e.slot.slotId)
+        ? colunasPorAparelho(meso, semana, treino, e.slot, cols.map(() => 0), doc, (i) => cols[i]).map(({ ap, colunas }) => {
+            const da = cols.filter((_, i) => colunas.has(i))
+            return { ref: ap.aparelho ?? '', reps: soma(da.map(i => efetivas[i])), v: volumeDaExecucao(meso, semana, treino, e.slot, da.map(i => efetivas[i]), da.map(i => carga[i] ?? null), da.map(i => lados[k]?.[e.slot.slotId]?.[i] ?? null), lerPc(doc.pc)[e.slot.slotId], doc, (i) => da[i]) }
+          })
+        : undefined
+      return [{ slot: e.slot, reps: movimentos, v, lacuna, partes }]
     })
     return { mesoId, meso, semana, treino, conta, series, chave: `${mesoId}-${semana}` }
   })
@@ -571,15 +598,22 @@ export function prepararRealizadoPorSemana(mesos: MesoEvolucao[], registros: Reg
       let reps = 0, kg = 0, estimado = 0, sem = 0, temSerie = false
       const escalas: string[] = []
       for (const linha of series) {
-        if (incluir && !incluir(linha.slot, meso, semana, treino, mesoId)) continue
+        const todas: { ref?: string; reps: number; v: VolumeExecucao }[] = linha.partes ?? [linha]
+        const dentro = todas.filter(p => !incluir || incluir(linha.slot, meso, semana, treino, mesoId, p.ref))
+        if (!dentro.length) continue
         temSerie = true
-        if (linha.lacuna) lacunas.set(chave, [...(lacunas.get(chave) ?? []), linha.lacuna])
+        // Série de máquina não confirmada pode ser da escolhida: a semana fica parcial, sem comparação.
+        const semMaquina = todas.some(p => p.ref === APARELHO_NAO_CONFIRMADO && !dentro.includes(p))
+        for (const lacuna of [linha.lacuna, semMaquina && `${nomeAtualizado(linha.slot.nome)} máquina não confirmada`])
+          if (lacuna) lacunas.set(chave, [...(lacunas.get(chave) ?? []), lacuna])
         if (conta) concluidos.set(chave, (concluidos.get(chave) ?? new Set()).add(treino))
-        reps += linha.reps
-        kg += linha.v.medido ?? 0
-        estimado += linha.v.estimado
-        sem += linha.v.semEquivalencia
-        if (linha.v.escala) escalas.push(...linha.v.escala.split('+'))
+        for (const { v, reps: feitas } of dentro) {
+          reps += feitas
+          kg += v.medido ?? 0
+          estimado += v.estimado
+          sem += v.semEquivalencia
+          if (v.escala) escalas.push(...v.escala.split('+'))
+        }
       }
       // Sem filtro, uma semana registrada só com isometria continua presente, com zero reps e kg.
       if (incluir && !temSerie) continue

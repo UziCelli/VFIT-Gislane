@@ -24,6 +24,7 @@ export type MetricasXp = ExtrasXp & {
   treinos: number
   volumeKg: number
   volumeDesconhecido?: true // nenhum kg medido e há série de nível: não mostrar como 0 (#528)
+  volumeParcial?: true // há kg somado, mas uma máquina por série deixou séries de fora (#533); não muda a pontuação
   recordes: number
   semanasSeguidas: number
 }
@@ -70,6 +71,7 @@ export function metricasJanela(mesos: MesoEvolucao[], registros: RegistroEvoluca
     treinos: feitos.filter((f) => na(f.dia, janela)).length,
     volumeKg,
     ...(!volumeKg && naJanela.some((o) => o.volumeEstimado || o.semEquivalencia) && { volumeDesconhecido: true as const }),
+    ...(volumeKg && naJanela.some((o) => o.porSerie && (o.volumeEstimado || o.semEquivalencia)) && { volumeParcial: true as const }),
     recordes: recordesDe(hist).filter((o) => o.conta && na(o.dia, janela)).length,
     semanasSeguidas: contarSeguidas(semanas, segunda(hoje)),
     ...extras,

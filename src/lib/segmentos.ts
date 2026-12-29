@@ -6,7 +6,7 @@ import { diaSP } from './acesso'
 import { mudancaReal, type Etm } from './etm'
 import { DESCE, fmtDelta, fmtNum, lerSegmento, LIMIAR_TRONCO_CM, PAR_DOBRA, TRONCO_PERIM, PERIMETROS, REGIAO, type Avaliacao, type Leitura, type Tom } from './avaliacao'
 import { norm } from './busca'
-import type { Ocorrencia } from './evolucao'
+import { nivelPorSerie, porAparelho, type Ocorrencia } from './evolucao'
 
 type PerimetroId = (typeof PERIMETROS)[number]['id']
 export type SegmentoId = 'ombros' | 'peito' | 'costas' | 'bracos' | 'antebracos' | 'abdomen' | 'quadril' | 'coxas' | 'panturrilhas'
@@ -72,7 +72,15 @@ export function cargaPorSegmento(hist: Record<string, Ocorrencia[]>, desdeISO: s
   for (const [nome, os] of Object.entries(hist)) {
     const seg = segmentoDoExercicio(nome)
     if (!seg) continue
-    const cargas = os.filter((o) => o.conta && o.dia != null && o.dia >= de && o.dia <= ate && o.cargaMax != null && o.cargaMax > 0).sort((a, b) => a.dia! - b.dia!).map((o) => o.cargaMax!)
+    const vale = (o: Ocorrencia) => o.conta && o.dia != null && o.dia >= de && o.dia <= ate && o.cargaMax != null && o.cargaMax > 0
+    let janela = os.filter(vale).sort((a, b) => a.dia! - b.dia!)
+    // #533: com máquina por série, só a máquina do treino mais recente, e nível nunca é kg.
+    if (janela.some((o) => o.porSerie)) {
+      const ultimo = janela.at(-1)!
+      janela = porAparelho(janela).find((g) => g.some((o) => o.dia === ultimo.dia && (o.aparelho ?? '') === (ultimo.aparelho ?? '')))!
+        .filter((o) => vale(o) && !nivelPorSerie(o))
+    }
+    const cargas = janela.map((o) => o.cargaMax!)
     if (cargas.length < 2) continue
     // A maior carga só vale se passar do limiar sobre a primeira; senão vale a última (assim a queda aparece).
     const maior = Math.max(...cargas)

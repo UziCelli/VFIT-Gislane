@@ -4,7 +4,14 @@ import { mesoPadrao } from '../features/coach/meso/mesoPadrao'
 import type { MaquinaTreino } from '../engine/aparelho'
 import { metodosDaSessao, prescreverSessao } from '../engine/sessao'
 import type { Meso } from '../engine/tipos'
-import { historicoExercicios, realizadoPorSemana, volumeDaExecucao, recordeAnterior, recordesDe, resumoTreino, type RegistroEvolucao } from './evolucao'
+import { historicoExercicios, pontosDaOcorrencia, realizadoPorSemana, volumeDaExecucao, recordeAnterior, recordesDe, resumoTreino, type RegistroEvolucao } from './evolucao'
+import { filtroDaSemana, inicial, opcoesVolume } from '../features/coach/meso/filtrosVolume'
+import { blocosHistorico, prepararHistoricoVolume } from '../features/coach/meso/resumoVolume'
+import { docRanking } from './rankingPublico'
+import { relatorioCiclo } from './relatorio'
+import { cargaPorSegmento } from './segmentos'
+import { sinalDesempenho } from './sinaisEvolucao'
+import { metricasJanela, rankingXp, xpDe } from './xp'
 import { sessoesDoMeso } from './fatoresImplemento'
 import { fonteDe } from './fonteAnterior'
 import { chaveMaquina, paraSlot, type Maquina } from './maquinas'
@@ -240,5 +247,144 @@ describe('desconhecida nunca vira kg (adversarial)', () => {
     expect(sinais(r(2, 15, 40))).toEqual([]) // carga igual toda semana: não há salto
     expect(sinais(r(2, 15, 40, kgs(40).map(() => '{x')))).toEqual([])
     expect(sinais(r(2, 15, 8, kgs(8).map(() => NIVEL)))).toEqual([])
+  })
+})
+
+// Leitores que faltavam: filtro de volume, ranking, gráfico por exercício, segmentos e relatório.
+describe('filtro de volume por aparelho: conta só as séries da máquina escolhida', () => {
+  const volume = (r: RegistroEvolucao[], maquina: string | null, m = comMaquina(A)) => {
+    const h = prepararHistoricoVolume(mesos(m), r)
+    const { opcoes, gravados } = opcoesVolume(h.planos, r)
+    const filtro = maquina == null ? { ...inicial, grupo: opcoes.get(NOME)!.grupo } : { ...inicial, exercicio: NOME, aparelho: maquina }
+    return { opcoes: [...opcoes.get(NOME)!.aparelhos], bloco: blocosHistorico(h, filtroDaSemana(filtro, gravados))[0] }
+  }
+  const prescritas = (w: number) => prescreverSessao(comMaquina(A), w, 1)!.exercicios[0].reps
+
+  it('duas máquinas no mesmo exercício', () => {
+    const a = volume([trocou()], chaveMaquina(A)), b = volume([trocou()], chaveMaquina(B))
+    expect(a.opcoes.map(([ref]) => ref)).toEqual(expect.arrayContaining([chaveMaquina(A), chaveMaquina(B)]))
+    expect(a.bloco.kg[0]).toBe(40 * (N - 1) * 10)
+    expect(b.bloco.kg[0]).toBe(700)
+    expect([a.bloco.feito[0], b.bloco.feito[0]]).toEqual([10 * (N - 1), 10])
+    expect(b.bloco.prescrito[0]).toBe(prescritas(1)[1])
+    expect(a.bloco.prescrito[0]).toBe(prescritas(1).reduce((s, x) => s + x, 0) - prescritas(1)[1])
+    expect(volume([trocou()], null).bloco.kg[0]).toBe(40 * (N - 1) * 10 + 700) // por grupo: tudo, uma vez
+  })
+
+  it('máquina que só aparece numa série vira opção e não sobra opção vazia', () => {
+    const r = [reg(1, A, Array(N).fill(8), Array(N).fill(NIVEL))]
+    const { opcoes, bloco } = volume(r, chaveMaquina(NIVEL))
+    expect(opcoes.map(([ref]) => ref)).toContain(chaveMaquina(NIVEL))
+    expect(bloco).toMatchObject({ kg: expect.arrayContaining([null]) })
+    expect(bloco.sem![0]).toBe(N) // nível sem escala em kg: fora, contado, não 0 fingido
+  })
+
+  it('desconhecida e lacuna: fora do kg da máquina e a semana fica parcial', () => {
+    const r = [reg(1, A, abba(40, 90), abba<MaquinaTreino | string>(A, '{quebrado'))]
+    const a = volume(r, chaveMaquina(A))
+    expect(a.bloco.kg[0]).toBe(40 * (N - 1) * 10)
+    expect(a.bloco.lacunas![0]).toContain(`${NOME} máquina não confirmada`)
+    const x = volume(r, '?')
+    expect(x.bloco.kg[0]).toBeNull()
+    expect(x.bloco.sem![0]).toBe(1)
+    const lacuna = [{ ...reg(1, A, [40, 90]), maquinas: { ext: { s1: serie(A, 40) } } }]
+    expect(volume(lacuna, chaveMaquina(A)).bloco.kg[0]).toBe(400)
+  })
+
+  it('drop e peso do corpo seguem a máquina da coluna', () => {
+    const cargas = [...Array(N).fill(40), 20]
+    const r = [{ ...reg(1, A, cargas, [...Array(N).fill(A), B]), pc: { ext: 10 } }]
+    // A célula já guarda o total (peso do corpo incluído): nada é somado de novo.
+    expect(volume(r, chaveMaquina(B)).bloco.kg[0]).toBe(20 * 10)
+    expect(volume(r, chaveMaquina(A)).bloco.kg[0]).toBe(40 * N * 10)
+  })
+
+  it('dado legado: opções e blocos iguais com ou sem o registro bruto de máquinas', () => {
+    const dados = [reg(1, A, Array(N).fill(40)), reg(2, B, Array(N).fill(55))]
+    const orfaos = dados.map((r) => ({ ...r, maquinas: { ext: { s9: serie(B, 40) } } }))
+    for (const ref of [chaveMaquina(A), chaveMaquina(B), null]) expect(volume(orfaos, ref)).toEqual(volume(dados, ref))
+    expect(prepararHistoricoVolume(mesos(), dados).planos[0].semanas.flat().every((x) => !('aparelhos' in x))).toBe(true)
+    expect(volume(dados, chaveMaquina(A)).bloco.kg.slice(0, 2)).toEqual([400 * N, null])
+  })
+})
+
+describe('ranking: volume parcial por máquina de série não passa como completo', () => {
+  const extras = { checkins: 0, cardios: 0, cardioMin: 0 }
+  const janela = { inicio: 0, fim: 99999 }
+  const feito = (r: RegistroEvolucao) => ({ ...r, realizadoEm: { toMillis: () => Date.parse('2026-12-28T15:00:00Z') } as never })
+  const m = (...r: RegistroEvolucao[]) => metricasJanela(mesos(), r.map(feito), extras, janela, 20800)
+  const parcial = reg(1, A, abba(40, 90), abba<MaquinaTreino | string>(A, '{quebrado'))
+
+  it('marca parcial sem mudar a pontuação', () => {
+    const p = m(parcial)
+    expect(p).toMatchObject({ volumeKg: 40 * (N - 1) * 10, volumeParcial: true })
+    expect(xpDe(p)).toBe(xpDe({ ...p, volumeParcial: undefined }))
+    expect(m(reg(1, A, abba(40, 8), abba(A, NIVEL))).volumeParcial).toBe(true)
+    expect(m(trocou()).volumeParcial).toBeUndefined()
+  })
+
+  it('dado atual (sem máquina por série) não ganha a marca, nem com nível', () => {
+    const dados = [reg(1, A, Array(N).fill(40)), reg(2, NIVEL, Array(N).fill(8))]
+    expect(m(...dados)).not.toHaveProperty('volumeParcial')
+    expect(m(reg(1, NIVEL, Array(N).fill(8)))).not.toHaveProperty('volumeParcial')
+  })
+
+  // Pendente de decisão: o ranking público (regras fechadas) não tem campo para a marca; vai só o kg conhecido.
+  it('ranking público publica só o kg conhecido, sem marca', () => {
+    const [l] = rankingXp([{ id: 'a', nome: 'Ana' }], [{ id: 'm', alunoId: 'a', meso: comMaquina(A) }], [feito(parcial)], new Map(), janela, new Date('2026-12-29T12:00:00-03:00'))
+    expect(docRanking('Ana', l, l)).toMatchObject({ volume4: 40 * (N - 1) * 10 })
+    expect(Object.keys(docRanking('Ana', l, l))).not.toContain('volumeParcial')
+  })
+})
+
+describe('gráfico por exercício: um ponto por máquina, nunca misturado', () => {
+  const x = { semana: 1, treino: 1, cargaMax: 70, cargaMedia: 46, volume: 1 }
+
+  it('duas máquinas no treino: cada carga na sua série; volume uma vez só', () => {
+    const [b, a] = pontosDaOcorrencia(x, oc(trocou())[0])
+    expect(b).toMatchObject({ aparelho: chaveMaquina(B), cargaMax: 70, cargaMedia: null, volume: null, sem: 0 })
+    expect(a).toMatchObject({ aparelho: chaveMaquina(A), cargaMax: 40, cargaMedia: null, volume: oc(trocou())[0].volume })
+  })
+
+  it('nível fica marcado como nível, em série própria', () => {
+    const ps = pontosDaOcorrencia(x, oc(reg(1, A, abba(40, 8), abba(A, NIVEL)))[0])
+    expect(ps.map((p) => [p.aparelho, p.cargaMax, !!p.emNiveis])).toEqual([[chaveMaquina(NIVEL), 8, true], [chaveMaquina(A), 40, false]])
+  })
+
+  it('sem o campo, o ponto é o de antes', () => {
+    const [p, ...resto] = pontosDaOcorrencia(x, undefined)
+    expect(resto).toEqual([])
+    expect(p).toEqual({ ...x, volume: null, estimado: 0, sem: 0 })
+    expect(pontosDaOcorrencia(x, oc(reg(1, A, Array(N).fill(40)))[0])).toEqual([{ ...x, volume: 400 * N, estimado: 0, sem: 0 }])
+  })
+})
+
+describe('segmentos e relatório: nível e máquina diferente não viram evolução em kg', () => {
+  const dias = (rs: RegistroEvolucao[]) => rs.map((r, i) => ({ ...r, realizadoEm: { toMillis: () => Date.parse(`2026-12-0${i + 1}T15:00:00Z`) } as never }))
+  const carga = (...r: RegistroEvolucao[]) => Object.values(cargaPorSegmento(hist(...dias(r)), '2026-11-30', '2026-12-31'))
+  const em = (m: MaquinaTreino, kg: number, semana: number) => reg(semana, m, Array(N).fill(kg), Array(N).fill(m))
+
+  it('segmento compara só a máquina do treino mais recente, sem nível', () => {
+    expect(carga(em(B, 100, 1), em(A, 40, 2))).toEqual([])
+    expect(carga(em(A, 40, 1), em(B, 100, 2), em(A, 44, 3))[0].melhor).toMatchObject({ de: 40, ate: 44 })
+    expect(carga(em(A, 4, 1), em(NIVEL, 8, 2))).toEqual([])
+    expect(carga(em(NIVEL, 4, 1), em(NIVEL, 8, 2))).toEqual([])
+    // Sem o campo: como hoje.
+    expect(carga(reg(1, B, Array(N).fill(40)), reg(2, A, Array(N).fill(100)))[0].melhor).toMatchObject({ de: 40, ate: 100 })
+  })
+
+  it('sinais do coach não comparam nível como carga', () => {
+    const sinal = (...r: RegistroEvolucao[]) => sinalDesempenho(mesos(), dias(r), Math.floor(Date.parse('2026-12-10T15:00:00Z') / 86_400_000))
+    expect(sinal(em(NIVEL, 4, 1), em(NIVEL, 8, 2)).subiram).toEqual([])
+    expect(sinal(em(A, 40, 1), em(A, 45, 2)).subiram).toMatchObject([{ antes: 40, agora: 45 }])
+  })
+
+  it('relatório não lista nível como recorde nem como evolução em kg', () => {
+    const rel = (...r: RegistroEvolucao[]) => relatorioCiclo(mesos(), dias(r), 'm', new Date('2026-12-29T12:00:00-03:00'))!
+    const nivel = rel(em(NIVEL, 4, 1), em(NIVEL, 8, 2))
+    expect([nivel.recordes, nivel.evolucoes]).toEqual([[], []])
+    const kg = rel(em(A, 40, 1), em(A, 45, 2))
+    expect(kg.recordes).toMatchObject([{ kg: 45 }])
+    expect(kg.evolucoes).toMatchObject([{ de: 40, ate: 45 }])
   })
 })

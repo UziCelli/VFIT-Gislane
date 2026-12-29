@@ -1,5 +1,5 @@
 // Contrato da escrita do aparelho por série (#533/#527, A2/A4): o pedaço de `maquinas` que vai NA MESMA gravação da carga.
-// Função pura e DESLIGADA: nada no app importa; nada grava o campo (as regras do aluno ainda o recusam).
+// Função pura e DESLIGADA: só gravacaoMaquina.ts importa, com VITE_MAQUINA_POR_SERIE desligada (as regras do aluno ainda recusam o campo).
 import { MAX_COLUNAS_REGISTRO } from '../engine/partesMetodo'
 import { docParaCargas, docParaMaquinas, type RegistroDoc } from './conversores'
 import type { maquinaUsada } from './maquinas'

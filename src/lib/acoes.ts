@@ -21,6 +21,7 @@ import {
 } from 'firebase/auth'
 import { FirebaseError } from 'firebase/app'
 import { registrarErro } from './log'
+import type { AparelhoNaGravacao } from './gravacaoMaquina'
 import { idAgendamento, mesDe, type Agendamento } from './avaliacaoAgenda'
 import { idDaTroca, idDesmarcacao, type Desmarcacao, type TipoDesmarcacao } from './reposicoes'
 import { idRemarcacao, mesmoHorario, ordenarHorarios, semanaDe, type Horario } from './aulas'
@@ -674,7 +675,8 @@ export const registrarCarga = (
   slotId: string,
   coluna: number, // 0-based, como no motor
   kg: number | null,
-) => registro(mesoId, alunoId, semana, treino, { cargas: { [slotId]: { [`s${coluna + 1}`]: kg } } })
+  aparelho?: AparelhoNaGravacao, // aparelho da série, na MESMA gravação (gravacaoMaquina.ts)
+) => registro(mesoId, alunoId, semana, treino, { cargas: { [slotId]: { [`s${coluna + 1}`]: kg } }, ...aparelho?.(slotId, [[coluna, kg]]) })
 
 // Exercício de 2 lados: total (esq + dir + corpo) em `cargas` e esquerdo em `lados`, na MESMA gravação
 // (nunca um sem o outro). esq ou dir null apaga os dois.
@@ -688,12 +690,15 @@ export const registrarCargaLados = (
   esq: number | null,
   dir: number | null,
   pc = 0,
+  aparelho?: AparelhoNaGravacao,
 ) => {
   const apagar = esq == null || dir == null
   const campo = `s${coluna + 1}`
+  const total = apagar ? null : totalLados(esq, dir, pc)
   return registro(mesoId, alunoId, semana, treino, {
-    cargas: { [slotId]: { [campo]: apagar ? null : totalLados(esq, dir, pc) } },
+    cargas: { [slotId]: { [campo]: total } },
     lados: { [slotId]: { [campo]: apagar ? null : esq } },
+    ...aparelho?.(slotId, [[coluna, total]]),
   })
 }
 
@@ -768,10 +773,12 @@ export const registrarPc = (
   slotId: string,
   kg: number,
   cargas: { coluna: number; kg: number }[] = [],
+  aparelho?: AparelhoNaGravacao,
 ) =>
   registro(mesoId, alunoId, semana, treino, {
     pc: { [slotId]: kg },
     ...(cargas.length > 0 && { cargas: { [slotId]: Object.fromEntries(cargas.map((c) => [`s${c.coluna + 1}`, c.kg])) } }),
+    ...(cargas.length > 0 && aparelho?.(slotId, cargas.map((c) => [c.coluna, c.kg]))),
   })
 
 export const salvarPeso = (uid: string, kg: number) => updateDoc(doc(db, 'usuarios', uid), { pesoKg: kg })

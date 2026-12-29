@@ -41,7 +41,7 @@ const estavel = (v: unknown) =>
 const igual = (a: unknown, b: unknown) => estavel(a) === estavel(b)
 
 // Tudo o que o dia entrega, na ordem: exercício (máquina, lados, passo), séries, reps, drops, pausa e métodos.
-function assinatura(meso: Meso, w: number, t: number): string {
+export function assinatura(meso: Meso, w: number, t: number): string {
   const sessao = prescreverSessao(meso, w, t)
   if (!sessao) return ''
   const plano = planoDoPlano(meso, w, t)

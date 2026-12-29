@@ -20,9 +20,13 @@ export function opcoesVolume(planos: PlanoVolume[], registros: RegistroEvolucao[
   const gravados = new Set(registros.filter(r => r.realizado || r.inicioEm || r.reps || r.cargas).map(r => `${r.mesoId}-${r.semana}-${r.treino}`))
   for (const { id, plano, semanas } of planos) {
     semanas.forEach((linhas, i) => {
-      for (const { slot, treino } of linhas) {
+      for (const { slot, treino, aparelhos } of linhas) {
         const nome = nomeAtualizado(slot.nome)
         if (!opcoes.has(nome)) opcoes.set(nome, { grupo: grupoMuscular(nome), aparelhos: new Map() })
+        if (aparelhos) { // #533: máquina por série
+          for (const a of aparelhos) opcoes.get(nome)!.aparelhos.set(a.ref, a.nome || 'Sem aparelho definido')
+          continue
+        }
         const usado = gravados.has(`${id}-${i + 1}-${treino}`) ? aparelhoDoTreino(plano, i + 1, treino, slot) : null
         const ref = usado ? usado.aparelho ?? '' : maquina(slot)
         opcoes.get(nome)!.aparelhos.set(ref, usado?.aparelhoNome || slot.maquina?.nome || 'Sem aparelho definido')
@@ -42,8 +46,11 @@ export function filtroDaSemana(f: FiltroVolume, gravados: Set<string>): FiltroSe
   if (!f.grupo && !f.exercicio) return undefined
   // As séries de Volume já excluem isometria. Só um exercício selecionado precisa resolver aparelho.
   if (!f.exercicio) return slot => grupoMuscular(slot.nome) === f.grupo
-  return (slot, m, w, t, id) => nomeAtualizado(slot.nome) === f.exercicio &&
-    aparelho(slot, m, w, t, gravados.has(`${id}-${w}-${t}`)) === f.aparelho
+  // `daSerie` (#533): aparelho já resolvido série a série; ausente = o da sessão, como antes.
+  const exercicio = (slot: Slot) => nomeAtualizado(slot.nome) === f.exercicio
+  const filtro: FiltroSemana = (slot, m, w, t, id, daSerie) => exercicio(slot) &&
+    (daSerie ?? aparelho(slot, m, w, t, gravados.has(`${id}-${w}-${t}`))) === f.aparelho
+  return Object.assign(filtro, { exercicio })
 }
 
 export function alvosVolume(m: Meso, f: FiltroVolume) {

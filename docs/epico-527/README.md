@@ -65,6 +65,7 @@ flowchart TD
 | Evidência científica e lacunas | [evidencia.md](evidencia.md) | #527, #529 |
 | Cenários de aceite | [aceite.md](aceite.md) | todas |
 | Ordem, contratos A–F e próximos passos | [plano.md](plano.md) | todas |
+| Escrita do aparelho por série e ranking público (plano) | [escrita.md](escrita.md) | #527, #533 |
 
 ## Ao preparar uma PR de código
 

@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { Aparelho } from './aparelho'
 import { motivoDaAlternativa, proporHipertrofia, type EntradaHipertrofia } from './progressaoHipertrofia'
 import { rmEstimado } from './rm'
-import type { SerieInterpretada } from './referencia'
+import { referencias, type SerieInterpretada } from './referencia'
 
 // VALORES FICTÍCIOS de teste (política, faixa, tempo, esforço): não são recomendação.
 const polia: Aparelho = { id: 'p', nome: 'Polia', local: 'x', tipo: 'polia', unidade: 'kg', incremento: 2.5, maximo: 100 }
 const hist = (kg: number, reps = 10): SerieInterpretada[] =>
-  [1, 2].map((n) => ({ sessao: `${n}`, ordem: n, kg, reps, maquina: { chave: 'A', unidade: 'kg' }, modalidade: 'bilateral', esforco: 'padrao', comprovada: true }))
+  [1, 2].map((n) => ({ sessao: `${n}`, ordem: n, kg, reps, maquina: { chave: 'A', unidade: 'kg' }, modalidade: 'bilateral', esforco: 'padrao', comprovada: true, rir: 1 }))
 const entrada = (extra: Partial<EntradaHipertrofia> = {}): EntradaHipertrofia => ({
   series: hist(50), corte: 5, chaveAparelho: 'A', modalidade: 'bilateral', esforco: 'padrao',
   politica: { versao: 'ficticia-teste', sessoesParaConsolidar: 2, janelaSemanas: 8, tolerancia: 0.02, saltoMaximo: 0.25 },
@@ -43,7 +43,7 @@ describe('tabela sintética de motor.md', () => {
 describe('proporHipertrofia', () => {
   it('(1) mais carga e menos reps quando preserva volume e há evidência', () => {
     const p = proposta(entrada({ series: hist(60) }))
-    expect(p).toMatchObject({ tipo: 'proposta', alternativa: { passo: 1, reps: 9, kg: 57.5, volume: 1552.5 }, volumeBase: 1500, politica: 'ficticia-teste', motor: 'hipertrofia-1' })
+    expect(p).toMatchObject({ tipo: 'proposta', alternativa: { passo: 1, reps: 9, kg: 57.5, volume: 1552.5 }, volumeBase: 1500, politica: 'ficticia-teste', motor: 'hipertrofia-2' })
     expect(p.rejeitadas).toContainEqual({ passo: 1, series: 3, reps: 8, kg: 55, volume: 1320, motivo: 'VOLUME_MENOR' })
     expect(p.evidencias.length).toBeGreaterThan(0)
   })
@@ -103,6 +103,35 @@ describe('proporHipertrofia', () => {
     expect(proporHipertrofia(entrada({ aparelho: undefined, repsMaxNoTempo: undefined, repsReservaMin: undefined }))).toEqual({ tipo: 'abstencao', faltas: ['FALTA:tempo', 'FALTA:esforco', 'FALTA:escala'] })
     expect(proporHipertrofia(entrada({ politica: undefined })).tipo).toBe('abstencao')
     expect(proporHipertrofia(entrada({ fase: 'polimento' }))).toEqual({ tipo: 'abstencao', faltas: ['FORA_DO_ESCOPO'] })
+  })
+  describe('RIR como indicador de esforço (provisório)', () => {
+    const abst = (series: SerieInterpretada[], falta: string) =>
+      expect(proporHipertrofia(entrada({ series }))).toEqual({ tipo: 'abstencao', faltas: [falta] })
+    const sess = (sessao: string, ordem: number, kg: number, reps: number, rirs: (number | undefined)[]) =>
+      rirs.map((rir) => ({ ...hist(kg, reps)[0], sessao, ordem, rir }))
+    it('falta em qualquer série que sustenta a conta, ou valor inválido: abstém, nunca vale 0', () => {
+      abst(hist(60).map((x) => ({ ...x, rir: undefined })), 'FALTA:rir')
+      for (const rir of [undefined, null, -1, 1.5, 4, NaN, '1'] as number[])
+        abst([...hist(60), { ...hist(60)[0], rir }], 'FALTA:rir')
+      // falta só na última sessão (a da queda): abstém, não chama de queda
+      abst([...sess('1', 1, 50, 10, [0]), ...sess('2', 2, 50, 10, [0]), ...sess('3', 3, 50, 8, [undefined])], 'FALTA:rir')
+    })
+    it('10 reps com RIR 0 e depois 8 com RIR 3 não é queda: esforço não comparável', () => {
+      abst([...sess('1', 1, 60, 10, [0, 0, 0]), ...sess('2', 2, 60, 10, [0, 0, 0]), ...sess('3', 3, 60, 8, [3, 3, 3])], 'ESFORCO_NAO_COMPARAVEL')
+      // também não vira progressão pela provisória
+      abst([...sess('1', 1, 50, 10, [2]), ...sess('2', 2, 50, 10, [2]), ...sess('3', 3, 60, 10, [0])], 'ESFORCO_NAO_COMPARAVEL')
+    })
+    it('compara os valores de RIR de cada sessão, sem conta: mesma variação segue, mesmo com mais séries', () => {
+      expect(proposta(entrada({ series: [...sess('1', 1, 60, 10, [2, 1, 0]), ...sess('2', 2, 60, 10, [0, 0, 1, 2])] })).tipo).toBe('proposta')
+    })
+    it('série fora da evidência não precisa de RIR; guardas vencem antes; referências não mudam', () => {
+      const fora = { ...hist(90)[0], sessao: 'x', ordem: 1.5, motivoExclusao: 'DROP', rir: undefined }
+      expect(proposta(entrada({ series: [...hist(60), fora] })).tipo).toBe('proposta')
+      const sem = hist(60).map((x) => ({ ...x, rir: undefined }))
+      expect(proporHipertrofia(entrada({ series: sem, dor: true }))).toEqual({ tipo: 'guarda', codigo: 'DOR' })
+      const [a, b] = [referencias(entrada({ series: sem })), referencias(entrada({ series: hist(60) }))]
+      expect([a.consolidada!.rm, a.recorde!.kg]).toEqual([b.consolidada!.rm, b.recorde!.kg])
+    })
   })
   it('determinismo', () => {
     const series = [...hist(60), ...hist(50, 12)]

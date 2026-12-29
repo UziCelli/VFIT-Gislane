@@ -1,6 +1,6 @@
 // Resumo de uma proposta do assistente para o coach decidir rápido: o que muda, progressão e séries por músculo.
 // Função pura: compara o meso atual (antes) com o proposto (dados). Sem `antes` (criar), só descreve a proposta.
-import { analisarProgressao, isometrico, limparMetodo, metodosDaSessao, prescreverSessao, type Meso } from '../../engine'
+import { analisarProgressao, isometrico, limparMetodo, metodosDaSessao, prescreverSessao, type Meso, planoDoDia } from '../../engine'
 import { anatomiaDo, MUSCULOS } from '../../lib/anatomia'
 import { resumo } from '../coach/meso/resumoVolume'
 
@@ -53,7 +53,7 @@ function diferencas(x: Semana | null, y: Semana | null) {
   const d: string[] = []
   if (x.sr !== y.sr) d.push(`${x.sr} → ${y.sr}`)
   // Só a pausa própria do exercício; a mudança da pausa global já aparece na configuração.
-  if (x.propria !== y.propria) d.push(`pausa ${x.pausa} s → ${y.pausa} s`)
+  if (x.propria !== y.propria && x.pausa !== y.pausa) d.push(`pausa ${x.pausa} s → ${y.pausa} s`)
   if (x.lados !== y.lados) d.push(y.lados ? 'agora dos dois lados' : 'não é mais dos dois lados')
   if (x.maquina !== y.maquina) d.push(y.maquina === 'null' ? 'máquina removida' : x.maquina === 'null' ? 'máquina definida' : 'máquina trocada')
   if (!d.length && x.resto !== y.resto) d.push('prescrição ajustada')
@@ -177,6 +177,10 @@ function adicoesDe(m: Meso) {
   return mapa
 }
 
+// O exercício já fazia parte daquele dia? A proteção do passado (#527) repõe o que já valia como troca ou adição da
+// semana; isso muda o formato do meso, não o que o aluno faz, e não pode aparecer como mudança.
+const jaNoDia = (m: Meso, w: number, t: number, x: { slotId: string; nome: string }) => planoDoDia(m, w, t).some((s) => s.slotId === x.slotId && s.nome === x.nome)
+
 // Dados relevantes do meso numa forma comparável (sem a data de início, que no próximo ciclo sempre muda).
 const relevantes = (parte: Partial<Record<string, unknown>>) => estavel(Object.fromEntries(Object.entries(parte).map(([k, v]) => [k, v ?? null])))
 
@@ -192,6 +196,7 @@ export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Conte
   const metodos: DiffMetodos[] = []
   const marcas = new Map<string, 'novo' | 'trocado'>()
   let nDivisao = 0, nAdicoes = 0, nTrocas = 0
+  let reposto = false
   if (antes) {
     const a = new Map(exercicios(antes).map((e) => [e.slotId, e])), d = new Map(exercicios(dados).map((e) => [e.slotId, e]))
     const saiu = [...a.values()].filter((e) => !d.has(e.slotId))
@@ -234,8 +239,10 @@ export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Conte
     const aa = adicoesDe(antes), ad = adicoesDe(dados)
     for (const id of new Set([...aa.keys(), ...ad.keys()])) {
       const x = aa.get(id), y = ad.get(id)
-      const novas = (y?.semanas ?? []).filter((w) => !x?.semanas.includes(w)), tiradas = (x?.semanas ?? []).filter((w) => !y?.semanas.includes(w))
       const nome = (y ?? x)!.nome, treino = (y ?? x)!.treino
+      const todasNovas = (y?.semanas ?? []).filter((w) => !x?.semanas.includes(w)), todasTiradas = (x?.semanas ?? []).filter((w) => !y?.semanas.includes(w))
+      const novas = todasNovas.filter((w) => !jaNoDia(antes, w, treino, { slotId: id, nome })), tiradas = todasTiradas.filter((w) => !jaNoDia(dados, w, treino, { slotId: id, nome }))
+      reposto ||= novas.length < todasNovas.length || tiradas.length < todasTiradas.length
       if (novas.length) mudancas.push({ tipo: 'entrou', nome, treino, semanas: semanasTxt(novas), motivo: motivoDe(id, nome, ['adicionar'], true) })
       if (tiradas.length) mudancas.push({ tipo: 'saiu', nome, treino, semanas: semanasTxt(tiradas), motivo: motivoDe(id, nome, ['remover'], false) })
     }
@@ -249,6 +256,7 @@ export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Conte
       const [w, t, p] = k.split('-').map(Number)
       const x = antes.trocas?.[k], y = dados.trocas?.[k]
       if (x && y && x.slotId === y.slotId && x.nome === y.nome) continue
+      if (y ? jaNoDia(antes, w, t, y) : x && jaNoDia(dados, w, t, x)) { reposto = true; continue }
       const original = dados.divisao[t - 1]?.[p - 1]?.nome ?? antes.divisao[t - 1]?.[p - 1]?.nome ?? '—'
       if (y) juntar(`n${t}-${p}-${y.slotId}`, { tipo: 'trocou', nome: y.nome, de: original, treino: t, motivo: motivoDe(y.slotId, y.nome, ['substituir'], true) }, w)
       else if (x) juntar(`d${t}-${p}-${x.slotId}`, { tipo: 'trocou', nome: original, de: x.nome, detalhe: 'volta ao original', treino: t }, w)
@@ -279,8 +287,8 @@ export function resumirProposta(antes: Meso | undefined, dados: Meso, ctx: Conte
   const redimensionou = !!antes && (antes.semanas !== dados.semanas || antes.frequencia !== dados.frequencia)
   const generico = !!antes && [
     [relevantes({ divisao: antes.divisao }) !== relevantes({ divisao: dados.divisao }), nDivisao > 0 || prescricao.length > 0 || redimensionou],
-    [relevantes({ trocas: antes.trocas }) !== relevantes({ trocas: dados.trocas }), nTrocas > 0],
-    [relevantes({ adicoes: antes.adicoes }) !== relevantes({ adicoes: dados.adicoes }), nAdicoes > 0],
+    [relevantes({ trocas: antes.trocas }) !== relevantes({ trocas: dados.trocas }), nTrocas > 0 || reposto],
+    [relevantes({ adicoes: antes.adicoes }) !== relevantes({ adicoes: dados.adicoes }), nAdicoes > 0 || reposto],
     [relevantes({ progressao: antes.progressao, progressaoExercicio: antes.progressaoExercicio }) !== relevantes({ progressao: dados.progressao, progressaoExercicio: dados.progressaoExercicio }), prescricao.length > 0 || redimensionou],
     [relevantes({ metodos: antes.metodos }) !== relevantes({ metodos: dados.metodos }), metodos.length > 0 || redimensionou],
     [relevantes({ polimentos: antes.polimentos }) !== relevantes({ polimentos: dados.polimentos }), prescricao.length > 0 || redimensionou],

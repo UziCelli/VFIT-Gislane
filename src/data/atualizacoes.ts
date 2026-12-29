@@ -19,6 +19,31 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: 'sinais-sem-carga', // #533 (A3): VFIT e Gislane.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Aviso de exercício não comparado',
+        texto: 'O aviso agora diz "sem carga comparável", em vez de afirmar que o exercício trocou de aparelho.',
+        onde: 'Evolução do aluno → Para o próximo treino.',
+      },
+    ],
+  },
+  {
+    id: 'conector-passado', // #527/#533 (A1): edição pelo assistente (só VFIT grava pelo conector). Depende de publicar o Worker.
+    data: '2027-01-04',
+    marcas: ['vfit'],
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Ajuste do assistente preserva o que já passou',
+        texto: 'Editar um treino pelo assistente não muda mais semanas encerradas nem treinos iniciados (nem as datas deles), mesmo sem registro; a prévia avisa. Alguns pedidos são recusados: nesse caso, monte o próximo ciclo. Se a semana virar antes de salvar, peça de novo.',
+        onde: 'Treinos do assistente → abrir a proposta.',
+      },
+    ],
+  },
+  {
     id: 'rm-sem-niveis', // #528/#529: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2027-01-04',
     notas: [

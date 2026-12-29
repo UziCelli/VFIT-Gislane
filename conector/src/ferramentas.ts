@@ -6,9 +6,10 @@ import { mesoAtual, proximoMeso, dataSP } from '../../src/features/aluno/mesoAtu
 import { fichaAnamnese, lerAnamnese, maisRecente, pausadoSaude, sinaisAtencao } from '../../src/lib/anamnese'
 import { lerAvaliacao } from '../../src/lib/avaliacao'
 import { lerCheckin } from '../../src/lib/checkin'
-import { docParaMeso, docsParaRegistros, docsParaRegistrosReps, type MesoSalvo, type RegistroDoc } from '../../src/lib/conversores'
+import { docParaCargas, docParaMeso, docsParaRegistros, docsParaRegistrosReps, type MesoSalvo, type RegistroDoc } from '../../src/lib/conversores'
 import { deDoc as proprioDeDoc, type DocProprio } from '../../src/lib/catalogoProprio'
 import { lerDor } from '../../src/lib/dor'
+import { aparelhoDaSerie, temMaquinaPorSerie, type UnidadeSerie } from '../../src/lib/maquinaSerie'
 import { fimISO } from '../../src/lib/relatorio'
 import { semanaAtual } from '../../src/lib/treino'
 import { ErroConector, type Doc, type Firestore } from './firestore'
@@ -117,10 +118,23 @@ export async function verAluno(fs: Firestore, alunoId: string) {
 }
 
 // "40×10 42×8": carga×reps por série; "D" no começo da etapa de drop. Série sem nada = "-".
-export function resumirCargas(cargas: (number | null)[] | undefined, reps: (number | null)[] | undefined, n: number, sufixo = ''): string {
+// Com máquina por série (#533), cada série diz a unidade e a máquina; nível e desconhecida mostram o número anotado
+// (`carga`, sem peso do corpo), nunca como kg.
+export type SerieDita = { unidade: UnidadeSerie; nome?: string; carga?: number | null }
+export function resumirCargas(cargas: (number | null)[] | undefined, reps: (number | null)[] | undefined, n: number, sufixo = '', serie?: (j: number) => SerieDita): string {
   const total = Math.max(cargas?.length ?? 0, reps?.length ?? 0)
   if (![...(cargas ?? []), ...(reps ?? [])].some((v) => v != null)) return ''
-  return Array.from({ length: total }, (_, j) => `${j >= n ? 'D' : ''}${cargas?.[j] ?? '-'}×${reps?.[j] ?? '-'}${sufixo}`).join(' ')
+  const dita = (j: number) => {
+    const total = cargas?.[j]
+    if (!serie || total == null) return [total ?? '-', '']
+    const { unidade, nome, carga = total } = serie(j)
+    if (unidade === 'desconhecida') return [`${carga} (unidade não confirmada)`, '']
+    return [unidade === 'nivel' ? `nível ${carga}` : `${total} kg`, ` (${nome ?? 'sem máquina'})`]
+  }
+  return Array.from({ length: total }, (_, j) => {
+    const [carga, maquina] = dita(j)
+    return `${j >= n ? 'D' : ''}${carga}×${reps?.[j] ?? '-'}${sufixo}${maquina}`
+  }).join(serie ? '; ' : ' ')
 }
 
 export async function verMesos(fs: Firestore, alunoId: string, mesoId?: string, agora = new Date(), incluirPrescricao = false) {
@@ -141,7 +155,15 @@ export async function verMesos(fs: Firestore, alunoId: string, mesoId?: string, 
           const sufixo = isometrico(e.slot) ? 's' : ''
           let linha = porPos.find((p) => p.pos === e.pos)
           if (!linha) porPos.push((linha = { pos: e.pos, nome: e.slot.nome, semanas: [] }))
-          const feito = resumirCargas(cargas[`${s}-${t + 1}`]?.[e.slot.slotId], reps[`${s}-${t + 1}`]?.[e.slot.slotId], e.n, sufixo)
+          const doc = regs.find((r) => r.semana === s && r.treino === t + 1)
+          const cruas = docParaCargas(doc?.cargas)[e.slot.slotId]
+          const serie = temMaquinaPorSerie(doc, e.slot.slotId)
+            ? (j: number) => {
+                const { unidade, aparelhoNome } = aparelhoDaSerie(meso, s, t + 1, e.slot, j, doc)
+                return { unidade, nome: aparelhoNome, ...(unidade !== 'kg' && { carga: cruas?.[j] }) }
+              }
+            : undefined
+          const feito = resumirCargas(cargas[`${s}-${t + 1}`]?.[e.slot.slotId], reps[`${s}-${t + 1}`]?.[e.slot.slotId], e.n, sufixo, serie)
           linha.semanas.push({
             s,
             slotId: e.slot.slotId,

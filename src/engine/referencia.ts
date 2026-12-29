@@ -23,6 +23,7 @@ export interface SerieInterpretada {
   modalidade: string // lado e forma de execução; só compara igual com igual
   esforco: string // tipo de esforço (método, até a falha...); '' = desconhecido
   comprovada: boolean
+  rir?: number // reps que ainda faria (0, 1, 2 ou 3 = 3 ou mais); ausente = não informado, nunca 0
   motivoExclusao?: string // aquecimento, drop, polimento, isometria... (decidido pelo adaptador)
 }
 
@@ -44,7 +45,7 @@ export interface EntradaReferencia {
   politica?: Politica
 }
 
-export interface Evidencia { sessao: string; kg: number; reps: number }
+export interface Evidencia { sessao: string; kg: number; reps: number; rir?: number }
 export interface Referencia { rm: number; evidencias: Evidencia[] }
 export interface Referencias {
   consolidada: Referencia | null
@@ -52,6 +53,7 @@ export interface Referencias {
   semConsolidada: string[] // códigos; vazio quando há consolidada
   provisoria: Referencia | null
   recorde: (Referencia & { kg: number; reps: number }) | null
+  ultima: Referencia | null // a sessão mais recente da janela (a comparada em `queda` e `provisoria`)
   queda: boolean // a sessão mais recente ficou abaixo da consolidada além da tolerância
   excluidas: { sessao: string; kg: number; reps: number; motivo: string }[]
 }
@@ -62,6 +64,7 @@ const positivo = (x: number) => Number.isFinite(x) && x > 0
 // Limite de PROCESSAMENTO (não é critério de treino): acima disto o arredondamento de 0,001 kg perde precisão e estoura.
 export const calculavel = (kg: number) => positivo(kg) && kg * 1000 <= Number.MAX_SAFE_INTEGER
 const texto = (x: unknown): x is string => typeof x === 'string' && x !== ''
+const rirValido = (x: unknown): x is number => x === 0 || x === 1 || x === 2 || x === 3
 
 export function parametrosIndefinidos(p?: Politica): string[] {
   const ok = {
@@ -148,7 +151,7 @@ function consolidar(sessoes: Sessao[], p: Politica): Referencia | null {
 
 export function referencias(e: EntradaReferencia): Referencias {
   const excluidas: Referencias['excluidas'] = []
-  const vazio: Referencias = { consolidada: null, estado: null, semConsolidada: [], provisoria: null, recorde: null, queda: false, excluidas }
+  const vazio: Referencias = { consolidada: null, estado: null, semConsolidada: [], provisoria: null, recorde: null, ultima: null, queda: false, excluidas }
   const invalida = entradaInvalida(e)
   if (invalida.length) return { ...vazio, semConsolidada: invalida }
   const validas: SerieInterpretada[] = []
@@ -157,8 +160,8 @@ export function referencias(e: EntradaReferencia): Referencias {
     else excluidas.push({ sessao: String(s?.sessao ?? ''), kg: Number(s?.kg), reps: Number(s?.reps), motivo: 'SERIE_INVALIDA' })
   }
   // Ordem canônica: a mesma entrada embaralhada dá a mesma saída (inclusive nas somas em ponto flutuante).
-  validas.sort((a, b) => a.ordem - b.ordem || a.sessao.localeCompare(b.sessao) || a.kg - b.kg || a.reps - b.reps)
-  const porSessao = new Map<string, PontoRm[]>()
+  validas.sort((a, b) => a.ordem - b.ordem || a.sessao.localeCompare(b.sessao) || a.kg - b.kg || a.reps - b.reps || (a.rir ?? -1) - (b.rir ?? -1))
+  const porSessao = new Map<string, (PontoRm & { rir?: number })[]>()
   for (const s of validas) {
     const m = motivo(s, e)
     if (m) {
@@ -166,7 +169,7 @@ export function referencias(e: EntradaReferencia): Referencias {
       continue
     }
     if (!porSessao.has(s.sessao)) porSessao.set(s.sessao, [])
-    porSessao.get(s.sessao)!.push({ t: s.ordem, sessao: s.sessao, kg: s.kg, reps: s.reps, serie: 0 })
+    porSessao.get(s.sessao)!.push({ t: s.ordem, sessao: s.sessao, kg: s.kg, reps: s.reps, serie: 0, ...(rirValido(s.rir) && { rir: s.rir }) })
   }
   const sessoes: Sessao[] = []
   for (const [sessao, todos] of porSessao) {
@@ -182,17 +185,17 @@ export function referencias(e: EntradaReferencia): Referencias {
     const digitacao = (i: number) => todos.length >= 3 && Math.abs(desvios[i] - mediana) > LIMITE_DIGITACAO
     const pontos = todos.filter((_, i) => !digitacao(i))
     if (pontos.length) for (const [i, { kg, reps }] of todos.entries()) if (digitacao(i)) excluidas.push({ sessao, kg, reps, motivo: 'DIGITACAO_PROVAVEL' })
-    const evidencias = (pontos.length ? pontos : todos).map(({ kg, reps }) => ({ sessao, kg, reps }))
+    const evidencias: Evidencia[] = (pontos.length ? pontos : todos).map(({ kg, reps, rir }) => ({ sessao, kg, reps, ...(rir != null && { rir }) }))
     // Séries incompatíveis entre si (o modelo descarta todas como digitação): a sessão não vira referência.
     // Tempo zerado: dentro de uma sessão ele não muda o nível, e somar tempos gigantes estouraria a conta.
     const m = ajustarRm(todos.map((x) => ({ ...x, t: 0 })))
     if (!m) {
-      for (const x of evidencias) excluidas.push({ ...x, motivo: 'SERIES_DIVERGENTES' })
+      for (const { rir: _, ...x } of evidencias) excluidas.push({ ...x, motivo: 'SERIES_DIVERGENTES' })
       continue
     }
     const rm = Math.exp(m.nivelTabela)
     if (!calculavel(rm)) {
-      for (const x of evidencias) excluidas.push({ ...x, motivo: 'NIVEL_INVALIDO' })
+      for (const { rir: _, ...x } of evidencias) excluidas.push({ ...x, motivo: 'NIVEL_INVALIDO' })
       continue
     }
     const t = todos[0].t
@@ -206,7 +209,7 @@ export function referencias(e: EntradaReferencia): Referencias {
   const p = e.politica!
   sessoes.sort((a, b) => a.t - b.t || a.sessao.localeCompare(b.sessao))
   const { aceitas, pendentes } = semSalto(sessoes, p)
-  for (const s of pendentes) for (const x of s.evidencias) excluidas.push({ ...x, motivo: 'SALTO_A_CONFIRMAR' })
+  for (const s of pendentes) for (const { rir: _, ...x } of s.evidencias) excluidas.push({ ...x, motivo: 'SALTO_A_CONFIRMAR' })
 
   let recorde: Referencias['recorde'] = null
   for (const s of aceitas)
@@ -222,7 +225,7 @@ export function referencias(e: EntradaReferencia): Referencias {
   const ultima = recentes[recentes.length - 1]
   const supera = ultima && (!consolidada || ultima.rm > consolidada.rm * (1 + p.tolerancia!) + 1e-9)
   const queda = !!consolidada && !!ultima && ultima.rm < piso
-  return { consolidada, estado, queda, semConsolidada, provisoria: supera ? { rm: ultima.rm, evidencias: ultima.evidencias } : null, recorde, excluidas }
+  return { consolidada, estado, ultima: ultima ? { rm: ultima.rm, evidencias: ultima.evidencias } : null, queda, semConsolidada, provisoria: supera ? { rm: ultima.rm, evidencias: ultima.evidencias } : null, recorde, excluidas }
 }
 
 // kg (sem arredondar para a máquina) que a referência sustenta para `reps`, deixando `reserva` reps sobrando.

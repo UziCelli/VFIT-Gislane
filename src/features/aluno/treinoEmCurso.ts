@@ -11,3 +11,10 @@ export function treinoEmCurso<R extends Pick<RegistroAlerta, 'semana' | 'treino'
   if (abertos.some((r) => inicio(r) > agora)) return null
   return abertos.filter((r) => agora - inicio(r) < TETO_TREINO_MS).sort((a, b) => inicio(b) - inicio(a))[0] ?? null
 }
+
+// Rota do "Retomar". `confirmadas`: meso do aluno E registros do ciclo vieram do servidor, da consulta de agora
+// (hooks.confirmada). Em dúvida (cache, pendente, erro, ciclo ou usuário trocado): null, sem destaque nem rota.
+export function rotaRetomar(mesoId: string | undefined, confirmadas: boolean, registros: Parameters<typeof treinoEmCurso>[0], agora: number): string | null {
+  const salvo = mesoId && confirmadas ? treinoEmCurso(registros, agora) : null
+  return salvo ? `/treino/${mesoId}/${salvo.semana}/${salvo.treino}` : null
+}

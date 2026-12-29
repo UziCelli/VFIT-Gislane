@@ -39,7 +39,7 @@ import Logo from '@marca/Logo'
 import { INICIO_2027 } from '../../lib/inicio2027'
 import { avisoPagamento, ordenarFila } from '../../lib/paraVoce'
 import ParaVoce, { AvisoPagamento } from './ParaVoce'
-import { treinoEmCurso } from './treinoEmCurso'
+import { rotaRetomar } from './treinoEmCurso'
 
 // Sem treino para abrir: diz o que acontece, com o mesmo peso de um próximo passo.
 function Estado({ titulo, texto }: { titulo: string; texto: string }) {
@@ -54,9 +54,9 @@ function Estado({ titulo, texto }: { titulo: string; texto: string }) {
 const cartaoGrande = 'relative overflow-hidden rounded-[28px] bg-gradient-to-br from-marca-600 via-marca-700 to-marca-900 p-5 ring-1 ring-white/15 shadow-[0_20px_50px_-12px_rgb(0_0_0/0.7)]'
 
 export default function InicioAluno({ uid, nome }: { uid: string; nome: string }) {
-  const { dados: mesos, carregando, erro, recarregar } = useLista<MesoSalvo>(query(collection(db, 'mesos'), where('alunoId', '==', uid)))
+  const { dados: mesos, carregando, erro, recarregar, confirmada: mesosOk } = useLista<MesoSalvo>(query(collection(db, 'mesos'), where('alunoId', '==', uid)))
   const atual = mesoAtual(mesos)
-  const { dados: registros, carregando: carregandoReg, erro: erroReg, recarregar: recarregarReg } = useLista<RegistroAlerta>(
+  const { dados: registros, carregando: carregandoReg, erro: erroReg, recarregar: recarregarReg, confirmada: registrosOk } = useLista<RegistroAlerta>(
     atual ? query(collection(db, 'registros'), where('alunoId', '==', uid), where('mesoId', '==', atual.doc.id)) : null,
   )
   const hoje = useHoje()
@@ -99,9 +99,8 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
 
   // Próximo passo: retomar o treino em andamento vem antes do treino do dia. Só pelo registro:
   // a memória da bolha não sabe do teto de 3 h nem do treino concluído em outro aparelho.
-  // Início ainda sem hora do servidor (offline) não destaca (treinoEmCurso): o cartão do dia e a aba Treino abrem o treino.
-  const salvo = atual && treinoEmCurso(registros, Date.now())
-  const retomar = salvo ? `/treino/${atual.doc.id}/${salvo.semana}/${salvo.treino}` : null
+  // Sem as duas leituras confirmadas (offline, cache, ciclo trocado) não destaca: o cartão do dia e a aba Treino abrem o treino.
+  const retomar = rotaRetomar(atual?.doc.id, mesosOk && registrosOk, registros, Date.now())
   const data = hoje.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }).replace('-feira', '') // cabe numa linha ao lado do "Sair" em 360 px
   return (
     <main className="mx-auto max-w-md space-y-4 px-4 py-4">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { collection, doc, query, where, type Timestamp } from 'firebase/firestore'
 import { prescreverSessao } from '../../../engine'
 import { marcarRealizado } from '../../../lib/acoes'
@@ -25,6 +25,10 @@ import { sugestaoDoExercicio, type SugestaoDoExercicio } from '../../../lib/suge
 import { lerFoco } from '../../../lib/focoCarga'
 import { lerDicasCarga } from '../../../lib/dicaCarga'
 
+// Prévia do motor (#527): ponto único da chave; só '1' liga, e nenhuma marca, workflow ou .env liga. A condição fica
+// escrita aqui para o build tirar o código da folha quando desligada (vinda de outro módulo, o pedaço era gerado).
+const FolhaPreviaMotor = import.meta.env.VITE_MOTOR_PREVIA === '1' ? lazy(() => import('./FolhaPreviaMotor')) : null
+
 // Semana do aluno, visão do coach (redesenho de 14/12/2026, regras de hierarquia visual do CODE_STYLE).
 // Ordem: qual semana → quanto do previsto foi feito (um selo por treino, toque leva ao cartão) → os treinos, com a
 // carga editável. Tendência entre semanas e por exercício fica na Evolução do aluno (atalho no topo), não repetida aqui.
@@ -37,18 +41,18 @@ const irAoTreino = (treino: number) => document.querySelector(`[data-treino="${t
 
 export default function VisaoSemana({ id, semana }: { id: string; semana: number }) {
   const lb = useUsuarioAtual().perfil?.cargasEmLb === true // "Ver cargas em lb" do coach (#450): só a tela converte
-  const { dados, carregando } = useDoc<MesoSalvo>(doc(db, 'mesos', id))
+  const { dados, carregando, confirmada: mesoConfirmado } = useDoc<MesoSalvo>(doc(db, 'mesos', id))
   const { dados: notas } = useDoc<NotasDoc>(dados?.alunoId ? doc(db, 'notas', dados.alunoId) : null) // uma assinatura para todos os cartões
   const semInternet = useSemInternet()
-  const { dados: docsRegistros, pendente, carregando: carregandoRegistros, erro: erroRegistros, cache: registrosEmCache } = useLista<RegistroDocCompleto>(
+  const { dados: docsRegistros, pendente, carregando: carregandoRegistros, erro: erroRegistros, cache: registrosEmCache, confirmada: registrosConfirmados } = useLista<RegistroDocCompleto>(
     query(collection(db, 'registros'), where('mesoId', '==', id)),
   )
   // Sugestão de carga (#425): check-ins do aluno, mesos dele (para achar o anterior) e os registros do anterior.
   const alunoId = dados?.alunoId ?? null
   const { todos: checkins } = useCheckins(alunoId)
-  const { dados: mesosAluno } = useLista<MesoSalvo>(alunoId ? query(collection(db, 'mesos'), where('alunoId', '==', alunoId)) : null)
+  const { dados: mesosAluno, confirmada: mesosConfirmados } = useLista<MesoSalvo>(alunoId ? query(collection(db, 'mesos'), where('alunoId', '==', alunoId)) : null)
   const anteriorId = useMemo(() => (dados ? anteriorDe(id, dados.inicio, mesosAluno)?.id ?? null : null), [dados, id, mesosAluno])
-  const { dados: registrosAnteriores } = useLista<RegistroDocCompleto & { mesoId: string }>(anteriorId ? query(collection(db, 'registros'), where('mesoId', '==', anteriorId)) : null)
+  const { dados: registrosAnteriores, confirmada: anterioresConfirmados } = useLista<RegistroDocCompleto & { mesoId: string }>(anteriorId ? query(collection(db, 'registros'), where('mesoId', '==', anteriorId)) : null)
   const diaHoje = diaSP(Date.now())
   // Por treino e posição do exercício. Só em semana que não é passada (#422) e em treino ainda não feito.
   const sugestoes = useMemo(() => {
@@ -68,6 +72,7 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
     }
     return r
   }, [dados, carregandoRegistros, docsRegistros, semana, id, mesosAluno, registrosAnteriores, checkins, diaHoje]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [previa, setPrevia] = useState<string | null>(null) // `meso-semana-treino` com a prévia do motor aberta
   const dicas = useMemo(() => lerDicasCarga(dados?.dicasCarga), [dados])
 
   // Treinos de hoje (dia de São Paulo) desta semana: feito ou em andamento.
@@ -192,6 +197,7 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
                   foco={foco}
                   dicas={dicas[chave]}
                   unidade={lb ? 'lb' : 'kg'}
+                  onPrevia={FolhaPreviaMotor && !soLeitura && !realizados[chave] ? () => setPrevia(`${id}-${chave}`) : undefined}
                   onRealizado={(v) => marcarRealizado(id, dados.alunoId, semanaAtual, treino, v, !!tempos[chave]?.realizadoEm)}
                 />
               </div>
@@ -199,6 +205,26 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
           })}
         </div>
       </Deslizar>
+
+      {FolhaPreviaMotor && sessoes.filter((s) => previa === `${id}-${semanaAtual}-${s.treino}`).map((s) => {
+        const ant = anteriorId ? mesosAluno.find((m) => m.id === anteriorId) : undefined
+        return (
+          <Suspense key={previa} fallback={null}>
+            <FolhaPreviaMotor
+              ciclo={dados.nome}
+              cicloAnterior={ant?.nome}
+              alvo={{ mesoId: id, semana: semanaAtual, treino: s.treino }}
+              exercicios={s.exercicios}
+              doc={dados}
+              registros={docsRegistros}
+              anterior={ant ? { doc: ant, registros: registrosAnteriores } : null}
+              // A lista de ciclos precisa conter este: prova de que é a do aluno da tela.
+              leituraConfirmada={mesoConfirmado && registrosConfirmados && mesosConfirmados && mesosAluno.some((m) => m.id === id) && (!anteriorId || anterioresConfirmados)}
+              onFechar={() => setPrevia(null)}
+            />
+          </Suspense>
+        )
+      })}
     </Pagina>
   )
 }

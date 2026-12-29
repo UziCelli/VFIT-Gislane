@@ -113,11 +113,11 @@ describe('propostaDoExercicio', () => {
     expect(pedir({ registros })).toEqual(pedir())
     expect(JSON.stringify([M, registros, CONTEXTO])).toBe(antes)
   })
-  it('desligado: nada em src/ (fora de testes), conector/ ou push/ importa', () => {
+  it('desligado: só a folha da prévia (atrás da chave) importa; conector/ e push/ não', () => {
     const arquivos = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((x) =>
       x.isDirectory() ? (x.name === 'node_modules' ? [] : arquivos(join(d, x.name))) : /\.[cm]?[jt]sx?$/.test(x.name) && !/\.test\./.test(x.name) ? [join(d, x.name)] : [])
     const todos = ['src', 'conector', 'push'].flatMap(arquivos)
     expect(todos.length).toBeGreaterThan(100)
-    expect(todos.filter((a) => /['"/]propostaDoExercicio(\.[jt]s)?['"]/.test(readFileSync(a, 'utf8')))).toEqual([])
+    expect(todos.filter((a) => /['"/]propostaDoExercicio(\.[jt]s)?['"]/.test(readFileSync(a, 'utf8')))).toEqual([join('src', 'features', 'coach', 'semana', 'FolhaPreviaMotor.tsx')])
   })
 })

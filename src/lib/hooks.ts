@@ -19,7 +19,11 @@ interface Estado<T> {
   erro: FirestoreError | null
   pendente: boolean // há gravação local ainda não confirmada pelo servidor
   cache: boolean // dados só do aparelho (o servidor ainda não confirmou)
+  de?: unknown // consulta que trouxe `dados`: trocou o alvo, o que está aqui ainda é da anterior (ou de nenhuma)
 }
+
+// Veio inteiro do servidor, da consulta de agora. Sem consulta (null) ou ainda não iniciada: não.
+const confirmada = (e: Estado<unknown>, alvo: unknown) => !!alvo && e.de === alvo && !e.carregando && !e.erro && !e.cache && !e.pendente
 
 // Mantém a mesma referência enquanto o alvo for igual: evita reinscrever a cada render
 // quando a tela cria doc()/query() sem useMemo.
@@ -29,7 +33,7 @@ function useEstavel<T>(v: T | null, igual: (a: T, b: T) => boolean) {
   return r.current
 }
 
-export function useDoc<T>(ref: DocumentReference | null): Estado<T | null> {
+export function useDoc<T>(ref: DocumentReference | null): Estado<T | null> & { confirmada: boolean } {
   const alvo = useEstavel(ref, refEqual)
   const [e, setE] = useState<Estado<T | null>>({ dados: null, carregando: !!alvo, erro: null, pendente: false, cache: false })
   useEffect(() => {
@@ -38,15 +42,15 @@ export function useDoc<T>(ref: DocumentReference | null): Estado<T | null> {
     return onSnapshot(
       alvo,
       { includeMetadataChanges: true },
-      (s) => setE({ dados: s.exists() ? (s.data() as T) : null, carregando: false, erro: null, pendente: s.metadata.hasPendingWrites, cache: s.metadata.fromCache }),
+      (s) => setE({ dados: s.exists() ? (s.data() as T) : null, carregando: false, erro: null, pendente: s.metadata.hasPendingWrites, cache: s.metadata.fromCache, de: alvo }),
       (erro) => setE({ dados: null, carregando: false, erro, pendente: false, cache: false }),
     )
   }, [alvo])
-  return e
+  return useMemo(() => ({ ...e, confirmada: confirmada(e, alvo) }), [e, alvo])
 }
 
 // `recarregar`: depois de um erro de leitura, inscreve de novo (botão "Tentar de novo").
-export function useLista<T>(q: Query | null): Estado<(T & { id: string })[]> & { recarregar: () => void } {
+export function useLista<T>(q: Query | null): Estado<(T & { id: string })[]> & { confirmada: boolean; recarregar: () => void } {
   const alvo = useEstavel<Query>(q, (a, b) => queryEqual(a, b))
   const [e, setE] = useState<Estado<(T & { id: string })[]>>({ dados: [], carregando: !!alvo, erro: null, pendente: false, cache: false })
   const [tentativa, setTentativa] = useState(0)
@@ -69,13 +73,13 @@ export function useLista<T>(q: Query | null): Estado<(T & { id: string })[]> & {
             const antes = new Map(x.dados.map((d) => [d.id, d]))
             dados = s.docs.map((d) => (!ids.has(d.id) && antes.get(d.id)) || { ...(d.data() as T), id: d.id })
           }
-          return { dados, carregando: false, erro: null, pendente: s.metadata.hasPendingWrites, cache: s.metadata.fromCache }
+          return { dados, carregando: false, erro: null, pendente: s.metadata.hasPendingWrites, cache: s.metadata.fromCache, de: alvo }
         }),
       (erro) => setE({ dados: [], carregando: false, erro, pendente: false, cache: false }),
     )
   }, [alvo, tentativa])
   // Mesmo objeto enquanto o estado não muda: quem guarda o retorno inteiro num useMemo não recalcula à toa.
-  return useMemo(() => ({ ...e, recarregar: () => setTentativa((n) => n + 1) }), [e])
+  return useMemo(() => ({ ...e, confirmada: confirmada(e, alvo), recarregar: () => setTentativa((n) => n + 1) }), [e, alvo])
 }
 
 // Aparelho sem conexão (modo avião, sem sinal): tela vazia diz "sem internet" em vez de "nada aqui".

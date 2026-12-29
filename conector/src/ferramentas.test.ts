@@ -204,6 +204,13 @@ describe('resumirCargas com máquina por série', () => {
     expect(resumirCargas([40, null, 20], [10, 8, 12], 2, '', () => ({ unidade: 'kg', nome: 'A', carga: 20 }))).toBe('40 kg×10 (A); -×8; D20 kg×12 (A)')
   })
 
+  it('campo presente e ilegível: nunca sai como kg, sem erro', async () => {
+    const cargas = { [slot]: { s1: 40, s2: 42 } }
+    for (const maquinas of [{ [slot]: [] }, { [slot]: { x: 1 } }, { [slot]: 'lixo' }, { [slot]: null }, 'lixo', [1], 7, null])
+      expect((await feito({ reps, cargas, maquinas })).startsWith('40 (unidade não confirmada)×10; 42 (unidade não confirmada)×10')).toBe(true)
+    for (const maquinas of [{}, { [slot]: {} }]) expect(await feito({ reps, cargas, maquinas })).toBe(await feito({ reps, cargas }))
+  })
+
   it('sem o campo (ou só sobra sem carga), o texto é o de sempre', async () => {
     const cargas = { [slot]: { s1: 40, s2: 42 } }
     const antes = await feito({ reps, cargas })

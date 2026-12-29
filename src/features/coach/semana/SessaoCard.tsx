@@ -108,7 +108,9 @@ export default function SessaoCard({
   foco = null,
   dicas = {},
   unidade: unidadeTela = 'kg',
+  onPrevia,
 }: {
+  onPrevia?: () => void // prévia do motor (desligada por padrão): sem isto não há botão
   unidade?: Unidade // "Ver cargas em lb" do coach (#450): mostra e lê em lb; grava em kg
   mesoId: string
   alunoId: string
@@ -180,6 +182,12 @@ export default function SessaoCard({
           </label>
         )}
       </div>
+
+      {onPrevia && (
+        <button type="button" onClick={onPrevia} className="mt-1 min-h-11 text-sm font-semibold text-marca-300 underline-offset-2 hover:underline">
+          Prévia do motor
+        </button>
+      )}
 
       <ol className="mt-3 divide-y divide-slate-800">
         {sessao.exercicios.map((e, i) => {

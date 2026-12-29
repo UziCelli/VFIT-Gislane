@@ -257,12 +257,16 @@ test('aceite no iPhone: pop-up na tela inteira e, ao aceitar, a saída não guar
   await page.touchscreen.tap(ponto.x, ponto.y) // segundo toque onde estava "Não aceito, sair"
 
   await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 })
-  await expect(page.getByText('Olá, Lia')).toBeVisible()
+  // Com o pop-up já fora, o toque pode abrir o que estiver ali na tela nova: basta seguir logada.
+  const menu = page.getByRole('navigation', { name: 'Menu', exact: true })
+  await expect(menu).toBeVisible()
+  await expect(page.getByLabel('E-mail')).toHaveCount(0)
   // a tela nova não herda nada do portal do pop-up (o selo Beta, fixo em toda tela, é outro portal)
   await expect(page.locator('[data-fixo]', { hasNot: page.getByLabel('App em beta: reportar um problema ou uma ideia') })).toHaveCount(0)
   await expect(page.getByLabel('App em beta: reportar um problema ou uma ideia')).toBeVisible()
   await expect.poll(async () => JSON.stringify(await lerDoc(`usuarios/${uid}`))).toContain('privacidadeVersao')
   await page.reload()
+  await menu.getByRole('link', { name: 'Início', exact: true }).click()
   await expect(page.getByText('Olá, Lia')).toBeVisible() // o segundo toque não saiu da conta
   await ctx.close()
 })

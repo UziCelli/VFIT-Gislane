@@ -34,6 +34,7 @@ export interface Politica {
   janelaSemanas?: number
   tolerancia?: number // fração do 1RM estimado
   saltoMaximo?: number // fração: acima disso sobre o já visto, a sessão precisa ser repetida para valer
+  soConsolidadaVigente?: boolean // a proposta usa só a consolidada, e vigente (a provisória não governa)
 }
 
 export interface EntradaReferencia {

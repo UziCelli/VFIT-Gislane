@@ -62,6 +62,7 @@ describe('seriesInterpretadas: série comum', () => {
     const s = unica(M, { rir: { ex: { s3: 0 } } })
     expect(s.map((x) => x.lacunas)).toEqual([['RIR_AUSENTE'], ['RIR_AUSENTE'], []])
     expect(new Set(s.map((x) => x.esforco))).toEqual(new Set(['tradicional']))
+    expect(s.map((x) => x.rir)).toEqual([undefined, undefined, 0])
   })
   it('exercício fora daquele treino sai com motivo; treino feito dias depois vale o dia real', () => {
     const t2 = reg(M, 1, { treino: 2, kg: [50], reps: [10] })
@@ -242,7 +243,7 @@ describe('seriesInterpretadas: lados, repetido, ciclos e ordem', () => {
 })
 
 describe('adaptador + referencias + progressaoHipertrofia (política fictícia)', () => {
-  const historico = (meso: Meso, kg = 60) => [1, 2].map((w) => reg(meso, w, { kg: [kg, kg, kg] }))
+  const historico = (meso: Meso, kg = 60) => [1, 2].map((w) => reg(meso, w, { kg: [kg, kg, kg], rir: { ex: { s1: 1, s2: 1, s3: 1 } } }))
   const aparelho: Aparelho = { id: 'a', nome: 'A', local: 'x', tipo: 'maquina', unidade: 'kg', incremento: 2.5, maximo: 100 }
   const entrada = (series: SerieAdaptada[], extra: Partial<EntradaHipertrofia> = {}): EntradaHipertrofia => ({
     series, corte: instanteDe(diaDe(M, 4)), chaveAparelho: chaveMaquina(A), modalidade: 'total|bilateral', esforco: 'tradicional', politica: FICTICIA,
@@ -272,7 +273,7 @@ describe('adaptador + referencias + progressaoHipertrofia (política fictícia)'
   })
 })
 
-describe('RIR, esforço, ordem, abstenção e o motor (limites de hoje)', () => {
+describe('RIR, esforço, ordem, abstenção e o motor (com o motor)', () => {
   const corte = instanteDe(diaDe(M, 6))
   const entrada = (series: SerieAdaptada[], extra: Partial<EntradaHipertrofia> = {}): EntradaHipertrofia => ({
     series, corte, chaveAparelho: chaveMaquina(A), modalidade: 'total|bilateral', esforco: 'tradicional', politica: FICTICIA,
@@ -288,21 +289,16 @@ describe('RIR, esforço, ordem, abstenção e o motor (limites de hoje)', () => 
       expect(unica(M, { rir: { ex: { s1: v as never } } })[0].lacunas).toEqual(['RIR_AUSENTE'])
     expect(unica(M, { rir: { ex: { s1: 0 } } })[0].lacunas).toEqual([])
   })
-  it('RIR ausente não entra em conta nenhuma: o motor recebe e decide igual com 0, 3 ou nada', () => {
+  it('o RIR informado vai na série; sem ele não há campo e o motor não sugere progressão', () => {
     const de = (v: unknown) => rodar(M, tres([v, v])).series
-    const semLacuna = (s: SerieAdaptada[]) => s.map(({ lacunas: _, ...x }) => x)
-    for (const v of [0, 3]) {
-      expect(semLacuna(de(v))).toEqual(semLacuna(de(undefined)))
-      expect(proporHipertrofia(entrada(de(v)))).toEqual(proporHipertrofia(entrada(de(undefined))))
-    }
+    for (const v of [0, 3]) expect(de(v).map((x) => x.rir)).toEqual(Array(6).fill(v))
     expect(de(undefined).some((x) => 'rir' in x)).toBe(false)
+    expect(proporHipertrofia(entrada(de(1))).tipo).toBe('proposta')
+    expect(proporHipertrofia(entrada(de(undefined)))).toEqual({ tipo: 'abstencao', faltas: ['FALTA:rir'] })
   })
-  // LIMITE CONHECIDO (política de RIR pendente, motor.md): o esforço comparado é só o método. Se a política mudar, este
-  // teste muda junto.
-  it('limite: menos reps com MAIS reserva ainda conta como queda; a saída é manter, nunca reduzir', () => {
+  it('menos reps com MAIS reserva não é queda: esforço não comparável', () => {
     const series = rodar(M, [...tres([0, 0]), reg(M, 3, { kg: [60, 60, 60], reps: [8, 8, 8], rir: { ex: { s1: 3, s2: 3, s3: 3 } } })]).series
-    expect(referencias(entrada(series)).queda).toBe(true)
-    expect(proporHipertrofia(entrada(series))).toMatchObject({ tipo: 'manter', motivo: 'QUEDA_NA_ULTIMA_SESSAO' })
+    expect(proporHipertrofia(entrada(series))).toEqual({ tipo: 'abstencao', faltas: ['ESFORCO_NAO_COMPARAVEL'] })
   })
   it('ordem da sessão = o maior entre o planejado e o feito: feito antes do planejado vale o planejado', () => {
     const cedo = unica(M, { realizadoEm: emMs(diaDe(M, 1, -3)) })
@@ -325,7 +321,7 @@ describe('RIR, esforço, ordem, abstenção e o motor (limites de hoje)', () => 
   })
   it('nunca reduz sozinho: proposta só com volume igual ou maior; senão, manter ou abstenção', () => {
     for (const [kg, reps] of [[30, 10], [50, 6], [50, 10], [60, 10], [80, 12]]) {
-      const p = proporHipertrofia(entrada(rodar(M, tres([undefined, undefined], kg, reps)).series))
+      const p = proporHipertrofia(entrada(rodar(M, tres([1, 1], kg, reps)).series))
       if (p.tipo === 'proposta') expect(p.alternativa.volume).toBeGreaterThanOrEqual(1500)
       else expect(['manter', 'abstencao']).toContain(p.tipo)
     }

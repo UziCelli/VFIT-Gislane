@@ -184,6 +184,7 @@ function doRegistro(meso: Meso, mesoId: string, r: RegistroExecutado, registros:
         esforco: [...new Set(cobrem)].sort().join('+') || 'tradicional',
         comprovada: feitas > 0 && total > 0,
         ...(motivo && { motivoExclusao: motivo }),
+        ...(rir[slotId]?.[i] != null && { rir: rir[slotId][i]! }), // só o informado e válido (docParaRir)
         slotId, serie,
         lacunas: rir[slotId]?.[i] == null ? ['RIR_AUSENTE'] : [],
       })

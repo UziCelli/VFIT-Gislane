@@ -79,6 +79,6 @@ O arquivo de regras é o mesmo para VFIT e Gislane, publicado em dois jobs (`dep
 - **A decidir:** quem ligou o ranking com volume parcial continua ordenado pelo número parcial?
 - **A decidir:** o aluno ou o coach pode corrigir o aparelho de uma série já feita?
 - **A decidir:** aceitar o limite do app antigo (mesma carga, outro aparelho) ou esperar um prazo antes de ligar.
-- **A decidir:** política de RIR. Hoje o esforço comparado é só o método; menos reps com mais reserva ainda conta como queda (o motor mantém, não reduz).
+- **Provisório:** sem RIR comparável o motor não sugere progressão nova ([motor.md](motor.md#esforço-e-rir--provisório-2912)). A política definitiva fica a decidir.
 - **A decidir:** peso livre (`maquina: null`) e exercício de texto livre comparam?
 - **A decidir:** ordem dos exercícios e aquecimento entram na comparação? Hoje não há dado: nem a ordem em que cada série foi feita, nem marca de aquecimento.

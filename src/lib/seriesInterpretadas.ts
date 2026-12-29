@@ -17,15 +17,16 @@ import { comPrescricoesRegistradas } from './prescricaoRegistrada'
 type Momento = { toMillis(): number } | null
 export type RegistroExecutado = RegistroDoc & { realizadoEm?: Momento; inicioEm?: Momento }
 // `registros`: TODOS os do meso (a semana de volta depende dos outros treinos, não só dos que têm o exercício).
-export interface EntradaAdaptador { exercicio: string; mesos: { id: string; meso: Meso; registros: RegistroExecutado[] }[] }
+export interface EntradaAdaptador { exercicio: string; mesos: { id: string; meso: Meso; registros: RegistroExecutado[] }[]; agora?: Date } // com `agora`, treino feito depois dele não é evidência
 export interface SerieAdaptada extends SerieInterpretada { slotId: string; serie: number; lacunas: string[] }
 export interface Fora { motivo: string; mesoId?: string; semana?: number; treino?: number; slotId?: string; serie?: number }
 
 // Instante em semanas de uma linha de tempo única (dias de São Paulo / 7). O `corte` de `referencias` usa a mesma.
 export const instanteDe = (ms: number) => diaSP(ms) / 7
 const instanteDaData = (data: string) => instanteDe(Date.parse(`${String(data).slice(0, 10)}T00:00-03:00`))
+export const msDoMomento = (m: unknown): number => typeof (m as Momento)?.toMillis === 'function' ? (m as { toMillis(): number }).toMillis() : NaN
 const instanteDoMomento = (m: unknown) => {
-  const ms = typeof (m as Momento)?.toMillis === 'function' ? (m as { toMillis(): number }).toMillis() : NaN
+  const ms = msDoMomento(m)
   return Number.isFinite(ms) ? instanteDe(ms) : null
 }
 
@@ -84,7 +85,7 @@ export function seriesInterpretadas(entrada: EntradaAdaptador): { series: SerieA
 
     for (const r of registros) {
       try {
-        const achado = doRegistro(meso, mesoId, r, registros, alvo, doNome)
+        const achado = doRegistro(meso, mesoId, r, registros, alvo, doNome, entrada.agora)
         series.push(...achado.series)
         fora.push(...achado.fora)
       } catch {
@@ -99,7 +100,7 @@ export function seriesInterpretadas(entrada: EntradaAdaptador): { series: SerieA
   return { series, fora }
 }
 
-function doRegistro(meso: Meso, mesoId: string, r: RegistroExecutado, registros: RegistroExecutado[], alvo: string, doNome: Set<string>) {
+function doRegistro(meso: Meso, mesoId: string, r: RegistroExecutado, registros: RegistroExecutado[], alvo: string, doNome: Set<string>, agora?: Date) {
   const series: SerieAdaptada[] = []
   const fora: Fora[] = []
   const { semana, treino } = r
@@ -128,6 +129,8 @@ function doRegistro(meso: Meso, mesoId: string, r: RegistroExecutado, registros:
   const concluido = r.realizado === true
   const ordem = Math.max(planejado, (concluido ? feito : instanteDoMomento(r.inicioEm)) ?? planejado)
   const semData = concluido && feito == null
+  // Instante real, não o dia: `ordem` é por dia e não separa o que vem depois de agora.
+  const depois = !!agora && concluido && !semData && r.realizadoEm!.toMillis() > agora.getTime()
 
   const copia = meso.prescricoesRegistradas?.[chave]
   const temCopia = !!copia || (copia === null && !!meso.sessoes?.[chave]) // null + sessoes = ajuste presencial do dia
@@ -135,8 +138,8 @@ function doRegistro(meso: Meso, mesoId: string, r: RegistroExecutado, registros:
     : copia?.referenciaHistorica ? 'CONTEXTO_DEDUZIDO'
       : meso.historicoIncerto?.includes(chave) ? 'HISTORICO_INCERTO'
         : !temCopia ? 'SEM_COPIA_DA_PRESCRICAO' : null
-  // Volta: nada da semana anterior tinha sido concluído até o dia deste treino.
-  const volta = semanaDeVolta(meso, registros.filter((x) => (instanteDoMomento(x.realizadoEm) ?? -Infinity) <= (feito ?? Infinity)), DEPOIS_DE_TUDO, semana)
+  // Volta: nada da semana anterior tinha sido concluído até o instante deste treino (sem data, conta).
+  const volta = semanaDeVolta(meso, registros.filter((x) => !(msDoMomento(x.realizadoEm) > msDoMomento(r.realizadoEm))), DEPOIS_DE_TUDO, semana)
   // Redução planejada pelo coach e a volta gradual dela, em qualquer exercício do meso: de propósito, nunca é queda.
   const reducao = (meso.receita?.ops ?? []).some((o) => o.tipo === 'red' && semana >= Math.max(2, o.de) && semana <= o.ate + (o.retorno ?? 2))
   const metodos = metodosDaSessao(meso, semana, treino).filter((m) => m.ativo)
@@ -163,7 +166,8 @@ function doRegistro(meso: Meso, mesoId: string, r: RegistroExecutado, registros:
       // 2 lados: a carga comparada é a de cada lado, e só quando os dois são iguais.
       const lado = dois ? lerCelula(total, docParaCargas(r.lados)[slotId]?.[i]) : null
       const kg = lado && lado.esq != null && lado.esq === lado.dir ? lado.esq : total
-      const motivo = contexto
+      const motivo = (depois ? 'APOS_CORTE' : null)
+        ?? contexto
         ?? (drop ? 'DROP' : i >= e.n ? 'SERIE_FORA_DA_PRESCRICAO'
           : e.polimento != null ? 'POLIMENTO'
             : reducao ? 'REDUCAO_PLANEJADA'

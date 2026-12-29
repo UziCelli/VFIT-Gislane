@@ -10,7 +10,7 @@ import { diaSP } from './acesso'
 import { diasDaSemana, semanaDeVolta } from './agenda'
 import { doisLados } from './lados'
 import { chaveMaquina } from './maquinas'
-import { instanteDe, seriesInterpretadas, type EntradaAdaptador, type Fora, type SerieAdaptada } from './seriesInterpretadas'
+import { instanteDe, msDoMomento, seriesInterpretadas, type EntradaAdaptador, type Fora, type SerieAdaptada } from './seriesInterpretadas'
 import { semanaAtual } from './treino'
 
 export interface Alvo { mesoId: string; semana: number; treino: number; slotId: string }
@@ -23,6 +23,8 @@ export interface EntradaProposta {
   leituraConfirmada: boolean // mesos e registros vieram inteiros do servidor, sem pendência
   contexto: ContextoDoCoach
   politica?: Politica
+  // TODOS os ciclos do aluno (lidos ou não), para saber se os lidos cobrem a janela. Exigido com `soConsolidadaVigente`.
+  ciclos?: readonly { id: string; inicio?: unknown }[]
 }
 export interface PropostaDoExercicio {
   alvo: Alvo & { exercicio?: string }
@@ -33,6 +35,22 @@ export interface PropostaDoExercicio {
   excluidas: Referencias['excluidas'] // as que o motor deixou fora, com motivo
   fora: Fora[] // as que nem viraram série
 }
+
+const diaDe = (x: unknown) => {
+  const d = String(x ?? '').slice(0, 10)
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(`${d}T00:00Z`) / 86400_000 : NaN
+}
+
+// Na incerteza, não: todo ciclo não lido já iniciado, ou sem data legível, pode ter treino na janela (sobreposição ou
+// lançamento atrasado). Só o que começa no futuro é dispensado.
+export function historicoCobreJanela(ciclos: readonly { id: string; inicio?: unknown }[], lidos: readonly string[], alvo: string, agora: Date): boolean {
+  const hoje = diaSP(agora.getTime())
+  if (!ciclos.some((c) => c.id === alvo)) return false // sem o ciclo do alvo, a lista não é a do aluno
+  return ciclos.every((c) => lidos.includes(c.id) || diaDe(c.inicio) > hoje)
+}
+
+// Motivos de `fora` que não mexem em cobertura nem identidade. Qualquer outro, inclusive um novo, bloqueia o piloto.
+const FORA_TOLERADO = new Set(['SEM_CARGA', 'PESO_DO_CORPO'])
 
 export function propostaDoExercicio(entrada: EntradaProposta): PropostaDoExercicio {
   const saida: PropostaDoExercicio = {
@@ -67,7 +85,8 @@ export function propostaDoExercicio(entrada: EntradaProposta): PropostaDoExercic
     if (!e) return abster('ALVO_NAO_ENCONTRADO')
     saida.alvo.exercicio = e.slot.nome
 
-    const lido = seriesInterpretadas({ exercicio: e.slot.nome, mesos })
+    const soConsolidada = politica?.soConsolidadaVigente === true
+    const lido = seriesInterpretadas({ exercicio: e.slot.nome, mesos, ...(soConsolidada && { agora }) })
     const esforcos = esforcosDe(e, metodosDaSessao(meso, semana, treino).filter((m) => m.ativo))
     const lateralidade = resolverExercicio(e.slot.nome)?.lateralidade ?? e.slot.resumo?.lateralidade
     const maquina = e.slot.maquina
@@ -95,11 +114,17 @@ export function propostaDoExercicio(entrada: EntradaProposta): PropostaDoExercic
 
     // Semanas que o adaptador não usa como evidência também não recebem proposta. Dor e restrição seguem na frente.
     const reducao = (meso.receita?.ops ?? []).some((o) => o.tipo === 'red' && semana >= Math.max(2, o.de) && semana <= o.ate + (o.retorno ?? 2))
+    const descoberto = soConsolidada && !historicoCobreJanela(entrada.ciclos ?? [], mesos.map((m) => m.id), mesoId, agora)
+    const incompleto = soConsolidada && lido.fora.some((x) => !FORA_TOLERADO.has(x.motivo))
+    // Registro com hora depois de agora ainda não aconteceu: não desfaz a volta.
+    const ateAgora = registros.filter((r) => !(msDoMomento(r?.realizadoEm) > agora.getTime()))
     const protecao = emSegundos ? 'ALVO_ISOMETRICO'
       : e.polimento != null ? 'POLIMENTO'
       : reducao ? 'REDUCAO_PLANEJADA'
-        : semanaDeVolta(meso, registros, agora, semana) ? 'SEMANA_DE_VOLTA'
-          : esforcos.length > 1 ? 'ESFORCO_MISTO_NA_SESSAO' : null
+        : semanaDeVolta(meso, ateAgora, agora, semana) ? 'SEMANA_DE_VOLTA'
+          : esforcos.length > 1 ? 'ESFORCO_MISTO_NA_SESSAO'
+            : descoberto ? 'HISTORICO_NAO_COBRE_JANELA'
+              : incompleto ? 'HISTORICO_INCOMPLETO' : null
     if (protecao && proposta.tipo !== 'guarda') return abster(protecao)
     return { ...saida, proposta }
   } catch {

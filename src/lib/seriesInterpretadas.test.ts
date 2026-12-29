@@ -159,6 +159,11 @@ describe('seriesInterpretadas: cada motivo', () => {
     const tarde = rodar(M, [reg(M, 1), reg(M, 2, { realizadoEm: emMs(diaDe(M, 4)) }), reg(M, 3)]).series
     expect(motivos(daSemana(tarde, 3))).toEqual(Array(3).fill('SEMANA_DE_VOLTA'))
   })
+  it('volta histórica compara o instante, não o dia', () => {
+    const com = (ms: number) => rodar(M, [reg(M, 1), reg(M, 2, { realizadoEm: emMs(diaDe(M, 3) + ms) }), reg(M, 3)]).series
+    expect(motivos(daSemana(com(3600_000), 3))).toEqual(Array(3).fill('SEMANA_DE_VOLTA'))
+    expect(motivos(daSemana(com(-3600_000), 3))).toEqual(Array(3).fill(undefined))
+  })
   it('redução planejada e a volta gradual dela não são referência nem queda', () => {
     const red = { tipo: 'red' as const, pct: 40, de: 3, ate: 3, retorno: 2, alvo: { tipo: 'todos' as const } }
     const m = mesoDe({ receita: { antes: { progressao: M.progressao }, ops: [red] } })

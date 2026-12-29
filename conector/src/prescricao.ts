@@ -150,7 +150,10 @@ export async function prepararPrescricao(fs: Firestore, entrada: EntradaPrescric
       const baseRegistrada = comPrescricoesRegistradas(base, [{ ...r.doc.dados, semana: w, treino: t, ...(registrada ? {} : { prescricaoRegistrada: undefined }) }])
       const sessao = prescreverSessao(baseRegistrada, w, t)
       if (!sessao) throw new ErroConector('Sessão registrada fora do mesociclo.', 'HISTORICO', 'validacao', false)
-      const copiaDoDia = base.prescricoesRegistradas?.[chave] !== null && registrada && registrada.sessao.semana === w && registrada.sessao.treino === t ? registrada : { versao: 1 as const, sessao, metodos: metodosDaSessao(baseRegistrada, w, t), ...(baseRegistrada.historicoIncerto?.includes(chave) && { referenciaHistorica: true }) }
+      // Sem a cópia do aluno, o contexto é deduzido do plano de hoje: vai marcado, para não atribuir a máquina atual ao
+      // histórico (#527). Exceção: ajuste presencial (cópia `null` + sessão), que é a escolha explícita do coach.
+      const presencial = base.prescricoesRegistradas?.[chave] === null && !!base.sessoes?.[chave]
+      const copiaDoDia = base.prescricoesRegistradas?.[chave] !== null && registrada && registrada.sessao.semana === w && registrada.sessao.treino === t ? registrada : { versao: 1 as const, sessao, metodos: metodosDaSessao(baseRegistrada, w, t), ...(!presencial && { referenciaHistorica: true }) }
       if (!copiaVazia(copiaDoDia)) preservadas[chave] ??= copiaDoDia
     }
     // Mantém referências para filas de clientes antigos que só sincronizem depois do commit.

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { MaquinaTreino } from '../engine/aparelho'
 import { docParaCargas } from './conversores'
-import { escritaDaMaquina } from './escritaMaquina'
+import { escritaDaMaquina, VALOR_ILEGIVEL } from './escritaMaquina'
 import { maquinaDaSerie } from './maquinas'
 
 const maq = (letra: string) => ({ ref: `mq-${letra.repeat(20)}`, nome: letra, tipo: 'maquina', unidade: 'kg', incremento: 2.5, maximo: 100 }) as MaquinaTreino
@@ -20,9 +20,10 @@ function gravar(doc: Doc, coluna: number, carga: number | null, ap: Aparelho = A
   const cargas = { ex: { ...doc.cargas.ex, [s]: carga } }
   if ('naoGravar' in r) return { ...doc, cargas }
   const valores = { ...doc.maquinas?.ex }
-  const v = r.maquinas.ex[s]
-  if (v === null) delete valores[s]
-  else valores[s] = v
+  for (const [k, v] of Object.entries(r.maquinas.ex)) {
+    if (v === null) delete valores[k]
+    else valores[k] = v
+  }
   return { cargas, maquinas: { ex: valores } }
 }
 // App antigo: só conhece a carga; o merge não apaga o resto.
@@ -67,11 +68,50 @@ describe('escritaDaMaquina', () => {
   it('app antigo por cima: carga diferente = desconhecida, e corrigir depois não ressuscita com outro número', () => {
     const d = antigo(gravar(vazio, 0, 50), 0, 60)
     expect(lido(d, 0)).toBe('desconhecida')
-    expect(nao(d, 0, 65)).toEqual({ naoGravar: 'CONTEXTO_DIVERGENTE' })
     expect(lido(gravar(d, 0, 65), 0)).toBe('desconhecida')
     // Série nova do app antigo em exercício com valores: desconhecida, e não ganha o aparelho de agora.
     const e = antigo(gravar(vazio, 0, 50), 1, 50)
     expect(nao(e, 1, 52.5)).toEqual({ naoGravar: 'SERIE_SEM_VALOR' })
+  })
+  const v = (carga: number) => JSON.stringify({ carga, maquina: A.maquina })
+  it('divergente: voltar ao kg do valor velho não ressuscita o aparelho, nem depois', () => {
+    let d = gravar({ cargas: { ex: { s1: 45 } }, maquinas: { ex: { s1: v(40) } } }, 0, 40)
+    expect(lido(d, 0)).toBe('desconhecida')
+    for (const kg of [45, 40]) expect(lido((d = gravar(d, 0, kg)), 0)).toBe('desconhecida')
+  })
+  it('sobra + sem cópia do treino + mesmo kg: a sobra sai', () => {
+    const d = gravar({ cargas: {}, maquinas: { ex: { s1: v(40) } } }, 0, 40, 'legado')
+    expect(d.maquinas!.ex).toEqual({})
+    expect(lido(d, 0)).toBe('legado')
+    const e = gravar(gravar({ cargas: {}, maquinas: { ex: { s2: v(40) } } }, 0, 50), 1, 40, 'legado')
+    expect([lido(e, 0), lido(e, 1)]).toEqual([A, 'desconhecida'])
+  })
+  it('sobra + exercício já começado sem valores + mesmo kg: tudo lê como hoje', () => {
+    const d = gravar({ cargas: { ex: { s1: 50 } }, maquinas: { ex: { s2: v(40) } } }, 1, 40, B)
+    expect([lido(d, 0), lido(d, 1)]).toEqual(['legado', 'legado'])
+  })
+  it('apagar a única série com valor não devolve as outras à leitura de hoje', () => {
+    const d = gravar(antigo(gravar(vazio, 0, 50), 1, 60), 0, null)
+    expect(lido(d, 1)).toBe('desconhecida')
+  })
+  it('matriz: depois de qualquer escrita, o leitor nunca afirma um aparelho diferente do usado', () => {
+    // Antes: valor que confere com a carga é verdadeiro (A); sem valor, divergente ou sobra = usado B.
+    const celulas = [null, 40, 45].flatMap((kg) => [undefined, v(40), v(45), VALOR_ILEGIVEL].map((valor) => ({ kg, valor })))
+    const erros: string[] = []
+    for (const um of celulas) for (const dois of celulas) for (const col of [0, 1]) for (const kg of [null, 40, 45]) for (const ap of [B, 'legado'] as const) {
+      const antes: Doc = { cargas: { ex: { s1: um.kg, s2: dois.kg } }, maquinas: { ex: Object.fromEntries([um, dois].flatMap((c, i) => (c.valor === undefined ? [] : [[`s${i + 1}`, c.valor]]))) } }
+      const usado = [um, dois].map((c) => (c.kg != null && c.valor === v(c.kg) ? 'a' : 'b'))
+      if ([um, dois][col].kg == null) usado[col] = 'b' // série nova, feita agora (B, ou sem cópia)
+      const depois = gravar(antes, col, kg, ap)
+      for (const i of [0, 1]) {
+        if (depois.cargas.ex[`s${i + 1}`] == null) continue
+        const r = lido(depois, i)
+        const errado = typeof r === 'object' && r.maquina?.nome !== usado[i]
+        const reviveu = i !== col && lido(antes, i) === 'desconhecida' && r !== 'desconhecida'
+        if (errado || reviveu) erros.push(JSON.stringify({ um, dois, col, kg, ap: ap === B ? 'B' : ap, serie: i + 1 }))
+      }
+    }
+    expect([erros.length, erros.slice(0, 3)]).toEqual([0, []])
   })
   it('sobra de cancelamento antigo (valor sem carga) não vale: a série nova leva o aparelho de agora', () => {
     const d = antigo(gravar(vazio, 0, 50), 0, null)

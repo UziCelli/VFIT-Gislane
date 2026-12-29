@@ -7,7 +7,7 @@ import { chaveExercicio } from '../data/catalogo'
 import { doisLados, lerCelula } from './lados'
 import { corpoEhCarga } from './pesoCorporal'
 import type { Fonte } from './treino'
-import { aparelhoDoTreino, maquinaUsada } from './maquinas'
+import { aparelhoDaSerie } from './maquinaSerie'
 
 // `aparelho` (#262): chave da máquina comprovada (ref + escala, `aparelhoDoTreino`); '' = sem máquina. Máquinas diferentes,
 // ou a mesma com outra escala, têm modelos separados.
@@ -27,12 +27,12 @@ function pontosDe(f: Fonte, deslocamento: number, antes: { semana: number; trein
       if (e.polimento != null || iso || corpoEhCarga(e.slot.nome) || (f.pcs?.[chave]?.[e.slot.slotId] ?? 0) > 0) continue
       const cargas = reg[e.slot.slotId]
       if (!cargas) continue
-      const u = maquinaUsada(f.meso, w, t, e.slot.slotId)
-      if ((u === 'legado' ? e.slot.maquina : u.maquina)?.unidade === 'nivel') continue // nível do pino não é kg
       const feitas = repsEfetivas(e.reps, f.reps?.[chave]?.[e.slot.slotId])
       const tempo = w + (t - 1) / Math.max(1, f.meso.frequencia) + deslocamento
-      const k = chaveModelo(e.slot.nome, dois, iso, aparelhoDoTreino(f.meso, w, t, e.slot).aparelho)
       for (let s = 0; s < e.n; s++) {
+        const ap = aparelhoDaSerie(f.meso, w, t, e.slot, s, f.series?.[chave]) // #533: um modelo por aparelho, série a série
+        if (ap.unidade !== 'kg') continue // nível do pino e máquina desconhecida não são kg
+        const k = chaveModelo(e.slot.nome, dois, iso, ap.aparelho)
         const cel = dois ? lerCelula(cargas[s], f.lados?.[chave]?.[e.slot.slotId]?.[s]) : null
         const kg = cel ? (cel.esq != null && cel.dir != null ? (cel.esq + cel.dir) / 2 : null) : cargas[s]
         if (kg == null || !(kg > 0)) continue

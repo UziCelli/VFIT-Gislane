@@ -3,6 +3,7 @@
 import type { Meso } from '../engine'
 import { docParaMesoSeguro, docsParaLados, docsParaRegistros, docsParaRegistrosReps, lerPc, type MesoDoc, type RegistroDoc } from './conversores'
 import { comPrescricoesRegistradas } from './prescricaoRegistrada'
+import { seriesDe } from './maquinaSerie'
 import type { Fonte } from './treino'
 
 // Fonte de um meso com os registros DELE (o meso volta com as prescrições registradas aplicadas).
@@ -14,6 +15,7 @@ export function fonteDe(meso: Meso, docs: readonly RegistroDoc[]): Fonte {
     registros: docsParaRegistros(lista, m),
     reps: docsParaRegistrosReps(lista),
     lados: docsParaLados(lista),
+    series: seriesDe(lista),
     pcs: Object.fromEntries(lista.map((r) => [`${r.semana}-${r.treino}`, lerPc(r.pc)])),
   }
 }

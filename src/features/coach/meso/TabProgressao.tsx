@@ -7,7 +7,8 @@ import type { AlvoVolume, CortesDeTempo, Meso, OpReceita, TipoPolimento } from '
 import { metasPolimento, planejarPolimento, reconciliarPolimento, removerPolimento } from '../../../engine/polimento'
 import { personalizados, voltarAoPadrao, type AlcancePadrao } from '../../../engine/personalizacao'
 import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
-import { docsParaLados, docsParaRegistrosReps, docsParaRegistros, type RegistroDoc } from '../../../lib/conversores'
+import { docsParaLados, docsParaRegistrosReps, type RegistroDoc } from '../../../lib/conversores'
+import { docsParaRegistrosKg } from '../../../lib/maquinaSerie'
 import { corpoEhCarga } from '../../../lib/pesoCorporal'
 import { doisLados } from '../../../lib/lados'
 import { dataSP } from '../../aluno/mesoAtual'
@@ -178,7 +179,7 @@ function AjustarVolume({ filtro, onde, setOnde, meso, onAtualizar, proposta, reg
       completos: new Set(registros.filter(r => r.realizado).map(chave)),
       // Até registro apenas iniciado protege a semana/treino contra uma mudança na prescrição.
       protegidos: new Set(registros.map(chave)),
-      cargas: docsParaRegistros(registros, congelado),
+      cargas: docsParaRegistrosKg(registros, congelado),
       reps: docsParaRegistrosReps(registros),
       lados: docsParaLados(registros),
       doisLados: (e: NonNullable<ReturnType<typeof prescreverSessao>>['exercicios'][number]) => doisLados(e.slot),

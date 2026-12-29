@@ -31,7 +31,7 @@ function pontosDe(f: Fonte, deslocamento: number, antes: { semana: number; trein
       const tempo = w + (t - 1) / Math.max(1, f.meso.frequencia) + deslocamento
       for (let s = 0; s < e.n; s++) {
         const ap = aparelhoDaSerie(f.meso, w, t, e.slot, s, f.series?.[chave]) // #533: um modelo por aparelho, série a série
-        if (ap.emNivel) continue // nível do pino não é kg
+        if (ap.unidade !== 'kg') continue // nível do pino e máquina desconhecida não são kg
         const k = chaveModelo(e.slot.nome, dois, iso, ap.aparelho)
         const cel = dois ? lerCelula(cargas[s], f.lados?.[chave]?.[e.slot.slotId]?.[s]) : null
         const kg = cel ? (cel.esq != null && cel.dir != null ? (cel.esq + cel.dir) / 2 : null) : cargas[s]

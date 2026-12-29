@@ -19,6 +19,30 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: 'uso-pelo-navegador', // #565: VFIT e Gislane.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Use direto pelo navegador',
+        texto: 'O app funciona pelo link, sem instalar nada. O atalho na tela inicial é opcional. Quem já usa o app no celular continua normal.',
+      },
+    ],
+  },
+  {
+    id: 'uso-pelo-navegador-coach', // #565: só a VFIT enviava o arquivo do app.
+    data: '2027-01-04',
+    marcas: ['vfit'],
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Aluno novo recebe só o link',
+        texto: 'Não envie mais o arquivo do app. Mande o link ou mostre o QR Code de cadastro.',
+        onde: 'Início → QR Code de cadastro.',
+      },
+    ],
+  },
+  {
     id: 'academias-vincular-alunos', // #530: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-25',
     notas: [

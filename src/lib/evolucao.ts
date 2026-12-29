@@ -3,7 +3,7 @@
 import type { Timestamp } from 'firebase/firestore'
 import { nomeAtualizado } from '../data/catalogo'
 import { comPrescricoesRegistradas, lerPrescricaoRegistrada } from './prescricaoRegistrada'
-import { aparelhoDoTreino, chaveMaquina, foiEmNivel } from './maquinas'
+import { APARELHO_NAO_CONFIRMADO, aparelhoDoTreino, chaveMaquina, foiEmNivel } from './maquinas'
 import { aparelhoDaSerie, colunasPorAparelho, soColunas, temMaquinaPorSerie, type AparelhoSerie, type RegistroSerie } from './maquinaSerie'
 import { volumeNoAparelho } from '../engine/aparelho'
 import { doisLados, lerCelula } from './lados'
@@ -158,12 +158,12 @@ export function volumeDaExecucao(meso: Meso, semana: number, treino: number, slo
   }
 }
 
-function volumeNoGrupo({ maquina, emNivel }: AparelhoSerie, slot: Slot, reps: number[], cargas: (number | null)[], lados: (number | null)[], pc: number): VolumeExecucao {
+function volumeNoGrupo({ maquina, unidade }: AparelhoSerie, slot: Slot, reps: number[], cargas: (number | null)[], lados: (number | null)[], pc: number): VolumeExecucao {
   const nada: VolumeExecucao = { medido: null, estimado: 0, semEquivalencia: 0 }
   if (isometrico(slot)) return nada
-  const ap = maquina === 'legado' ? null : maquina
+  const ap = maquina === 'legado' || maquina === 'desconhecida' ? null : maquina
   const feitas = cargas.flatMap((c, i) => (c != null && c > 0 && (reps[i] ?? 0) > 0 ? [{ c, i, r: reps[i] }] : []))
-  if (maquina === 'legado' && emNivel) return { ...nada, semEquivalencia: feitas.length }
+  if (unidade === 'desconhecida' || (maquina === 'legado' && unidade === 'nivel')) return { ...nada, semEquivalencia: feitas.length }
   if (ap?.unidade !== 'nivel') return { ...nada, medido: metricasExercicio(reps, cargas).volume }
   let estimado = 0
   let semEquivalencia = 0
@@ -199,14 +199,16 @@ function ocorrencias(mesos: MesoEvolucao[], feitos: Feito[]): Record<string, Oco
       const { cargaMax, movimentos, tempoSobTensaoS } = metricasExercicio(reps, cargas, isometrico(e.slot))
       const v = volumeDaExecucao(l.meso, semana, treino, e.slot, reps, cargas, l.lados[k]?.[e.slot.slotId], lerPc(doc.pc)[e.slot.slotId], doc)
       const nivel = (emNivel: boolean) => emNivel && { emNiveis: true as const, ...(doisLados(e.slot) && { somaDosLados: true as const }) }
-      // #533: máquina por série separa a carga máxima; sem ela, o aparelho é o da sessão.
-      const grupos: ParteAparelho[] = temMaquinaPorSerie(doc, e.slot.slotId)
-        ? colunasPorAparelho(l.meso, semana, treino, e.slot, cargas, doc).map(({ ap, colunas }) => ({
+      // #533: máquina por série separa a carga máxima; desconhecida não tem carga a comparar. Sem o campo, vale a sessão.
+      const porSerie = temMaquinaPorSerie(doc, e.slot.slotId)
+      const grupos: ParteAparelho[] = porSerie
+        ? colunasPorAparelho(l.meso, semana, treino, e.slot, cargas, doc).filter(({ ap }) => ap.unidade !== 'desconhecida').map(({ ap, colunas }) => ({
             cargaMax: metricasExercicio(reps, soColunas(cargas, colunas), isometrico(e.slot)).cargaMax,
-            ...(ap.aparelho && { aparelho: ap.aparelho, aparelhoNome: ap.aparelhoNome }), ...nivel(ap.emNivel),
+            ...(ap.aparelho && { aparelho: ap.aparelho, aparelhoNome: ap.aparelhoNome }), ...nivel(ap.unidade === 'nivel'),
           }))
         : []
-      const principal = grupos.pop() ?? { cargaMax, ...aparelhoDoTreino(l.meso, semana, treino, e.slot), ...nivel(foiEmNivel(l.meso, semana, treino, e.slot)) }
+      const principal = grupos.pop() ?? (porSerie ? { cargaMax: null, aparelho: APARELHO_NAO_CONFIRMADO, aparelhoNome: 'Aparelho não confirmado' }
+        : { cargaMax, ...aparelhoDoTreino(l.meso, semana, treino, e.slot), ...nivel(foiEmNivel(l.meso, semana, treino, e.slot)) })
       ;(out[nomeAtualizado(e.slot.nome)] ??= []).push({ mesoId, semana, treino, dia, conta, ...principal, ...(grupos.length && { outros: grupos }), volume: v.medido, movimentos, ...(tempoSobTensaoS > 0 && { tempoSobTensaoS }), ...(v.estimado > 0 && { volumeEstimado: v.estimado, escalaEstimada: v.escala }), ...(v.semEquivalencia > 0 && { semEquivalencia: v.semEquivalencia }) })
     }
   }

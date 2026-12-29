@@ -176,7 +176,7 @@ export default function Entrar() {
             <Logo className="h-9 self-start text-white" />
           </LogoFestivo>
           <h1 className="mt-8 text-[30px] leading-tight">{cadastro ? 'Criar conta' : 'Entrar'}</h1>
-          {viaQr && cadastro && !jaInstalado() && <CartaoInstalar titulo="Instale o app antes de criar a conta" dica="No iPhone, assim você já entra pelo app instalado" />}
+          {viaQr && cadastro && !jaInstalado() && <CartaoInstalar titulo="Quer um atalho na tela inicial?" dica="Opcional · no iPhone, adicione antes e entre uma vez só" />}
 
           <form
             className="mt-5 space-y-4"

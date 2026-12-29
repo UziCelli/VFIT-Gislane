@@ -98,9 +98,9 @@ export function cargaAnterior(
     const cargasDe = (e: (typeof exs)[number]): (number | null)[] | undefined => {
       const cs = reg[e.slot.slotId]
       if (!cs || opcoes?.qualquerMaquina || !porSerie(e.slot.slotId)) return cs
-      const grupos = colunasPorAparelho(f.meso, w, t, e.slot, cs, f.series?.[chave])
+      const grupos = colunasPorAparelho(f.meso, w, t, e.slot, cs, f.series?.[chave]).filter((x) => x.ap.unidade !== 'desconhecida')
       const g = hojeAp ? grupos.find((x) => x.ap.aparelho === hojeAp) : grupos.at(-1)
-      return soColunas(cs, g && g.ap.emNivel === emNivelDoPino(alvo) ? g.colunas : new Set())
+      return soColunas(cs, g && g.ap.unidade === (emNivelDoPino(alvo) ? 'nivel' : 'kg') ? g.colunas : new Set())
     }
     // 2 lados: só vale célula no formato novo (a antiga não diz se o número era por lado ou total).
     const comCarga = (e: (typeof exs)[number]) => {

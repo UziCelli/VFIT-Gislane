@@ -213,50 +213,62 @@ describe('identidade opaca', () => {
 })
 
 describe('máquina por série (#533)', () => {
-  const txt = (m: MaquinaTreino) => JSON.stringify(m)
+  const txt = (carga: number, maquina: MaquinaTreino | null) => JSON.stringify({ carga, maquina })
   const meso = (maquina: MaquinaTreino | null) => comPrescricoesRegistradas(comMaquina(mesoPadrao(), maquina), [iniciar(comMaquina(mesoPadrao(), maquina), 1)])
   const cargas = { ext: { s1: 3, s2: 20, s3: 4 } }
   const serie = (m: Meso, coluna: number, registro?: Parameters<typeof maquinaDaSerie>[5]) => maquinaDaSerie(m, 1, 1, 'ext', coluna, registro)
 
   it('A → B → A: cada série fica com a máquina em que foi feita', () => {
-    const registro = { cargas, maquinas: { ext: { s1: txt(A), s2: txt(B), s3: txt(A) } } }
+    const registro = { cargas, maquinas: { ext: { s1: txt(3, A), s2: txt(20, B), s3: txt(4, A) } } }
     expect([0, 1, 2].map((c) => serie(meso(A), c, registro))).toEqual([{ maquina: A }, { maquina: B }, { maquina: A }])
   })
 
   it('escala kg e nível na mesma célula não se misturam (o texto é trocado inteiro)', () => {
-    const r = serie(meso(A), 0, { cargas, maquinas: { ext: { s1: txt(B) } } })
+    const r = serie(meso(A), 0, { cargas, maquinas: { ext: { s1: txt(3, B) } } })
     expect(r).toEqual({ maquina: B })
     expect(r).not.toHaveProperty('maquina.niveis')
   })
 
-  it("'' é sem máquina, sabido; vale mesmo sem cópia da sessão", () => {
-    expect(serie(meso(A), 0, { cargas, maquinas: { ext: { s1: '' } } })).toEqual({ maquina: null })
-    expect(serie(comMaquina(mesoPadrao(), A), 0, { cargas, maquinas: { ext: { s1: txt(B) } } })).toEqual({ maquina: B })
+  it('maquina null é sem máquina, sabido; vale mesmo sem cópia da sessão', () => {
+    expect(serie(meso(A), 0, { cargas, maquinas: { ext: { s1: txt(3, null) } } })).toEqual({ maquina: null })
+    expect(serie(comMaquina(mesoPadrao(), A), 0, { cargas, maquinas: { ext: { s1: txt(3, B) } } })).toEqual({ maquina: B })
   })
 
-  it('valor inválido é "legado", nunca a máquina da sessão', () => {
-    for (const ruim of ['{', 'null', '{}', 'x'.repeat(3000), 5, null, { ...A }])
-      expect(serie(meso(A), 0, { cargas, maquinas: { ext: { s1: ruim } } }), String(ruim).slice(0, 20)).toBe('legado')
+  it('valor ilegível é "desconhecida", nunca "legado" nem a máquina da sessão', () => {
+    const semCarga = JSON.stringify({ maquina: B })
+    for (const ruim of ['{', 'null', '{}', '', JSON.stringify(B), semCarga, '{"carga":3}', '{"carga":"3","maquina":null}', '{"carga":3,"maquina":{}}', 'x'.repeat(3000), 5, null, { ...A }])
+      for (const m of [meso(A), comMaquina(mesoPadrao(), A)])
+        expect(serie(m, 0, { cargas, maquinas: { ext: { s1: ruim } } }), String(ruim).slice(0, 20)).toBe('desconhecida')
+  })
+
+  it('carga diferente da amarrada (app antigo regravou a série): "desconhecida"', () => {
+    expect(serie(meso(A), 0, { cargas, maquinas: { ext: { s1: txt(5, B) } } })).toBe('desconhecida')
+    expect(serie(meso(A), 0, { cargas, maquinas: { ext: { s1: txt(5, A) } } })).toBe('desconhecida')
+  })
+
+  it('2 lados: a carga amarrada é o total de `cargas`; o lado em `lados` não entra na comparação', () => {
+    const registro = { cargas: { ext: { s1: 40 } }, lados: { ext: { s1: 20 } }, maquinas: { ext: { s1: txt(40, B) } } }
+    expect(serie(meso(A), 0, registro)).toEqual({ maquina: B })
+    expect(serie(meso(A), 0, { ...registro, maquinas: { ext: { s1: txt(20, B) } } })).toBe('desconhecida')
   })
 
   it('órfão (valor sem carga) é ignorado, na própria série e nas outras', () => {
-    expect(serie(meso(A), 0, { maquinas: { ext: { s1: txt(B) } } })).toEqual({ maquina: A })
+    expect(serie(meso(A), 0, { maquinas: { ext: { s1: txt(3, B) } } })).toEqual({ maquina: A })
     expect(serie(meso(A), 0, { cargas: { ext: { s1: null } }, maquinas: { ext: { s1: 'lixo' } } })).toEqual({ maquina: A })
-    expect(serie(meso(A), 0, { cargas: { ext: { s1: 3 } }, maquinas: { ext: { s2: txt(B) } } })).toEqual({ maquina: A })
+    expect(serie(meso(A), 0, { cargas: { ext: { s1: 3 } }, maquinas: { ext: { s2: txt(20, B) } } })).toEqual({ maquina: A })
   })
 
-  it('série sem valor: se outra série prova troca, "legado"; se concorda com a sessão, vale a sessão', () => {
-    expect(serie(meso(A), 0, { cargas, maquinas: { ext: { s2: txt(B) } } })).toBe('legado')
-    expect(serie(meso(A), 0, { cargas, maquinas: { ext: { s2: '' } } })).toBe('legado')
-    expect(serie(meso(null), 0, { cargas, maquinas: { ext: { s2: txt(B) } } })).toBe('legado')
-    expect(serie(meso(A), 0, { cargas, maquinas: { ext: { s2: txt({ ...A, nome: 'Outro rótulo' }) } } })).toEqual({ maquina: A })
-    expect(serie(meso(A), 0, { cargas, maquinas: { outro: { s2: txt(B) } } })).toEqual({ maquina: A })
+  it('lacuna: série com carga e sem valor, num exercício que tem valor em outra, é "desconhecida"', () => {
+    const registro = { cargas, maquinas: { ext: { s1: txt(3, A), s3: txt(4, A) } } }
+    expect([0, 1, 2].map((c) => serie(meso(A), c, registro))).toEqual([{ maquina: A }, 'desconhecida', { maquina: A }])
+    expect(serie(comMaquina(mesoPadrao(), A), 1, registro)).toBe('desconhecida')
+    expect(serie(meso(A), 0, { cargas, maquinas: { outro: { s2: txt(20, B) } } })).toEqual({ maquina: A })
   })
 
   it('legado sem cópia continua "legado"; sem o campo, igual a maquinaUsada', () => {
     expect(serie(comMaquina(mesoPadrao(), A), 0, { cargas })).toBe('legado')
     for (const m of [meso(A), meso(null), comMaquina(mesoPadrao(), A)])
-      for (const registro of [undefined, {}, { cargas }, { cargas, maquinas: {} }])
-        expect(serie(m, 0, registro)).toEqual(maquinaUsada(m, 1, 1, 'ext'))
+      for (const registro of [undefined, {}, { cargas }, { cargas, maquinas: {} }, { cargas, maquinas: { ext: {} as Record<string, unknown> } }] as Parameters<typeof maquinaDaSerie>[5][])
+        for (const c of [0, 1, 7]) expect(serie(m, c, registro)).toEqual(maquinaUsada(m, 1, 1, 'ext'))
   })
 })

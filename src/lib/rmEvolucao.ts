@@ -34,11 +34,11 @@ export function pontosRm(mesos: { id: string; meso: Meso }[], registros: Reg[], 
         let doAparelho: Set<number> | null = null // #533: colunas do aparelho pedido (ou do da última série)
         let nivel = foiEmNivel(meso, d.semana, d.treino, e.slot) // número do pino não é kg (#528)
         if (temMaquinaPorSerie(d, e.slot.slotId)) {
-          const grupos = colunasPorAparelho(meso, d.semana, d.treino, e.slot, todas, d)
+          const grupos = colunasPorAparelho(meso, d.semana, d.treino, e.slot, todas, d).filter((x) => x.ap.unidade !== 'desconhecida')
           const g = aparelho === undefined ? grupos.at(-1) : grupos.find((x) => (x.ap.aparelho ?? '') === aparelho)
-          if (!g) continue
-          doAparelho = g.colunas
-          nivel = g.ap.emNivel
+          if (!g && aparelho !== undefined) continue
+          doAparelho = g?.colunas ?? new Set() // nenhuma série conhecida: sem 1RM; o RIR (esforço) continua
+          nivel = g?.ap.unidade === 'nivel'
         } else if (aparelho !== undefined && (aparelhoDoTreino(meso, d.semana, d.treino, e.slot).aparelho ?? '') !== aparelho) continue
         // Série comum com carga total: fora do 1RM ficam 2 lados, isometria, peso do corpo (a % vale para o total, não para o extra).
         const serveParaRm = !(nivel || doisLados(e.slot) || isometrico(e.slot) || corpoEhCarga(nome) || (pcs[chave]?.[e.slot.slotId] ?? 0) > 0)
@@ -53,7 +53,7 @@ export function pontosRm(mesos: { id: string; meso: Meso }[], registros: Reg[], 
           })
           rm = rms.length ? Math.max(...rms) : null
         }
-        const resposta = doAparelho && !doAparelho.has(e.n - 1) ? null : (rir[chave]?.[e.slot.slotId]?.[e.n - 1] ?? null)
+        const resposta = doAparelho?.size && !doAparelho.has(e.n - 1) ? null : (rir[chave]?.[e.slot.slotId]?.[e.n - 1] ?? null)
         if (rm == null && resposta == null) continue
         out.push({ mesoId: id, semana: d.semana, treino: d.treino, rm, rir: resposta })
       }

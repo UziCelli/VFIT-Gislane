@@ -3,6 +3,7 @@ import { collection, doc, query, where, type Timestamp } from 'firebase/firestor
 import { prescreverSessao } from '../../../engine'
 import { marcarRealizado } from '../../../lib/acoes'
 import { docParaMeso, docsParaLados, docsParaRegistros, docsParaRegistrosReps, lerPc, type MesoSalvo, type NotasDoc, type RegistroDoc } from '../../../lib/conversores'
+import { seriesDe } from '../../../lib/maquinaSerie'
 import { diaSP } from '../../../lib/acesso'
 import { msSessao } from '../../../lib/resumo'
 import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
@@ -57,7 +58,7 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
     const alvo = Math.min(Math.max(1, semana), meso.semanas)
     if (semanaPassada(meso, agora, alvo)) return null
     // Mesmo plano da tela (semana de volta incluída).
-    const atual = { meso, registros: docsParaRegistros(docsRegistros, meso), reps: docsParaRegistrosReps(docsRegistros), lados: docsParaLados(docsRegistros), pcs: Object.fromEntries(docsRegistros.map((d) => [`${d.semana}-${d.treino}`, lerPc(d.pc)])) }
+    const atual = { meso, registros: docsParaRegistros(docsRegistros, meso), reps: docsParaRegistrosReps(docsRegistros), lados: docsParaLados(docsRegistros), series: seriesDe(docsRegistros), pcs: Object.fromEntries(docsRegistros.map((d) => [`${d.semana}-${d.treino}`, lerPc(d.pc)])) }
     const anterior = mesoAnterior(id, dados.inicio, mesosAluno, registrosAnteriores)
     const r: Record<number, Record<number, SugestaoDoExercicio | null>> = {}
     for (let treino = 1; treino <= meso.frequencia; treino++) {
@@ -179,6 +180,7 @@ export default function VisaoSemana({ id, semana }: { id: string; semana: number
                   lados={lados[chave] ?? {}}
                   meso={meso}
                   pc={lerPc(tempos[chave]?.pc)}
+                  registro={tempos[chave]}
                   realizado={!!realizados[chave]}
                   inicioEm={tempos[chave]?.inicioEm}
                   realizadoEm={tempos[chave]?.realizadoEm}

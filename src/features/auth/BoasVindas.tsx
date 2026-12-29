@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Logo from '@marca/Logo'
 import { Brilho, IconeQuadrado } from '../../vidro'
 import { Botao, mexe } from '../../ui'
-import { IcBaixar, IcCompartilhar, IcGrafico, IcHaltere, IcMais, IcNuvem, IcPontos, IcSeta } from '../../icones'
+import { IcCompartilhar, IcGrafico, IcHaltere, IcMais, IcNuvem, IcPontos, IcSeta } from '../../icones'
 import { eAndroid, eIOS, navegadorEmbutido, useEventoInstalar } from '../instalar/Instalar'
 
 const VISTO = 'forca-boas-vindas-visto'
@@ -54,7 +54,7 @@ function FolhaIPhone({ onFechar }: { onFechar: () => void }) {
       </m.div>
       <m.section
         role="dialog"
-        aria-label="Instalar no iPhone"
+        aria-label="Adicionar à Tela de Início"
         initial={{ ...mexe('translateY(80px)'), opacity: 0 }}
         animate={{ transform: 'translateY(0px)', opacity: 1, transitionEnd: { transform: 'none' } }}
         exit={{ ...mexe('translateY(80px)'), opacity: 0, transition: saida }}
@@ -75,8 +75,8 @@ function FolhaIPhone({ onFechar }: { onFechar: () => void }) {
   )
 }
 
-// Cartão "Instale o app" (só em iPhone e Android): usado nas boas-vindas e no cadastro por QR Code.
-export function CartaoInstalar({ titulo = 'Instale o app no celular', dica: textoDica }: { titulo?: string; dica?: string }) {
+// Cartão do atalho na tela inicial, opcional (só em iPhone e Android): boas-vindas e cadastro por QR Code.
+export function CartaoInstalar({ titulo = 'Atalho na tela inicial', dica: textoDica }: { titulo?: string; dica?: string }) {
   const evento = useEventoInstalar()
   const [folha, setFolha] = useState(false)
   const [dica, setDica] = useState(false)
@@ -88,14 +88,14 @@ export function CartaoInstalar({ titulo = 'Instale o app no celular', dica: text
     <>
       <div className="vidro-escuro mt-4 rounded-3xl p-3.5">
         <div className="flex items-center gap-3">
-          <IconeQuadrado><IcBaixar className="size-5" /></IconeQuadrado>
+          <IconeQuadrado><IcMais className="size-5" /></IconeQuadrado>
           <div>
             <p className="text-base font-bold leading-tight text-white">{titulo}</p>
-            <p className="text-[15px] text-slate-200">{textoDica ?? 'Leva 30 segundos'}</p>
+            <p className="text-[15px] text-slate-200">{textoDica ?? 'Opcional · funciona no navegador'}</p>
           </div>
         </div>
-        <Botao type="button" tipo="vidro" className="mt-3 w-full" onClick={instalar}>Como instalar</Botao>
-        {dica && !evento && <p className="mt-2 text-[15px] text-slate-200">No Chrome, toque em <strong>⋮</strong> e escolha <strong>Instalar app</strong>.</p>}
+        <Botao type="button" tipo="vidro" className="mt-3 w-full" onClick={instalar}>Como adicionar</Botao>
+        {dica && !evento && <p className="mt-2 text-[15px] text-slate-200">No menu <strong>⋮</strong> do navegador, toque em <strong>Adicionar à tela inicial</strong>.</p>}
       </div>
       <AnimatePresence>{folha && <FolhaIPhone onFechar={() => setFolha(false)} />}</AnimatePresence>
     </>

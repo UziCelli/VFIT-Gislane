@@ -1,6 +1,6 @@
 // Testes das regras do Firestore. Rodam só com o emulador: `npm run test:rules`.
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mesoParaDoc } from '../src/lib/conversores';
 import { gerarTreinoDemo } from '../src/lib/demoTreino';
 import {
@@ -750,16 +750,35 @@ describe('registros', () => {
       assertFails(updateDoc(reg('ana', 'm_bia_s01_t1'), { 'cargas.sup.s2': 1, atualizadoEm: serverTimestamp() })));
   });
 
-  // Máquina por série (#533): só leitura nesta etapa. A escrita é liberada junto do escritor, em outra entrega.
-  it('aluno ainda não grava `maquinas`, nem na criação nem na atualização', async () => {
-    const id = { alunoId: 'ana', mesoId: 'm_ana', semana: 1, treino: 1 };
-    const maquinas = { sup: { s1: '{"carga":45,"maquina":null}' } };
-    const agora = () => ({ atualizadoEm: serverTimestamp() });
+  // Máquina por série (#533): as regras passam a aceitar `maquinas` ANTES de qualquer escritor. A fila offline junta
+  // carga e `maquinas` na mesma gravação; se as regras recusassem o campo, a carga se perderia junto.
+  // Antes deste recorte, o aluno era recusado.
+  const maquinas = { sup: { s1: '{"carga":45,"maquina":null}' } };
+  const agora = () => ({ atualizadoEm: serverTimestamp() });
+  const idAna = { alunoId: 'ana', mesoId: 'm_ana', semana: 1, treino: 1 };
+
+  it('aluno grava `maquinas` no próprio registro, na criação e na atualização', async () => {
     const r = reg('ana', 'm_ana_s01_t1');
-    await assertFails(setDoc(reg('ana', 'm_ana_s02_t1'), { ...registro('ana', 2, 1), maquinas, ...agora() }, { merge: true }));
-    await assertFails(setDoc(r, { ...id, maquinas, ...agora() }, { merge: true }));
-    await assertFails(updateDoc(r, { 'maquinas.sup.s1': maquinas.sup.s1, ...agora() }));
-    await assertSucceeds(updateDoc(r, { 'cargas.sup.s2': 45, ...agora() }));
+    await assertSucceeds(setDoc(reg('ana', 'm_ana_s02_t1'), { ...registro('ana', 2, 1), maquinas, ...agora() }, { merge: true }));
+    await assertSucceeds(setDoc(r, { ...idAna, cargas: { sup: { s1: 45 } }, maquinas, ...agora() }, { merge: true }));
+    await assertSucceeds(updateDoc(r, { 'maquinas.sup.s2': '', ...agora() }));
+    await assertSucceeds(updateDoc(r, { 'maquinas.sup.s1': deleteField(), ...agora() }));
+  });
+
+  it('gravação sem o campo segue valendo sobre registro que já tem `maquinas` (app antigo)', async () => {
+    const r = reg('ana', 'm_ana_s01_t1');
+    await assertSucceeds(updateDoc(r, { 'maquinas.sup.s1': maquinas.sup.s1, ...agora() }));
+    await assertSucceeds(setDoc(r, { ...idAna, cargas: { sup: { s1: 50 } }, ...agora() }, { merge: true }));
+    expect((await getDoc(r)).data()!.maquinas).toEqual(maquinas);
+  });
+
+  it('`maquinas` de tipo errado e registro de outro aluno são recusados; o coach grava', async () => {
+    for (const ruim of ['x', 1, [maquinas], null]) {
+      await assertFails(setDoc(reg('ana', 'm_ana_s02_t1'), { ...registro('ana', 2, 1), maquinas: ruim, ...agora() }));
+      await assertFails(updateDoc(reg('ana', 'm_ana_s01_t1'), { maquinas: ruim, ...agora() }));
+    }
+    await assertFails(updateDoc(reg('ana', 'm_bia_s01_t1'), { 'maquinas.sup.s1': maquinas.sup.s1, ...agora() }));
+    await assertSucceeds(updateDoc(reg('coach', 'm_bia_s01_t1'), { 'maquinas.sup.s1': maquinas.sup.s1, ...agora() }));
   });
 
   it('só o coach apaga; coach lê e escreve qualquer um', async () => {
@@ -1144,6 +1163,18 @@ describe('ranking', () => {
     await assertFails(setDoc(rk('coach'), valido({ nome: '' })));
     await assertFails(setDoc(rk('coach'), valido({ nome: 'A'.repeat(31) })));
     await assertFails(setDoc(rk('coach'), valido({ atualizadoEm: Timestamp.fromMillis(1) })));
+  });
+
+  it('volume parcial: `volumeParcial: true` só com volume4 zero; sai quando o coach regrava sem ele', async () => {
+    await optIn(true);
+    await assertSucceeds(setDoc(rk('coach'), valido({ volume4: 0, volumeParcial: true })));
+    await assertFails(setDoc(rk('coach'), valido({ volume4: 1, volumeParcial: true })));
+    for (const v of [false, 'true', 1, null]) await assertFails(setDoc(rk('coach'), valido({ volume4: 0, volumeParcial: v })));
+    await assertFails(setDoc(rk('ana'), valido({ volume4: 0, volumeParcial: true })));
+    await assertSucceeds(setDoc(rk('coach'), valido()));
+    expect((await getDoc(rk('coach'))).data()).not.toHaveProperty('volumeParcial');
+    await optIn(false);
+    await assertFails(setDoc(rk('coach'), valido({ volume4: 0, volumeParcial: true })));
   });
 
   it('aluno liga e desliga rankingPublico no próprio perfil (também vencido), só booleano, só o seu', async () => {

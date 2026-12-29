@@ -71,6 +71,7 @@ service cloud.firestore {
         && d.get('reps', {}) is map
         && d.get('lados', {}) is map
         && d.get('rir', {}) is map
+        && d.get('maquinas', {}) is map
         && d.get('ok', {}) is map
         && d.get('pc', {}) is map
         && d.get('unidades', {}) is map;
@@ -194,7 +195,7 @@ service cloud.firestore {
       // Só de quem está com o opt-in ligado agora: uma tela do coach aberta há tempo não republica quem já saiu.
       allow create, update: if isCoach()
         && get(/databases/$(database)/documents/usuarios/$(uid)).data.get('rankingPublico', false) == true
-        && request.resource.data.keys().hasOnly(['nome', 'xpSemana', 'xp4', 'nivel', 'treinos4', 'volume4', 'sequencia', 'recordes4', 'atualizadoEm'])
+        && request.resource.data.keys().hasOnly(['nome', 'xpSemana', 'xp4', 'nivel', 'treinos4', 'volume4', 'sequencia', 'recordes4', 'atualizadoEm', 'volumeParcial'])
         && request.resource.data.keys().hasAll(['nome', 'xpSemana', 'xp4', 'nivel', 'treinos4', 'volume4', 'sequencia', 'recordes4', 'atualizadoEm'])
         && request.resource.data.nome is string && request.resource.data.nome.size() >= 1 && request.resource.data.nome.size() <= 30
         && inteiroAte(request.resource.data.xpSemana, 1000000)
@@ -202,6 +203,9 @@ service cloud.firestore {
         && inteiroAte(request.resource.data.nivel, 1000)
         && inteiroAte(request.resource.data.treinos4, 1000)
         && inteiroAte(request.resource.data.volume4, 100000000)
+        // Volume incompleto (#533): só a marca, sem kg. Sem parcial o campo não existe.
+        && (!('volumeParcial' in request.resource.data)
+            || (request.resource.data.volumeParcial == true && request.resource.data.volume4 == 0))
         && inteiroAte(request.resource.data.sequencia, 1000)
         && inteiroAte(request.resource.data.recordes4, 10000)
         && request.resource.data.atualizadoEm == request.time;
@@ -467,7 +471,7 @@ service cloud.firestore {
 
       allow create: if own(request.resource.data) && liberado() && semPausaParq()
         && request.resource.data.keys().hasOnly(
-             ['alunoId', 'mesoId', 'semana', 'treino', 'realizado', 'realizadoEm', 'inicioEm', 'cargas', 'reps', 'lados', 'rir', 'ok', 'pc', 'unidades', 'atualizadoEm', 'prescricaoRegistrada'])
+             ['alunoId', 'mesoId', 'semana', 'treino', 'realizado', 'realizadoEm', 'inicioEm', 'cargas', 'reps', 'lados', 'rir', 'ok', 'pc', 'unidades', 'maquinas', 'atualizadoEm', 'prescricaoRegistrada'])
         && request.resource.data.get('prescricaoRegistrada', '') is string
         && request.resource.data.get('prescricaoRegistrada', '').size() <= 60000
         && request.resource.data.semana is int
@@ -492,10 +496,11 @@ service cloud.firestore {
       // lados = kg do lado esquerdo por série (exercício de 2 lados); cargas guarda o total. Mesma validação (map).
       // pc = kg do corpo usado por exercício (slotId → número; 0 = desligado).
       // ok = séries confirmadas (#370): slotId → { sN: true }; desfazer apaga o campo. Só se confere que é mapa.
+      // maquinas = aparelho por série (#533): slotId → { sN: texto }. Só se confere que é mapa; o leitor desconfia do resto.
       // unidades = kg ou lb da tela por exercício (#450): slotId → 'kg' | 'lb'. A carga continua em kg; só se confere que é mapa.
       allow update: if own(resource.data) && liberado() && semPausaParq()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['realizado', 'realizadoEm', 'inicioEm', 'cargas', 'reps', 'lados', 'rir', 'ok', 'pc', 'unidades', 'atualizadoEm', 'prescricaoRegistrada'])
+             .hasOnly(['realizado', 'realizadoEm', 'inicioEm', 'cargas', 'reps', 'lados', 'rir', 'ok', 'pc', 'unidades', 'maquinas', 'atualizadoEm', 'prescricaoRegistrada'])
         && request.resource.data.get('prescricaoRegistrada', '') is string
         && request.resource.data.get('prescricaoRegistrada', '').size() <= 60000
         && (!('prescricaoRegistrada' in resource.data) || request.resource.data.prescricaoRegistrada == resource.data.prescricaoRegistrada)

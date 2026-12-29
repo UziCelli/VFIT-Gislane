@@ -23,6 +23,26 @@ describe('docRanking', () => {
   })
 })
 
+describe('volume parcial (#533)', () => {
+  const parcial = docRanking('Ana', linha(10), linha(20, { volumeParcial: true }))
+  it('não publica kg: volume4 zero e a marca; XP e o resto iguais', () => {
+    expect(parcial).toEqual({ ...docRanking('Ana', linha(10), linha(20)), volume4: 0, volumeParcial: true })
+    expect(docRanking('Ana', linha(10), linha(20, { volumeKg: 0, volumeParcial: true })).volumeParcial).toBe(true)
+  })
+  it('sem parcial o doc sai sem o campo, inclusive o "sem kg medido" antigo', () => {
+    for (const extra of [{}, { volumeKg: 0, volumeDesconhecido: true as const }])
+      expect(docRanking('Ana', linha(10), linha(20, extra))).not.toHaveProperty('volumeParcial')
+  })
+  it('entrar e sair do parcial regrava o doc', () => {
+    const zero = docRanking('Ana', linha(10), linha(20, { volumeKg: 0 }))
+    expect([mesmoRanking(zero, parcial), mesmoRanking(parcial, zero), mesmoRanking(parcial, { ...parcial })]).toEqual([false, false, true])
+    expect(mudancasRanking(new Map([['a', zero]]), [{ id: 'a', ...parcial }]).gravar).toHaveLength(1)
+  })
+  it('no quadro de volume vai para o fim, atrás até de quem tem 0 kg', () => {
+    expect([valorAba(parcial, 'volume4'), valorAba(parcial, 'xp4')]).toEqual([-1, 20])
+  })
+})
+
 describe('mudancasRanking', () => {
   const a = docRanking('Ana', linha(10), linha(20))
   const b = docRanking('Bia', linha(30), linha(40))

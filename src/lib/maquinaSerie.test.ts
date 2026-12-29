@@ -390,11 +390,9 @@ describe('ranking: volume parcial por máquina de série não passa como complet
     expect(m(reg(1, NIVEL, Array(N).fill(8)))).not.toHaveProperty('volumeParcial')
   })
 
-  // Pendente de decisão: o ranking público (regras fechadas) não tem campo para a marca; vai só o kg conhecido.
-  it('ranking público publica só o kg conhecido, sem marca', () => {
+  it('ranking público não publica kg incompleto: volume4 zero e a marca', () => {
     const [l] = rankingXp([{ id: 'a', nome: 'Ana' }], [{ id: 'm', alunoId: 'a', meso: comMaquina(A) }], [feito(parcial)], new Map(), janela, new Date('2026-12-29T12:00:00-03:00'))
-    expect(docRanking('Ana', l, l)).toMatchObject({ volume4: 40 * (N - 1) * 10 })
-    expect(Object.keys(docRanking('Ana', l, l))).not.toContain('volumeParcial')
+    expect(docRanking('Ana', l, l)).toMatchObject({ volume4: 0, volumeParcial: true })
   })
 })
 

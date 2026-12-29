@@ -291,6 +291,23 @@ describe('filtro de volume por aparelho: conta só as séries da máquina escolh
     expect(volume(lacuna, chaveMaquina(A)).bloco.kg[0]).toBe(400)
   })
 
+  it('exercício repetido no treino: a ocorrência toda desconhecida também deixa a semana parcial', () => {
+    const m = { ...comMaquina(A), divisao: [[{ slotId: 'ext', nome: NOME, maquina: A }, { slotId: 'ext2', nome: NOME, maquina: A }, { slotId: 'ros', nome: 'Rosca Direta' }], [], []] }
+    const r = reg(1, A, Array(N).fill(40), Array(N).fill(A))
+    const outra = (maquina: MaquinaTreino | string, slotId = 'ext2') => ({
+      ...r, prescricaoRegistrada: JSON.stringify({ versao: 1, sessao: prescreverSessao(m, 1, 1), metodos: metodosDaSessao(m, 1, 1) }),
+      cargas: { ...r.cargas, [slotId]: cols(Array(N).fill(60)) }, reps: { ...r.reps, [slotId]: cols(Array(N).fill(10)) },
+      maquinas: { ...r.maquinas, [slotId]: cols(Array(N).fill(typeof maquina === 'string' ? maquina : serie(maquina, 60))) },
+    }) as RegistroEvolucao
+    const quebrada = volume([outra('{quebrado')], chaveMaquina(A), m).bloco
+    expect(quebrada.kg[0]).toBe(40 * N * 10)
+    expect(quebrada.lacunas![0]).toContain(`${NOME} máquina não confirmada`)
+    const naB = volume([outra(B)], chaveMaquina(A), m).bloco // máquina conhecida e diferente não é lacuna
+    expect([naB.kg[0], naB.lacunas![0]]).toEqual([40 * N * 10, []])
+    const outroExercicio = volume([outra('{quebrado', 'ros')], chaveMaquina(A), m).bloco
+    expect(outroExercicio.lacunas![0]).not.toContain('Rosca Direta máquina não confirmada')
+  })
+
   it('drop e peso do corpo seguem a máquina da coluna', () => {
     const cargas = [...Array(N).fill(40), 20]
     const r = [{ ...reg(1, A, cargas, [...Array(N).fill(A), B]), pc: { ext: 10 } }]

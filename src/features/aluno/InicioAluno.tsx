@@ -132,7 +132,7 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
         relatorios.dados.length > 0 && { id: 'relatorio' as const, conteudo: <RelatorioPronto relatorios={relatorios.dados} mesos={mesos} /> },
         avaliacaoRecente(avaliacoes.dados[0]) && { id: 'avaliacao' as const, conteudo: <AvaliacaoPronta a={avaliacoes.dados[0]} /> },
         { id: 'cardio' as const, conteudo: <CardioHoje uid={uid} hoje={hoje} /> },
-        { id: 'feedback' as const, conteudo: <FaixaFeedback /> },
+        { id: 'feedback' as const, conteudo: <FaixaFeedback soVisivel /> },
       ])} /> : <>
         <RelatorioPronto relatorios={relatorios.dados} mesos={mesos} />
         <AvaliacaoPronta a={avaliacoes.dados[0]} />

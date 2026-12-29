@@ -85,6 +85,7 @@ async function foto(page: Page, nome: string) {
   await page.setViewportSize(v)
 }
 
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' }
 const ABAS = ['Início', 'Treino', 'Evolução', 'Você']
 
 async function conferirBarra(page: Page) {
@@ -201,18 +202,30 @@ test('aviso mais importante que chega depois não tira o cardio em uso', async (
 
 test('pagamento vencido: tela de atraso como antes, depois o aviso na fila e em "Você"', async ({ page }) => {
   await entrar(page, ALUNOS.vencido)
-  // O botão do aviso pode ligar e desligar por um instante enquanto os registros chegam: clica até o aviso fechar.
-  const atraso = page.getByRole('dialog', { name: 'Mensalidade vencida' })
-  await expect(async () => {
-    await atraso.getByRole('button', { name: /Ciente/ }).click({ timeout: 2000 })
-    await expect(atraso).toBeHidden({ timeout: 2000 })
-  }).toPass()
+  await page.getByRole('dialog', { name: 'Mensalidade vencida' }).getByRole('button', { name: /Ciente/ }).click()
   await page.goto('/#/')
   await expect(fila(page).getByText('Mensalidade vencida', { exact: true })).toBeVisible()
   await menu(page).getByRole('link', { name: 'Você' }).click()
   await expect(page.getByRole('button', { name: 'Pagar com Pix' })).toBeVisible()
   await page.goto('/#/?pagar=1')
   await expect(page.getByRole('dialog', { name: 'Pagar mensalidade' })).toBeVisible()
+})
+
+test('convite de opinião escondido na fila não conta como abordagem', async ({ page }) => {
+  const acoes: string[] = []
+  await page.route(/workers\.dev\/convite/, async (r) => {
+    if (r.request().method() !== 'POST') return r.fulfill({ status: 204, headers: CORS })
+    acoes.push(r.request().postDataJSON().acao)
+    await r.fulfill({ status: 200, headers: CORS, json: { pode: true, nova: true, recusou: false, pausado: false } })
+  })
+  await entrar(page, ALUNOS.avisos)
+  const f = fila(page)
+  await expect(f.getByText('1 de 5')).toBeVisible()
+  await page.waitForTimeout(1500)
+  expect(acoes.filter((a) => a === 'abordar')).toEqual([])
+  await f.getByRole('button', { name: 'Aviso anterior' }).click() // dá a volta: o convite é o último
+  await expect(f.getByText('Como está sendo para você?')).toBeVisible()
+  expect(acoes.filter((a) => a === 'abordar')).toEqual(['abordar'])
 })
 
 test('físio com orientação: fora da fila, no Início e no Treino', async ({ page }) => {

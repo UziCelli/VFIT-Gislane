@@ -51,9 +51,9 @@ function sessoesPorExercicio(mesos: Map<string, Meso>, registros: RegistroProgre
     for (const e of sessao.exercicios) {
       const series: Serie[] = e.reps.map((meta, k) => ({ carga: cargas[e.slot.slotId]?.[k] ?? 0, feito: reps[e.slot.slotId]?.[k] ?? null, meta }))
         .filter((s) => s.carga > 0 || s.feito != null)
-      if (!series.length) continue
-      const nome = nomeAtualizado(e.slot.nome)
       const incerta = !!todas[e.slot.slotId]?.some((c, k) => c != null && cargas[e.slot.slotId]?.[k] == null)
+      if (!series.length && !incerta) continue // incerta sem reps fica: o volume dela falta na conta
+      const nome = nomeAtualizado(e.slot.nome)
       porNome.set(nome, [...(porNome.get(nome) ?? []), { ms, id: `${r.mesoId}_s${r.semana}_t${r.treino}`, series, incerta }])
       volume.push({ ms, nome, kgReps: series.reduce((a, s) => a + s.carga * (s.feito ?? s.meta), 0), incerta })
     }

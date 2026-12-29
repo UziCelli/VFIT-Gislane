@@ -50,7 +50,7 @@ const MUDANCA_REGIME = 0.15 // ~15% de diferença entre o último treino e os an
 export function ajustarRm(pontosBrutos: PontoRm[]): ModeloRm | null {
   const validos = pontosBrutos.filter((p) => p.kg > 0 && p.reps >= 1 && p.reps <= REPS_MAX_ORIGEM && Number.isFinite(p.kg) && Number.isFinite(p.t))
   const grupos = new Map<string, PontoRm[]>()
-  for (const p of validos) grupos.set(p.sessao, [...(grupos.get(p.sessao) ?? []), p])
+  for (const p of validos) (grupos.get(p.sessao) ?? grupos.set(p.sessao, []).get(p.sessao)!).push(p)
   let pontos = [...grupos.values()].flatMap((g) => {
     if (g.length < 3) return g
     const med = mediana(g.map((p) => logDesvio(p.kg, p.reps)!))
@@ -68,9 +68,9 @@ export function ajustarRm(pontosBrutos: PontoRm[]): ModeloRm | null {
     const ref = ant.reduce((a, m, i) => a + w[i] * m.y, 0) / w.reduce((a, x) => a + x, 0)
     if (Math.abs(ult.y - ref) > MUDANCA_REGIME) pontos = pontos.filter((p) => p.sessao === ult.sessao)
   }
-  const tUltimo = Math.max(...pontos.map((p) => p.t))
+  const tUltimo = pontos.reduce((a, p) => Math.max(a, p.t), -Infinity) // sem `...`: lista enorme estoura a pilha
   const porSessao = new Map<string, PontoRm[]>()
-  for (const p of pontos) porSessao.set(p.sessao, [...(porSessao.get(p.sessao) ?? []), p])
+  for (const p of pontos) (porSessao.get(p.sessao) ?? porSessao.set(p.sessao, []).get(p.sessao)!).push(p)
   const sessoes = [...porSessao.values()].map((ps) => ({ ps, x: ps.reduce((s, p) => s + p.t, 0) / ps.length - tUltimo, n: ps.length }))
 
   // Para cada δ: 1RM implícito por série, média por sessão e regressão ponderada (nível a e tendência b, com b encolhido).

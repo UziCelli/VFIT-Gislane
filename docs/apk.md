@@ -1,5 +1,8 @@
 # APK do Força (Android)
 
+> **Não distribuir (#565).** O app é usado pelo link, no navegador; o atalho na tela inicial é opcional. Telas e textos não citam o APK.
+> Workflow, chave de assinatura, `assetlinks.json` e Releases ficam preservados para quem já instalou.
+
 ## O que o workflow faz
 1. Cria o keystore de assinatura na primeira vez (fica guardado, criptografado, no repositório).
 2. Empacota o site como app Android (TWA) e assina com esse keystore.
@@ -12,10 +15,8 @@
 3. Clique em **Run workflow** → **Run workflow**.
 4. Espere terminar (uns 10 a 20 minutos). O APK fica em **Releases → apk**.
 
-## Como mandar para o aluno
-1. Abra https://github.com/UziCelli/claude-cloud-celli/releases/tag/apk (logado no GitHub).
-2. Clique em **forca.apk** para baixar.
-3. Envie o arquivo pelo WhatsApp (ou WhatsApp Web) ao aluno, junto com o link **app.vfitcoachapp.com/instalar**.
+## O que mandar para o aluno
+Só o link do app (ou o QR Code de cadastro). Quem já instalou o APK continua usando; não precisa reinstalar.
 
 ## Segredo importante
 - A senha `APK_SENHA` protege o keystore. Sem ela, não dá para gerar uma

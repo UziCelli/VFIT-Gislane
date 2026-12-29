@@ -18,6 +18,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: 'maquinas-proposta-passado', // #527/#533 (A1): VFIT e Gislane.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Treino do assistente não mexe no que já passou',
+        texto: 'Ao salvar, as máquinas da academia não entram em semanas passadas nem em treinos iniciados. Registro antigo sem máquina anotada aparece como referência, sem máquina presumida.',
+        onde: 'Treinos do assistente → abrir a proposta → Salvar.',
+      },
+    ],
+  },
+  {
     id: 'uso-pelo-navegador', // #565: VFIT e Gislane.
     data: '2027-01-04',
     notas: [

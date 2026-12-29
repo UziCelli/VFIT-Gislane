@@ -1,27 +1,33 @@
 import { describe, expect, it } from 'vitest'
-import { ciente } from './avisoAtraso'
+import { rotaCiente } from './avisoAtraso'
 
 const TREINO = '/treino/m/1/1'
-const lido = { lendo: false, falhou: false, semRegistroNoAparelho: false, semInternet: false, rotaTreino: TREINO }
+const certa = { carregando: false, cache: false, pendente: false, erro: null }
+const base = { mesos: certa, registros: certa, lidoDe: 'ana|m', de: 'ana|m', rotaTreino: TREINO }
 
-describe('botão "Ciente" do aviso de atraso', () => {
-  it('com tudo lido, leva ao treino de hoje; sem treino (ou sem ciclo), ao app', () => {
-    expect(ciente(lido)).toEqual({ ligado: true, rota: TREINO })
-    expect(ciente({ ...lido, rotaTreino: null })).toEqual({ ligado: true, rota: '/' })
+describe('para onde leva o "Ciente" do aviso de atraso', () => {
+  it('as duas consultas confirmadas pelo servidor: treino de hoje', () => {
+    expect(rotaCiente(base)).toBe(TREINO)
   })
-  it('lendo (inclusive na troca de ciclo): desligado e nunca com rota de treino', () => {
-    expect(ciente({ ...lido, lendo: true })).toEqual({ ligado: false, rota: '/' })
+  it('sem treino por fazer ou sem ciclo atual: app', () => {
+    expect(rotaCiente({ ...base, rotaTreino: null })).toBe('/')
   })
-  it('sem internet e sem resposta: liga e leva ao app', () => {
-    expect(ciente({ ...lido, lendo: true, semInternet: true })).toEqual({ ligado: true, rota: '/' })
+  it('cache com registros, mas incompleto (o de hoje foi feito em outro aparelho): app, antes e depois do servidor', () => {
+    expect(rotaCiente({ ...base, registros: { ...certa, cache: true } })).toBe('/')
+    expect(rotaCiente({ ...base, rotaTreino: null })).toBe('/') // chegou o do servidor: já feito
   })
-  it('sem internet com os registros no aparelho: leva ao treino', () => {
-    expect(ciente({ ...lido, semInternet: true })).toEqual({ ligado: true, rota: TREINO })
-  })
-  it('erro ao ler os registros: não dá para saber o treino', () => {
-    expect(ciente({ ...lido, falhou: true })).toEqual({ ligado: true, rota: '/' })
-  })
-  it('nenhum registro no aparelho, sem confirmação do servidor: não dá para saber o treino', () => {
-    expect(ciente({ ...lido, semRegistroNoAparelho: true })).toEqual({ ligado: true, rota: '/' })
+  it.each([
+    ['registros pendentes', { registros: { ...certa, pendente: true } }],
+    ['registros lendo', { registros: { ...certa, carregando: true } }],
+    ['erro nos registros', { registros: { ...certa, erro: new Error('x') } }],
+    ['mesos em cache', { mesos: { ...certa, cache: true } }],
+    ['mesos pendentes', { mesos: { ...certa, pendente: true } }],
+    ['mesos lendo', { mesos: { ...certa, carregando: true } }],
+    ['erro nos mesos', { mesos: { ...certa, erro: new Error('x') } }],
+    ['dados ainda do aluno anterior', { de: 'bia|m' }],
+    ['dados ainda do ciclo anterior', { de: 'ana|n' }],
+    ['nada lido ainda', { lidoDe: undefined }],
+  ])('%s: app', (_, mudou) => {
+    expect(rotaCiente({ ...base, ...mudou })).toBe('/')
   })
 })

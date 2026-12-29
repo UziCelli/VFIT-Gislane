@@ -1,10 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import { criarAluno, criarCoach, criarMeso, criarRegistro, definirPagoAte, hojeSaoPaulo, limparEmuladores } from './seed'
 
-// Aviso de mensalidade vencida: o "Ciente" só liga com os treinos e registros já lidos, e nunca aponta para a rota errada.
+// Aviso de mensalidade vencida: o "Ciente" está sempre ligado e só aponta para o treino com tudo confirmado pelo servidor.
 const SENHA = 'senha123'
 const FEITO = 'feito.atraso-e2e@teste.com'
 const SEM = 'sem.atraso-e2e@teste.com'
+const FALTA = 'falta.atraso-e2e@teste.com'
 
 test.beforeAll(async () => {
   await limparEmuladores()
@@ -13,13 +14,17 @@ test.beforeAll(async () => {
   const prog = { w1: [8, 8, 8, null, null, null], w2: [8, 8, 8, null, null, null], w3: [8, 8, 8, null, null, null], w4: [8, 8, 8, null, null, null] }
   const uid = await criarAluno('Bia Aluna', FEITO, SENHA)
   await definirPagoAte(uid, vencido)
-  const mesoId = await criarMeso({
-    alunoId: uid, nome: 'Meso Atraso', frequencia: 7, semanas: 4, inicio: hojeSaoPaulo(), pausaS: 60,
+  const meso = (alunoId: string) => criarMeso({
+    alunoId, nome: 'Meso Atraso', frequencia: 7, semanas: 4, inicio: hojeSaoPaulo(), pausaS: 60,
     divisao: Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [`t${n}`, [{ slotId: 'a', nome: 'Agachamento Livre Halter' }]])),
     progressao: { principais: prog, auxiliares: prog },
   })
+  const mesoId = await meso(uid)
   await criarRegistro(mesoId, uid, 1, 1, { realizado: true, realizadoEm: new Date() }) // treino de hoje já feito
   await definirPagoAte(await criarAluno('Bia Aluna', SEM, SENHA), vencido)
+  const falta = await criarAluno('Bia Aluna', FALTA, SENHA)
+  await definirPagoAte(falta, vencido)
+  await meso(falta)
 })
 
 // Guarda cada estado do botão a cada mudança da tela: um instante ligado antes da hora não escapa.
@@ -43,16 +48,27 @@ async function entrar(page: Page, email: string) {
 const ligados = async (page: Page) => (await page.evaluate(() => (window as unknown as { estados: string[] }).estados))
 
 for (const [caso, email] of [['treino de hoje já feito', FEITO], ['sem treino montado', SEM]] as const) {
-  test(`"Ciente" liga uma vez só e já certo: ${caso}`, async ({ page }) => {
+  test(`"Ciente" sempre ligado e nunca oferece o treino: ${caso}`, async ({ page }) => {
     await entrar(page, email)
     const ciente = page.getByRole('dialog', { name: 'Mensalidade vencida' }).getByRole('button', { name: 'Ciente, ir para o app' })
     await expect(ciente).toBeEnabled()
     await page.waitForTimeout(1500)
-    const estados = await ligados(page)
-    const i = estados.findIndex((e) => e.startsWith('ligado'))
-    expect(estados.slice(i)).toEqual(['ligado: Ciente, ir para o app'])
+    expect([...new Set(await ligados(page))]).toEqual(['ligado: Ciente, ir para o app'])
     await ciente.click()
     await expect(page.getByRole('dialog', { name: 'Mensalidade vencida' })).toHaveCount(0)
     await expect(page).not.toHaveURL(/#\/treino\//)
   })
+
+  test(`um clique logo na abertura fecha o aviso: ${caso}`, async ({ page }) => {
+    await entrar(page, email)
+    await page.getByRole('dialog', { name: 'Mensalidade vencida' }).getByRole('button', { name: /^Ciente/ }).click()
+    await expect(page.getByRole('dialog', { name: 'Mensalidade vencida' })).toHaveCount(0)
+    await expect(page).not.toHaveURL(/#\/treino\//)
+  })
 }
+
+test('treino de hoje por fazer, confirmado pelo servidor: "Ciente" leva a ele', async ({ page }) => {
+  await entrar(page, FALTA)
+  await page.getByRole('dialog', { name: 'Mensalidade vencida' }).getByRole('button', { name: 'Ciente, ir para o treino' }).click()
+  await expect(page).toHaveURL(/#\/treino\//)
+})

@@ -49,7 +49,6 @@ for (const [caso, email] of [['treino de hoje já feito', FEITO], ['sem treino m
     await expect(ciente).toBeEnabled()
     await page.waitForTimeout(1500)
     const estados = await ligados(page)
-    console.log(caso, estados)
     const i = estados.findIndex((e) => e.startsWith('ligado'))
     expect(estados.slice(i)).toEqual(['ligado: Ciente, ir para o app'])
     await ciente.click()

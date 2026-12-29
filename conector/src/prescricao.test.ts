@@ -477,3 +477,75 @@ describe('A1: a data do que já passou não muda', () => {
     expect(fs.gravarMeso).not.toHaveBeenCalled()
   })
 })
+
+describe('A1: proposta do Worker antigo é reconferida na confirmação', () => {
+  // agora = 15/11 (semana 3 de 01/11). O Worker antigo (release) gravava o mesmo formato, sem proteger o passado.
+  const base = { ...mesoPadrao(), inicio: '2026-11-01', frequencia: 1, dias: [0], divisao: [[{ slotId: 'a', nome: 'Supino Reto Barra' }]] }
+  type M = Parameters<typeof mesoParaDoc>[0]
+  // O Worker antigo condiciona todo registro possível: existente pela versão, inexistente por não existir.
+  const antiga = (antes: M, novo: M, registros: string[] = []): Parameters<typeof salvarPrescricao>[1] => ({
+    acao: 'editar', alunoId: 'aluno', alunoNome: 'Ana', mesoId: 'ciclo', nome: 'Ciclo 1', resumo: 'Ciclo 1', criadaEm: agora, esperado: documento.updateTime,
+    antes: { nome: 'Ciclo 1', ...mesoParaDoc(antes) }, previaDados: { nome: 'Ciclo 1', ...mesoParaDoc(novo) }, dados: { nome: 'Ciclo 1', ...mesoParaDoc(novo) },
+    condicoes: [{ caminho: 'usuarios/aluno', existe: true }, ...Array.from({ length: antes.semanas }, (_, w) => Array.from({ length: antes.frequencia }, (_, t) => `ciclo_s${String(w + 1).padStart(2, '0')}_t${t + 1}`)).flat().map((id) => ({ caminho: `registros/${id}`, ...(registros.includes(id) && { updateTime: documento.updateTime }) }))],
+  })
+  const montar = (m: M, registros: Record<string, Record<string, unknown>> = {}, extra: Record<string, unknown> = {}) => {
+    const fs = banco()
+    const d = { ...documento, dados: { alunoId: 'aluno', nome: 'Ciclo 1', ...mesoParaDoc(m), ...extra } }
+    fs.doc.mockImplementation(async (p) => p === 'mesos/ciclo' ? d : null)
+    fs.lote.mockImplementation(async (caminhos: string[]) => caminhos.map((caminho) => {
+      const r = registros[caminho.slice('registros/'.length)]
+      return { caminho, doc: r ? { id: caminho, updateTime: documento.updateTime, dados: { alunoId: 'aluno', mesoId: 'ciclo', ...r } } : null }
+    }))
+    return fs
+  }
+  const confirmar = (fs: ReturnType<typeof banco>, p: Parameters<typeof salvarPrescricao>[1], antesDoCommit = vi.fn(async () => {})) => salvarPrescricao(fs as unknown as Firestore, p, 'op', agora, undefined, antesDoCommit)
+  const recusa = async (fs: ReturnType<typeof banco>, p: Parameters<typeof salvarPrescricao>[1]) => {
+    const antesDoCommit = vi.fn(async () => {})
+    await expect(confirmar(fs, p, antesDoCommit)).rejects.toMatchObject({ codigo: 'HISTORICO', message: expect.stringContaining('Prepare de novo') })
+    expect(antesDoCommit).not.toHaveBeenCalled()
+    expect(fs.gravarMeso).not.toHaveBeenCalled()
+  }
+
+  it('dias que deslocam semana encerrada vazia', async () => {
+    await recusa(montar(base), antiga(base, { ...base, dias: [2] }))
+  })
+  it('prescrição alterada em semana encerrada vazia', async () => {
+    await recusa(montar(base), antiga(base, { ...base, pausaS: 45 }))
+  })
+  it('treino iniciado ou presencial na semana atual', async () => {
+    const atual = { ...base, inicio: '2026-11-15' }
+    const registros = { ciclo_s01_t1: { semana: 1, treino: 1, inicioEm: 'x' } }
+    await recusa(montar(atual, registros), antiga(atual, { ...atual, pausaS: 45 }, ['ciclo_s01_t1']))
+    const sessoes = { '1-1': { semana: 1, treino: 1, exercicios: [{ slotId: 'a', nome: 'Supino Reto Barra' }], metodos: [] } }
+    await recusa(montar(atual, {}, { sessoes }), antiga(atual, { ...atual, dias: [2] }))
+  })
+  it('redução em ciclo já iniciado segue a política atual', async () => {
+    const atual = { ...base, inicio: '2026-11-15' }
+    await recusa(montar(atual), antiga(atual, { ...atual, semanas: atual.semanas - 1 }))
+  })
+  it.each([['sem versão', { esperado: undefined }], ['sem o antes', { antes: undefined }], ['sem a data de início', { dados: { nome: 'x' } }], ['sem as condições dos registros', { condicoes: [] }]])('faltou informação (%s): recusa sem gravar', async (_, falta) => {
+    await recusa(montar(base), { ...antiga(base, base), ...falta })
+  })
+  it('ciclo alterado depois do preparo é recusado antes do commit', async () => {
+    const fs = montar(base)
+    await expect(confirmar(fs, { ...antiga(base, base), esperado: '2026-10-01T00:00:00Z' })).rejects.toMatchObject({ codigo: 'VERSAO', message: expect.stringContaining('mudou') })
+    expect(fs.gravarMeso).not.toHaveBeenCalled()
+  })
+  it('só semanas futuras: grava uma vez, e confirmar de novo não repete', async () => {
+    const fs = montar(base)
+    const p = antiga(base, { ...base, trocas: { '4-1-1': { slotId: 'n', nome: 'Rosca Martelo Halter' } } })
+    await confirmar(fs, p)
+    expect(fs.gravarMeso).toHaveBeenCalledTimes(1)
+    // Já gravada: sucesso, sem reconferir (mesmo que hoje fosse recusada).
+    fs.doc.mockImplementation(async () => ({ id: 'ciclo', dados: { mcpOperacao: 'op' } }))
+    expect(await confirmar(fs, { ...p, esperado: undefined })).toEqual({ mesoId: 'ciclo' })
+    expect(fs.gravarMeso).toHaveBeenCalledTimes(1)
+  })
+  it('ciclo não iniciado mudando dias e ciclo sem dias marcados passam', async () => {
+    for (const [antes, novo] of [[{ ...base, inicio: '2026-12-06' }, { ...base, inicio: '2026-12-06', dias: [2] }], [{ ...base, dias: undefined }, { ...base, trocas: { '4-1-1': { slotId: 'n', nome: 'Rosca Martelo Halter' } } }]]) {
+      const fs = montar(antes)
+      await confirmar(fs, antiga(antes, novo))
+      expect(fs.gravarMeso).toHaveBeenCalledTimes(1)
+    }
+  })
+})

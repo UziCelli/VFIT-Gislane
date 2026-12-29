@@ -67,7 +67,12 @@ Limites das rotas protegidas no app (Alertas, academia e máquinas da proposta):
 
 Cliente antigo (app ou assistente) passa a receber a recusa em vez de gravar, depois de publicado o Worker.
 
-Lacunas: na semana atual, sessão de dia que já passou, sem registro nem início, ainda pode mudar de data (a regra só encerra a semana inteira); no editor do app, trocar os dias ainda desloca a data de semana encerrada.
+A confirmação reconfere a proposta com o ciclo, os registros e o relógio atuais, pela mesma regra: proposta preparada por Worker anterior que mude o passado, ou sem dados para provar que não muda, é recusada sem gravar. Operação já gravada continua devolvendo sucesso.
+
+Tarefas próprias, ainda abertas:
+
+- editor do app: trocar os dias de treino desloca a data de semana encerrada;
+- A1 incompleto: dia já passado e sem registro da semana atual ainda pode mudar de data (regra a definir).
 
 Limite: métodos, pausas e textos livres do assistente (`objetivo`, `destaques`, `motivos`) descrevem o pedido; o aviso da prévia é que informa o que ficou como estava. O Worker só muda em produção quando for publicado.
 

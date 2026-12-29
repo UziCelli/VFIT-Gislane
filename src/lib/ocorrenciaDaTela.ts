@@ -7,6 +7,9 @@ type Leitura = { carregando: boolean; erro: unknown; pendente: boolean; cache: b
 type Lida<T> = Leitura & { dados: T }
 
 // Leitura ausente ou lista vazia nunca é "confirmada".
+// Contrato de quem chama: useLista(null)/useDoc(null) devolvem carregando, cache e erro vazios, iguais a "confirmada";
+// consulta não iniciada entra como `undefined`. No render em que a consulta muda, `carregando` ainda não subiu:
+// a tela garante que o estado é da consulta atual.
 export function estadoDaLeitura(leituras: readonly (Leitura | null | undefined)[]): EstadoLeitura {
   if (leituras.some((l) => !!l?.erro)) return 'erro'
   if (leituras.length === 0 || leituras.some((l) => !l || l.carregando)) return 'carregando'

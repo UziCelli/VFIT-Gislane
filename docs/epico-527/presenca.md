@@ -113,6 +113,8 @@ O que a tela ainda **não** passa:
 - Cache e pendente dos alunos: `Inicio.tsx:186` entrega a `AgendaHoje` só `carregando` e `erro`.
 - Estado de planos: `Agenda.tsx:50` usa só `usePlanos().dados` (`AgendaHoje.tsx:25` tem o estado inteiro).
 - Duração real: `useAgenda.ts:22` e `aulas.ts:72` trocam duração inválida por 60, e `AgendaHoje.tsx:30` e `Agenda.tsx:75` fazem o mesmo com documento ausente. A tela precisa passar o documento cru de `config/horarios`.
+- Consulta não iniciada: `useLista(null)` e `useDoc(null)` saem sem carregando, cache nem erro (`hooks.ts:54` e `:36`), iguais a confirmada. Entra como `undefined`.
+- Consulta que mudou: nesse render `carregando` ainda não subiu (só no efeito, `hooks.ts:55` e `:37`). A tela precisa garantir que o estado é da consulta atual.
 
 ### Antes de ligar
 

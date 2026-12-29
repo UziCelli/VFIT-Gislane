@@ -1,9 +1,10 @@
 import { collection, query, where } from 'firebase/firestore'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CARENCIA_DIAS, type Usuario } from '../../lib/acesso'
 import { treinoDeHoje } from '../../lib/agenda'
 import type { RegistroAlerta } from '../../lib/alertas'
 import type { MesoSalvo } from '../../lib/conversores'
+import { rotaCiente } from '../../lib/avisoAtraso'
 import { db } from '../../lib/firebase'
 import { useHoje, useLista } from '../../lib/hooks'
 import { ir } from '../../rota'
@@ -23,17 +24,23 @@ export default function AvisoAtraso({ uid, perfil, dias }: { uid: string; perfil
   const [ciente, setCiente] = useState(false)
   const [pix, setPix] = useState(false)
   const oculto = ciente || jaViu(hoje)
-  const { dados: mesos, carregando } = useLista<MesoSalvo>(oculto ? null : query(collection(db, 'mesos'), where('alunoId', '==', uid)))
-  const atual = mesoAtual(mesos, hoje)
-  const { dados: registros, carregando: carregandoReg } = useLista<RegistroAlerta>(
+  const mesos = useLista<MesoSalvo>(oculto ? null : query(collection(db, 'mesos'), where('alunoId', '==', uid)))
+  const atual = mesoAtual(mesos.dados, hoje)
+  const registros = useLista<RegistroAlerta>(
     atual ? query(collection(db, 'registros'), where('alunoId', '==', uid), where('mesoId', '==', atual.doc.id)) : null,
   )
+  // O useLista só marca "carregando" no efeito: no render em que o aluno ou o meso muda, os dados ainda são os de antes.
+  // Este efeito vem depois do dele.
+  const de = `${uid}|${atual?.doc.id}`
+  const [lidoDe, setLidoDe] = useState<string>()
+  useEffect(() => setLidoDe(de), [de])
   if (oculto) return null
 
   const faltam = CARENCIA_DIAS - dias // 0 = último dia (pausa à meia-noite)
   const conta = contaDoDia(perfil, hoje)
-  const h = atual?.estado.estado === 'durante' ? treinoDeHoje(atual.meso, registros, hoje) : null
-  const rota = atual && h && 'treino' in h && !h.feito && h.dataTreino <= dataSP(hoje) ? `/treino/${atual.doc.id}/${h.semana}/${h.treino}` : '/'
+  const h = atual?.estado.estado === 'durante' ? treinoDeHoje(atual.meso, registros.dados, hoje) : null
+  const rotaTreino = atual && h && 'treino' in h && !h.feito && h.dataTreino <= dataSP(hoje) ? `/treino/${atual.doc.id}/${h.semana}/${h.treino}` : null
+  const rota = rotaCiente({ mesos, registros, lidoDe, de, rotaTreino })
 
   const entendi = () => {
     try { localStorage.setItem(chave(hoje), '1') } catch { /* sem armazenamento */ }
@@ -55,7 +62,7 @@ export default function AvisoAtraso({ uid, perfil, dias }: { uid: string; perfil
         )}
       </main>
       <div className="mx-auto w-full max-w-md px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2">
-        <Botao type="button" tipo="primario" tamanho="lg" className="w-full" disabled={carregando || carregandoReg} onClick={entendi}>{rota === '/' ? 'Ciente, ir para o app' : 'Ciente, ir para o treino'}</Botao>
+        <Botao type="button" tipo="primario" tamanho="lg" className="w-full" onClick={entendi}>{rota === '/' ? 'Ciente, ir para o app' : 'Ciente, ir para o treino'}</Botao>
       </div>
     </div></Fixo>
   )

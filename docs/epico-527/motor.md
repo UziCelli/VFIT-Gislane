@@ -160,7 +160,7 @@ Mesmo exercício em dois slots do treino: **uma** sessão; cada série uma vez, 
 
 ### Consumidor (escrito e desligado)
 
-[`propostaDoExercicio.ts`](../../src/lib/propostaDoExercicio.ts): mesos + registros de um aluno, alvo (`mesoId`, semana, treino, `slotId`), `agora`, leitura confirmada, contexto do coach e política → `{ alvo, proposta, base, versoes, series, excluidas, fora }`. Nada no app importa (há teste de guarda). Não grava nada.
+[`propostaDoExercicio.ts`](../../src/lib/propostaDoExercicio.ts): mesos + registros de um aluno, alvo (`mesoId`, semana, treino, `slotId`), `agora`, leitura confirmada, contexto do coach e política → `{ alvo, proposta, base, versoes, series, excluidas, fora }`. Só a folha **Prévia do motor** (semana do aluno, coach) importa, atrás de `VITE_MOTOR_PREVIA=1` (há teste de guarda); nenhuma marca, workflow ou `.env` liga. Não grava nada. Os números de exemplo (`exemplo-sintetico`) só existem no emulador; fora dele a política fica ausente.
 
 - **Do app:** exercício, séries e reps (só quando iguais em todas), aparelho e chave, modalidade, esforço (métodos) e o histórico (adaptador).
 - **Do coach, sem padrão:** fase, objetivo, estratégia, dor, restrição, recuperação, faixa, `repsReservaMin`, `repsMaxNoTempo` e `kgBase`. O que faltar vira `FALTA:…` no motor.
@@ -175,6 +175,8 @@ Mesmo exercício em dois slots do treino: **uma** sessão; cada série uma vez, 
 - **carga prescrita** (`kgBase`): a prescrição não tem kg, e a dica do coach é só texto;
 - **maior nº de reps que cabe no tempo** (`repsMaxNoTempo`): o motor não tem essa função;
 - os números da política (`versao`, sessões, janela, tolerância e salto).
+
+**Separar em outra PR:** guardar fase, objetivo e demais dados do coach (muda o modelo de dados).
 
 **Backlog (não implementar agora):**
 

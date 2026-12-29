@@ -7,6 +7,18 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'editor-dias-passado', // #527 (A1): VFIT e Gislane.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Dias de treino não mudam o que já passou',
+        texto: 'No ciclo iniciado, trocar um dia é recusado se mudar a data de semana encerrada ou de treino iniciado. O resto da edição continua; para mudar esses dias, use o próximo ciclo.',
+        onde: 'Aluno → mesociclo → Configuração → Dias de treino.',
+      },
+    ],
+  },
+  {
     id: 'rm-sem-niveis', // #528/#529: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2027-01-04',
     notas: [

@@ -93,6 +93,22 @@ describe('propostaDoExercicio', () => {
     expect(faltas(pedir({ meso: alvo, registros }))).toEqual(['ALVO_ISOMETRICO'])
     expect(pedir({ meso: alvo, registros, contexto: { dor: true } }).proposta).toEqual({ tipo: 'guarda', codigo: 'DOR' })
   })
+  it('isometria de catálogo, próprio ou lista legada: sem `base`, e a guarda continua na frente', () => {
+    const casos = [
+      slot({ nome: 'Prancha Frontal Isométrica (cotovelos)' }),
+      slot({ nome: 'Exercício da casa', resumo: { equipamento: 'maquina_seletora', lateralidade: 'bilateral', modo: ['isometrico'], unidade: 'tempo' } }),
+      slot({ nome: ' rosca isometrica a 90º ' }),
+    ]
+    for (const s of casos) {
+      const meso = mesoDe({ progressaoExercicio: { ex: Array(8).fill(dez) } }, s)
+      const r = pedir({ meso, registros: [] })
+      expect(faltas(r)).toEqual(['ALVO_ISOMETRICO'])
+      expect(r).not.toHaveProperty('base.reps')
+      const comDor = pedir({ meso, registros: [], contexto: { dor: true } })
+      expect(comDor.proposta).toEqual({ tipo: 'guarda', codigo: 'DOR' })
+      expect(comDor.base).toBeUndefined()
+    }
+  })
   it('método em parte das séries não é comparável', () => {
     const metodos = [{ semana: 3, treino: 1, exercicio: 1, metodo: 'Dropset', escopo: 'Última série', ativo: true }] as unknown as Meso['metodos']
     expect(faltas(pedir({ meso: mesoDe({ metodos }) }))).toEqual(['ESFORCO_MISTO_NA_SESSAO'])

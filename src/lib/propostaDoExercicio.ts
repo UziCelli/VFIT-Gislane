@@ -74,7 +74,9 @@ export function propostaDoExercicio(entrada: EntradaProposta): PropostaDoExercic
     const reps = e.reps.slice(0, e.n)
     const uniforme = e.n > 0 && reps.every((r) => r === reps[0])
     const { kgBase, ...coach } = contexto
-    saida.base = uniforme && kgBase !== undefined ? { series: e.n, reps: reps[0], kg: kgBase } : undefined
+    // Em isometria `reps` do alvo são segundos: não há base, nem para o motor nem na saída.
+    const emSegundos = isometrico(e.slot)
+    saida.base = !emSegundos && uniforme && kgBase !== undefined ? { series: e.n, reps: reps[0], kg: kgBase } : undefined
     const doMotor: EntradaHipertrofia = {
       ...coach,
       politica,
@@ -93,7 +95,7 @@ export function propostaDoExercicio(entrada: EntradaProposta): PropostaDoExercic
 
     // Semanas que o adaptador não usa como evidência também não recebem proposta. Dor e restrição seguem na frente.
     const reducao = (meso.receita?.ops ?? []).some((o) => o.tipo === 'red' && semana >= Math.max(2, o.de) && semana <= o.ate + (o.retorno ?? 2))
-    const protecao = isometrico(e.slot) ? 'ALVO_ISOMETRICO' // `reps` do alvo são segundos
+    const protecao = emSegundos ? 'ALVO_ISOMETRICO'
       : e.polimento != null ? 'POLIMENTO'
       : reducao ? 'REDUCAO_PLANEJADA'
         : semanaDeVolta(meso, registros, agora, semana) ? 'SEMANA_DE_VOLTA'

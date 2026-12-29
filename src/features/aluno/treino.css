@@ -53,3 +53,10 @@ section:has(> .treino-pagina) {
     border-color: var(--color-marca-400);
   }
 }
+
+/* Troca de etapa (um exercício por vez): só transform e opacidade, curta, sem travar o toque. */
+@media (prefers-reduced-motion: no-preference) {
+  .treino-pagina .entra-etapa {
+    animation: revelar 0.2s ease-out;
+  }
+}

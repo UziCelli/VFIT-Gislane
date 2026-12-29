@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { estadoTraco, etapaAtual, etapaFeita, etapaInicial, montarEtapas, vizinha } from './etapasTreino'
+
+const item = (slot: string, feito = false, grupo: string | null = null) => ({ slot, feito, grupo })
+const slots = (e: { slots: string[] }[]) => e.map((x) => x.slots)
+
+describe('montarEtapas', () => {
+  it('um exercício ou um grupo inteiro por etapa', () => {
+    const e = montarEtapas([item('a'), item('b', false, 'Biset|1'), item('c', false, 'Biset|1'), item('d', false, 'Biset|2'), item('e', false, 'Biset|2'), item('f')])
+    expect(slots(e)).toEqual([['a'], ['b', 'c'], ['d', 'e'], ['f']])
+  })
+  it('grupo de 1 é uma etapa comum', () => {
+    expect(slots(montarEtapas([item('a', false, 'Circuito|1'), item('b')]))).toEqual([['a'], ['b']])
+  })
+  it('lista vazia', () => {
+    expect(montarEtapas([])).toEqual([])
+  })
+})
+
+describe('etapa inicial', () => {
+  it('a primeira com exercício não concluído; sem OK conta como não feita', () => {
+    expect(etapaInicial(montarEtapas([item('a', true), item('b'), item('c')]))).toBe(1)
+    expect(etapaInicial(montarEtapas([item('a'), item('b', true)]))).toBe(0)
+  })
+  it('grupo só é feito com todos os exercícios feitos', () => {
+    const e = montarEtapas([item('a', true), item('b', true, 'Biset|1'), item('c', false, 'Biset|1'), item('d')])
+    expect(etapaFeita(e[1])).toBe(false)
+    expect(etapaInicial(e)).toBe(1)
+  })
+  it('todas feitas: a última', () => {
+    expect(etapaInicial(montarEtapas([item('a', true), item('b', true)]))).toBe(1)
+  })
+  it('lista vazia', () => {
+    expect(etapaInicial([])).toBe(0)
+    expect(etapaAtual([], ['a'])).toBe(0)
+  })
+})
+
+describe('etapaAtual (escolha por slotId, nunca por número)', () => {
+  const base = [item('a', true), item('b'), item('c')]
+  it('sem escolha, usa a inicial', () => {
+    expect(etapaAtual(montarEtapas(base), undefined)).toBe(1)
+  })
+  it('mantém a escolha mesmo depois de concluir (não avança sozinho)', () => {
+    expect(etapaAtual(montarEtapas(base), ['a'])).toBe(0)
+  })
+  it('exercício incluído antes não muda a etapa atual', () => {
+    expect(etapaAtual(montarEtapas([item('novo'), ...base]), ['c'])).toBe(3)
+  })
+  it('exercício atual removido: volta para a inicial', () => {
+    expect(etapaAtual(montarEtapas([item('a', true), item('b')]), ['c'])).toBe(1)
+  })
+  it('grupo que perdeu um membro continua sendo a etapa atual', () => {
+    expect(etapaAtual(montarEtapas([item('a'), item('c')]), ['b', 'c'])).toBe(1)
+  })
+})
+
+describe('vizinha e traços', () => {
+  it('próxima e anterior não passam das pontas', () => {
+    expect(vizinha(0, -1, 3)).toBe(0)
+    expect(vizinha(0, 1, 3)).toBe(1)
+    expect(vizinha(2, 1, 3)).toBe(2)
+  })
+  it('atual vence feita; o resto é feita ou falta', () => {
+    const e = montarEtapas([item('a', true), item('b', true), item('c')])
+    expect(e.map((x, i) => estadoTraco(x, i, 1))).toEqual(['feita', 'atual', 'falta'])
+  })
+})

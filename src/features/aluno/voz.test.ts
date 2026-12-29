@@ -46,6 +46,7 @@ describe('presencial não esconde funções do aluno', () => {
       'if (!coach && semanaAtual(', // ciclo que ainda não começou
       'const travado = !coach && !comecou && !realizado', // aluno só anota depois de iniciar
       'if (!coach && !comecou && !realizado && travadoAgenda(', // trava da agenda
+      'const umPorVez = TREINO_UM_POR_VEZ && !coach', // um exercício por vez: só o layout; nenhuma função some no presencial
       '{!coach ? (', // #450: o kg | lb do aluno grava a escolha DELE; no presencial vale a chave do coach (Ver cargas em lb), mostrada no título
     ]
     const novos = linhas.filter((l) => !permitidos.some((p) => l.startsWith(p)))

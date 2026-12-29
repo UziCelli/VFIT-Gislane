@@ -26,6 +26,9 @@ export type Vinculo =
   | { tipo: 'escolher'; motivo: 'nao-confirmada' | 'divergente' | 'nenhuma' | 'varias'; opcoes: Compromisso[]; divergente: Snapshot | null }
   | { tipo: 'abster'; motivo: 'encerrado' | 'carregando' | 'erro' | 'sem-agenda' | 'nao-confirmada' | 'sem-aula' | 'sem-origem' }
 
+// Mesmo limite de `lerHorarios` e das regras; aqui não há valor padrão: fora dele, abstém.
+const duracaoValida = (v: unknown) => Number.isInteger(v) && (v as number) >= DURACAO_MIN && (v as number) <= DURACAO_MAX
+
 // null = avaliação, ou reposição sem a desmarcação que lhe dá a origem.
 function propostaDe(c: Compromisso, desmarcacoes: Desmarcacao[], duracaoMin: number): Proposta | null {
   if (c.tipo !== 'aula') return null
@@ -42,7 +45,7 @@ function lerSnapshot(v: unknown, alunoId: string): Snapshot | null {
   const ok = s.tipo === 'snapshot' && s.alunoId === alunoId
     && (s.especie === 'fixa' ? s.reposicaoId === null : s.especie === 'reposicao' && typeof s.reposicaoId === 'string')
     && Number.isFinite(s.origemEm) && Number.isFinite(s.inicioEm)
-    && s.duracaoMin >= DURACAO_MIN && s.duracaoMin <= DURACAO_MAX
+    && duracaoValida(s.duracaoMin)
   return ok ? s : null
 }
 
@@ -57,7 +60,7 @@ export function vinculoDaAula({ agenda, leitura, snapshot, alunoId, agora, encer
   if (encerrado) return { tipo: 'abster', motivo: 'encerrado' }
   if (leitura === 'carregando' || leitura === 'erro') return { tipo: 'abster', motivo: leitura }
   const confirmada = leitura === 'confirmada'
-  if (!agenda) return { tipo: 'abster', motivo: confirmada ? 'sem-agenda' : 'nao-confirmada' }
+  if (!agenda || !duracaoValida(agenda.duracaoMin)) return { tipo: 'abster', motivo: confirmada ? 'sem-agenda' : 'nao-confirmada' }
 
   // Cada um da dupla tem a sua aula: a sugestão do #574 olha só este aluno.
   const r = sugerirPresencial({ ...agenda, alunos: agenda.alunos.filter((a) => a.id === alunoId) }, agora)

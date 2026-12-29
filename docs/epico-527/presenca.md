@@ -98,7 +98,22 @@ Entrada: agenda (ou `null`), leitura, snapshot opcional, `alunoId`, `agora`, `en
 
 Qualquer snapshot que não bata com a proposta de agora é `divergente` (outra aula, outro dia, cancelada, desmarcada, falta, remarcada ou só terminada): o coach reconcilia. De outro aluno ou malformado é ignorado. `encerrado` é informado por quem chama; com ele nada recria o vínculo.
 
-**Antes de montar na tela:** consumidor real; consultas com janela de datas; custo de leituras medido; revalidação no servidor antes de usar a proposta; limpeza do snapshot no logout, na troca de usuário e ao encerrar.
+Duração que não seja número inteiro de 30 a 180 (o limite de `config/horarios`) não é convertida: agenda assim abstém; snapshot assim é ignorado.
+
+### Antes de ligar
+
+Nada disto existe ainda. Cada item precisa de teste.
+
+- [ ] **Consumidor real**, com consultas por janela de datas e custo de leituras medido.
+- [ ] **Revalidar no servidor, dentro da transação** que grava o vínculo: a aula existe, não foi cancelada, desmarcada nem remarcada, é do mesmo aluno e do mesmo coach (hoje a agenda não tem campo de coach) e é a mesma versão que foi lida (a agenda não tem número de versão: **a decidir** como comparar).
+- [ ] **Janela e fuso:** elegível só do início até início + duração, hora do servidor, dia de São Paulo. Margem antes ou depois: **a decidir** (hoje: nenhuma).
+- [ ] **Leitura do servidor:** nunca decidir com cache incompleto ou gravação pendente; sem internet, o coach escolhe e nada é gravado como confirmado.
+- [ ] **Idempotência:** repetir o mesmo vínculo (toque duplo, reenvio, dois aparelhos) não duplica nem sobrescreve.
+- [ ] **Aula cancelada ou remarcada depois do vínculo:** **a decidir** (manter, avisar ou desfazer). Nada muda sozinho.
+- [ ] **Onde guardar o vínculo e quem o vê:** **a decidir** (a presença da Entrega 1 deixa o treino ligado de fora).
+- [ ] **Regras e testes nas duas marcas**, no emulador, antes de qualquer escritor.
+- [ ] **Limpeza do snapshot** no logout, na troca de usuário e ao encerrar.
+- [ ] **Voltar atrás:** ligar por chave desligada por padrão; desligar para de gravar. O que fazer com vínculos já gravados: **a decidir**.
 
 ## Por que a fixture não é publicada
 

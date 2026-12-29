@@ -141,3 +141,31 @@ describe('vinculoDaAula: encerrado', () => {
       expect(ver({ encerrado: true, leitura, snapshot: visto })).toEqual({ tipo: 'abster', motivo: 'encerrado' })
   })
 })
+
+describe('vinculoDaAula: números e instantes são number de verdade', () => {
+  const ruins: unknown[] = ['60', null, undefined, NaN, Infinity, 0, -60, 29, 181, 1e9, 60.5]
+
+  it('duração da agenda inválida: abstém, sem converter', () => {
+    for (const d of ruins) {
+      const agenda = base({ duracaoMin: d as number })
+      expect(ver({ agenda, snapshot: visto }), String(d)).toEqual({ tipo: 'abster', motivo: 'sem-agenda' })
+      expect(ver({ agenda, leitura: 'cache' }), String(d)).toEqual({ tipo: 'abster', motivo: 'nao-confirmada' })
+    }
+  })
+
+  it('duração do snapshot inválida: ignorado', () => {
+    for (const d of ruins)
+      expect(ver({ snapshot: { ...visto, duracaoMin: d }, agora: sp('2026-12-28T19:05') }), String(d)).toMatchObject({ motivo: 'nenhuma', divergente: null })
+  })
+
+  it('agora inválido: nunca elege', () => {
+    for (const agora of [String(AGORA), null, undefined, NaN, Infinity, 0, -1, 1e20])
+      expect(ver({ agora: agora as number }), String(agora)).toEqual({ tipo: 'abster', motivo: 'sem-aula' })
+  })
+})
+
+it('desligado: nenhum módulo do app importa ocorrencia.ts', () => {
+  const fontes = import.meta.glob<string>(['../**/*.{ts,tsx}', '!../**/*.test.{ts,tsx}'], { query: '?raw', import: 'default', eager: true })
+  expect(Object.keys(fontes).length).toBeGreaterThan(100)
+  expect(Object.keys(fontes).filter((f) => /['"/]ocorrencia(\.ts)?['"]/.test(fontes[f]))).toEqual([])
+})

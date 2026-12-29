@@ -14,6 +14,7 @@ import { sinalDesempenho } from './sinaisEvolucao'
 import { metricasJanela, ordenarPor, rankingXp, semPosicaoVolume, textoVolumeRanking, valorVolume, xpDe, type LinhaXp } from './xp'
 import { sessoesDoMeso } from './fatoresImplemento'
 import { fonteDe } from './fonteAnterior'
+import { caminhosParaCancelar } from './conversores'
 import { chaveMaquina, paraSlot, type Maquina } from './maquinas'
 import { aparelhoDaSerie, docsParaRegistrosKg, temMaquinaPorSerie } from './maquinaSerie'
 import { sinaisProgressao } from './progressaoFisio'
@@ -602,5 +603,58 @@ describe('ranking: volume todo não confirmado não tem posição', () => {
     expect([l.volumeKg, semPosicaoVolume(l), textoVolumeRanking(l, String)]).toEqual([0, true, 'Volume indisponível'])
     for (const r of [reg(1, NIVEL, Array(N).fill(8), Array(N).fill(NIVEL)), reg(1, NIVEL, Array(N).fill(8)), reg(1, A, Array(N).fill(0))])
       expect(semPosicaoVolume(m(r))).toBe(false)
+  })
+})
+
+describe('campo presente e ilegível nunca é lido como legado; ausente fica como sempre', () => {
+  const m = comMaquina(A)
+  const kgs = Array<number>(N).fill(40)
+  const slot = { slotId: 'ext', nome: NOME, maquina: A }
+  const com = (maquinas: unknown) => ({ ...reg(1, A, kgs), maquinas: maquinas as never })
+  const ruins: [string, unknown][] = [
+    ['slot lista vazia', { ext: [] }], ['chave ruim + sobra válida sem carga', { ext: { x: 1, s9: serie(A, 40) } }], ['chave ruim + s1 válido', { ext: { x: 1, s1: serie(A, 40) } }], ['chaves erradas', { ext: { s0: serie(A, 40), s41: 'x', serie1: serie(A, 40) } }],
+    ['slot texto', { ext: 'lixo' }], ['slot lista', { ext: [serie(A, 40)] }], ['slot número', { ext: 7 }], ['slot null', { ext: null }],
+    ['campo texto', 'lixo'], ['campo lista', [{ s1: serie(A, 40) }]], ['campo número', 7], ['campo null', null],
+  ]
+  const janela = { inicio: 0, fim: 99999 }
+  const ranking = (r: RegistroEvolucao) => metricasJanela(mesos(), [{ ...r, realizadoEm: { toMillis: () => Date.parse('2026-12-28T15:00:00Z') } as never }], { checkins: 0, cardios: 0, cardioMin: 0 }, janela, 20800)
+
+  it.each(ruins)('%s: fora de volume, 1RM, recorde, referência, sugestão e ranking', (_, maquinas) => {
+    const r = com(maquinas)
+    expect(temMaquinaPorSerie(r, 'ext')).toBe(true)
+    expect(volumeDaExecucao(m, 1, 1, slot, kgs.map(() => 10), kgs, [], 0, r)).toEqual({ medido: null, estimado: 0, semEquivalencia: N })
+    expect(oc(r)[0]).toMatchObject({ cargaMax: null, volume: null, semEquivalencia: N })
+    expect(pontosRm(mesos(), [r], NOME)).toEqual([])
+    expect(recordesDe(hist(reg(1, A, Array(N).fill(30)), { ...r, semana: 2, prescricaoRegistrada: reg(2, A, kgs).prescricaoRegistrada }))).toEqual([])
+    expect(anterior(m, 2, [r])).toBeNull()
+    expect(ultimoTreinoDoExercicio(fonte(m, r), 2, 1, 1)).toBeNull()
+    expect(docsParaRegistrosKg([r], m)['1-1'].ext.every((c) => c == null)).toBe(true)
+    const p = ranking(r)
+    expect([p.volumeKg, valorVolume(p as LinhaXp)]).toEqual([0, -1])
+    expect(caminhosParaCancelar(r as never).length).toBeGreaterThan(0)
+  })
+
+  it('ranking: um exercício ilegível junto de kg conhecido é parcial', () => {
+    const dois: Meso = { ...base, divisao: [[slot, { slotId: 'ext2', nome: NOME, maquina: A }], [], []] }
+    const r: RegistroEvolucao = {
+      mesoId: 'm', semana: 1, treino: 1, realizado: true, realizadoEm: { toMillis: () => Date.parse('2026-12-28T15:00:00Z') } as never,
+      cargas: { ext: cols(kgs), ext2: cols(kgs) }, reps: { ext: cols(kgs.map(() => 10)), ext2: cols(kgs.map(() => 10)) }, maquinas: { ext2: { x: 1 } },
+    }
+    expect(metricasJanela(mesos(dois), [r], { checkins: 0, cardios: 0, cardioMin: 0 }, janela, 20800).volumeParcial).toBe(true)
+  })
+
+  it.each([['sem o campo', undefined], ['campo vazio', {}], ['exercício `{}`', { ext: {} }], ['outro exercício ilegível', { outro: 'lixo' }]])('%s: igual a hoje', (_, maquinas) => {
+    const antes = reg(1, A, kgs), r = maquinas === undefined ? antes : com(maquinas)
+    expect(temMaquinaPorSerie(r, 'ext')).toBe(false)
+    expect(oc(r)).toEqual(oc(antes))
+    expect(pontosRm(mesos(), [r], NOME)).toEqual(pontosRm(mesos(), [antes], NOME))
+    expect(anterior(m, 2, [r])).toEqual(anterior(m, 2, [antes]))
+    expect(ranking(r)).toEqual(ranking(antes))
+    expect(docsParaRegistrosKg([r], m)).toEqual(docsParaRegistrosKg([antes], m))
+  })
+
+  it('apagar o último valor deixa `{}`, que se lê como hoje; série sem carga não conta', () => {
+    expect(temMaquinaPorSerie({ cargas: { ext: { s1: 40 } }, maquinas: { ext: {} } }, 'ext')).toBe(false)
+    expect(temMaquinaPorSerie({ cargas: { ext: { s1: 40 } }, maquinas: { ext: { s9: serie(A, 40) } } }, 'ext')).toBe(false)
   })
 })

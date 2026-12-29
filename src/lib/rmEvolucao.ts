@@ -5,7 +5,7 @@ import { chaveExercicio } from '../data/catalogo'
 import { corrigirDigitacao, isometrico, prescreverSessao, repsEfetivas, rmEstimado, type Meso } from '../engine'
 import { docsParaRegistros, docsParaRegistrosReps, docsParaRegistrosRir, lerPc, type RegistroDoc } from './conversores'
 import { doisLados } from './lados'
-import { aparelhoDoTreino } from './maquinas'
+import { aparelhoDoTreino, foiEmNivel } from './maquinas'
 import { colunasPorAparelho, soColunas, temMaquinaPorSerie } from './maquinaSerie'
 import { corpoEhCarga } from './pesoCorporal'
 
@@ -32,7 +32,7 @@ export function pontosRm(mesos: { id: string; meso: Meso }[], registros: Reg[], 
         if (chaveExercicio(e.slot.nome) !== chaveExercicio(nome)) continue
         const todas = cargas[chave]?.[e.slot.slotId] ?? []
         let doAparelho: Set<number> | null = null // #533: colunas do aparelho pedido (ou do da última série)
-        let nivel = false // só por série: nível não vira kg
+        let nivel = foiEmNivel(meso, d.semana, d.treino, e.slot) // número do pino não é kg (#528)
         if (temMaquinaPorSerie(d, e.slot.slotId)) {
           const grupos = colunasPorAparelho(meso, d.semana, d.treino, e.slot, todas, d).filter((x) => x.ap.unidade !== 'desconhecida')
           const g = aparelho === undefined ? grupos.at(-1) : grupos.find((x) => (x.ap.aparelho ?? '') === aparelho)

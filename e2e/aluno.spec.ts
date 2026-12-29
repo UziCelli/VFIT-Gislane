@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { expect, test, devices } from '@playwright/test'
 import { criarAluno, criarCoach, criarMeso, criarRegistro, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
 
@@ -194,7 +193,7 @@ test('fluxo completo do aluno, incluindo offline', async ({ page, context }) => 
 })
 
 test('/instalar mostra o passo certo por sistema', async ({ browser }) => {
-  await test.step('Android: instruções com WhatsApp', async () => {
+  await test.step('Android: navegador primeiro, atalho opcional', async () => {
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
       userAgent:
@@ -202,14 +201,10 @@ test('/instalar mostra o passo certo por sistema', async ({ browser }) => {
     })
     const page = await context.newPage()
     await page.goto('/instalar')
-    // Marca sem APK (Gislane): só o caminho pelo Chrome.
-    const { apk } = JSON.parse(readFileSync(`marcas/${process.env.MARCA ?? 'vfit'}/marca.json`, 'utf8'))
-    if (apk) {
-      await expect(page.getByText(apk)).toBeVisible()
-      await expect(page.getByText(/WhatsApp ou Arquivos/)).toBeVisible()
-    } else await expect(page.getByText('Instale pelo Chrome')).toBeVisible()
-    const apkLink = page.locator('a[href="/forca.apk"]')
-    await expect(apkLink).toHaveCount(0)
+    await expect(page.getByText('sem instalar nada')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Atalho na tela inicial (opcional)' })).toBeVisible()
+    await expect(page.getByText(/apk|arquivo/i)).toHaveCount(0)
+    await expect(page.locator('a[href$=".apk"]')).toHaveCount(0)
     await page.screenshot({ path: 'test-results/prints/12-instalar-android.png' })
     await context.close()
   })

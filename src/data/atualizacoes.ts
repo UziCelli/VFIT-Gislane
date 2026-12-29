@@ -91,6 +91,17 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: 'inicio-proximo-passo', // #171 (redesenho, casca do aluno): VFIT e Gislane.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['aluno'],
+        titulo: 'Início mais direto',
+        texto: 'Treino começado há pouco e não concluído aparece primeiro, com "Retomar treino". Sem internet ou antes de sincronizar, abra pelo cartão do dia ou pela aba Treino. Orientações do Físio e avisos do coach subiram na tela.',
+      },
+    ],
+  },
+  {
     id: 'academias-vincular-alunos', // #530: VFIT e Gislane. Data prevista: conferir antes de integrar.
     data: '2026-12-25',
     notas: [

@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { atualizarCampos, criarAluno, criarCoach, criarMeso, hojeSaoPaulo, limparEmuladores } from './seed'
 
 const marca = process.env.MARCA ?? 'vfit'
+const ABA = process.env.VITE_INICIO_2027 === '1' ? 'Você' : 'Conta' // nome da aba do aluno no build em teste
 const ALUNO = { nome: 'Gui Aluna', email: 'gui.guia-e2e@teste.com', senha: 'senha123' }
 const OUTRA = { nome: 'Lia Aluna', email: 'lia.guia-e2e@teste.com', senha: 'senha123' }
 const CONTA = { nome: 'Rui Aluno', email: 'rui.guia-e2e@teste.com', senha: 'senha123' }
@@ -76,7 +77,7 @@ test('ignorar a faixa: a 1ª série encerra a oferta, e ela não volta', async (
   await kg.fill('40')
   await kg.blur()
   await expect(oferta(page)).toHaveCount(0)
-  await expect(page.getByText('Para ver depois: Conta → Guia do treino.')).toBeVisible()
+  await expect(page.getByText(`Para ver depois: ${ABA} → Guia do treino.`)).toBeVisible()
   const ok = primeiroExercicio(page).getByRole('button', { name: /^S1 de 3 feita/ })
   await ok.click()
   await expect(ok).toHaveAttribute('aria-pressed', 'true')
@@ -129,7 +130,7 @@ test('percurso com série anotada e cronômetro andando, pular, não voltar e re
   await print(page, 'descanso')
   for (const b of await g.getByRole('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await g.getByRole('button', { name: 'Pular' }).click()
-  await expect(page.getByText('Para ver depois: Conta → Guia do treino.')).toBeFocused()
+  await expect(page.getByText(`Para ver depois: ${ABA} → Guia do treino.`)).toBeFocused()
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Treino 1' })).toBeVisible()
   await expect(guia(page)).toHaveCount(0)
@@ -156,7 +157,7 @@ test('percurso com série anotada e cronômetro andando, pular, não voltar e re
 
 test('pular primeiro pela Conta: a faixa não aparece depois no treino', async ({ page }) => {
   await entrar(page, CONTA)
-  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Conta', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: ABA, exact: true }).click()
   await page.getByRole('button', { name: 'Guia do treino' }).click()
   await guia(page).getByRole('button', { name: 'Pular' }).click()
   await expect(guia(page)).toHaveCount(0)

@@ -506,7 +506,8 @@ export type SemanaRealizada = { reps: number; kg: number; estimado?: number; sem
 // Duas coberturas só são comparáveis com as mesmas lacunas.
 export type CoberturaSemana = { treinos: number; faltaTreino: boolean; lacunas: string[] }
 // `aparelho`: só chega quando há máquina por série (#533); o filtro decide cada parte do exercício.
-export type FiltroSemana = (slot: Slot, meso: Meso, semana: number, treino: number, id: string, aparelho?: string) => boolean
+// `exercicio`: o mesmo filtro sem olhar o aparelho, para a ocorrência toda não confirmada também virar lacuna.
+export type FiltroSemana = ((slot: Slot, meso: Meso, semana: number, treino: number, id: string, aparelho?: string) => boolean) & { exercicio?: (slot: Slot) => boolean }
 export function realizadoPorSemana(mesos: MesoEvolucao[], registros: RegistroEvolucao[], incluir?: FiltroSemana) {
   return prepararRealizadoPorSemana(mesos, registros)(incluir)
 }
@@ -600,12 +601,12 @@ export function prepararRealizadoPorSemana(mesos: MesoEvolucao[], registros: Reg
       for (const linha of series) {
         const todas: { ref?: string; reps: number; v: VolumeExecucao }[] = linha.partes ?? [linha]
         const dentro = todas.filter(p => !incluir || incluir(linha.slot, meso, semana, treino, mesoId, p.ref))
+        // Série de máquina não confirmada pode ser da escolhida: a semana fica parcial, sem comparação.
+        const semMaquina = todas.some(p => p.ref === APARELHO_NAO_CONFIRMADO && !dentro.includes(p)) && (dentro.length > 0 || !!incluir?.exercicio?.(linha.slot))
+        for (const lacuna of [dentro.length > 0 && linha.lacuna, semMaquina && `${nomeAtualizado(linha.slot.nome)} máquina não confirmada`])
+          if (lacuna) lacunas.set(chave, [...(lacunas.get(chave) ?? []), lacuna])
         if (!dentro.length) continue
         temSerie = true
-        // Série de máquina não confirmada pode ser da escolhida: a semana fica parcial, sem comparação.
-        const semMaquina = todas.some(p => p.ref === APARELHO_NAO_CONFIRMADO && !dentro.includes(p))
-        for (const lacuna of [linha.lacuna, semMaquina && `${nomeAtualizado(linha.slot.nome)} máquina não confirmada`])
-          if (lacuna) lacunas.set(chave, [...(lacunas.get(chave) ?? []), lacuna])
         if (conta) concluidos.set(chave, (concluidos.get(chave) ?? new Set()).add(treino))
         for (const { v, reps: feitas } of dentro) {
           reps += feitas

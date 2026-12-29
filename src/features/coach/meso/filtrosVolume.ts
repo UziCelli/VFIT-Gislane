@@ -47,8 +47,10 @@ export function filtroDaSemana(f: FiltroVolume, gravados: Set<string>): FiltroSe
   // As séries de Volume já excluem isometria. Só um exercício selecionado precisa resolver aparelho.
   if (!f.exercicio) return slot => grupoMuscular(slot.nome) === f.grupo
   // `daSerie` (#533): aparelho já resolvido série a série; ausente = o da sessão, como antes.
-  return (slot, m, w, t, id, daSerie) => nomeAtualizado(slot.nome) === f.exercicio &&
+  const exercicio = (slot: Slot) => nomeAtualizado(slot.nome) === f.exercicio
+  const filtro: FiltroSemana = (slot, m, w, t, id, daSerie) => exercicio(slot) &&
     (daSerie ?? aparelho(slot, m, w, t, gravados.has(`${id}-${w}-${t}`))) === f.aparelho
+  return Object.assign(filtro, { exercicio })
 }
 
 export function alvosVolume(m: Meso, f: FiltroVolume) {

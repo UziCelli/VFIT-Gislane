@@ -22,6 +22,7 @@ import { metodoFisio, metodoLiberavel, orientacoesDoExercicio, type OrientacaoFi
 import IconeMetodo from '../metodos/IconeMetodo'
 import MecanicaMetodos from '../metodos/MecanicaMetodos'
 import AvisoNotificacoes from './AvisoNotificacoes'
+import GuiaTreino from '../onboarding/GuiaTreino'
 import FimTreino from './FimTreino'
 import { cancelarTreino, confirmarSerie, marcarInicio, marcarRealizado, reabrirTreino, registrarCarga, registrarCargaLados, registrarPc, registrarReps, registrarSerieIsometrica, registrarUnidade, salvarNota, salvarPeso } from '../../lib/acoes'
 import { alternarSerie, cartaoRecolhido, confirmarAoRegistrar, progressoExercicio } from '../../lib/seriesConfirmadas'
@@ -1463,6 +1464,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
       </div>
 
       {!verResumo && <RelogioTreino inicio={inicioMs} fim={fimMs} realizado={realizado} quieto={quieto} previsto={fmtMin(sessao.tempoMin)} coach={coach} onIniciar={iniciou} onCancelar={() => setConfirmarCancelar(true)} anamnese={pedirAnamnese} abreEm={!comecou && !realizado ? abreEm : null} />}
+      <GuiaTreino uid={uid} coach={coach} pode={!realizado && !pedirAnamnese && !an.pausado} comecou={comecou} anotou={seriesAnotadas(docAtual) > 0 || Object.keys(docAtual?.ok ?? {}).length > 0} />
       {!verResumo && comecou && !realizado && !quaseFim && <div className="mb-4"><CheckinFim momento="inicio" {...dadosCheckin} /></div>}
       <AnimatePresence>{confirmarCancelar && <ConfirmarCancelar series={seriesAnotadas(docAtual)} cancelar={cancelar} fechar={() => setConfirmarCancelar(false)} />}</AnimatePresence>
       {!comecou && !realizado && (coach

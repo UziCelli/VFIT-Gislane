@@ -18,6 +18,17 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: 'guia-do-treino', // parte de #171: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['aluno'],
+        titulo: 'Guia do treino',
+        texto: 'Depois de iniciar o treino, antes da 1ª série, veja em 1 minuto como usar a tela. É opcional. Reveja em Conta → Guia do treino.',
+      },
+    ],
+  },
+  {
     id: 'uso-pelo-navegador', // #565: VFIT e Gislane.
     data: '2027-01-04',
     notas: [

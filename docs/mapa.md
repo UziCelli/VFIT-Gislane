@@ -211,6 +211,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 
 ### `src/features/onboarding/` — Onboarding (aluno e coach, as duas marcas)
 - `Onboarding.tsx` — tela cheia: barra de progresso estilo story, arrastar para os lados, setas/Esc, Pular, último passo "Tudo pronto" com atalhos (cada atalho fecha e leva à tela). `naoVisto(chave)`, `useTique(ms)` (desenhos animados, parados com "reduzir movimento"), `Palco` (cartão do desenho)
+- `GuiaTreino.tsx` + `percursoTreino.ts` — guia do treino do aluno: faixa opcional só com o treino iniciado (vale offline) e antes da 1ª série, nunca no presencial; 1x por aparelho (`forca-guia-treino-v1`), reabre em Conta → "Guia do treino"; nada no Firestore; aviso só por toque (e2e `guia-treino.spec.ts`)
 - `src/features/coach/TutorialCoach.tsx` — onboarding do coach (7 passos: alunos, acesso/Pix, mesociclo, avisar aluno, acompanhar, presencial, relatório); abre 1x (`forca-tutorial-coach-visto`), montado no `Coach` de `PainelCoach.tsx`
 
 ### `src/features/privacidade/` — Política e Aceite

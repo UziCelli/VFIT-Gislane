@@ -272,6 +272,66 @@ describe('adaptador + referencias + progressaoHipertrofia (política fictícia)'
   })
 })
 
+describe('RIR, esforço, ordem, abstenção e o motor (limites de hoje)', () => {
+  const corte = instanteDe(diaDe(M, 6))
+  const entrada = (series: SerieAdaptada[], extra: Partial<EntradaHipertrofia> = {}): EntradaHipertrofia => ({
+    series, corte, chaveAparelho: chaveMaquina(A), modalidade: 'total|bilateral', esforco: 'tradicional', politica: FICTICIA,
+    dor: false, restricao: false, recuperacao: 'ok', fase: 'progressao', objetivo: 'hipertrofia', estrategia: 'intensificacao',
+    base: { series: 3, reps: 10, kg: 50 }, faixa: { min: 8, max: 12 }, repsMaxNoTempo: 12, repsReservaMin: 2,
+    aparelho: { id: 'a', nome: 'A', local: 'x', tipo: 'maquina', unidade: 'kg', incremento: 2.5, maximo: 100 }, ...extra,
+  })
+  const tres = (rirs: unknown[], kg = 60, reps = 10) =>
+    rirs.map((v, i) => reg(M, i + 1, { kg: [kg, kg, kg], reps: [reps, reps, reps], ...(v !== undefined && { rir: { ex: { s1: v, s2: v, s3: v } } }) } as never))
+
+  it('RIR vazio ou inválido é desconhecido, nunca 0', () => {
+    for (const v of [null, '', '0', -1, 1.5, 4, NaN])
+      expect(unica(M, { rir: { ex: { s1: v as never } } })[0].lacunas).toEqual(['RIR_AUSENTE'])
+    expect(unica(M, { rir: { ex: { s1: 0 } } })[0].lacunas).toEqual([])
+  })
+  it('RIR ausente não entra em conta nenhuma: o motor recebe e decide igual com 0, 3 ou nada', () => {
+    const de = (v: unknown) => rodar(M, tres([v, v])).series
+    const semLacuna = (s: SerieAdaptada[]) => s.map(({ lacunas: _, ...x }) => x)
+    for (const v of [0, 3]) {
+      expect(semLacuna(de(v))).toEqual(semLacuna(de(undefined)))
+      expect(proporHipertrofia(entrada(de(v)))).toEqual(proporHipertrofia(entrada(de(undefined))))
+    }
+    expect(de(undefined).some((x) => 'rir' in x)).toBe(false)
+  })
+  // LIMITE CONHECIDO (política de RIR pendente, motor.md): o esforço comparado é só o método. Se a política mudar, este
+  // teste muda junto.
+  it('limite: menos reps com MAIS reserva ainda conta como queda; a saída é manter, nunca reduzir', () => {
+    const series = rodar(M, [...tres([0, 0]), reg(M, 3, { kg: [60, 60, 60], reps: [8, 8, 8], rir: { ex: { s1: 3, s2: 3, s3: 3 } } })]).series
+    expect(referencias(entrada(series)).queda).toBe(true)
+    expect(proporHipertrofia(entrada(series))).toMatchObject({ tipo: 'manter', motivo: 'QUEDA_NA_ULTIMA_SESSAO' })
+  })
+  it('ordem da sessão = o maior entre o planejado e o feito: feito antes do planejado vale o planejado', () => {
+    const cedo = unica(M, { realizadoEm: emMs(diaDe(M, 1, -3)) })
+    expect(cedo[0].ordem).toBe(instanteDe(Date.parse('2027-01-04T00:00-03:00')))
+  })
+  it('sem carga, sem máquina, nível, máquina ou unidade desconhecida: o motor diz o motivo e abstém', () => {
+    const semMaquina = mesoDe({}, [slot({ maquina: undefined })])
+    const nivel = mesoDe({}, [slot({ maquina: { ref: A.ref, nome: 'Pilha', tipo: 'maquina', unidade: 'nivel', niveis: 20 } as MaquinaTreino })])
+    const lb = JSON.stringify({ carga: 50, maquina: { ...A, unidade: 'lb' } })
+    const casos: [SerieAdaptada[], string][] = [
+      [rodar(semMaquina, [reg(semMaquina, 1)]).series, 'MAQUINA_DESCONHECIDA'], // peso livre: pendente (dono)
+      [rodar(nivel, [reg(nivel, 1)]).series, 'ESCALA_EM_NIVEL'],
+      [unica(M, { maquinas: { ex: { s1: lb, s2: lb, s3: lb } } }), 'MAQUINA_DESCONHECIDA'],
+    ]
+    for (const [series, motivo] of casos) {
+      expect(referencias(entrada(series)).excluidas.map((x) => x.motivo)).toEqual(Array(3).fill(motivo))
+      expect(proporHipertrofia(entrada(series))).toEqual({ tipo: 'abstencao', faltas: ['SEM_EVIDENCIA'] })
+    }
+    expect(rodar(M, [reg(M, 1, { kg: [] })]).fora.map((f) => f.motivo)).toEqual(Array(3).fill('SEM_CARGA'))
+  })
+  it('nunca reduz sozinho: proposta só com volume igual ou maior; senão, manter ou abstenção', () => {
+    for (const [kg, reps] of [[30, 10], [50, 6], [50, 10], [60, 10], [80, 12]]) {
+      const p = proporHipertrofia(entrada(rodar(M, tres([undefined, undefined], kg, reps)).series))
+      if (p.tipo === 'proposta') expect(p.alternativa.volume).toBeGreaterThanOrEqual(1500)
+      else expect(['manter', 'abstencao']).toContain(p.tipo)
+    }
+  })
+})
+
 describe('guarda: o adaptador está desligado', () => {
   it('nada em src/ (fora de testes), conector/ ou push/ importa', () => {
     const arquivos = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) =>

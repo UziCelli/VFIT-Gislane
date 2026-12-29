@@ -91,6 +91,16 @@ Quantas sessões, em que janela e quanto reduzir: **Pendente**. Sem isso, o moto
 
 Códigos ilustrativos, não schema aprovado: `SEM_IDENTIDADE`, `SEM_DEGRAU`, `RM_NAO_CONFIAVEL`, `PARAMETRO_INDEFINIDO:nome`, `PENDENTE_SYNC`, `VERSAO_VENCIDA`. "Manter" com contexto válido não é o mesmo que "não sei". RIR ausente não libera aumento que dependa dele.
 
+## Esforço e RIR — Provisório (29/12)
+
+Sem indicador de esforço comparável (hoje o RIR) não há **sugestão nova** de progressão. A prescrição atual continua e a saída diz o motivo. O treino não é bloqueado e anotar RIR segue opcional.
+
+- **Séries que contam:** as de evidência da referência usada (provisória ou consolidada), as da consolidada e as da sessão mais recente da janela. Série excluída (drop, outro aparelho, digitação…) não conta.
+- Falta RIR em **qualquer** uma, ou o valor é inválido: `FALTA:rir`. Nunca vale 0.
+- Cada sessão tem um conjunto de valores de RIR (ex.: {0, 1, 2}; repetição e ordem não contam). Conjuntos diferentes entre as sessões: `ESFORCO_NAO_COMPARAVEL`. Menos reps com mais reserva **não** é chamado de queda.
+- Nada converte RIR em reps: o 1RM estimado continua o mesmo. Recorde e referências para exibição não mudam (inclusive o campo `queda` de `referencias`, que não olha RIR).
+- Dor, restrição e recuperação ruim vencem antes.
+
 ## Confirmação humana
 
 A proposta leva entradas, evidências e versão. Ao confirmar, tudo é revalidado.
@@ -125,17 +135,25 @@ Repetir o mesmo pedido não duplica. Conflito preserva a evidência e abstém.
 - **Salto** acima de `saltoMaximo` sobre o já visto: não vira recorde nem referência até outra sessão da janela repetir (`SALTO_A_CONFIRMAR`). Limite: o primeiro registro do histórico não tem com o que comparar.
 - **Processamento** (não é critério de treino): reps param na tabela de RM; no máximo 10.000 degraus (`ESCALA_FINA_DEMAIS`); incremento mínimo de 0,001 kg.
 - **Resultado calculado** precisa ser finito e maior que zero; senão a série ou sessão fica de fora com o motivo e, sem outra evidência, o motor abstém. Acima de 2^53 gramas a conta perde precisão: carga (`SEM_CARGA`), base e escala são recusadas.
-- **Sessão é um instante só:** séries da mesma sessão com `ordem` diferente são registro inconsistente (`TEMPO_DIVERGENTE`). O adaptador A3 deve mandar a mesma `ordem` em todas.
+- **Sessão é um instante só:** séries da mesma sessão com `ordem` diferente são registro inconsistente (`TEMPO_DIVERGENTE`). O adaptador A3 manda a mesma `ordem` em todas.
 
-### Adaptador esperado (recorte A3, ainda não escrito)
+### Adaptador (recorte A3, escrito e desligado)
 
-Cada série entra como `SerieInterpretada`, de um aluno e um exercício:
+[`seriesInterpretadas.ts`](../../src/lib/seriesInterpretadas.ts): meso + **todos** os registros do meso, de um aluno e um exercício → `{ series, fora }`. Nada no app, conector ou push importa (há teste de guarda).
 
-| Leitura da máquina por série | `maquina` |
+| Campo | Regra |
 | --- | --- |
-| `{maquina}` com máquina registrada | `{ chave, unidade }`: `chave` = `ref` + escala (unidade, polia, por lado) |
-| `'legado'` | `'legado'` |
-| `'desconhecida'` | `'desconhecida'` |
-| `{maquina: null}` (sem máquina, sabido) | `'desconhecida'` até o dono decidir se peso livre compara |
+| `maquina` | por série (`aparelhoDaSerie`). `chave` = `chaveMaquina`: ref, unidade, polia, por lado, degraus, limites, plaquinhas, níveis e kg por nível (o rótulo não). `{maquina: null}` e valor que não confere = `'desconhecida'`; sem cópia = `'legado'` |
+| `sessao` / `ordem` | `meso|semana-treino`; semanas de calendário de São Paulo ÷ 7, únicas entre mesos (`instanteDe` para o `corte`). Vale o **maior** entre o planejado (início da semana na cópia + (treino − 1) / frequência) e o dia do `realizadoEm` |
+| `modalidade` | `total` ou `por_lado` + `\|bilateral`, `unilateral` ou `alternado`. Em 2 lados, `kg` é o de **cada lado**, só quando iguais |
+| `esforco` | métodos ativos que cobrem a série (unidos por `+`) ou `tradicional` |
+| `rir` | o informado (0 a 3; 3 = 3 ou mais). Sem valor válido o campo não existe e sai `lacunas: ['RIR_AUSENTE']` |
+| `comprovada` | carga anotada maior que zero e reps feitas anotadas na própria série |
+| `motivoExclusao` | `TREINO_NAO_CONCLUIDO`, `CONTEXTO_DEDUZIDO`, `HISTORICO_INCERTO`, `SEM_COPIA_DA_PRESCRICAO`, `DROP`, `SERIE_FORA_DA_PRESCRICAO`, `POLIMENTO`, `REDUCAO_PLANEJADA` (semanas da redução e da volta gradual, em qualquer exercício do meso), `SEMANA_DE_VOLTA`, `ISOMETRIA`, `PESO_DO_CORPO`, `MINI_SERIES` (Rest-pause, Clusterset), `CARGA_INVALIDA`, `LADO_NAO_INFORMADO`, `LADOS_DIFERENTES`, `FORMA_DESCONHECIDA`, `SEM_REPS_FEITAS` |
+| `fora` (sem número ou sem posição) | `SEM_CARGA`, `CARGA_INVALIDA`, `PESO_DO_CORPO`, `SEM_DATA_DE_EXECUCAO`, `POSICAO_INVALIDA`, `DATA_INVALIDA`, `SLOT_FORA_DA_PRESCRICAO`, `REGISTRO_DUPLICADO`, `MESO_DUPLICADO`, `ENTRADA_MALFORMADA` |
 
-Só `unidade: 'kg'` entra na conta; legado, desconhecida, nível ou unidade não reconhecida nunca viram kg, recorde ou referência. `modalidade` (lado e forma) e `esforco` (método, até a falha) vêm preenchidos: vazio não compara. Aquecimento, drop, polimento e isometria vêm em `motivoExclusao`. `chaveAparelho` e `aparelho` da proposta são da mesma máquina.
+Mesmo exercício em dois slots do treino: **uma** sessão; cada série uma vez, com a máquina e o método do slot dela.
+
+**Limites:** exercício fora do catálogo e sem resumo não compara (forma desconhecida); 2 lados, forma e peso do corpo usam o catálogo atual quando a cópia não diz; anotação num slot que não aparece em lugar nenhum do meso não é ligada ao exercício; volta de interrupção **entre** mesos (semana 1) não é detectada; `frequencia` mudada depois desloca a posição dentro da semana; redução feita à mão (sem receita, ou com a receita apagada por edição) não é reconhecida.
+
+**Pendente (dono):** política definitiva de RIR (a de cima é provisória); se `{maquina: null}` (peso livre) compara; exercício de texto livre.

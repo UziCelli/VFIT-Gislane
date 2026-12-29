@@ -234,7 +234,7 @@ export function pontosDaOcorrencia<T extends { cargaMax: number | null; cargaMed
 }
 
 // Uma entrada por aparelho de cada ocorrência (#533), só para COMPARAR cargas. O volume fica só na principal.
-const partes = (os: Ocorrencia[]): Ocorrencia[] =>
+export const partes = (os: Ocorrencia[]): Ocorrencia[] =>
   os.flatMap((o) => {
     if (!o.outros) return [o]
     const { outros, ...principal } = o
@@ -594,6 +594,9 @@ export function prepararRealizadoPorSemana(mesos: MesoEvolucao[], registros: Reg
   return (incluir?: FiltroSemana, cobrir?: Map<string, CoberturaSemana>) => {
     const out = new Map<string, SemanaRealizada>()
     const concluidos = new Map<string, Set<number>>()
+    // #533: treino concluído cujas séries do exercício ficaram todas em outra máquina conhecida. Não conta nos
+    // treinos da escolhida, mas também não está faltando.
+    const emOutra = new Map<string, Set<number>>()
     const lacunas = new Map<string, string[]>()
     for (const { mesoId, meso, semana, treino, conta, series, chave } of linhas) {
       let reps = 0, kg = 0, estimado = 0, sem = 0, temSerie = false
@@ -605,7 +608,11 @@ export function prepararRealizadoPorSemana(mesos: MesoEvolucao[], registros: Reg
         const semMaquina = todas.some(p => p.ref === APARELHO_NAO_CONFIRMADO && !dentro.includes(p)) && (dentro.length > 0 || !!incluir?.exercicio?.(linha.slot))
         for (const lacuna of [dentro.length > 0 && linha.lacuna, semMaquina && `${nomeAtualizado(linha.slot.nome)} máquina não confirmada`])
           if (lacuna) lacunas.set(chave, [...(lacunas.get(chave) ?? []), lacuna])
-        if (!dentro.length) continue
+        if (!dentro.length) {
+          if (conta && linha.partes && incluir?.exercicio?.(linha.slot) && todas.every(p => p.ref !== APARELHO_NAO_CONFIRMADO))
+            emOutra.set(chave, (emOutra.get(chave) ?? new Set()).add(treino))
+          continue
+        }
         temSerie = true
         if (conta) concluidos.set(chave, (concluidos.get(chave) ?? new Set()).add(treino))
         for (const { v, reps: feitas } of dentro) {
@@ -624,10 +631,11 @@ export function prepararRealizadoPorSemana(mesos: MesoEvolucao[], registros: Reg
       escalas.push(...(v?.escalas ?? []))
       out.set(chave, { reps: (v?.reps ?? 0) + reps, kg: (v?.kg ?? 0) + kg, ...(estimado > 0 && { estimado, escalas: [...new Set(escalas)] }), ...(sem > 0 && { semEquivalencia: sem }) })
     }
-    for (const chave of cobrir ? out.keys() : []) {
+    // Semana sem nenhuma série da máquina escolhida também precisa dizer o que (não) falta.
+    for (const chave of cobrir ? new Set([...out.keys(), ...emOutra.keys()]) : []) {
       const { mesoId, meso, semana, treinos } = previstos.get(chave)!
       const feitosNaSemana = concluidos.get(chave)
-      const faltaTreino = treinos.some(({ treino, slots }) => slots.some((s) => !incluir || incluir(s, meso, semana, treino, mesoId)) && !feitosNaSemana?.has(treino))
+      const faltaTreino = treinos.some(({ treino, slots }) => slots.some((s) => !incluir || incluir(s, meso, semana, treino, mesoId)) && !feitosNaSemana?.has(treino) && !emOutra.get(chave)?.has(treino))
       cobrir!.set(chave, { treinos: feitosNaSemana?.size ?? 0, faltaTreino, lacunas: lacunas.get(chave) ?? [] })
     }
     return out

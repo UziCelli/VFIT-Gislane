@@ -24,7 +24,7 @@ export type MetricasXp = ExtrasXp & {
   treinos: number
   volumeKg: number
   volumeDesconhecido?: true // nenhum kg medido e há série de nível: não mostrar como 0 (#528)
-  volumeParcial?: true // há kg somado, mas uma máquina por série deixou séries de fora (#533); não muda a pontuação
+  volumeParcial?: true // há kg somado, mas uma máquina por série deixou séries de fora (#533): o quadro de volume não mostra o número
   recordes: number
   semanasSeguidas: number
 }
@@ -32,6 +32,12 @@ export type LinhaXp = MetricasXp & { id: string; nome: string; xp: number; nivel
 export type Nivel = { nivel: number; xpNoNivel: number; xpParaProximo: number; progresso: number }
 
 // Semana de calendário começa na segunda (Brasília). `semanas` = 1 para a atual, 4 para as 4 últimas (atual incluída).
+// Quadro de volume do coach: kg incompleto não aparece nem ordena como completo; vai para o fim, sem posição (#533).
+export const semPosicaoVolume = (l: MetricasXp) => !!l.volumeParcial
+export const valorVolume = (l: MetricasXp) => (semPosicaoVolume(l) ? -1 : l.volumeKg)
+export const textoVolumeRanking = (l: MetricasXp, kg: (v: number) => string) =>
+  semPosicaoVolume(l) ? 'Volume indisponível' : l.volumeDesconhecido ? '— sem kg medido' : kg(l.volumeKg)
+
 export function janelaSemanas(agora: Date, semanas: number): Janela {
   const atual = segunda(diaSP(agora.getTime()))
   return { inicio: atual - 7 * (semanas - 1), fim: atual + 7 }

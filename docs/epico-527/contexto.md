@@ -63,11 +63,10 @@ Na troca pontual, preservar as séries feitas e resolver novamente [escala](carg
 - Leitura: `maquinaDaSerie` (`src/lib/maquinas.ts`) recebe o registro do treino. Exercício sem nenhum valor (ou série sem carga): como hoje (`maquinaUsada`: máquina ou `'legado'`). Valor válido com carga igual vale. Valor ilegível, carga diferente ou série com carga sem valor num exercício que tem valor em outra: `'desconhecida'`.
 - `'desconhecida'` nunca vira kg, volume, 1RM, recorde, referência, sugestão, dica ou máquina atual; a série segue feita e o número anotado segue visível.
 - Leitores (`src/lib/maquinaSerie.ts`): cada série tem `unidade` `'kg' | 'nivel' | 'desconhecida'`; só `'kg'` entra em conta de kg. Volume (desconhecida = série sem equivalência, total "parcial"), carga máxima, recorde, 1RM, carga anterior, sugestão, fatores, Evolução, semana do coach, base de drop/calculadora, progressão com polimento e Físio separam por série. Quem só recebe `Cargas` usa `soKg`/`docsParaRegistrosKg`.
+- Também por série: filtro de volume por aparelho (série não confirmada deixa a semana parcial), ranking do coach (volume incompleto vira "Volume indisponível", sem posição e no fim; XP soma só o kg conhecido), texto do conector (unidade e máquina por série), quadro Por exercício (um ponto por aparelho), segmentos do corpo, sinais do coach e relatório (nível por série não é kg).
 - Pendente antes de ligar a escrita:
-  - `features/coach/meso/filtrosVolume.ts` (`aparelho`, `opcoesVolume`): o filtro por aparelho usa a máquina da sessão, não a da série.
-  - `lib/xp.ts` (`metricasJanela`): o volume parcial entra no ranking sem a marca "parcial" (como já ocorre com nível).
-  - `conector/src/ferramentas.ts` (`resumirCargas`): mostra o número anotado sem dizer a máquina.
-  - `features/evolucao/PainelEvolucao.tsx`: o gráfico mostra só o aparelho da última série conhecida de cada treino.
+  - Ranking dos alunos (`lib/rankingPublico.ts`): publica e ordena só o kg conhecido, sem marca. Decisão do dono: kg incompleto nunca aparece como completo; falta campo novo (mexe nas regras do Firestore).
+  - Quadro Por exercício: com duas máquinas no mesmo treino, o volume do exercício inteiro aparece no ponto da última.
 - Em 2 lados a carga amarrada é o total de `cargas` (o lado em `lados` não entra).
 - Risco que sobra: app antigo refazer a série com a **mesma** carga em outra máquina.
 - Ao ligar a escrita (outra entrega): gravar o valor junto de **toda** carga, liberar o campo nas regras (criação, atualização e cancelamento) e publicar as regras nas duas marcas antes do app.

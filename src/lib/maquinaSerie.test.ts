@@ -229,4 +229,16 @@ describe('desconhecida nunca vira kg (adversarial)', () => {
     expect(sinais(r(4, 1, 80)).length).toBeGreaterThan(0) // sem o campo, como hoje
     expect(sinais(r(4, 1, 80, ['{x', ...kgs(80).slice(1).map(() => A)]))).toEqual([])
   })
+
+  it('Físio: treino todo desconhecido (ou em nível) e sem reps anotadas também impede a comparação', () => {
+    const dia = 86_400_000
+    const agora = new Date('2026-12-29T12:00:00-03:00')
+    const r = (semana: number, atras: number, kg: number, extra?: (MaquinaTreino | string)[]) =>
+      ({ ...reg(semana, A, kgs(kg), extra), reps: {}, alunoId: 'a', realizadoEm: { toMillis: () => agora.getTime() - atras * dia } as never })
+    const sinais = (meio: ReturnType<typeof r>) =>
+      sinaisProgressao('a', new Map([['m', m]]), [r(1, 22, 40), meio, r(3, 8, 40), r(4, 1, 40)], agora).filter((s) => s.tipo === 'salto')
+    expect(sinais(r(2, 15, 40))).toEqual([]) // carga igual toda semana: não há salto
+    expect(sinais(r(2, 15, 40, kgs(40).map(() => '{x')))).toEqual([])
+    expect(sinais(r(2, 15, 8, kgs(8).map(() => NIVEL)))).toEqual([])
+  })
 })

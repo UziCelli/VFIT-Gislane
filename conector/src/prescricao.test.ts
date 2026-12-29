@@ -425,9 +425,9 @@ describe('A1: a data do que já passou não muda', () => {
 
   it.each([['alteração', dias([2])], ['meso inteiro', { meso: { ...base, dias: [2] } }], ['com mudança futura junto', dias([2], { pausaS: 45 })]])('mudar os dias com semana encerrada vazia (%s) é recusado sem gravar nada', async (_, entrada) => {
     const fs = montar(base)
-    await expect(editar(fs, entrada)).rejects.toMatchObject(recusa)
-    await expect(editar(fs, entrada)).rejects.toMatchObject(recusa)
-    await expect(editar(fs, entrada)).rejects.toThrow('Use o próximo ciclo. Nada foi preparado') // o bloqueio de datas vem de protegerPassado
+    // O bloqueio de datas vem de protegerPassado.
+    await expect(editar(fs, entrada)).rejects.toMatchObject({ codigo: 'HISTORICO', message: expect.stringContaining('Use o próximo ciclo. Nada foi preparado') })
+    expect(fs.gravarMeso).not.toHaveBeenCalled()
   })
 
   it('semana encerrada com registro também é recusada', async () => {

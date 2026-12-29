@@ -8,7 +8,7 @@ import { lerDesmarcacao, lerReposicao } from './reposicoes'
 
 const sp = (s: string) => Date.parse(`${s}:00-03:00`)
 const ts = (s: string) => ({ toMillis: () => sp(s) })
-const ok = { carregando: false, erro: null, pendente: false, cache: false }
+const ok: { carregando: boolean; erro: unknown; pendente: boolean; cache: boolean } = { carregando: false, erro: null, pendente: false, cache: false }
 type Docs = Record<string, Record<string, unknown>>
 const ler = <T,>(docs: Docs, f: (id: string, d: unknown) => T | null) => Object.entries(docs).map(([id, d]) => f(id, d)).filter((x): x is T => !!x)
 
@@ -23,7 +23,11 @@ const banco = (x: Partial<Banco> = {}): Banco => ({
   horarios: { livres: [], duracaoMin: 60 },
   ...x,
 })
-const tela = (b: Banco, alunoId = 'ana') => ({
+type Tela = Parameters<typeof entradaDoVinculo>[0]
+const CONSULTAS = ['alunos', 'planos', 'fixos', 'remarcacoes', 'desmarcacoes', 'reposicoes', 'avaliacoes', 'configHorarios'] as const
+const chaves = Object.fromEntries(CONSULTAS.map((n) => [n, `${n}:atual`])) as Tela['chaves']
+const comChaves = (t: Omit<Tela, 'chaves'>): Tela => ({ ...t, ...Object.fromEntries(CONSULTAS.map((n) => [n, t[n] && { ...t[n], chave: chaves[n] }])), chaves })
+const tela = (b: Banco, alunoId = 'ana'): Tela => comChaves({
   alunos: { ...ok, dados: [{ id: 'ana', planoId: 'm' }, { id: 'bia', planoId: 'm' }] },
   planos: { ...ok, dados: ler({ m: { nome: 'Mensal', aulasSemana: 2, remarcacoesSemana: 1 } }, lerPlano) },
   fixos: {
@@ -39,7 +43,7 @@ const tela = (b: Banco, alunoId = 'ana') => ({
   configHorarios: { ...ok, dados: b.horarios },
   alunoId, agora: AGORA, encerrado: false,
 })
-const ver = (x: Partial<ReturnType<typeof tela>> = {}, b = banco()) => vinculoDaAula(entradaDoVinculo({ ...tela(b), ...x }))
+const ver = (x: Partial<Tela> = {}, b = banco()) => vinculoDaAula(entradaDoVinculo({ ...tela(b), ...x }))
 
 const desmarcada = (tipo: string) => ({ ana_2026_12_1: { alunoId: 'ana', em: ts('2026-12-28T18:00'), tipo } })
 
@@ -92,12 +96,21 @@ describe('dos documentos ao vínculo', () => {
   })
   it.each(['cache', 'pendente'] as const)('%s em qualquer consulta: nunca elege', (campo) => {
     const t = tela(banco())
-    for (const nome of ['alunos', 'planos', 'fixos', 'remarcacoes', 'desmarcacoes', 'reposicoes', 'avaliacoes', 'configHorarios'] as const)
-      expect(ver({ [nome]: { ...t[nome], [campo]: true } }), nome).toMatchObject({ tipo: 'escolher', motivo: 'nao-confirmada' })
+    for (const nome of CONSULTAS)
+      expect(ver({ [nome]: { ...t[nome]!, [campo]: true } }), nome).toMatchObject({ tipo: 'escolher', motivo: 'nao-confirmada' })
   })
   it('erro em qualquer consulta, ou consulta que não chegou: abstém', () => {
-    expect(ver({ alunos: { ...tela(banco()).alunos, erro: new Error('x') as never } })).toEqual({ tipo: 'abster', motivo: 'erro' })
-    expect(ver({ planos: undefined as never })).toEqual({ tipo: 'abster', motivo: 'carregando' })
+    expect(ver({ alunos: { ...tela(banco()).alunos!, erro: new Error('x') } })).toEqual({ tipo: 'abster', motivo: 'erro' })
+    for (const nome of CONSULTAS) expect(ver({ [nome]: undefined }), nome).toEqual({ tipo: 'abster', motivo: 'carregando' })
+  })
+  it('estado de outra consulta, sem chave, ou sem chave esperada: carregando, nunca confirmada', () => {
+    const t = tela(banco())
+    for (const nome of CONSULTAS) {
+      for (const chave of [`${nome}:anterior`, undefined])
+        expect(ver({ [nome]: { ...t[nome]!, chave } }), nome).toEqual({ tipo: 'abster', motivo: 'carregando' })
+      expect(ver({ chaves: { ...chaves, [nome]: '' } }), nome).toEqual({ tipo: 'abster', motivo: 'carregando' })
+    }
+    expect(entradaDoVinculo({ ...t, alunos: { ...t.alunos!, chave: 'alunos:anterior' } }).agenda!.alunos).toEqual([])
   })
   it('config/horarios ausente ou com duração inválida: abstém, sem o padrão de 60', () => {
     for (const horarios of [null, {}, { livres: [] }, { livres: [], duracaoMin: '60' }, { livres: [], duracaoMin: 999 }, { livres: [], duracaoMin: 45.5 }])

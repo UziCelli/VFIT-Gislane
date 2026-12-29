@@ -105,7 +105,7 @@ Duração que não seja número inteiro de 30 a 180 (o limite de `config/horario
 `src/lib/ocorrenciaDaTela.ts`, puro; nenhuma tela chama.
 
 - `estadoDaLeitura`: junta todas as consultas. Erro > carregando > pendente > cache > confirmada. Consulta ausente ou lista vazia nunca é confirmada.
-- `entradaDoVinculo`: alunos, planos, fixos, remarcações, desmarcações, reposições, avaliações e `config/horarios`, cada um com dados e estado. A duração é a do documento; ausente ou inválida, o vínculo abstém (sem o padrão de 60).
+- `entradaDoVinculo`: alunos, planos, fixos, remarcações, desmarcações, reposições, avaliações e `config/horarios`, cada um com dados e estado, ou `undefined` (consulta não iniciada). A duração é a do documento; ausente ou inválida, o vínculo abstém (sem o padrão de 60).
 - Prova sintética dos documentos ao vínculo em `ocorrenciaDaTela.test.ts`.
 
 O que a tela ainda **não** passa:
@@ -114,7 +114,7 @@ O que a tela ainda **não** passa:
 - Estado de planos: `Agenda.tsx:50` usa só `usePlanos().dados` (`AgendaHoje.tsx:25` tem o estado inteiro).
 - Duração real: `useAgenda.ts:22` e `aulas.ts:72` trocam duração inválida por 60, e `AgendaHoje.tsx:30` e `Agenda.tsx:75` fazem o mesmo com documento ausente. A tela precisa passar o documento cru de `config/horarios`.
 - Consulta não iniciada: `useLista(null)` e `useDoc(null)` saem sem carregando, cache nem erro (`hooks.ts:54` e `:36`), iguais a confirmada. Entra como `undefined`.
-- Consulta que mudou: nesse render `carregando` ainda não subiu (só no efeito, `hooks.ts:55` e `:37`). A tela precisa garantir que o estado é da consulta atual.
+- Consulta que mudou: nesse render `carregando` ainda não subiu (só no efeito, `hooks.ts:55` e `:37`). Cada leitura leva a `chave` que a produziu; diferente da esperada, ou ausente, é `carregando`. A tela precisa fornecer essas chaves.
 
 ### Antes de ligar
 

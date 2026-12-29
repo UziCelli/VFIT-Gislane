@@ -3,7 +3,7 @@
 // Nada aqui grava.
 import type { MaquinaTreino } from '../engine/aparelho'
 import type { Cargas, Meso, Registros } from '../engine/tipos'
-import { docParaCargas, docParaMaquinas, docsParaRegistros, type RegistroDoc } from './conversores'
+import { docParaCargas, docsParaRegistros, maquinasDoSlot, type RegistroDoc } from './conversores'
 import { APARELHO_NAO_CONFIRMADO, chaveMaquina, maquinaDaSerie, maquinaUsada } from './maquinas'
 
 // Registro BRUTO de um treino: o que `maquinaDaSerie` precisa.
@@ -15,7 +15,7 @@ export const seriesDe = (docs: readonly RegistroDoc[]): Record<string, RegistroS
 // Há valor por série em alguma série com carga deste exercício? (Sem carga é sobra de cancelamento: não conta.)
 export function temMaquinaPorSerie(registro: RegistroSerie | undefined, slotId: string): boolean {
   const cargas = docParaCargas(registro?.cargas)[slotId] ?? []
-  return !!docParaMaquinas(registro?.maquinas)[slotId]?.some((v, i) => v !== undefined && cargas[i] != null)
+  return maquinasDoSlot(registro?.maquinas, slotId).some((v, i) => v !== undefined && cargas[i] != null)
 }
 
 // Em que unidade está o número da série. Quem vai contar kg exige 'kg' (nada de booleano que falha aberto).

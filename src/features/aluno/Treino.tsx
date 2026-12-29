@@ -24,6 +24,8 @@ import MecanicaMetodos from '../metodos/MecanicaMetodos'
 import AvisoNotificacoes from './AvisoNotificacoes'
 import GuiaTreino from '../onboarding/GuiaTreino'
 import FimTreino from './FimTreino'
+import EtapasTreino from './EtapasTreino'
+import { TREINO_UM_POR_VEZ } from '../../lib/treinoUmPorVez'
 import { cancelarTreino, confirmarSerie, marcarInicio, marcarRealizado, reabrirTreino, registrarCarga, registrarCargaLados, registrarPc, registrarReps, registrarSerieIsometrica, registrarUnidade, salvarNota, salvarPeso } from '../../lib/acoes'
 import { alternarSerie, cartaoRecolhido, confirmarAoRegistrar, progressoExercicio } from '../../lib/seriesConfirmadas'
 import { duracaoTreino, fimDaSessao, TETO_TREINO_MS } from '../../lib/resumo'
@@ -50,7 +52,7 @@ import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../lib/notas'
 import { IcCadeado, IcCheck, IcInfo, IcLapis, IcLixeira, IcMais, IcPausa, IcPlay, IcReiniciar, IcRelogio, IcSino, IcSinoMudo, IcVoltar } from '../../icones'
 import { ir, trocarRota, useConsulta, voltar } from '../../rota'
 import { versaoAjustes } from '../../data/catalogo'
-import { Botao, classesBotao, cascata, Centro, item, Modal, Painel, PilulaSeletora, sobe, useDepoisDaEntrada, useMontou, mexe } from '../../ui'
+import { Botao, classesBotao, Centro, item, Modal, Painel, PilulaSeletora, sobe, useDepoisDaEntrada, useMontou, mexe } from '../../ui'
 import { BrilhoBorda } from '../../vidro'
 import { BotaoVoltar } from '../../voltar'
 import { lembrarSemana } from './semanaVista'
@@ -1435,6 +1437,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     },
     setReaberto: (slot, aberto) => setReabertos((p) => ({ ...p, [chaveReaberto(slot)]: aberto })),
   }
+  const umPorVez = TREINO_UM_POR_VEZ && !coach // redesenho 2027: só o layout do aluno; o presencial continua na lista
   // O resumo entra por cima e a tela do treino fica montada e escondida (`hidden`): trocar a árvore inteira
   // (return antecipado) desmontava todos os cartões ao concluir e os remontava em "Ver treino".
   return (
@@ -1453,7 +1456,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
         checkin={fimMs == null || Date.now() - fimMs > 12 * 3600_000 ? undefined : { ...dadosCheckin, forcar: forcarCheckin }}
       />}
     <div ref={paginaTreino} className="treino-pagina min-h-lvh" hidden={verResumo} inert={verResumo}>
-    <main className="mx-auto max-w-md px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-4">
+    <main className="mx-auto max-w-md px-4 pb-[calc(7rem+env(safe-area-inset-bottom)+var(--rodape-treino,0px))] pt-4">
       <AvisoNotificacoes />
       {meso.historicoIncerto?.includes(chave) && <p role="status" className="p-3 text-sm text-amber-200">Este registro antigo chegou sem versão da prescrição. A prescrição anterior é uma referência; confira as cargas e repetições registradas.</p>}
       <BotaoVoltar aoVoltar={sair} />
@@ -1493,8 +1496,15 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
       <AnimatePresence>{sugereRm && eu.user && <AvisoEstimativaRm uid={eu.user.uid} onde={coach ? 'Minha conta' : 'Conta'} />}</AnimatePresence>
       {coach && meso.sessoes?.[chave] && <FaixaAjustado mesoId={mesoId} semana={semana} treino={treino} />}
       {resumoPol && <FaixaPolimento semana={semanaDePolimento(meso, semana)} resumo={resumoPol} />}
-      <m.div className="space-y-4" variants={cascata} initial="hidden" animate="show">
-        {exibicao.map((e) => {
+      <EtapasTreino
+        chave={`${uid}|${mesoId}|${chave}`}
+        envolver={umPorVez}
+        ativo={umPorVez && comecou && !realizado && !travado}
+        quieto={quieto}
+        descansoVisivel={descanso.visivel}
+        confirmando={comecou && !realizado && confirmarFim}
+        pedirConclusao={() => setConfirmarFim(true)}
+        itens={exibicao.map((e) => {
           const gk = chaves[sessao.exercicios.indexOf(e)]
           const membros = gk ? exibicao.filter((x) => chaves[sessao.exercicios.indexOf(x)] === gk) : []
           const slot = e.slot.slotId
@@ -1504,8 +1514,12 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
           const automatica = manual || corpo > 0 ? null : dicaAutomatica(foco, treino, e)
           const isoAqui = lerChaveIsometria(descanso.slot, sessaoCrono)
           const isoCol = isoAqui?.slotId === slot ? isoAqui.coluna : null
-          return (
-            <CartaoExercicio
+          return {
+            slot,
+            nome,
+            grupo: gk,
+            feito: progressoExercicio(e.n, okDia[slot] ?? SEM_OK).concluido,
+            cartao: <CartaoExercicio
               key={slot}
               versaoAjustes={versaoAjustes()}
               e={e}
@@ -1558,14 +1572,15 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               demo={demos?.get(idDoVideo(nome))}
               videos={videosPorEx ? (videosPorEx.get(chaveExercicio(nome)) ?? SEM_VIDEOS) : null}
               vivo={vivo}
-            />
-          )
+            />,
+          }
         })}
-      </m.div>
+        entre={<>
       {coach && <div className="mt-4"><AdicionarExercicio meso={meso} mesoId={mesoId} semana={semana} treino={treino} /></div>}
 
       {!verResumo && comecou && !realizado && quaseFim && <div className="mt-6"><CheckinFim momento="lembrete" {...dadosCheckin} /></div>}
-      <div className="mt-6">
+        </>}
+        fim={<div className="mt-6">
         {realizado ? (
           <div className="space-y-2 text-center">
             <p className="font-semibold text-emerald-400">
@@ -1602,12 +1617,14 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
             </Botao>
           ))
         )}
-      </div>
+      </div>}
+      />
 
       {sessao.exercicios.some(e => isometrico(e.slot)) && <p className="mb-4 rounded-xl bg-slate-900 p-3 text-sm" role="status">Tempo sob tensão: {metricasSessao(sessao, cs, rs).tempoSobTensaoS} s (feitos ou prescritos).</p>}
       <AnimatePresence>
       {descanso.visivel && (
         <m.div
+          data-barra-descanso
           initial={{ ...mexe('translateY(24px)'), opacity: 0 }}
           animate={sobe}
           exit={{ ...mexe('translateY(24px)'), opacity: 0, transition: saida }}

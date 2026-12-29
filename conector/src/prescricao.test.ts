@@ -537,6 +537,29 @@ describe('A1: proposta do Worker antigo é reconferida na confirmação', () => 
     await recusa(montar(base), { ...antiga(base, base), condicoes: {} as never })
     await recusa(montar(base), { ...antiga(base, base), condicoes: [null] as never })
   })
+  // #585: o commit lê cada condição, a origem e a versão; uma entrada ruim junto da cobertura completa não pode chegar lá.
+  const ok = 'registros/ciclo_s01_t1'
+  const itens: [string, unknown][] = [['null', null], ['vazia', {}], ['não é objeto', 'x'], ['caminho vazio', { caminho: '' }], ['caminho não texto', { caminho: 7 }], ['caminho de coleção', { caminho: 'registros' }], ['caminho com barra no início', { caminho: '/usuarios/aluno' }], ['versão não texto', { caminho: ok, updateTime: 1 }], ['versão ilegível', { caminho: ok, updateTime: 'abc' }], ['existe não booleano', { caminho: ok, existe: 'sim' }], ['existe falso', { caminho: ok, existe: false }], ['campo desconhecido', { caminho: ok, updatetime: '2026-11-15T00:00:00Z' }]]
+  it.each(itens)('condição %s junto da cobertura completa: recusa sem gravar', async (_, item) => {
+    const p = antiga(base, base)
+    await recusa(montar(base), { ...p, condicoes: [...p.condicoes!, item as never] })
+  })
+  it.each([['origem sem versão', { origem: { id: 'x' } }], ['origem sem id', { origem: { updateTime: documento.updateTime } }], ['origem nula', { origem: null }], ['versão esperada não texto', { esperado: 5 }]])('%s: recusa sem gravar', async (_, campos) => {
+    const p = { ...antiga(base, base), ...campos } as never
+    const fs = montar(base)
+    await expect(confirmar(fs, p)).rejects.toMatchObject({ message: expect.stringContaining('Prepare de novo') })
+    expect(fs.gravarMeso).not.toHaveBeenCalled()
+  })
+  it.each(['criar', 'proximo'] as const)('%s: proposta válida grava; com condição ruim é recusada sem gravar', async (acao) => {
+    const fs = banco()
+    const p = await prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao, alunoId: 'aluno' }, agora)
+    const antesDoCommit = vi.fn(async () => {})
+    await expect(salvarPrescricao(fs as unknown as Firestore, { ...p, condicoes: [...p.condicoes!, null as never] }, 'op', agora, 'coach', antesDoCommit)).rejects.toMatchObject({ codigo: 'VALIDACAO' })
+    expect(antesDoCommit).not.toHaveBeenCalled()
+    expect(fs.gravarMeso).not.toHaveBeenCalled()
+    await salvarPrescricao(fs as unknown as Firestore, p, 'op', agora, 'coach', antesDoCommit)
+    expect(fs.gravarMeso).toHaveBeenCalledTimes(1)
+  })
   it('campo antigo fora do schema no antes não impede a edição válida', async () => {
     const fs = montar(base)
     const p = antiga(base, { ...base, trocas: { '4-1-1': { slotId: 'n', nome: 'Rosca Martelo Halter' } } })

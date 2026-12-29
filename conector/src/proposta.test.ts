@@ -144,6 +144,19 @@ describe('propostas pendentes', () => {
     expect(await instancia.confirmar('coach', 'token', 'projeto', undefined, 1001)).toEqual(esperado)
     expect(await instancia.ler('coach', 1001)).toEqual(esperado)
   })
+  it.each([['nula', null], ['malformada', { caminho: 7 }]])('condição %s vira recusa definitiva, não pendente', async (_, item) => {
+    const real = await vi.importActual<typeof import('./prescricao')>('./prescricao')
+    vi.mocked(salvarPrescricao).mockImplementationOnce(real.salvarPrescricao)
+    vi.spyOn(Firestore.prototype, 'doc').mockResolvedValue(null)
+    const gravar = vi.spyOn(Firestore.prototype, 'gravarMeso')
+    const { instancia } = criar()
+    await instancia.guardar('op', 'coach', { ...proposta, condicoes: [{ caminho: 'usuarios/aluno', existe: true }, item as never] }, 1000)
+    const esperado = { status: 'recusada', mensagem: expect.stringContaining('Prepare de novo') }
+    expect(await instancia.confirmar('coach', 'token', 'projeto', undefined, 1001)).toEqual(esperado)
+    expect(await instancia.ler('coach', 1001)).toEqual(esperado)
+    expect(gravar).not.toHaveBeenCalled()
+  })
+
   it('falha de leitura na reconferência segue temporária e pode tentar de novo', async () => {
     vi.spyOn(Firestore.prototype, 'doc').mockRejectedValueOnce(new ErroConector('Não deu para falar com o Firestore. Tente de novo.'))
     const instancia = await edicao({})

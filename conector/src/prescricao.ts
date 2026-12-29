@@ -59,6 +59,14 @@ const caminhosDosRegistros = (mesoId: string, a: Meso, b: Meso) =>
 const { inicio, semanas, frequencia, dias } = mesoSchema.shape
 const calendarioSchema = z.object({ inicio, semanas, frequencia, dias })
 
+// Tudo o que o commit lê da proposta guardada, além dos dados. Uma entrada ruim recusa a proposta inteira.
+const versao = z.iso.datetime()
+const gravacaoSchema = z.object({
+  condicoes: z.array(z.strictObject({ caminho: z.string().regex(/^[^/]+\/[^/]+(\/[^/]+\/[^/]+)*$/), updateTime: versao.optional(), existe: z.literal(true).optional() })).optional(),
+  origem: z.strictObject({ id: z.string().regex(/^[^/]+$/), updateTime: versao }).optional(),
+  esperado: versao.optional(),
+})
+
 // Plano de uma proposta guardada; null = ilegível ou incompleto.
 function lerPlano(dados: unknown): Meso | null {
   try {
@@ -77,7 +85,7 @@ async function passadoIntacto(fs: Firestore, p: PropostaPrescricao, novo: Meso, 
   try { base = docParaMeso(atual.dados as unknown as MesoSalvo) } catch { return false }
   if (reduzIniciado(base, novo, dataSP(agora))) return false
   const caminhos = caminhosDosRegistros(p.mesoId, base, novo)
-  const verificados = new Set(Array.isArray(p.condicoes) ? p.condicoes.map((c) => c?.caminho) : [])
+  const verificados = new Set(p.condicoes?.map((c) => c.caminho))
   if (!caminhos.every((c) => verificados.has(c))) return false
   const feitos: RegistroDoc[] = []
   for (const r of await fs.lote(caminhos)) {
@@ -293,6 +301,7 @@ export async function salvarPrescricao(fs: Firestore, proposta: PropostaPrescric
   const mesoId = proposta.mesoId ?? (proposta.acao === 'proximo' && proposta.origem ? await proximoMesoId(proposta.origem.id) : `mcp_${idOperacao}`)
   const existente = await fs.doc(`mesos/${mesoId}`)
   if (existente?.dados.mcpOperacao === idOperacao) return { mesoId }
+  if (!gravacaoSchema.safeParse(proposta).success) throw new ErroPrescricaoRecusada('Nada foi salvo: a proposta guardada está incompleta. Prepare de novo pelo assistente.', proposta.acao === 'editar' ? 'HISTORICO' : 'VALIDACAO')
   if (proposta.acao === 'proximo') {
     const mesos = (await fs.consulta('mesos', 'alunoId', proposta.alunoId)).map((d) => ({ ...d.dados, id: d.id }) as unknown as MesoSalvo & { id: string })
     if (proximoMeso(mesos, new Date(_agoraMs))) throw new ErroPrescricaoRecusada('Este aluno já tem um próximo mesociclo. Prepare e confirme novamente.')

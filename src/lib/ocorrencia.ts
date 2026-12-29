@@ -1,76 +1,75 @@
-// Ocorrência da agenda (#546): a mesma identidade do contrato de presença (docs/epico-527/presenca.md), para o presencial
-// lembrar qual aula está sendo atendida mesmo que o coach troque o treino. Funções puras: não grava e não confirma presença.
-import { compromissosNoPeriodo, origem, type Compromisso, type DadosAgenda } from './agendaCoach'
-import { diaSP, inicioDoDiaSP } from './acesso'
+// Ocorrência da agenda (#546): qual aula o presencial pode propor vincular, com a identidade do contrato de presença
+// (docs/epico-527/presenca.md#vínculo-do-presencial-com-a-aula). Desligado: sem consumidor, não lê, não grava, não confirma presença.
+import { origem, type Compromisso, type DadosAgenda } from './agendaCoach'
 import { DURACAO_MAX, DURACAO_MIN } from './aulas'
 import { sugerirPresencial } from './ocorrenciaDoPresencial'
 import type { Desmarcacao } from './reposicoes'
 
-const MIN = 60_000
-const DIA = 24 * 3600_000
-
-export interface Ocorrencia {
+interface Ocorrencia {
   alunoId: string
   especie: 'fixa' | 'reposicao'
   origemEm: number // aula fixa de origem (`deEm` se remarcada; `desmarcacao.em` se reposição)
-  inicioEm: number // início efetivo quando foi vista
+  inicioEm: number // início efetivo
   duracaoMin: number
   reposicaoId: string | null // só referência: o `n` desse id é reaproveitado, nunca é a chave
 }
+// O que foi visto num instante. Não vale como aula atual.
+export type Snapshot = Ocorrencia & { tipo: 'snapshot' }
+// Calculada agora, sobre agenda completa e confirmada.
+export type Proposta = Ocorrencia & { tipo: 'proposta' }
+// `confirmada` = TODAS as leituras da agenda vieram do servidor, completas e sem gravação pendente.
+export type EstadoLeitura = 'confirmada' | 'cache' | 'pendente' | 'carregando' | 'erro'
 
-export const idOcorrencia = (o: Pick<Ocorrencia, 'alunoId' | 'especie' | 'origemEm'>) => `${o.alunoId}_${o.especie}_${o.origemEm}`
+export type Vinculo =
+  | { tipo: 'elegivel'; proposta: Proposta }
+  // `divergente` = o snapshot não bate com a agenda de agora: o coach reconcilia.
+  | { tipo: 'escolher'; motivo: 'nao-confirmada' | 'divergente' | 'nenhuma' | 'varias'; opcoes: Compromisso[]; divergente: Snapshot | null }
+  | { tipo: 'abster'; motivo: 'encerrado' | 'carregando' | 'erro' | 'sem-agenda' | 'nao-confirmada' | 'sem-aula' | 'sem-origem' }
 
 // null = avaliação, ou reposição sem a desmarcação que lhe dá a origem.
-export function ocorrenciaDe(c: Compromisso, desmarcacoes: Desmarcacao[], duracaoMin: number): Ocorrencia | null {
+function propostaDe(c: Compromisso, desmarcacoes: Desmarcacao[], duracaoMin: number): Proposta | null {
   if (c.tipo !== 'aula') return null
-  const base = { alunoId: c.alunoId, inicioEm: c.inicio, duracaoMin }
+  const base = { tipo: 'proposta' as const, alunoId: c.alunoId, inicioEm: c.inicio, duracaoMin }
   if (!c.reposicao) return { ...base, especie: 'fixa', origemEm: origem(c), reposicaoId: null }
   const d = desmarcacoes.find((x) => x.id === c.reposicaoId && x.alunoId === c.alunoId)
   return d ? { ...base, especie: 'reposicao', origemEm: d.em, reposicaoId: d.id } : null
 }
 
-// A aula em andamento DESTE aluno (cada um da dupla tem a sua). Duas dele sobrepostas, nenhuma ou agenda incerta = null.
-export function ocorrenciaDoAluno(d: DadosAgenda | null, alunoId: string, agora: number): Ocorrencia | null {
-  if (!d) return null
-  const r = sugerirPresencial({ ...d, alunos: d.alunos.filter((a) => a.id === alunoId) }, agora)
-  return r.tipo === 'sugerida' ? ocorrenciaDe(r.aula, d.desmarcacoes, d.duracaoMin) : null
+// Malformado ou de outro aluno = não existe.
+function lerSnapshot(v: unknown, alunoId: string): Snapshot | null {
+  if (!v || typeof v !== 'object') return null
+  const s = v as Snapshot
+  const ok = s.tipo === 'snapshot' && s.alunoId === alunoId
+    && (s.especie === 'fixa' ? s.reposicaoId === null : s.especie === 'reposicao' && typeof s.reposicaoId === 'string')
+    && Number.isFinite(s.origemEm) && Number.isFinite(s.inicioEm)
+    && s.duracaoMin >= DURACAO_MIN && s.duracaoMin <= DURACAO_MAX
+  return ok ? s : null
 }
 
-// Texto curto, seguro em rota: f~aluno~origem~inicio~duracao (minutos) e, na reposição, ~AAAA-MM_n.
-export function serializarOcorrencia(o: Ocorrencia): string {
-  const p = [o.especie === 'fixa' ? 'f' : 'r', o.alunoId, o.origemEm / MIN, o.inicioEm / MIN, o.duracaoMin]
-  if (o.reposicaoId) p.push(o.reposicaoId.slice(o.alunoId.length + 1))
-  return p.join('~')
-}
-const FORMATO = /^([fr])~([A-Za-z0-9_-]{1,128})~(\d{1,9})~(\d{1,9})~(\d{2,3})(?:~(\d{4}-\d{2}_\d{1,2}))?$/
-// Malformado ou de outro aluno = sem vínculo.
-export function lerOcorrencia(texto: unknown, alunoId: string): Ocorrencia | null {
-  const m = typeof texto === 'string' ? FORMATO.exec(texto) : null
-  if (!m || m[2] !== alunoId || (m[1] === 'r') !== !!m[6]) return null
-  const duracaoMin = Number(m[5])
-  if (duracaoMin < DURACAO_MIN || duracaoMin > DURACAO_MAX) return null
-  return { alunoId, especie: m[1] === 'f' ? 'fixa' : 'reposicao', origemEm: Number(m[3]) * MIN, inicioEm: Number(m[4]) * MIN, duracaoMin, reposicaoId: m[6] ? `${alunoId}_${m[6]}` : null }
-}
+export function vinculoDaAula({ agenda, leitura, snapshot, alunoId, agora, encerrado }: {
+  agenda: DadosAgenda | null
+  leitura: EstadoLeitura
+  snapshot?: unknown
+  alunoId: string
+  agora: number
+  encerrado: boolean // o coach encerrou este atendimento; quem chama guarda o fato
+}): Vinculo {
+  if (encerrado) return { tipo: 'abster', motivo: 'encerrado' }
+  if (leitura === 'carregando' || leitura === 'erro') return { tipo: 'abster', motivo: leitura }
+  const confirmada = leitura === 'confirmada'
+  if (!agenda) return { tipo: 'abster', motivo: confirmada ? 'sem-agenda' : 'nao-confirmada' }
 
-export type SituacaoDoDia = 'marcada' | 'remarcada' | 'reposicao' | 'falta' | 'desmarcada' | 'sem-confirmacao'
-export interface LinhaRevisao {
-  aula: Compromisso
-  situacao: SituacaoDoDia
-  ocorrencia: Ocorrencia | null
-}
-// As aulas de um dia de São Paulo. O relógio só diz que a aula já passou: passada sem falta nem desmarcação fica
-// "sem-confirmacao", nunca "dada". Remarcada aparece só no destino.
-export function revisarDia(d: DadosAgenda, dia: number, agora: number): LinhaRevisao[] {
-  const ini = inicioDoDiaSP(diaSP(dia))
-  return compromissosNoPeriodo(d, ini, ini + DIA)
-    .filter((c) => c.tipo === 'aula')
-    .map((aula) => {
-      const situacao: SituacaoDoDia = aula.falta ? 'falta'
-        : aula.riscada ? 'desmarcada'
-        : aula.inicio + d.duracaoMin * MIN <= agora ? 'sem-confirmacao'
-        : aula.reposicao ? 'reposicao'
-        : aula.remarcada ? 'remarcada'
-        : 'marcada'
-      return { aula, situacao, ocorrencia: ocorrenciaDe(aula, d.desmarcacoes, d.duracaoMin) }
-    })
+  // Cada um da dupla tem a sua aula: a sugestão do #574 olha só este aluno.
+  const r = sugerirPresencial({ ...agenda, alunos: agenda.alunos.filter((a) => a.id === alunoId) }, agora)
+  const atual = r.tipo === 'sugerida' ? propostaDe(r.aula, agenda.desmarcacoes, agenda.duracaoMin) : null
+  const opcoes = r.tipo === 'sugerida' ? [r.aula] : r.opcoes
+  const visto = lerSnapshot(snapshot, alunoId)
+  const igual = !!visto && !!atual && visto.especie === atual.especie && visto.origemEm === atual.origemEm && visto.inicioEm === atual.inicioEm
+  const divergente = igual ? null : visto
+
+  if (confirmada && atual && !divergente) return { tipo: 'elegivel', proposta: atual }
+  if (confirmada && r.tipo === 'sugerida' && !atual && !divergente) return { tipo: 'abster', motivo: 'sem-origem' }
+  if (!divergente && opcoes.length === 0) return { tipo: 'abster', motivo: confirmada ? 'sem-aula' : 'nao-confirmada' }
+  const motivo = !confirmada ? 'nao-confirmada' : divergente ? 'divergente' : r.tipo === 'escolher' && r.motivo === 'varias' ? 'varias' : 'nenhuma'
+  return { tipo: 'escolher', motivo, opcoes, divergente }
 }

@@ -81,6 +81,25 @@ Correção só com internet (transação). Quem estava com versão velha é recu
 - A migração também não leva `agenda`, `remarcacoes`, `desmarcacoes` e `reposicoes`. A tela só oferece "Horários das aulas" a quem não é presencial (`Alunos.tsx:361`); reconferir se isso mudar.
 - Leituras: Agenda consulta `inicioEm` dentro do período visível (índice automático; `firestore.indexes.json` não muda). Cobra 1 leitura por documento devolvido, mínimo 1 por consulta; nunca a coleção inteira. Cada gravação soma as leituras das regras.
 
+## Vínculo do presencial com a aula
+
+`vinculoDaAula` (`src/lib/ocorrencia.ts`, puro). **Desligado:** nenhuma tela chama; zero leitura, listener ou armazenamento. Usa a identidade acima e a sugestão do #574. Não infere presença nem aula dada.
+
+| Conceito | Vale como |
+| --- | --- |
+| `Snapshot` (`tipo: 'snapshot'`) | o que foi visto antes; nunca a aula atual |
+| `Proposta` (`tipo: 'proposta'`) | calculada agora; só com todas as leituras `confirmada` |
+
+Entrada: agenda (ou `null`), leitura, snapshot opcional, `alunoId`, `agora`, `encerrado`. Saída:
+
+- `elegivel`: uma aula em andamento, sem sobreposição, e snapshot ausente ou da mesma origem e início.
+- `escolher` (`opcoes`, `divergente`): `nao-confirmada` (cache ou pendente), `divergente`, `varias`, `nenhuma`.
+- `abster`: `encerrado`, `carregando`, `erro`, `sem-agenda`, `nao-confirmada`, `sem-aula`, `sem-origem`.
+
+Qualquer snapshot que não bata com a proposta de agora é `divergente` (outra aula, outro dia, cancelada, desmarcada, falta, remarcada ou só terminada): o coach reconcilia. De outro aluno ou malformado é ignorado. `encerrado` é informado por quem chama; com ele nada recria o vínculo.
+
+**Antes de montar na tela:** consumidor real; consultas com janela de datas; custo de leituras medido; revalidação no servidor antes de usar a proposta; limpeza do snapshot no logout, na troca de usuário e ao encerrar.
+
 ## Por que a fixture não é publicada
 
 `firebase.json:3` aponta só `firestore.rules`; `deploy.yml:73` e `:119` publicam `hosting,firestore:rules,firestore:indexes`; o Hosting serve só `dist` (`firebase.json:19`). O teste entra no CI por `vitest.rules.config.ts:10` (`tests/**/*.test.ts`), com projeto `demo-poc-presenca`, sem trocar as regras dos demais; `npm test` não o inclui.

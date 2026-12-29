@@ -14,7 +14,6 @@ import Hoje from '../../aluno/Hoje'
 import Treino from '../../aluno/Treino'
 import { posicaoBolha } from '../../treino/posicaoBolha'
 import { alvoBolha, proximaCamada, quadrosCamada, tempoCamada, terminou, type Alvo, type Camada, type Quadro } from './camada'
-import Vinculo, { limparVinculos, tirarVinculo } from './Vinculo'
 
 const CHAVE = 'forca-presencial-grupo'
 const TIRADOS = 'forca-presencial-tirados' // quem saiu do grupo pelo "Tirar" (só ids), até "Encerrar"
@@ -35,7 +34,6 @@ const lerGrupo = () => lerIds(CHAVE)
 
 export const limparGrupo = () => {
   try { sessionStorage.removeItem(CHAVE); sessionStorage.removeItem(TIRADOS) } catch { /* ok */ }
-  limparVinculos()
 }
 
 export function lerRecentes(): string[] {
@@ -179,7 +177,6 @@ export default function Grupo({ rota, visivel, aoEncerrar }: { rota: string; vis
     saiu.current = ativo
     tirados.current!.add(ativo)
     guardarTirados()
-    tirarVinculo(ativo)
     setGrupo(resto)
     ir(rotaDe(resto[0]))
   }
@@ -271,7 +268,6 @@ function Membro({ uid, ativo, rota, abrirHoje }: { uid: string; ativo: boolean; 
   const p = casar('/aluno/:uid/presencial/treino/:mesoId/:semana/:treino', rota)
   return (
     <section aria-label={`Treino de ${nome}`} hidden={!ativo} className="pb-36">
-      {ativo && <Vinculo uid={uid} rota={rota} />}
       <Escondido ativo={!ativo}>
       {p
         ? <Treino uid={uid} mesoId={p.mesoId} semana={Number(p.semana)} treino={Number(p.treino)} base={base} coach />

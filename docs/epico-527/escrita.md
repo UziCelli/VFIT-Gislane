@@ -80,7 +80,8 @@ O arquivo de regras é o mesmo para VFIT e Gislane, publicado em dois jobs (`dep
 **Não está protegido:**
 
 - app antigo do coach que publica antes da primeira marca (ou depois de o documento ser apagado);
-- app antigo do aluno: mostra `0 kg` com posição.
+- app antigo do aluno: mostra `0 kg` com posição;
+- mistura de kg e nível no formato atual: segue com posição, só com o kg medido (decisão do dono).
 
 Sobre documento marcado, o app antigo do coach é recusado, e o lote inteiro daquela gravação falha junto.
 

@@ -50,7 +50,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       {
         publico: ['aluno', 'coach'],
         titulo: 'Volume sem kg fica sem posição',
-        texto: 'No ranking, quem treina só em níveis (sem kg medido) ou com volume incompleto não ganha posição nem medalha no volume. O XP não muda.',
+        texto: 'No ranking, quem treina só em níveis (sem kg medido) não ganha posição nem medalha no volume. O XP não muda.',
         onde: 'Ranking → Volume.',
       },
     ],

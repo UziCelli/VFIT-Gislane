@@ -71,7 +71,16 @@ O arquivo de regras é o mesmo para VFIT e Gislane, publicado em dois jobs (`dep
 | App antigo do coach | regrava sem a marca | regrava o número parcial |
 | Custo | pequeno; nenhuma leitura ou gravação a mais | maior; o aluno some do quadro Volume |
 
-**Recomendação: 1.** Ordem: regras, leitor que mostra "(parcial)" ou "sem kg medido", depois o coach que grava. Incluir o campo em `CHAVES` (`rankingPublico.ts:36`). Publicar 0 ou omitir o documento inteiro não serve: engana ou tira também o XP.
+**Feito: 1.** O documento parcial leva `volumeParcial: true` e `volume4: 0`. Nas regras, marca que existe não some: quem sai do parcial grava `false`.
+
+**Não está protegido:**
+
+- app antigo do coach que publica antes da primeira marca (ou depois de o documento ser apagado);
+- app antigo do aluno: mostra `0 kg` com posição.
+
+Nota: sobre documento marcado, o app antigo do coach é recusado, e o lote inteiro daquela gravação falha junto.
+
+**Gate:** regras publicadas; depois app do coach e dos alunos atualizados; só então a escrita. A escrita de `maquinas` segue **bloqueada** até proposta própria.
 
 ## Decisões do dono (a decidir)
 

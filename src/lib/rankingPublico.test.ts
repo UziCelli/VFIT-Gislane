@@ -38,6 +38,21 @@ describe('volume parcial (#533)', () => {
     expect([mesmoRanking(zero, parcial), mesmoRanking(parcial, zero), mesmoRanking(parcial, { ...parcial })]).toEqual([false, false, true])
     expect(mudancasRanking(new Map([['a', zero]]), [{ id: 'a', ...parcial }]).gravar).toHaveLength(1)
   })
+  it('sair do parcial grava `false`; quem nunca teve o campo sai sem ele', () => {
+    const completo = docRanking('Ana', linha(10), linha(20))
+    const de = (atual: typeof completo, d = completo) => mudancasRanking(new Map([['a', d]]), [{ id: 'a', ...atual }]).gravar
+    expect(de(parcial)).toEqual([['a', { ...completo, volumeParcial: false }]])
+    expect(de({ ...completo, volumeParcial: false }, { ...completo, xp4: 21 })).toEqual([['a', { ...completo, xp4: 21, volumeParcial: false }]])
+    expect(de({ ...completo, xp4: 1 })).toEqual([['a', completo]])
+    expect(mudancasRanking(new Map([['a', completo]]), []).gravar[0][1]).not.toHaveProperty('volumeParcial')
+  })
+  it('`false` e ausente são o mesmo: não regrava em laço, e não é parcial no quadro', () => {
+    const completo = docRanking('Ana', linha(10), linha(20))
+    const marcadoFalso = { ...completo, volumeParcial: false }
+    expect([mesmoRanking(marcadoFalso, completo), mesmoRanking(completo, marcadoFalso)]).toEqual([true, true])
+    expect(mudancasRanking(new Map([['a', completo]]), [{ id: 'a', ...marcadoFalso }]).gravar).toEqual([])
+    expect(valorAba(marcadoFalso, 'volume4')).toBe(1235)
+  })
   it('no quadro de volume vai para o fim, atrás até de quem tem 0 kg', () => {
     expect([valorAba(parcial, 'volume4'), valorAba(parcial, 'xp4')]).toEqual([-1, 20])
   })

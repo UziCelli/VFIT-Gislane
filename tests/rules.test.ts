@@ -750,35 +750,16 @@ describe('registros', () => {
       assertFails(updateDoc(reg('ana', 'm_bia_s01_t1'), { 'cargas.sup.s2': 1, atualizadoEm: serverTimestamp() })));
   });
 
-  // Máquina por série (#533): as regras passam a aceitar `maquinas` ANTES de qualquer escritor. A fila offline junta
-  // carga e `maquinas` na mesma gravação; se as regras recusassem o campo, a carga se perderia junto.
-  // Antes deste recorte, o aluno era recusado.
-  const maquinas = { sup: { s1: '{"carga":45,"maquina":null}' } };
-  const agora = () => ({ atualizadoEm: serverTimestamp() });
-  const idAna = { alunoId: 'ana', mesoId: 'm_ana', semana: 1, treino: 1 };
-
-  it('aluno grava `maquinas` no próprio registro, na criação e na atualização', async () => {
+  // Máquina por série (#533): só leitura nesta etapa. A escrita é liberada junto do escritor, em outra entrega.
+  it('aluno ainda não grava `maquinas`, nem na criação nem na atualização', async () => {
+    const id = { alunoId: 'ana', mesoId: 'm_ana', semana: 1, treino: 1 };
+    const maquinas = { sup: { s1: '{"carga":45,"maquina":null}' } };
+    const agora = () => ({ atualizadoEm: serverTimestamp() });
     const r = reg('ana', 'm_ana_s01_t1');
-    await assertSucceeds(setDoc(reg('ana', 'm_ana_s02_t1'), { ...registro('ana', 2, 1), maquinas, ...agora() }, { merge: true }));
-    await assertSucceeds(setDoc(r, { ...idAna, cargas: { sup: { s1: 45 } }, maquinas, ...agora() }, { merge: true }));
-    await assertSucceeds(updateDoc(r, { 'maquinas.sup.s2': '', ...agora() }));
-    await assertSucceeds(updateDoc(r, { 'maquinas.sup.s1': deleteField(), ...agora() }));
-  });
-
-  it('gravação sem o campo segue valendo sobre registro que já tem `maquinas` (app antigo)', async () => {
-    const r = reg('ana', 'm_ana_s01_t1');
-    await assertSucceeds(updateDoc(r, { 'maquinas.sup.s1': maquinas.sup.s1, ...agora() }));
-    await assertSucceeds(setDoc(r, { ...idAna, cargas: { sup: { s1: 50 } }, ...agora() }, { merge: true }));
-    expect((await getDoc(r)).data()!.maquinas).toEqual(maquinas);
-  });
-
-  it('`maquinas` de tipo errado e registro de outro aluno são recusados; o coach grava', async () => {
-    for (const ruim of ['x', 1, [maquinas], null]) {
-      await assertFails(setDoc(reg('ana', 'm_ana_s02_t1'), { ...registro('ana', 2, 1), maquinas: ruim, ...agora() }));
-      await assertFails(updateDoc(reg('ana', 'm_ana_s01_t1'), { maquinas: ruim, ...agora() }));
-    }
-    await assertFails(updateDoc(reg('ana', 'm_bia_s01_t1'), { 'maquinas.sup.s1': maquinas.sup.s1, ...agora() }));
-    await assertSucceeds(updateDoc(reg('coach', 'm_bia_s01_t1'), { 'maquinas.sup.s1': maquinas.sup.s1, ...agora() }));
+    await assertFails(setDoc(reg('ana', 'm_ana_s02_t1'), { ...registro('ana', 2, 1), maquinas, ...agora() }, { merge: true }));
+    await assertFails(setDoc(r, { ...id, maquinas, ...agora() }, { merge: true }));
+    await assertFails(updateDoc(r, { 'maquinas.sup.s1': maquinas.sup.s1, ...agora() }));
+    await assertSucceeds(updateDoc(r, { 'cargas.sup.s2': 45, ...agora() }));
   });
 
   it('só o coach apaga; coach lê e escreve qualquer um', async () => {
@@ -1165,16 +1146,35 @@ describe('ranking', () => {
     await assertFails(setDoc(rk('coach'), valido({ atualizadoEm: Timestamp.fromMillis(1) })));
   });
 
-  it('volume parcial: `volumeParcial: true` só com volume4 zero; sai quando o coach regrava sem ele', async () => {
+  it('volume parcial: `true` só com volume4 zero; `false` aceito; aluno nunca publica', async () => {
     await optIn(true);
     await assertSucceeds(setDoc(rk('coach'), valido({ volume4: 0, volumeParcial: true })));
     await assertFails(setDoc(rk('coach'), valido({ volume4: 1, volumeParcial: true })));
-    for (const v of [false, 'true', 1, null]) await assertFails(setDoc(rk('coach'), valido({ volume4: 0, volumeParcial: v })));
+    for (const v of ['true', 1, 0, null]) await assertFails(setDoc(rk('coach'), valido({ volume4: 0, volumeParcial: v })));
+    await assertSucceeds(setDoc(rk('coach'), valido({ volumeParcial: false })));
     await assertFails(setDoc(rk('ana'), valido({ volume4: 0, volumeParcial: true })));
-    await assertSucceeds(setDoc(rk('coach'), valido()));
-    expect((await getDoc(rk('coach'))).data()).not.toHaveProperty('volumeParcial');
+    await assertFails(updateDoc(rk('ana'), { volumeParcial: false, atualizadoEm: serverTimestamp() }));
     await optIn(false);
     await assertFails(setDoc(rk('coach'), valido({ volume4: 0, volumeParcial: true })));
+  });
+
+  it('marca que existe não some: app antigo do coach (set sem o campo) é recusado sobre doc marcado', async () => {
+    await optIn(true);
+    for (const marca of [{ volume4: 0, volumeParcial: true }, { volumeParcial: false }]) {
+      await assertSucceeds(setDoc(rk('coach'), valido(marca)));
+      await assertFails(setDoc(rk('coach'), valido({ volume4: 4321 })));
+      await assertFails(updateDoc(rk('coach'), { volumeParcial: deleteField(), atualizadoEm: serverTimestamp() }));
+    }
+    expect((await getDoc(rk('coach'))).data()).toHaveProperty('volumeParcial', false);
+  });
+
+  it('limite real: app antigo do coach é aceito em doc sem marca (antes da primeira, ou apagado e recriado)', async () => {
+    await optIn(true);
+    await assertSucceeds(setDoc(rk('coach'), valido({ volume4: 4321 })));
+    await assertSucceeds(setDoc(rk('coach'), valido({ volume4: 5000 })));
+    await assertSucceeds(setDoc(rk('coach'), valido({ volume4: 0, volumeParcial: true })));
+    await assertSucceeds(deleteDoc(rk('coach')));
+    await assertSucceeds(setDoc(rk('coach'), valido({ volume4: 4321 })));
   });
 
   it('aluno liga e desliga rankingPublico no próprio perfil (também vencido), só booleano, só o seu', async () => {

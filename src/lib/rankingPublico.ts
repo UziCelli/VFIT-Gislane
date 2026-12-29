@@ -11,7 +11,7 @@ export type DocRanking = {
   nivel: number // nivelDe(xp4)
   treinos4: number
   volume4: number // kg, inteiro; 0 quando parcial (kg incompleto nunca é publicado)
-  volumeParcial?: true // ausente quando o volume é completo
+  volumeParcial?: boolean // ausente = completo; `false` só em doc que já teve a marca (as regras não a deixam sumir)
   sequencia: number // semanas seguidas
   recordes4: number
 }
@@ -36,12 +36,16 @@ export function docRanking(nome: string, semana: LinhaXp, quatro: LinhaXp): DocR
 }
 
 const CHAVES: (keyof DocRanking)[] = ['nome', 'xpSemana', 'xp4', 'nivel', 'treinos4', 'volume4', 'volumeParcial', 'sequencia', 'recordes4']
-export const mesmoRanking = (a: DocRanking, b: DocRanking) => CHAVES.every((k) => a[k] === b[k])
+// `false` e ausente dizem a mesma coisa.
+export const mesmoRanking = (a: DocRanking, b: DocRanking) => CHAVES.every((k) => (k === 'volumeParcial' ? !a[k] === !b[k] : a[k] === b[k]))
 
 // O que gravar e apagar para o ranking ficar igual ao desejado. `atuais` = docs que já existem em ranking/.
 export function mudancasRanking(desejado: Map<string, DocRanking>, atuais: (DocRanking & { id: string })[]) {
   const por = new Map(atuais.map((d) => [d.id, d]))
-  const gravar = [...desejado].filter(([id, d]) => { const a = por.get(id); return !a || !mesmoRanking(a, d) })
+  const gravar = [...desejado]
+    .filter(([id, d]) => { const a = por.get(id); return !a || !mesmoRanking(a, d) })
+    // Doc que já tem o campo precisa continuar com ele.
+    .map(([id, d]): [string, DocRanking] => [id, por.get(id)?.volumeParcial !== undefined && !d.volumeParcial ? { ...d, volumeParcial: false } : d])
   const apagar = atuais.filter((d) => !desejado.has(d.id)).map((d) => d.id)
   return { gravar, apagar }
 }

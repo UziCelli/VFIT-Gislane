@@ -24,12 +24,18 @@ export type MetricasXp = ExtrasXp & {
   treinos: number
   volumeKg: number
   volumeDesconhecido?: true // nenhum kg medido e há série de nível: não mostrar como 0 (#528)
-  volumeParcial?: true // há kg somado, mas uma máquina por série deixou séries de fora (#533); não muda a pontuação
+  volumeParcial?: true // há kg somado, mas uma máquina por série deixou séries de fora (#533): o quadro de volume não mostra o número
   recordes: number
   semanasSeguidas: number
 }
 export type LinhaXp = MetricasXp & { id: string; nome: string; xp: number; nivel: Nivel }
 export type Nivel = { nivel: number; xpNoNivel: number; xpParaProximo: number; progresso: number }
+
+// Quadro de volume do coach: kg incompleto não aparece nem ordena como completo; vai para o fim, sem posição (#533).
+export const semPosicaoVolume = (l: MetricasXp) => !!l.volumeParcial
+export const valorVolume = (l: MetricasXp) => (semPosicaoVolume(l) ? -1 : l.volumeKg)
+export const textoVolumeRanking = (l: MetricasXp, kg: (v: number) => string) =>
+  semPosicaoVolume(l) ? 'Volume indisponível' : l.volumeDesconhecido ? '— sem kg medido' : kg(l.volumeKg)
 
 // Semana de calendário começa na segunda (Brasília). `semanas` = 1 para a atual, 4 para as 4 últimas (atual incluída).
 export function janelaSemanas(agora: Date, semanas: number): Janela {
@@ -71,7 +77,8 @@ export function metricasJanela(mesos: MesoEvolucao[], registros: RegistroEvoluca
     treinos: feitos.filter((f) => na(f.dia, janela)).length,
     volumeKg,
     ...(!volumeKg && naJanela.some((o) => o.volumeEstimado || o.semEquivalencia) && { volumeDesconhecido: true as const }),
-    ...(volumeKg && naJanela.some((o) => o.porSerie && (o.volumeEstimado || o.semEquivalencia)) && { volumeParcial: true as const }),
+    // Série de máquina não confirmada deixa o volume incompleto mesmo com zero kg conhecido; nível confirmado segue a regra de cima.
+    ...(naJanela.some((o) => (volumeKg && o.porSerie && (o.volumeEstimado || o.semEquivalencia)) || (o.semMaquina && o.semEquivalencia)) && { volumeParcial: true as const }),
     recordes: recordesDe(hist).filter((o) => o.conta && na(o.dia, janela)).length,
     semanasSeguidas: contarSeguidas(semanas, segunda(hoje)),
     ...extras,

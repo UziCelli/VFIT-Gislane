@@ -2,7 +2,7 @@
 // Só descreve o que mudou, com período e evidência. Nunca sugere subir ou baixar carga. Funções puras.
 import { diaSP } from './acesso'
 import { somaRecuperacao, type Checkin } from './checkin'
-import { historicoExercicios, nivelPorSerie, segunda, treinosFeitos, type MesoEvolucao, type RegistroEvolucao } from './evolucao'
+import { historicoExercicios, mesmaSessao, nivelPorSerie, partes, segunda, treinosFeitos, type MesoEvolucao, type RegistroEvolucao, type TreinoFeito } from './evolucao'
 import { faixaMedia } from './historicoAluno'
 
 // bom = progresso; neutro = estável; atencao = pede olhar; semDados = falta dado para comparar (nunca vira alerta).
@@ -59,15 +59,22 @@ export function sinalDesempenho(mesos: MesoEvolucao[], registros: RegistroEvoluc
   const periodo = { de: hoje - 7 * SEMANAS + 1, ate: hoje }
   const out: SinalDesempenho = { estado: 'semDados', periodo, subiram: [], mantiveram: [], cairam: [], outroAparelho: [] }
   for (const [nome, todas] of Object.entries(historicoExercicios(mesos, registros))) {
-    const comCarga = todas.filter((o) => o.cargaMax != null && o.cargaMax > 0 && !nivelPorSerie(o))
+    // #533: separa por aparelho antes de tirar o nível; a parte em kg de um treino misto continua valendo.
+    const comCarga = partes(todas).filter((o) => o.cargaMax != null && o.cargaMax > 0 && !nivelPorSerie(o))
+    // A sessão mais recente manda, mesmo sem nada em kg (nível ou máquina não confirmada): nunca volta a uma antiga.
+    const ultima = todas.filter((o) => o.porSerie || (o.cargaMax != null && o.cargaMax > 0)).at(-1)
+    if (!ultima || ultima.dia == null || ultima.dia < periodo.de || ultima.dia > periodo.ate) continue
     const u = comCarga.at(-1)
-    if (!u || u.dia == null || u.dia < periodo.de || u.dia > periodo.ate) continue
-    const a = comCarga.slice(0, -1).reverse().find((o) => (o.aparelho ?? '') === (u.aparelho ?? ''))
-    if (!a) {
-      if (comCarga.length > 1) out.outroAparelho.push(nome) // havia carga antes, mas em outro aparelho
+    const daUltima = !!u && mesmaSessao(u, ultima)
+    const a = daUltima ? comCarga.slice(0, -1).reverse().find((o) => (o.aparelho ?? '') === (u.aparelho ?? '')) : undefined
+    // Série de máquina não confirmada pode ser a mais pesada: não se compara a sessão que a tem.
+    const incerta = (s: TreinoFeito) => todas.some((o) => o.semMaquina && mesmaSessao(o, s))
+    if (!u || !a || incerta(ultima) || incerta(a)) {
+      // Havia carga antes, mas não dá para comparar (outro aparelho, só nível ou máquina não confirmada).
+      if (comCarga.length > (daUltima ? 1 : 0)) out.outroAparelho.push(nome)
       continue
     }
-    const c: Comparacao = { nome, antes: a.cargaMax!, agora: u.cargaMax!, dia: u.dia, ...(u.aparelho && { aparelho: u.aparelho }), ...(u.aparelhoNome && { aparelhoNome: u.aparelhoNome }) }
+    const c: Comparacao = { nome, antes: a.cargaMax!, agora: u.cargaMax!, dia: ultima.dia, ...(u.aparelho && { aparelho: u.aparelho }), ...(u.aparelhoNome && { aparelhoNome: u.aparelhoNome }) }
     ;(c.agora > c.antes ? out.subiram : c.agora < c.antes ? out.cairam : out.mantiveram).push(c)
   }
   const recente = (a: Comparacao, b: Comparacao) => b.dia - a.dia || a.nome.localeCompare(b.nome)

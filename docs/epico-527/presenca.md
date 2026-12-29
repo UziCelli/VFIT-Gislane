@@ -100,6 +100,20 @@ Qualquer snapshot que não bata com a proposta de agora é `divergente` (outra a
 
 Duração que não seja número inteiro de 30 a 180 (o limite de `config/horarios`) não é convertida: agenda assim abstém; snapshot assim é ignorado.
 
+### Da leitura da tela à entrada (pronto, desligado)
+
+`src/lib/ocorrenciaDaTela.ts`, puro; nenhuma tela chama.
+
+- `estadoDaLeitura`: junta todas as consultas. Erro > carregando > pendente > cache > confirmada. Consulta ausente ou lista vazia nunca é confirmada.
+- `entradaDoVinculo`: alunos, planos, fixos, remarcações, desmarcações, reposições, avaliações e `config/horarios`, cada um com dados e estado. A duração é a do documento; ausente ou inválida, o vínculo abstém (sem o padrão de 60).
+- Prova sintética dos documentos ao vínculo em `ocorrenciaDaTela.test.ts`.
+
+O que a tela ainda **não** passa:
+
+- Cache e pendente dos alunos: `Inicio.tsx:186` entrega a `AgendaHoje` só `carregando` e `erro`.
+- Estado de planos: `Agenda.tsx:50` usa só `usePlanos().dados` (`AgendaHoje.tsx:25` tem o estado inteiro).
+- Duração real: `useAgenda.ts:22` e `aulas.ts:72` trocam duração inválida por 60, e `AgendaHoje.tsx:30` e `Agenda.tsx:75` fazem o mesmo com documento ausente. A tela precisa passar o documento cru de `config/horarios`.
+
 ### Antes de ligar
 
 Nada disto existe ainda. Cada item precisa de teste.

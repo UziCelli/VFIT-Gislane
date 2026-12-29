@@ -237,6 +237,24 @@ describe('desconhecida nunca vira kg (adversarial)', () => {
     expect(sinais(r(4, 1, 80, ['{x', ...kgs(80).slice(1).map(() => A)]))).toEqual([])
   })
 
+  it('Físio: treino desconhecido (ou em nível) no meio quebra a sequência de sessões', () => {
+    const dia = 86_400_000
+    const agora = new Date('2026-12-29T12:00:00-03:00')
+    // `dif`: reps feitas acima/abaixo do alvo; null = sem reps anotadas.
+    const r = (semana: number, atras: number, kg: number, dif: number | null, extra?: (MaquinaTreino | string)[]) => ({
+      ...reg(semana, A, kgs(kg), extra), alunoId: 'a', realizadoEm: { toMillis: () => agora.getTime() - atras * dia } as never,
+      reps: (dif == null ? {} : { ext: cols(prescreverSessao(m, semana, 1)!.exercicios[0].reps.map((x) => x + dif)) }) as Record<string, Record<string, number>>,
+    })
+    const tipos = (rs: ReturnType<typeof r>[]) =>
+      sinaisProgressao('a', new Map([['m', m]]), rs, agora).map((s) => s.tipo).filter((t) => t !== 'salto')
+    const invalidas = kgs(40).map(() => '{x'), emNivel = kgs(8).map(() => NIVEL)
+    expect(tipos([r(1, 22, 40, 3), r(3, 8, 40, 3)])).toEqual(['repsAcima'])
+    expect(tipos([r(1, 22, 40, 3), r(2, 15, 40, null, invalidas), r(3, 8, 40, 3)])).toEqual([])
+    expect(tipos([r(1, 22, 40, 3), r(2, 15, 8, null, emNivel), r(3, 8, 40, 3)])).toEqual([])
+    expect(tipos([r(1, 26, 40, 0), r(2, 20, 50, -3), r(4, 8, 60, -3)])).toEqual(['cargaEgo'])
+    expect(tipos([r(1, 26, 40, 0), r(2, 20, 50, -3), r(3, 15, 55, null, invalidas), r(4, 8, 60, -3)])).toEqual([])
+  })
+
   it('Físio: treino todo desconhecido (ou em nível) e sem reps anotadas também impede a comparação', () => {
     const dia = 86_400_000
     const agora = new Date('2026-12-29T12:00:00-03:00')

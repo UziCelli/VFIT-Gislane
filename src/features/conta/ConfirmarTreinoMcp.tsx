@@ -115,8 +115,9 @@ function ConferirProposta({ id }: { id: string }) {
       // Máquinas da academia do aluno: etapa à parte; falha nunca desfaz nem bloqueia o treino já salvo.
       if (resposta.status === 'salva' && resposta.resultado) {
         try {
-          const { pendentes } = await associarMaquinasDaProposta(resposta.resultado.mesoId)
-          if (pendentes) setAviso(`${pendentes} ${pendentes === 1 ? 'exercício com mais de uma máquina' : 'exercícios com mais de uma máquina'} na academia: escolha no editor.`)
+          const { pendentes, bloqueio } = await associarMaquinasDaProposta(resposta.resultado.mesoId)
+          if (bloqueio) setAviso(`Treino salvo, sem associar as máquinas da academia. ${bloqueio}`)
+          else if (pendentes) setAviso(`${pendentes} ${pendentes === 1 ? 'exercício com mais de uma máquina' : 'exercícios com mais de uma máquina'} na academia: escolha no editor.`)
         } catch { setAviso('Treino salvo. Não deu para associar as máquinas da academia; confira no editor.') }
       }
       if (editar && resposta.status === 'salva' && resposta.resultado) ir('/meso/' + resposta.resultado.mesoId)

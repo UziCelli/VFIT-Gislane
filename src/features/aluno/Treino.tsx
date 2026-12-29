@@ -35,6 +35,7 @@ import { useAnamnese } from '../anamnese/useAnamnese'
 import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet, useUsuarioAtual } from '../../lib/hooks'
 import PilulasExercicio, { LinhaMaquina } from '../catalogo/PilulasExercicio'
 import { aparelhoDeHoje, maquinaDesconhecida } from '../../lib/maquinas'
+import { seriesDe, soKg, temMaquinaPorSerie } from '../../lib/maquinaSerie'
 import { historicoExercicios, recordeAnterior, resumoTreino, type RegistroEvolucao } from '../../lib/evolucao'
 import { ehRecorde } from '../../lib/recorde'
 import { cargaAnterior, semanaAtual, type Fonte } from '../../lib/treino'
@@ -68,6 +69,7 @@ import { Demonstracao, useDemos } from '../videos/Demonstracao'
 import BotaoCalculadora from './CalculadoraCarga'
 import { idDoVideo, type FonteDemo } from '../../lib/videos'
 import { chaveExercicio, resumoPorExercicio, VIDEOS_PRIVADOS, type DocMidia, type Resumo } from '../../lib/midias'
+import { ORIENTACAO_POR_CICLO, resumoPorCiclo } from '../../lib/midiasCiclo'
 import VideosDoCartao from '../videos/VideosDoCartao'
 import { envioPendentes } from '../../lib/envioVideo'
 import { FaixaPolimento, SeloPolimento } from './Polimento'
@@ -556,6 +558,7 @@ type PropsCartao = {
   mecanicasSelos: string[] // mecânica de cada selo, na ordem de e.rotulo (uma linha de método por selo)
   partesMetodo: PartesSerie[] // blocos do Clusterset e mini-séries do Rest-pause de cada série (só leitura, #369)
   colunasCargas: (number | null)[]
+  colunasKg: (number | null)[] // base de sugestão: sem máquina desconhecida ou nível de outra máquina (#533)
   colunasReps: (number | null)[]
   colunasLados: (number | null)[]
   ok: boolean[] // séries confirmadas (#370), por coluna
@@ -668,7 +671,7 @@ function PartesDaSerie({ partes: p, aberto, alternar, linha }: { partes: PartesS
 // Cartão de um exercício. Só redesenha quando os dados DELE mudam (#237): anotar a carga de um exercício não refaz os
 // outros nove. Tudo que aparece na tela vem por prop (comparada por valor); o que só vale no toque vem de `vivo`.
 const CartaoExercicio = memo(function CartaoExercicio({
-  e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, partesMetodo, colunasCargas, colunasReps, colunasLados, ok, reaberto, anterior, semReferenciaMaquina, dicaCoach, dicaAlgoritmo, unidade, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
+  e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, partesMetodo, colunasCargas, colunasKg, colunasReps, colunasLados, ok, reaberto, anterior, semReferenciaMaquina, dicaCoach, dicaAlgoritmo, unidade, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
   meso, mesoId, uid, semana, treino, som, contagem, rodando, isoAtivo, isoRodando, notaTexto, notaEm, notaOutras, fisio, rir, dropsAbertos, pesoKg, demo, videos, vivo,
 }: PropsCartao) {
   const t = useTextosVoz()
@@ -806,7 +809,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
             {/* Calculadora de carga (#426, v2 #445): abre com a carga já anotada hoje. "Usar essa carga" preenche a
                 próxima série sem carga e sem OK, pelo mesmo caminho do campo; sem série livre (ou travado), não aparece. */}
             {coach && calculadoraCabe(e.slot, { isometrico: iso, corpo }) && (() => {
-              const cargasEsq = dois ? colunasCargas.map((_, k) => celula(k).esq ?? null) : colunasCargas
+              const cargasEsq = dois ? colunasKg.map((v, k) => (v == null ? null : celula(k).esq ?? null)) : colunasKg
               const ref = referenciaInicial(cargasEsq, colunasReps, e.reps, e.n)
               const livre = travado ? undefined : Array.from({ length: e.n }, (_, k) => k).find((k) => colunasCargas[k] == null && ok[k] !== true) // pelo total: série antiga sem divisão de lados já tem carga
               const aoUsar = livre == null ? undefined : (v: number) => {
@@ -902,13 +905,13 @@ const CartaoExercicio = memo(function CartaoExercicio({
           // Cópia antiga com carga do drop congelada (cargaSugerida) mantém a carga prescrita naquele dia.
           const drop = dropStage && e.cargaSugerida[k] == null ? e.drops[k - e.n] : undefined
           const doDrop = (v: number | null | undefined) => (drop && v != null ? cargaDoDrop(v, drop.etapa, reducoesDrop[k - e.n], e.slot.maquina) : null)
-          const cargaSerie = drop && colunasCargas[drop.serie - 1] != null ? colunasCargas[drop.serie - 1]! : null
+          const cargaSerie = drop && colunasKg[drop.serie - 1] != null ? colunasKg[drop.serie - 1]! : null
           const celSerie = drop && dois && cargaSerie != null ? celula(drop.serie - 1) : null
           const dropE = !drop ? null : dois ? doDrop(celSerie?.esq) : doDrop(cargaSerie != null ? Math.max(0, Math.round((cargaSerie - corpo) * 100) / 100) : null)
           const dropD = dois ? doDrop(celSerie?.dir) : null
           // Mini do Rest-pause: carga sugerida = a da série principal (sem o corpo); sem cálculo de drop nem "Confere?".
-          const celPrincipal = mini && dois && colunasCargas[mini.serie - 1] != null ? celula(mini.serie - 1) : null
-          const cargaPrincipal = mini && colunasCargas[mini.serie - 1] != null ? Math.max(0, Math.round((colunasCargas[mini.serie - 1]! - corpo) * 100) / 100) : null
+          const celPrincipal = mini && dois && colunasKg[mini.serie - 1] != null ? celula(mini.serie - 1) : null
+          const cargaPrincipal = mini && colunasKg[mini.serie - 1] != null ? Math.max(0, Math.round((colunasKg[mini.serie - 1]! - corpo) * 100) / 100) : null
           const placeholderKg = mini
             ? dois ? (celPrincipal?.esq != null ? fu(celPrincipal.esq) : null) : cargaPrincipal != null ? fu(cargaPrincipal) : null
             : dropStage
@@ -1113,7 +1116,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const demos = useDemos() // demonstrações dos exercícios (uma leitura por abertura do app)
   // Vídeos privados deste aluno (#253): uma consulta só para o treino inteiro; cada cartão recebe o resumo do seu exercício.
   const midias = useLista<DocMidia>(useMemo(() => (VIDEOS_PRIVADOS ? query(collection(db, 'midias'), where('alunoId', '==', uid)) : null), [uid]))
-  const videosPorEx = useMemo(() => (VIDEOS_PRIVADOS ? resumoPorExercicio(midias.dados) : null), [midias.dados])
+  const videosPorEx = useMemo(() => (VIDEOS_PRIVADOS ? (ORIENTACAO_POR_CICLO ? resumoPorCiclo(midias.dados, mesoId) : resumoPorExercicio(midias.dados)) : null), ORIENTACAO_POR_CICLO ? [midias.dados, mesoId] : [midias.dados])
   // Presencial: sempre à lista do aluno (a pilha mistura alunos do grupo). Aluno: à tela de onde veio (Início ou Treino).
   // A lista volta na semana deste treino, não na padrão (semanaVista.ts).
   // Grava ao abrir (cobre o voltar do sistema/gesto) e de novo no Voltar (treino longo não deixa a lembrança vencer).
@@ -1256,12 +1259,14 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const resumoPol = escopoPol === 'dia' ? resumoPolimento(sessao, normal) : ''
 
   const cargas = docsParaRegistros(docsRegistros, meso) // totais normalizados (ver normalizarCargas)
+  const series = seriesDe(docsRegistros) // registro bruto: máquina por série (#533)
   const dicas = lerDicasCarga(dados.dicasCarga) // dicas de carga do coach (#425), só texto
   const repsFeitas = docsParaRegistrosReps(docsRegistros)
   const rirFeito = docsParaRegistrosRir(docsRegistros) // repetições que sobraram (0..3) por série
   const ladosFeitos = docsParaLados(docsRegistros) // lado esquerdo (formato novo de 2 lados)
   const chave = `${semana}-${treino}`
   const cs = cargas[chave] ?? {}
+  const csKg = soKg(series[chave], cs) // o que pode virar sugestão (#533); o campo continua mostrando `cs`
   const rs = repsFeitas[chave] ?? {}
   const docAtual = docsRegistros.find((r) => r.semana === semana && r.treino === treino)
   const maquinaOculta = maquinaDesconhecida(meso, semana, treino, docAtual)
@@ -1278,7 +1283,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   // Pop-up da carga sugerida por RM: só na 1ª vez em que ela traria algo (ajustada às reps de hoje, corrigida ou do ciclo anterior).
   const sugereRm = perguntarRm && sessao.exercicios.some((e) => {
     if (e.polimento != null) return false
-    const r = cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, repsFeitas, { anterior: fonteAnterior })
+    const r = cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, repsFeitas, { anterior: fonteAnterior, series })
     return !!r && (r.estimada || !!r.origem.anterior)
   })
   const abreEm = coach ? null : semanaAbreEm(meso, hoje, semana) // semana futura: o aluno só vê o treino
@@ -1410,7 +1415,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
       // Recorde só contra a mesma máquina e escala de hoje (#262), pela série gravada (o mesmo exercício pode estar 2 vezes).
       const anterior = recordeAnterior(historico, nome, { mesoId, semana, treino }, slot ? aparelhoDeHoje(meso, semana, treino, slot) : undefined)
       const ganho = Math.round(((total ?? 0) - (anterior ?? 0)) * 10) / 10 // abaixo de 0,05 kg (peso do corpo) não festeja "+0 kg"
-      if (comecou && !festejados.current.has(nome) && ehRecorde(anterior, total) && ganho > 0) {
+      if (comecou && !temMaquinaPorSerie(docAtual, slotId) && !festejados.current.has(nome) && ehRecorde(anterior, total) && ganho > 0) {
         festejados.current.add(nome)
         navigator.vibrate?.([80, 40, 120])
         setFesta({ n: festejados.current.size, exercicio: nome, kg: total!, ganho: (total ?? 0) - (anterior ?? 0), unidade: slot ? unidadeDe(slot) : 'kg', emNiveis: !!slot && emNivelDoPino(slot), soma: !!slot && doisLados(slot) })
@@ -1511,6 +1516,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               reducoesDrop={e.drops.map((d) => d.reducao ?? metodosDia.find((m) => m.ativo && m.metodo === 'Dropset' && m.exercicio === e.pos && m.reducaoCarga != null && serieDoDrop(m, e.n) === d.serie)?.reducaoCarga)}
               grupo={gk ? { metodo: gk.split('|')[0] as Metodo, letra: String.fromCharCode(65 + ordemGrupos.indexOf(gk)), ordem: membros.indexOf(e), total: membros.length } : null}
               colunasCargas={cs[slot] ?? SEM}
+              colunasKg={csKg[slot] ?? SEM}
               colunasReps={rs[slot] ?? SEM}
               colunasLados={ladosFeitos[chave]?.[slot] ?? SEM}
               ok={okDia[slot] ?? SEM_OK}
@@ -1518,8 +1524,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               dicaCoach={manual ? textoDica(manual, doisLados(e.slot), unidadeDe(e.slot), emNivelDoPino(e.slot)) : ''}
               dicaAlgoritmo={automatica ? kgDaDica(automatica.kg, automatica.doisLados, unidadeDe(e.slot)) : ''}
               unidade={unidadeDe(e.slot)}
-              anterior={cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, estimarRm ? repsFeitas : undefined, { anterior: estimarRm ? fonteAnterior : null, modelos: estimarRm ? modelosRm : null })} // só o extra, com o corpo do registro de origem
-              semReferenciaMaquina={!!aparelhoDeHoje(meso, semana, treino, e.slot) && !cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, undefined, { anterior: estimarRm ? fonteAnterior : null }) && !!cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, undefined, { anterior: estimarRm ? fonteAnterior : null, qualquerMaquina: true })}
+              anterior={cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, estimarRm ? repsFeitas : undefined, { anterior: estimarRm ? fonteAnterior : null, modelos: estimarRm ? modelosRm : null, series })} // só o extra, com o corpo do registro de origem
+              semReferenciaMaquina={!!aparelhoDeHoje(meso, semana, treino, e.slot) && !cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, undefined, { anterior: estimarRm ? fonteAnterior : null, series }) && !!cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, undefined, { anterior: estimarRm ? fonteAnterior : null, qualquerMaquina: true, series })}
               corpo={corpo}
               auto={auto}
               pol={mudancasPolimento(e, normal?.exercicios.find((x) => x.slot.slotId === slot))}

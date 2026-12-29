@@ -7,13 +7,86 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
-    id: 'checkin-inicial-recolhido', // #567: VFIT e Gislane. Data prevista: conferir antes de integrar.
-    data: '2026-12-25',
+    id: 'checkin-inicial-recolhido', // #567: VFIT e Gislane.
+    data: '2027-01-04',
     notas: [
       {
         publico: ['aluno'],
         titulo: 'Cargas mais à vista',
         texto: 'Se o check-in inicial estiver recolhido, toque em Responder para abrir as perguntas.',
+      },
+    ],
+  },
+  {
+    id: 'sinais-sem-carga', // #533 (A3): VFIT e Gislane.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Aviso de exercício não comparado',
+        texto: 'O aviso agora diz "sem carga comparável", em vez de afirmar que o exercício trocou de aparelho.',
+        onde: 'Evolução do aluno → Para o próximo treino.',
+      },
+    ],
+  },
+  {
+    id: 'conector-passado', // #527/#533 (A1): edição pelo assistente (só VFIT grava pelo conector). Depende de publicar o Worker.
+    data: '2027-01-04',
+    marcas: ['vfit'],
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Ajuste do assistente preserva o que já passou',
+        texto: 'Editar um treino pelo assistente não muda mais semanas encerradas nem treinos iniciados (nem as datas deles), mesmo sem registro; a prévia avisa. Alguns pedidos são recusados: nesse caso, monte o próximo ciclo. Se a semana virar antes de salvar, peça de novo.',
+        onde: 'Treinos do assistente → abrir a proposta.',
+      },
+    ],
+  },
+  {
+    id: 'rm-sem-niveis', // #528/#529: VFIT e Gislane. Data prevista: conferir antes de integrar.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: '1RM só com carga em kg',
+        texto: 'Máquina marcada em níveis não gera mais 1RM estimado: o número do pino não é kg. O que o aluno anotou não muda.',
+        onde: 'Evolução do aluno → exercício.',
+      },
+    ],
+  },
+  {
+    id: 'maquinas-proposta-passado', // #527/#533 (A1): VFIT e Gislane.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Treino do assistente não mexe no que já passou',
+        texto: 'Ao salvar, as máquinas da academia não entram em semanas passadas nem em treinos iniciados. Registro antigo sem máquina anotada aparece como referência, sem máquina presumida.',
+        onde: 'Treinos do assistente → abrir a proposta → Salvar.',
+      },
+    ],
+  },
+  {
+    id: 'uso-pelo-navegador', // #565: VFIT e Gislane.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Use direto pelo navegador',
+        texto: 'O app funciona pelo link, sem instalar nada. O atalho na tela inicial é opcional. Quem já usa o app no celular continua normal.',
+      },
+    ],
+  },
+  {
+    id: 'uso-pelo-navegador-coach', // #565: só a VFIT enviava o arquivo do app.
+    data: '2027-01-04',
+    marcas: ['vfit'],
+    notas: [
+      {
+        publico: ['coach'],
+        titulo: 'Aluno novo recebe só o link',
+        texto: 'Não envie mais o arquivo do app. Mande o link ou mostre o QR Code de cadastro.',
+        onde: 'Início → QR Code de cadastro.',
       },
     ],
   },

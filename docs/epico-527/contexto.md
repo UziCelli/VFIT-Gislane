@@ -53,6 +53,20 @@ Filtrar o acervo da unidade pelo exercício base ou próprio e requisitos mecân
 
 Respeitar escolha compatível. Com uma opção, associar. Com várias, destacar a habitual e pedir confirmação por rótulo reconhecível. Sem opção, permitir registrar sem inventar escala e encaminhar a pendência. GPS identifica o local, nunca o equipamento.
 
-**Proposto — resolução:** exercício/variante → requisitos → academia confirmada na sessão → máquinas compatíveis → escolha ou preferência clara → **cópia por série** (máquina, escala e versão). Nome ou aparência não provam equivalência. Máquina ou escala nova abre nova referência, salvo equivalência validada. Hoje a máquina é resolvida por slot/sessão, não por série (**Pendente**).
+**Proposto — resolução:** exercício/variante → requisitos → academia confirmada na sessão → máquinas compatíveis → escolha ou preferência clara → **cópia por série** (máquina, escala e versão). Nome ou aparência não provam equivalência. Máquina ou escala nova abre nova referência, salvo equivalência validada. Hoje o app grava e usa a máquina por slot/sessão; a cópia por série tem só a base abaixo, **sem escritor** (**Pendente**).
 
 Na troca pontual, preservar as séries feitas e resolver novamente [escala](carga.md) e [referência](rm.md) das próximas. Tornar padrão exige ação separada.
+
+**Base pronta — campo por série** (só leitura; nenhuma tela grava e as regras **recusam** a escrita):
+
+- `registros/{id}.maquinas.<slotId>.sN` = texto JSON `{"carga": <o mesmo número gravado em cargas.<slotId>.sN>, "maquina": <MaquinaTreino ou null>}`; `null` = sem máquina, sabido. Texto, e não mapa, para o `merge` não misturar escalas kg/nível. `prescricaoRegistrada` segue `versao: 1`.
+- Leitura: `maquinaDaSerie` (`src/lib/maquinas.ts`) recebe o registro do treino. Exercício sem nenhum valor (ou série sem carga): como hoje (`maquinaUsada`: máquina ou `'legado'`). Valor válido com carga igual vale. Valor ilegível, carga diferente ou série com carga sem valor num exercício que tem valor em outra: `'desconhecida'`.
+- `'desconhecida'` nunca vira kg, volume, 1RM, recorde, referência, sugestão, dica ou máquina atual; a série segue feita e o número anotado segue visível.
+- Leitores (`src/lib/maquinaSerie.ts`): cada série tem `unidade` `'kg' | 'nivel' | 'desconhecida'`; só `'kg'` entra em conta de kg. Volume (desconhecida = série sem equivalência, total "parcial"), carga máxima, recorde, 1RM, carga anterior, sugestão, fatores, Evolução, semana do coach, base de drop/calculadora, progressão com polimento e Físio separam por série. Quem só recebe `Cargas` usa `soKg`/`docsParaRegistrosKg`.
+- Também por série: filtro de volume por aparelho (série não confirmada deixa a semana parcial), ranking do coach (volume incompleto vira "Volume indisponível", sem posição e no fim; XP soma só o kg conhecido), texto do conector (unidade e máquina por série), quadro Por exercício (um ponto por aparelho), segmentos do corpo, sinais do coach e relatório (nível por série não é kg).
+- Pendente antes de ligar a escrita:
+  - Ranking dos alunos (`lib/rankingPublico.ts`): publica e ordena só o kg conhecido, sem marca. Decisão do dono: kg incompleto nunca aparece como completo; falta campo novo (mexe nas regras do Firestore).
+  - Quadro Por exercício: com duas máquinas no mesmo treino, o volume do exercício inteiro aparece no ponto da última.
+- Em 2 lados a carga amarrada é o total de `cargas` (o lado em `lados` não entra).
+- Risco que sobra: app antigo refazer a série com a **mesma** carga em outra máquina.
+- Ao ligar a escrita (outra entrega): gravar o valor junto de **toda** carga, liberar o campo nas regras (criação, atualização e cancelamento) e publicar as regras nas duas marcas antes do app.

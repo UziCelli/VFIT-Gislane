@@ -57,10 +57,12 @@ Respeitar escolha compatível. Com uma opção, associar. Com várias, destacar 
 
 Na troca pontual, preservar as séries feitas e resolver novamente [escala](carga.md) e [referência](rm.md) das próximas. Tornar padrão exige ação separada.
 
-**Base pronta — campo por série** (regras e leitura; nenhuma tela grava):
+**Base pronta — campo por série** (só leitura; nenhuma tela grava e as regras **recusam** a escrita):
 
-- `registros/{id}.maquinas.<slotId>.sN` = texto JSON da `MaquinaTreino`; `''` = sem máquina, sabido; ausente = não informado. Texto, e não mapa, para o `merge` não misturar escalas kg/nível. `prescricaoRegistrada` segue `versao: 1`.
-- Leitura: `maquinaDaSerie` (`src/lib/maquinas.ts`) recebe o registro do treino. Valor válido vale; ilegível é `'legado'`; sem carga na série é ignorado; sem valor vale `maquinaUsada`, salvo se outra série com carga do exercício mostrar máquina diferente (`'legado'`).
-- Regras só conferem que é mapa; não impedem regravar. Manter as séries feitas é tarefa do app. Cancelar o treino apaga o campo.
-- Leitores (`src/lib/maquinaSerie.ts`): volume, carga máxima, recorde, 1RM, carga anterior, sugestão e fatores separam por série. Antes de ligar a escrita, faltam as telas passarem o registro: carga do treino (`cargaAnterior`: `series` e `maquina`), semana do coach (volume e sugestão), gráfico de carga da Evolução e filtros de aparelho.
-- Ao ligar a escrita: gravar o valor junto de **toda** carga (senão a série antiga perde a máquina na troca) e publicar as regras nas duas marcas antes do app. Com registros já preenchidos, não voltar as regras sem voltar o app: o cancelamento seria recusado.
+- `registros/{id}.maquinas.<slotId>.sN` = texto JSON `{"carga": <o mesmo número gravado em cargas.<slotId>.sN>, "maquina": <MaquinaTreino ou null>}`; `null` = sem máquina, sabido. Texto, e não mapa, para o `merge` não misturar escalas kg/nível. `prescricaoRegistrada` segue `versao: 1`.
+- Leitura: `maquinaDaSerie` (`src/lib/maquinas.ts`) recebe o registro do treino. Exercício sem nenhum valor (ou série sem carga): como hoje (`maquinaUsada`: máquina ou `'legado'`). Valor válido com carga igual vale. Valor ilegível, carga diferente ou série com carga sem valor num exercício que tem valor em outra: `'desconhecida'`.
+- `'desconhecida'` nunca vira kg, volume, 1RM, recorde, referência, sugestão, dica ou máquina atual; a série segue feita e o número anotado segue visível.
+- Leitores (`src/lib/maquinaSerie.ts`): volume, carga máxima, recorde, 1RM, carga anterior, sugestão e fatores separam por série.
+- Em 2 lados a carga amarrada é o total de `cargas` (o lado em `lados` não entra).
+- Risco que sobra: app antigo refazer a série com a **mesma** carga em outra máquina.
+- Ao ligar a escrita (outra entrega): gravar o valor junto de **toda** carga, liberar o campo nas regras (criação, atualização e cancelamento) e publicar as regras nas duas marcas antes do app.

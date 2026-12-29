@@ -750,29 +750,16 @@ describe('registros', () => {
       assertFails(updateDoc(reg('ana', 'm_bia_s01_t1'), { 'cargas.sup.s2': 1, atualizadoEm: serverTimestamp() })));
   });
 
-  describe('máquina por série (#533)', () => {
+  // Máquina por série (#533): só leitura nesta etapa. A escrita é liberada junto do escritor, em outra entrega.
+  it('aluno ainda não grava `maquinas`, nem na criação nem na atualização', async () => {
     const id = { alunoId: 'ana', mesoId: 'm_ana', semana: 1, treino: 1 };
+    const maquinas = { sup: { s1: '{"carga":45,"maquina":null}' } };
     const agora = () => ({ atualizadoEm: serverTimestamp() });
-
-    it('aluno grava o mapa (na criação, por merge e por campo); outro aluno e não-mapa são recusados', async () => {
-      const r = reg('ana', 'm_ana_s01_t1');
-      await assertSucceeds(setDoc(reg('ana', 'm_ana_s02_t1'), { ...registro('ana', 2, 1), maquinas: { sup: { s1: '' } }, ...agora() }, { merge: true }));
-      await assertSucceeds(setDoc(r, { ...id, maquinas: { sup: { s1: '{}' } }, ...agora() }, { merge: true }));
-      await assertSucceeds(updateDoc(r, { 'maquinas.sup.s2': '', ...agora() }));
-      await assertFails(updateDoc(reg('bia', 'm_ana_s01_t1'), { 'maquinas.sup.s2': '', ...agora() }));
-      await assertFails(updateDoc(r, { maquinas: 'x', ...agora() }));
-      await assertFails(setDoc(reg('ana', 'm_ana_s02_t2'), { ...registro('ana', 2, 2), maquinas: 3, ...agora() }, { merge: true }));
-    });
-
-    it('app antigo (sem o campo) continua gravando em registro que já tem maquinas; cancelar apaga', async () => {
-      const r = reg('ana', 'm_ana_s01_t1');
-      await env.withSecurityRulesDisabled((ctx) =>
-        setDoc(doc(ctx.firestore() as unknown as Firestore, 'registros', 'm_ana_s01_t1'), { maquinas: { sup: { s1: '' } } }, { merge: true }),
-      );
-      await assertSucceeds(setDoc(r, { ...id, cargas: { sup: { s2: 45 } }, ...agora() }, { merge: true }));
-      await assertSucceeds(updateDoc(r, { 'cargas.sup.s3': 50, ...agora() }));
-      await assertSucceeds(updateDoc(r, { 'cargas.sup.s1': deleteField(), 'maquinas.sup.s1': deleteField(), ...agora() }));
-    });
+    const r = reg('ana', 'm_ana_s01_t1');
+    await assertFails(setDoc(reg('ana', 'm_ana_s02_t1'), { ...registro('ana', 2, 1), maquinas, ...agora() }, { merge: true }));
+    await assertFails(setDoc(r, { ...id, maquinas, ...agora() }, { merge: true }));
+    await assertFails(updateDoc(r, { 'maquinas.sup.s1': maquinas.sup.s1, ...agora() }));
+    await assertSucceeds(updateDoc(r, { 'cargas.sup.s2': 45, ...agora() }));
   });
 
   it('só o coach apaga; coach lê e escreve qualquer um', async () => {

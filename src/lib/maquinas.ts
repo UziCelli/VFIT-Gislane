@@ -244,22 +244,21 @@ export function maquinaUsada(meso: Pick<Meso, 'prescricoesRegistradas' | 'sessoe
 }
 
 // Máquina de UMA série (#533): trocar de máquina no meio do treino não muda as séries já feitas. Recebe o registro daquele
-// treino (o campo mora nele, não no meso; assim nada precisa ser copiado para o Meso). `coluna` é 0-based, como no motor.
-// Valor de série sem carga anotada é sobra de um cancelamento feito por app antigo e é ignorado. Valor ilegível: 'legado'
-// (não se adivinha). Série sem valor vale a máquina da sessão, salvo se outra série do exercício provar que houve troca.
+// treino (o campo mora nele, não no meso). `coluna` é 0-based, como no motor. A carga comparada é a CRUA de `cargas` (em
+// 2 lados, o total). Valor de série sem carga é sobra de cancelamento feito por app antigo e é ignorado.
+// Sem nenhum valor no exercício (ou série sem carga): como antes, maquinaUsada. 'desconhecida' (valor ilegível, carga
+// diferente ou lacuna) nunca vira kg, volume, 1RM, recorde, referência, sugestão, dica ou máquina atual.
+export type MaquinaDaSerie = { maquina: MaquinaTreino | null } | 'legado' | 'desconhecida'
 export function maquinaDaSerie(
   meso: Pick<Meso, 'prescricoesRegistradas' | 'sessoes'>, semana: number, treino: number, slotId: string, coluna: number,
   registro?: Pick<RegistroDoc, 'maquinas' | 'cargas'>,
-): { maquina: MaquinaTreino | null } | 'legado' {
+): MaquinaDaSerie {
   const cargas = docParaCargas(registro?.cargas)[slotId] ?? []
-  const valores = (docParaMaquinas(registro?.maquinas)[slotId] ?? []).map((v, i) => (cargas[i] == null ? undefined : v))
-  const daSerie = valores[coluna]
-  if (daSerie !== undefined) return daSerie === 'invalida' ? 'legado' : { maquina: daSerie }
-  const sessao = maquinaUsada(meso, semana, treino, slotId)
-  if (sessao === 'legado') return sessao
-  const chave = (m: MaquinaTreino | null) => (m ? chaveMaquina(m) : '')
-  const trocou = valores.some((v) => v !== undefined && v !== 'invalida' && chave(v) !== chave(sessao.maquina))
-  return trocou ? 'legado' : sessao
+  const valores = docParaMaquinas(registro?.maquinas)[slotId] ?? []
+  const carga = cargas[coluna]
+  if (carga == null || !valores.some((v, i) => v !== undefined && cargas[i] != null)) return maquinaUsada(meso, semana, treino, slotId)
+  const v = valores[coluna]
+  return v && v !== 'invalida' && v.carga === carga ? { maquina: v.maquina } : 'desconhecida'
 }
 
 // O número anotado naquele treino é nível do pino (#528)? Vale a cópia da execução; treino sem cópia, o plano.

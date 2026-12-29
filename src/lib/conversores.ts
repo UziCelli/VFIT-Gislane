@@ -232,18 +232,21 @@ export function docParaOk(ok: RegistroDoc['ok']): Record<string, boolean[]> {
   return r
 }
 
-// Máquina por série (#533): `maquinas.<slotId>.sN` = STRING JSON da MaquinaTreino daquela série; '' = sem máquina, sabido
-// (null); campo ausente = não informado (buraco/undefined). String e não mapa: o `setDoc merge` juntaria campos de uma
-// escala em kg com os de uma em níveis. Texto que não se lê como máquina é 'invalida', que não é o mesmo que ausente.
-export type MaquinaLida = MaquinaTreino | null | 'invalida'
+// Máquina por série (#533): `maquinas.<slotId>.sN` = STRING JSON `{"carga": n, "maquina": MaquinaTreino | null}`, gravada
+// junto de `cargas.<slotId>.sN` (null = sem máquina, sabido). String e não mapa: o `setDoc merge` juntaria campos de uma
+// escala em kg com os de uma em níveis. A `carga` amarra o valor à série: app antigo regrava a carga sem conhecer o campo.
+// Campo ausente = buraco/undefined; o que não se lê é 'invalida', que não é o mesmo que ausente.
+export type MaquinaLida = { carga: number; maquina: MaquinaTreino | null } | 'invalida'
 const MAX_TEXTO_MAQUINA = 2000 // a maior máquina válida (40 níveis) fica bem abaixo
 
 function lerMaquina(v: unknown): MaquinaLida {
-  if (v === '') return null
   if (typeof v !== 'string' || v.length > MAX_TEXTO_MAQUINA) return 'invalida'
   try {
-    const r = maquinaSlotSchema.safeParse(JSON.parse(v))
-    return r.success ? r.data : 'invalida'
+    const o = JSON.parse(v) as { carga?: unknown; maquina?: unknown } | null
+    if (!o || !numeroOk(o.carga)) return 'invalida'
+    if (o.maquina === null) return { carga: o.carga, maquina: null }
+    const r = maquinaSlotSchema.safeParse(o.maquina)
+    return r.success ? { carga: o.carga, maquina: r.data } : 'invalida'
   } catch {
     return 'invalida'
   }

@@ -49,7 +49,7 @@ function useApareceu(esperar: boolean) {
   const [apareceu, setApareceu] = useState(!esperar)
   useEffect(() => {
     if (apareceu || !el) return
-    const o = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setApareceu(true), { threshold: 0.5 })
+    const o = new IntersectionObserver((es) => es.some((e) => e.isIntersecting && e.intersectionRatio >= 0.5) && setApareceu(true), { threshold: 0.5 })
     o.observe(el)
     return () => o.disconnect()
   }, [el, apareceu])

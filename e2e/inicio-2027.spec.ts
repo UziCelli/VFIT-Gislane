@@ -228,6 +228,44 @@ test('convite de opinião escondido na fila não conta como abordagem', async ({
   expect(acoes.filter((a) => a === 'abordar')).toEqual(['abordar'])
 })
 
+// Safari/Firefox: a primeira chamada do observer já vem com isIntersecting mesmo com só um pedaço à vista.
+test('convite de opinião só conta como abordagem com metade à vista', async ({ page }) => {
+  const acoes: string[] = []
+  await page.route(/workers\.dev\/convite/, async (r) => {
+    if (r.request().method() !== 'POST') return r.fulfill({ status: 204, headers: CORS })
+    acoes.push(r.request().postDataJSON().acao)
+    await r.fulfill({ status: 200, headers: CORS, json: { pode: true, nova: true, recusou: false, pausado: false } })
+  })
+  await page.addInitScript(() => {
+    const vistos: ((razao: number) => void)[] = []
+    Object.assign(window, {
+      verConvite: (razao: number) => vistos.forEach((v) => v(razao)),
+      observados: () => vistos.length,
+      IntersectionObserver: class {
+        constructor(private cb: (es: object[]) => void) {}
+        observe(target: Element) {
+          const v = (intersectionRatio: number) => this.cb([{ target, isIntersecting: true, intersectionRatio }])
+          vistos.push(v)
+          setTimeout(() => v(0.3))
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    })
+  })
+  const ver = (razao: number) => page.evaluate((x) => (window as unknown as { verConvite: (r: number) => void }).verConvite(x), razao)
+  await entrar(page, ALUNOS.avisos)
+  await expect(fila(page).getByText('1 de 5')).toBeVisible()
+  await page.waitForFunction(() => (window as unknown as { observados: () => number }).observados() > 0)
+  await page.waitForTimeout(1500)
+  expect(acoes.filter((a) => a === 'abordar')).toEqual([])
+  await ver(0.5)
+  await expect.poll(() => acoes.filter((a) => a === 'abordar').length).toBe(1)
+  await ver(0.5)
+  await page.waitForTimeout(1000)
+  expect(acoes.filter((a) => a === 'abordar')).toEqual(['abordar'])
+})
+
 test('físio com orientação: fora da fila, no Início e no Treino', async ({ page }) => {
   await entrar(page, ALUNOS.fisio)
   const link = page.getByRole('link', { name: /Físio · 1 orientação/ })

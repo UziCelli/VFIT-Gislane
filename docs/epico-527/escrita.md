@@ -75,7 +75,7 @@ O arquivo de regras é o mesmo para VFIT e Gislane, publicado em dois jobs (`dep
 
 ## GATE: ranking público com kg parcial (antes de ligar A2)
 
-**Decidido e feito:** com volume parcial ou desconhecido o documento leva `volumeParcial: true` e `volume4: 0`. O app novo não publica kg incompleto. Sem parcial nem marca anterior, sai como antes, sem o campo. A tela nova mostra "Volume indisponível", sem posição nem medalha. Nas regras, marca que existe não some: quem sai do parcial grava `false`. A escrita de `maquinas` segue bloqueada até proposta própria.
+**Decidido e feito:** com volume parcial ou desconhecido o documento leva `volumeParcial: true` e `volume4: 0`. O app novo não publica kg incompleto. Desconhecido é quem só tem séries em nível, sem kg medido. Zero legítimo (sem treino ou sem série com nível) segue "0 kg" com posição. Sem parcial, desconhecido nem marca anterior, sai como antes, sem o campo. A tela nova mostra "Volume indisponível", sem posição nem medalha. Nas regras, marca que existe não some: quem sai do parcial grava `false`. A escrita de `maquinas` segue bloqueada até proposta própria.
 
 **Não está protegido:**
 

@@ -381,7 +381,7 @@ describe('ranking: volume parcial por máquina de série não passa como complet
   it('quadro de volume sem o campo: igual a antes', () => {
     const nivel = m(reg(1, NIVEL, Array(N).fill(8))) as LinhaXp, kg = m(reg(1, A, Array(N).fill(40))) as LinhaXp
     expect([valorVolume(kg), textoVolumeRanking(kg, String), semPosicaoVolume(kg)]).toEqual([kg.volumeKg, String(400 * N), false])
-    expect([valorVolume(nivel), textoVolumeRanking(nivel, String), semPosicaoVolume(nivel)]).toEqual([0, '— sem kg medido', false])
+    expect([valorVolume(nivel), textoVolumeRanking(nivel, String), semPosicaoVolume(nivel)]).toEqual([-1, '— sem kg medido', true])
   })
 
   it('dado atual (sem máquina por série) não ganha a marca, nem com nível', () => {
@@ -595,10 +595,13 @@ describe('segmentos: partes separadas antes de escolher a máquina', () => {
 describe('ranking: volume todo não confirmado não tem posição', () => {
   const m = (r: RegistroEvolucao) => metricasJanela(mesos(), [{ ...r, realizadoEm: { toMillis: () => Date.parse('2026-12-28T15:00:00Z') } as never }], { checkins: 0, cardios: 0, cardioMin: 0 }, { inicio: 0, fim: 99999 }, 20800) as LinhaXp
 
-  it('100% desconhecida: parcial mesmo com zero kg; nível confirmado e legado como antes', () => {
+  it('100% desconhecida: parcial mesmo com zero kg; só nível sem posição; zero legítimo com posição', () => {
     const l = m(reg(1, A, Array(N).fill(40), Array(N).fill('{x')))
     expect([l.volumeKg, semPosicaoVolume(l), textoVolumeRanking(l, String)]).toEqual([0, true, 'Volume indisponível'])
-    for (const r of [reg(1, NIVEL, Array(N).fill(8), Array(N).fill(NIVEL)), reg(1, NIVEL, Array(N).fill(8)), reg(1, A, Array(N).fill(0))])
-      expect(semPosicaoVolume(m(r))).toBe(false)
+    for (const r of [reg(1, NIVEL, Array(N).fill(8), Array(N).fill(NIVEL)), reg(1, NIVEL, Array(N).fill(8))]) {
+      expect(m(r)).toMatchObject({ volumeDesconhecido: true })
+      expect(semPosicaoVolume(m(r))).toBe(true)
+    }
+    expect(semPosicaoVolume(m(reg(1, A, Array(N).fill(0))))).toBe(false)
   })
 })

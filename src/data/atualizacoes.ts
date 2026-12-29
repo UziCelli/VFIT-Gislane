@@ -44,6 +44,18 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: 'ranking-volume-sem-kg', // #533: VFIT e Gislane.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['aluno', 'coach'],
+        titulo: 'Volume sem kg fica sem posição',
+        texto: 'No ranking, quem treina só em níveis (sem kg medido) ou com volume incompleto não ganha posição nem medalha no volume. O XP não muda.',
+        onde: 'Ranking → Volume.',
+      },
+    ],
+  },
+  {
     id: 'maquinas-proposta-passado', // #527/#533 (A1): VFIT e Gislane.
     data: '2027-01-04',
     notas: [

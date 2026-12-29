@@ -62,7 +62,12 @@ Limites das rotas protegidas no app (Alertas, academia e máquinas da proposta):
 - em ciclo encerrado, exercício novo, semanas novas ou qualquer pedido que só mexeria no passado (renomear continua);
 - pedido só de semanas encerradas ou treinos iniciados;
 - remover um exercício que vem antes de uma troca feita em semana encerrada, quando há outra semana encerrada sem essa troca (o exercício voltaria como troca numa e adição noutra; o editor do app recusa igual). Sem essa combinação, a remoção com troca é aceita;
-- aumentar os dias de treino por semana num ciclo com passado.
+- aumentar os dias de treino por semana num ciclo com passado;
+- trocar os dias de treino quando isso muda a data de sessão de semana encerrada, de treino iniciado ou de ajuste presencial, mesmo sem registro. Repetir os mesmos dias passa; também passa a troca que só afeta sessões não iniciadas da semana atual ou futuras. O ciclo não guarda dias por semana: a saída é o próximo ciclo. Proposta preparada antes do começo que mude essas datas é recusada se confirmada depois dele.
+
+Cliente antigo (app ou assistente) passa a receber a recusa em vez de gravar, depois de publicado o Worker.
+
+Lacunas: na semana atual, sessão de dia que já passou, sem registro nem início, ainda pode mudar de data (a regra só encerra a semana inteira); no editor do app, trocar os dias ainda desloca a data de semana encerrada.
 
 Limite: métodos, pausas e textos livres do assistente (`objetivo`, `destaques`, `motivos`) descrevem o pedido; o aviso da prévia é que informa o que ficou como estava. O Worker só muda em produção quando for publicado.
 

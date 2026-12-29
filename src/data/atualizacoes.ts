@@ -14,7 +14,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       {
         publico: ['coach'],
         titulo: 'Ajuste do assistente preserva o que já passou',
-        texto: 'Editar um treino pelo assistente não muda mais semanas encerradas nem treinos iniciados, mesmo sem registro; a prévia avisa. Alguns pedidos são recusados: nesse caso, monte o próximo ciclo. Se a semana virar antes de salvar, peça de novo.',
+        texto: 'Editar um treino pelo assistente não muda mais semanas encerradas nem treinos iniciados (nem as datas deles), mesmo sem registro; a prévia avisa. Alguns pedidos são recusados: nesse caso, monte o próximo ciclo. Se a semana virar antes de salvar, peça de novo.',
         onde: 'Treinos do assistente → abrir a proposta.',
       },
     ],

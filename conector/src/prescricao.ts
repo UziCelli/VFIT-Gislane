@@ -43,6 +43,10 @@ export function normalizarSlots(m: Meso, base: Meso, catalogo: CatalogoConta): M
   }
 }
 
+// Data marcada de (semana, treino): com `dias`, o k-ésimo dia do bloco; sem, o calendário automático da frequência.
+const dataDaSessao = (m: Meso, w: number, t: number) =>
+  m.dias?.length ? diasDaSemana(m, w).find((d) => d.treino === t)?.data : somarDias(m.inicio, 7 * (w - 1) + DIAS_AUTO[m.frequencia - 1][t - 1])
+
 export async function prepararPrescricao(fs: Firestore, entrada: EntradaPrescricao, agoraMs: number): Promise<PropostaPrescricao> {
   const analiseEntrada = entradaPrescricaoSchema.safeParse(entrada)
   if (!analiseEntrada.success) throw new ErroConector('Pedido de prescrição inválido. Confira os parâmetros de preparar_treino.', 'VALIDACAO', 'validacao', false)
@@ -137,8 +141,7 @@ export async function prepararPrescricao(fs: Firestore, entrada: EntradaPrescric
       const w = Number(r.doc.dados.semana), t = Number(r.doc.dados.treino)
       if (r.caminho !== `registros/${registroId(e.mesoId!, w, t)}`) throw new ErroConector('Identidade do registro incompatível.', 'HISTORICO', 'validacao', false)
       if (w > escolhido.semanas || t > escolhido.frequencia || base.inicio !== escolhido.inicio) throw new ErroConector('Essa configuração retiraria ou deslocaria uma sessão registrada.', 'HISTORICO', 'validacao', false)
-      const data = (m: Meso) => m.dias?.length ? diasDaSemana(m, w).find((d) => d.treino === t)?.data : somarDias(m.inicio, 7 * (w - 1) + DIAS_AUTO[m.frequencia - 1][t - 1])
-      if (data(base) !== data(escolhido)) throw new ErroConector('Os dias propostos deslocariam uma sessão registrada.', 'HISTORICO', 'validacao', false)
+      if (dataDaSessao(base, w, t) !== dataDaSessao(escolhido, w, t)) throw new ErroConector('Os dias propostos deslocariam uma sessão registrada.', 'HISTORICO', 'validacao', false)
       const chave = `${w}-${t}`
       feitos.push({ ...r.doc.dados, semana: w, treino: t } as unknown as RegistroDoc)
       // A cópia vem do aluno: se contradiz as identidades do plano ou do histórico, é ignorada (nunca trava a edição).
@@ -162,13 +165,16 @@ export async function prepararPrescricao(fs: Firestore, entrada: EntradaPrescric
     const protecao = protegerPassado(base, depois, feitos, hojeDate)
     const recusar = (motivo: string) => new ErroConector(`${motivo} Nada foi preparado: monte o próximo ciclo ou peça só mudanças para as próximas sessões.`, 'HISTORICO', 'validacao', false)
     if ('bloqueio' in protecao) throw recusar(protecao.bloqueio)
+    // A proteção olha a prescrição; a data do que já passou também não muda, mesmo sem registro (dias de treino).
+    const protegido = treinoProtegido(base, feitos, hojeDate)
+    for (let w = 1; w <= base.semanas; w++) for (let t = 1; t <= base.frequencia; t++)
+      if (protegido(w, t) && dataDaSessao(base, w, t) !== dataDaSessao(escolhido, w, t)) throw recusar('Os dias de treino não mudam: alterariam a data de semanas encerradas ou treinos iniciados.')
     ajustado = protecao.meso !== depois
     if (ajustado) {
       const meso = protecao.meso
       const mudaAlgo = Array.from({ length: meso.semanas }, (_, w) => w + 1).some((w) => Array.from({ length: meso.frequencia }, (_, t) => t + 1).some((t) => assinatura(meso, w, t) !== assinatura(base, w, t)))
       if (!mudaAlgo) throw recusar('Esse pedido só mudaria semanas encerradas ou treinos iniciados.')
       escolhido = { ...meso, sessoes: escolhido.sessoes, prescricoesRegistradas: escolhido.prescricoesRegistradas }
-      const protegido = treinoProtegido(base, feitos, hojeDate)
       for (const a of e.alteracoes ?? []) {
         if (a.tipo !== 'metodo' && !(a.tipo === 'prescricao' && a.pausaS === undefined && a.doisLados === undefined)) continue
         const slotId = a.tipo === 'metodo' ? a.slotIds[0] : a.slotId
@@ -250,6 +256,9 @@ export async function salvarPrescricao(fs: Firestore, proposta: PropostaPrescric
     const virou = !Number.isFinite(proposta.criadaEm)
       || [antes, proposta.dados as unknown as Meso].some((m) => contextoDoMeso(m, new Date(proposta.criadaEm)).primeiraEditavel !== contextoDoMeso(m, new Date(_agoraMs)).primeiraEditavel)
       || (antes.inicio !== proposta.dados.inicio && contextoDoMeso(antes, new Date(_agoraMs)).estado !== 'antes')
+      // Preparada antes do começo, mudando datas: se o ciclo começou, os primeiros dias podem já ter passado.
+      || (contextoDoMeso(antes, new Date(proposta.criadaEm)).estado === 'antes' && contextoDoMeso(antes, new Date(_agoraMs)).estado !== 'antes'
+        && Array.from({ length: antes.frequencia }, (_, t) => t + 1).some((t) => dataDaSessao(antes, 1, t) !== dataDaSessao(proposta.dados as unknown as Meso, 1, t)))
     if (virou) throw new ErroPrescricaoRecusada('A semana do ciclo virou depois que o treino foi preparado. Nada foi salvo: prepare de novo pelo assistente.', 'SEMANA_VIROU')
   }
   if (new TextEncoder().encode(JSON.stringify(proposta.dados)).byteLength > 900_000) throw new ErroPrescricaoRecusada('O histórico excede o limite seguro do documento. Nenhuma alteração foi salva.', 'TAMANHO')

@@ -404,3 +404,76 @@ describe('A1: edição pelo conector protege o passado', () => {
     expect(fs2.gravarMeso).not.toHaveBeenCalled()
   })
 })
+
+describe('A1: a data do que já passou não muda', () => {
+  // 01/11/2026 é domingo; agora = 15/11 (semana 3). Semanas 1 e 2 sem registro.
+  const base = { ...mesoPadrao(), inicio: '2026-11-01', frequencia: 1, dias: [0], divisao: [[{ slotId: 'a', nome: 'Supino Reto Barra' }]] }
+  const tres = { ...base, inicio: '2026-11-15', frequencia: 3, dias: [0, 2, 4], divisao: [base.divisao[0], [{ slotId: 'b', nome: 'Remada Curvada Barra' }], [{ slotId: 'c', nome: 'Agachamento Livre Barra' }]] }
+  const montar = (m: Parameters<typeof mesoParaDoc>[0], registros: Record<string, Record<string, unknown>> = {}, extra: Record<string, unknown> = {}) => {
+    const fs = banco()
+    const d = { ...documento, dados: { alunoId: 'aluno', nome: 'Ciclo 1', ...mesoParaDoc(m), ...extra } }
+    fs.doc.mockImplementation(async (p) => p === 'usuarios/aluno' ? { id: 'aluno', dados: { papel: 'aluno' } } : p === 'mesos/ciclo' ? d : null)
+    fs.lote.mockImplementation(async (caminhos: string[]) => caminhos.map((caminho) => {
+      const r = registros[caminho.slice('registros/'.length)]
+      return { caminho, doc: r ? { id: caminho, updateTime: documento.updateTime, dados: { alunoId: 'aluno', mesoId: 'ciclo', ...r } } : null }
+    }))
+    return fs
+  }
+  const editar = (fs: ReturnType<typeof banco>, entrada: object, quando = agora) => prepararPrescricao(fs as unknown as Firestore, { objetivo: 'Teste', acao: 'editar', alunoId: 'aluno', mesoId: 'ciclo', ...entrada }, quando)
+  const dias = (d: number[], extra: object = {}) => ({ alteracoes: [{ tipo: 'configurar', dias: d, motivo: 'Agenda', ...extra }] })
+  const recusa = { codigo: 'HISTORICO', message: expect.stringContaining('próximo ciclo') }
+
+  it.each([['alteração', dias([2])], ['meso inteiro', { meso: { ...base, dias: [2] } }], ['com mudança futura junto', dias([2], { pausaS: 45 })]])('mudar os dias com semana encerrada vazia (%s) é recusado sem gravar nada', async (_, entrada) => {
+    const fs = montar(base)
+    await expect(editar(fs, entrada)).rejects.toMatchObject(recusa)
+    expect(fs.gravarMeso).not.toHaveBeenCalled()
+  })
+
+  it('semana encerrada com registro também é recusada', async () => {
+    await expect(editar(montar(base, { ciclo_s01_t1: { semana: 1, treino: 1, realizado: true } }), dias([2]))).rejects.toMatchObject({ codigo: 'HISTORICO' })
+  })
+
+  it('treino iniciado ou com ajuste presencial na semana atual não muda de data', async () => {
+    await expect(editar(montar(tres, { ciclo_s01_t1: { semana: 1, treino: 1, inicioEm: 'x' } }), dias([1, 2, 4]))).rejects.toMatchObject({ codigo: 'HISTORICO' })
+    const sessoes = { '1-1': { semana: 1, treino: 1, exercicios: [{ slotId: 'a', nome: 'Supino Reto Barra' }], metodos: [] } }
+    await expect(editar(montar(tres, {}, { sessoes }), dias([1, 2, 4]))).rejects.toMatchObject(recusa)
+  })
+
+  it('compara as datas das sessões: mudar só o dia de um treino ainda não iniciado passa', async () => {
+    const p = await editar(montar(tres, { ciclo_s01_t1: { semana: 1, treino: 1, inicioEm: 'x' } }), dias([0, 2, 5]))
+    expect(p.dados.dias).toEqual([0, 2, 5])
+  })
+
+  it('os mesmos dias reenviados passam, inclusive gravando o calendário automático', async () => {
+    for (const m of [base, { ...base, dias: undefined }]) {
+      const p = await editar(montar(m), dias([0], { pausaS: 45 }))
+      expect(p.dados.dias).toEqual([0])
+      expect(prescreverSessao(docParaMeso(p.previaDados as unknown as MesoDoc), 3, 1)!.exercicios[0].pausaS).toBe(45)
+    }
+  })
+
+  it('ciclo ainda não iniciado aceita mudar os dias; confirmar duas vezes grava uma só', async () => {
+    const fs = montar({ ...base, inicio: '2026-12-06' })
+    const p = await editar(fs, dias([2]))
+    expect(p.dados.dias).toEqual([2])
+    await salvarPrescricao(fs as unknown as Firestore, p, 'op', agora)
+    fs.doc.mockImplementation(async () => ({ id: 'ciclo', dados: { mcpOperacao: 'op' } }))
+    expect(await salvarPrescricao(fs as unknown as Firestore, p, 'op', agora)).toEqual({ mesoId: 'ciclo' })
+    expect(fs.gravarMeso).toHaveBeenCalledTimes(1)
+  })
+
+  it('a virada da semana segue São Paulo: sábado 21h30 aceita, domingo 00h30 recusa', async () => {
+    const m = { ...base, inicio: '2026-11-08' }
+    expect((await editar(montar(m), dias([2]), Date.parse('2026-11-15T00:30:00Z'))).dados.dias).toEqual([2])
+    await expect(editar(montar(m), dias([2]), Date.parse('2026-11-15T03:30:00Z'))).rejects.toMatchObject(recusa)
+  })
+
+  it('ciclo que começa entre preparar e confirmar recusa a mudança de dias antes do commit', async () => {
+    const fs = montar({ ...base, inicio: '2026-11-15' })
+    const p = await editar(fs, dias([2]), Date.parse('2026-11-15T00:30:00Z')) // sábado, 21h30 em SP
+    const antesDoCommit = vi.fn(async () => {})
+    await expect(salvarPrescricao(fs as unknown as Firestore, p, 'op', agora, undefined, antesDoCommit)).rejects.toMatchObject({ codigo: 'SEMANA_VIROU' })
+    expect(antesDoCommit).not.toHaveBeenCalled()
+    expect(fs.gravarMeso).not.toHaveBeenCalled()
+  })
+})

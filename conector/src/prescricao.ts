@@ -215,8 +215,10 @@ export async function prepararPrescricao(fs: Firestore, entrada: EntradaPrescric
     for (const [slotId, x] of antes) if (!depois.has(slotId)) diferencas.push({ tipo: 'retirado', ...x })
     for (const [slotId, x] of depois) if (!antes.has(slotId)) diferencas.push({ tipo: 'incluido', ...x })
     // Num ciclo com passado, o exercício novo entra como adição só nas sessões editáveis (não na divisão).
+    // Adição ou troca que o ciclo salvo já tinha não é novidade.
+    const jaTinha = new Set([...Object.values(base.adicoes ?? {}).flat(), ...Object.values(base.trocas ?? {})].map((x) => x.slotId))
     if (ajustado) for (const [chave, slots] of Object.entries(validado.adicoes ?? {})) for (const x of slots) {
-      if (antes.has(x.slotId) || depois.has(x.slotId)) continue
+      if (antes.has(x.slotId) || depois.has(x.slotId) || jaTinha.has(x.slotId)) continue
       const item = { nome: x.nome, treino: Number(chave.split('-')[1]) }
       depois.set(x.slotId, item)
       diferencas.push({ tipo: 'incluido', ...item })

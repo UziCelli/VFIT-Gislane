@@ -317,6 +317,16 @@ describe('A1: edição pelo conector protege o passado', () => {
     avisou(novo)
   })
 
+  it('exercício que já estava no ciclo como adição ou troca não é anunciado como incluído', async () => {
+    const m = { ...base, adicoes: { '1-1': [{ slotId: 'extra', nome: 'Agachamento Livre Barra' }], '4-1': [{ slotId: 'extra', nome: 'Agachamento Livre Barra' }] }, trocas: { '2-1-1': { slotId: 'troca', nome: 'Rosca Martelo Halter' } } }
+    const pausa = await editar(montar(m), { meso: { ...m, pausaS: 45 } })
+    avisou(pausa)
+    expect(pausa.diferencas).toBeUndefined()
+    expect(pausa.resumo).not.toContain('Retirar/incluir')
+    const novo = await editar(montar(m), { alteracoes: [{ tipo: 'adicionar', treino: 1, nome: 'Cadeira Extensora Tradicional', motivo: 'Pernas' }] })
+    expect(novo.diferencas?.map((d) => [d.tipo, d.nome])).toEqual([['incluido', 'Cadeira Extensora Tradicional']])
+  })
+
   it('ciclo ainda não iniciado recebe o pedido como veio, sem aviso', async () => {
     const futuro = { ...base, inicio: '2026-12-01' }
     const p = await editar(montar(futuro), { meso: { ...futuro, pausaS: 45 } })

@@ -160,7 +160,7 @@ Mesmo exercício em dois slots do treino: **uma** sessão; cada série uma vez, 
 
 ### Consumidor (escrito e desligado)
 
-[`propostaDoExercicio.ts`](../../src/lib/propostaDoExercicio.ts): mesos + registros de um aluno, alvo (`mesoId`, semana, treino, `slotId`), `agora`, leitura confirmada, contexto do coach e política → `{ alvo, proposta, base, versoes, series, excluidas, fora }`. Só a folha **Prévia do motor** (semana do aluno, coach) importa, atrás de `VITE_MOTOR_PREVIA=1` (há teste de guarda); nenhuma marca, workflow ou `.env` liga. Não grava nada. Os números de exemplo (`exemplo-sintetico`) só existem no emulador; fora dele a política fica ausente.
+[`propostaDoExercicio.ts`](../../src/lib/propostaDoExercicio.ts): mesos + registros de um aluno, alvo (`mesoId`, semana, treino, `slotId`), `agora`, leitura confirmada, contexto do coach e política → `{ alvo, proposta, base, versoes, series, excluidas, fora }`. Só a folha **Prévia do motor** (semana do aluno, coach) importa, atrás de `VITE_MOTOR_PREVIA=1` (há teste de guarda); nenhuma marca, workflow ou `.env` liga. Não grava nada. A folha usa só a [política do piloto](#política-do-piloto).
 
 - **Do app:** exercício, séries e reps (só quando iguais em todas), aparelho e chave, modalidade, esforço (métodos) e o histórico (adaptador).
 - **Do coach, sem padrão:** fase, objetivo, estratégia, dor, restrição, recuperação, faixa, `repsReservaMin`, `repsMaxNoTempo` e `kgBase`. O que faltar vira `FALTA:…` no motor.
@@ -174,7 +174,7 @@ Mesmo exercício em dois slots do treino: **uma** sessão; cada série uma vez, 
 - dor, restrição e recuperação por exercício;
 - **carga prescrita** (`kgBase`): a prescrição não tem kg, e a dica do coach é só texto;
 - **maior nº de reps que cabe no tempo** (`repsMaxNoTempo`): o motor não tem essa função;
-- os números da política (`versao`, sessões, janela, tolerância e salto).
+- os números da política para uso além do piloto.
 
 **Separar em outra PR:** guardar fase, objetivo e demais dados do coach (muda o modelo de dados).
 
@@ -184,3 +184,18 @@ Mesmo exercício em dois slots do treino: **uma** sessão; cada série uma vez, 
 - Feedback curto depois da série.
 - Ranking por maior volume.
 - Regra de progressão para força.
+
+## Política do piloto
+
+[`politicaPiloto.ts`](../../src/engine/politicaPiloto.ts), versão `piloto-coach-hipertrofia-v1`, aprovada em 29/12 (#527): só o coach, só leitura, desligada (`VITE_MOTOR_PREVIA`). Nada se aplica sozinho. São **escolhas conservadoras de piloto, não verdade fisiológica**; rever com evidência e mudar a versão.
+
+- **2 sessões distintas** e só a referência **consolidada vigente**; a provisória (uma sessão) não governa.
+- **Janela de 28 dias:** hoje e os 27 dias antes.
+- **Tolerância 0%** sobre o RM estimado: última sessão abaixo da consolidada → manter.
+- **Salto 0% sobre o pico de RM estimado:** pico novo só vale depois de repetido em outra sessão. Não é teto da carga proposta (pode vir mais kg com menos reps).
+- **RIR** 0, 1, 2 ou 3 ("3 ou mais", categoria). Ausente não é 0; valores diferentes entre sessões não se comparam.
+- **Cobertura:** a tela lê só o ciclo atual e o anterior. Qualquer outro ciclo já iniciado, ou sem data legível, dá `HISTORICO_NAO_COBRE_JANELA`; só o que começa no futuro é dispensado. **Consequência:** aluno com 3 ou mais ciclos iniciados não recebe proposta no piloto.
+- **Instante real:** treino concluído com horário depois de agora (mesmo hoje) não é evidência (`APOS_CORTE`).
+- **Histórico incompleto:** registro ou ciclo que o adaptador não lê por inteiro dá `HISTORICO_INCOMPLETO`; só `SEM_CARGA` e `PESO_DO_CORPO` ficam apenas visíveis.
+
+**Limites:** as propostas serão poucas de propósito.

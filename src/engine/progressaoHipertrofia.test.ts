@@ -43,7 +43,7 @@ describe('tabela sintética de motor.md', () => {
 describe('proporHipertrofia', () => {
   it('(1) mais carga e menos reps quando preserva volume e há evidência', () => {
     const p = proposta(entrada({ series: hist(60) }))
-    expect(p).toMatchObject({ tipo: 'proposta', alternativa: { passo: 1, reps: 9, kg: 57.5, volume: 1552.5 }, volumeBase: 1500, politica: 'ficticia-teste', motor: 'hipertrofia-2' })
+    expect(p).toMatchObject({ tipo: 'proposta', alternativa: { passo: 1, reps: 9, kg: 57.5, volume: 1552.5 }, volumeBase: 1500, politica: 'ficticia-teste', motor: 'hipertrofia-3' })
     expect(p.rejeitadas).toContainEqual({ passo: 1, series: 3, reps: 8, kg: 55, volume: 1320, motivo: 'VOLUME_MENOR' })
     expect(p.evidencias.length).toBeGreaterThan(0)
   })

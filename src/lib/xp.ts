@@ -77,7 +77,8 @@ export function metricasJanela(mesos: MesoEvolucao[], registros: RegistroEvoluca
     treinos: feitos.filter((f) => na(f.dia, janela)).length,
     volumeKg,
     ...(!volumeKg && naJanela.some((o) => o.volumeEstimado || o.semEquivalencia) && { volumeDesconhecido: true as const }),
-    ...(volumeKg && naJanela.some((o) => o.porSerie && (o.volumeEstimado || o.semEquivalencia)) && { volumeParcial: true as const }),
+    // Série de máquina não confirmada deixa o volume incompleto mesmo com zero kg conhecido; nível confirmado segue a regra de cima.
+    ...(naJanela.some((o) => (volumeKg && o.porSerie && (o.volumeEstimado || o.semEquivalencia)) || (o.semMaquina && o.semEquivalencia)) && { volumeParcial: true as const }),
     recordes: recordesDe(hist).filter((o) => o.conta && na(o.dia, janela)).length,
     semanasSeguidas: contarSeguidas(semanas, segunda(hoje)),
     ...extras,

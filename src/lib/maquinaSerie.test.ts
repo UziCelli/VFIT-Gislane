@@ -553,3 +553,54 @@ describe('série de máquina desconhecida ou sessão sem kg: não vira tendênci
     expect(oc(...r).some((o) => 'semMaquina' in o)).toBe(false)
   })
 })
+
+describe('lacuna por aparelho filtrado (só as séries dele)', () => {
+  const semana = (r: RegistroEvolucao[], maquina?: MaquinaTreino) => {
+    const h = prepararHistoricoVolume(mesos(), r)
+    const filtro = maquina && filtroDaSemana({ ...inicial, exercicio: NOME, aparelho: chaveMaquina(maquina) }, opcoesVolume(h.planos, r).gravados)
+    return blocosHistorico(h, filtro)[0]
+  }
+  // Só a 2ª série (na B) tem carga; as demais, da máquina A da sessão, ficaram sem.
+  const soB = () => {
+    const cargas = Array.from({ length: N }, (_, i) => (i === 1 ? 70 : null))
+    return reg(1, A, cargas, abba(A, B))
+  }
+
+  it('B completa não herda a lacuna da A; a A fica com a dela', () => {
+    expect([semana([soB()], B).kg[0], semana([soB()], B).lacunas![0]]).toEqual([700, []])
+    expect(semana([soB()], A).lacunas![0]).toEqual([`${NOME} 0/${N - 1}`])
+    expect(semana([soB()]).lacunas![0]).toEqual([`${NOME} 1/${N}`]) // sem filtro, como antes
+  })
+
+  it('desconhecida e sessão aberta continuam deixando parcial', () => {
+    const quebrada = reg(1, A, abba(40, 70), abba<MaquinaTreino | string>(B, '{x'))
+    expect(semana([quebrada], B).lacunas![0]).toEqual([`${NOME} máquina não confirmada`])
+    const aberta = { ...soB(), realizado: false }
+    expect(semana([aberta], B).lacunas![0]).toEqual([`${NOME} aberto`])
+  })
+})
+
+describe('segmentos: partes separadas antes de escolher a máquina', () => {
+  const seg = (...r: RegistroEvolucao[]) => Object.values(cargaPorSegmento(hist(...r.map((x, i) => ({ ...x, realizadoEm: { toMillis: () => Date.parse(`2026-12-0${i + 1}T15:00:00Z`) } as never }))), '2026-11-30', '2026-12-31'))
+  const em = (m: MaquinaTreino, kg: number, semana: number) => reg(semana, m, Array(N).fill(kg), Array(N).fill(m))
+  const fim = <T,>(a: T, b: T) => Array.from({ length: N }, (_, i) => (i === N - 1 ? b : a))
+
+  it('A 50 → A 30 + nível mostra a queda em kg', () => {
+    expect(seg(em(A, 50, 1), reg(2, A, fim(30, 8), fim(A, NIVEL)))[0].melhor).toMatchObject({ de: 50, ate: 30 })
+  })
+
+  it('última sem kg não volta à antiga', () => {
+    expect(seg(em(A, 40, 1), em(A, 50, 2), em(NIVEL, 8, 3))).toEqual([])
+  })
+})
+
+describe('ranking: volume todo não confirmado não tem posição', () => {
+  const m = (r: RegistroEvolucao) => metricasJanela(mesos(), [{ ...r, realizadoEm: { toMillis: () => Date.parse('2026-12-28T15:00:00Z') } as never }], { checkins: 0, cardios: 0, cardioMin: 0 }, { inicio: 0, fim: 99999 }, 20800) as LinhaXp
+
+  it('100% desconhecida: parcial mesmo com zero kg; nível confirmado e legado como antes', () => {
+    const l = m(reg(1, A, Array(N).fill(40), Array(N).fill('{x')))
+    expect([l.volumeKg, semPosicaoVolume(l), textoVolumeRanking(l, String)]).toEqual([0, true, 'Volume indisponível'])
+    for (const r of [reg(1, NIVEL, Array(N).fill(8), Array(N).fill(NIVEL)), reg(1, NIVEL, Array(N).fill(8)), reg(1, A, Array(N).fill(0))])
+      expect(semPosicaoVolume(m(r))).toBe(false)
+  })
+})

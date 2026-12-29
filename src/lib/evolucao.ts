@@ -584,13 +584,18 @@ export function prepararRealizadoPorSemana(mesos: MesoEvolucao[], registros: Reg
       const incompleta = anotadasComCarga < previstas && (anotadasComCarga > 0 || comCarga.has(`${mesoId}|${e.slot.slotId}`))
       const lacuna = !conta ? `${nomeAtualizado(e.slot.nome)} aberto` : incompleta ? `${nomeAtualizado(e.slot.nome)} ${anotadasComCarga}/${previstas}` : null
       // #533: com máquina por série, uma parte por aparelho, para o filtro contar só as séries da escolhida.
-      const partes = temMaquinaPorSerie(doc, e.slot.slotId)
+      // `previstas`: cada etapa cobrada e o aparelho dela, para a lacuna também valer só para quem tem a falta.
+      const porSerie = temMaquinaPorSerie(doc, e.slot.slotId)
+      const etapas = porSerie
+        ? [...e.reps.keys(), ...minis].map((i) => ({ ref: aparelhoDaSerie(meso, semana, treino, e.slot, i, doc).aparelho ?? '', ok: (carga[i] ?? 0) > 0 && (i < e.reps.length || (anotadas[i] ?? 0) > 0) }))
+        : undefined
+      const partes = porSerie
         ? colunasPorAparelho(meso, semana, treino, e.slot, cols.map(() => 0), doc, (i) => cols[i]).map(({ ap, colunas }) => {
             const da = cols.filter((_, i) => colunas.has(i))
             return { ref: ap.aparelho ?? '', reps: soma(da.map(i => efetivas[i])), v: volumeDaExecucao(meso, semana, treino, e.slot, da.map(i => efetivas[i]), da.map(i => carga[i] ?? null), da.map(i => lados[k]?.[e.slot.slotId]?.[i] ?? null), lerPc(doc.pc)[e.slot.slotId], doc, (i) => da[i]) }
           })
         : undefined
-      return [{ slot: e.slot, reps: movimentos, v, lacuna, partes }]
+      return [{ slot: e.slot, reps: movimentos, v, lacuna, partes, etapas }]
     })
     return { mesoId, meso, semana, treino, conta, series, chave: `${mesoId}-${semana}` }
   })
@@ -611,10 +616,17 @@ export function prepararRealizadoPorSemana(mesos: MesoEvolucao[], registros: Reg
         const dentro = todas.filter(p => !incluir || incluir(linha.slot, meso, semana, treino, mesoId, p.ref))
         // Série de máquina não confirmada pode ser da escolhida: a semana fica parcial, sem comparação.
         const semMaquina = todas.some(p => p.ref === APARELHO_NAO_CONFIRMADO && !dentro.includes(p)) && (dentro.length > 0 || !!incluir?.exercicio?.(linha.slot))
-        for (const lacuna of [dentro.length > 0 && linha.lacuna, semMaquina && `${nomeAtualizado(linha.slot.nome)} máquina não confirmada`])
+        // Filtro que pega só parte do exercício: conta as etapas dele (não confirmada pode ser de qualquer um).
+        let propria: string | false | null = dentro.length > 0 && linha.lacuna
+        if (conta && linha.etapas && dentro.length < todas.length) {
+          const dele = linha.etapas.filter(x => x.ref === APARELHO_NAO_CONFIRMADO || incluir!(linha.slot, meso, semana, treino, mesoId, x.ref))
+          const ok = dele.filter(x => x.ok).length
+          propria = !!linha.lacuna && ok < dele.length && `${nomeAtualizado(linha.slot.nome)} ${ok}/${dele.length}`
+        }
+        for (const lacuna of [propria, semMaquina && `${nomeAtualizado(linha.slot.nome)} máquina não confirmada`])
           if (lacuna) lacunas.set(chave, [...(lacunas.get(chave) ?? []), lacuna])
         if (!dentro.length) {
-          if (conta && linha.partes && incluir?.exercicio?.(linha.slot) && todas.every(p => p.ref !== APARELHO_NAO_CONFIRMADO))
+          if (conta && linha.partes && !propria && incluir?.exercicio?.(linha.slot) && todas.every(p => p.ref !== APARELHO_NAO_CONFIRMADO))
             emOutra.set(chave, (emOutra.get(chave) ?? new Set()).add(treino))
           continue
         }

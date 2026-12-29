@@ -6,7 +6,7 @@ import { diaSP } from './acesso'
 import { mudancaReal, type Etm } from './etm'
 import { DESCE, fmtDelta, fmtNum, lerSegmento, LIMIAR_TRONCO_CM, PAR_DOBRA, TRONCO_PERIM, PERIMETROS, REGIAO, type Avaliacao, type Leitura, type Tom } from './avaliacao'
 import { norm } from './busca'
-import { mesmaSessao, nivelPorSerie, porAparelho, type Ocorrencia } from './evolucao'
+import { mesmaSessao, nivelPorSerie, partes, type Ocorrencia } from './evolucao'
 
 type PerimetroId = (typeof PERIMETROS)[number]['id']
 export type SegmentoId = 'ombros' | 'peito' | 'costas' | 'bracos' | 'antebracos' | 'abdomen' | 'quadril' | 'coxas' | 'panturrilhas'
@@ -79,11 +79,12 @@ export function cargaPorSegmento(hist: Record<string, Ocorrencia[]>, desdeISO: s
     // #533: com máquina por série, só a máquina do treino mais recente, e nível nunca é kg.
     const feitas = os.filter((o) => naJanela(o) && (o.porSerie || vale(o))).sort(porDia)
     if (feitas.some((o) => o.porSerie)) {
-      const ultimo = janela.at(-1)
-      // O treino mais recente manda: sem carga nele, não volta a um antigo.
-      if (!ultimo || !mesmaSessao(ultimo, feitas.at(-1)!)) continue
-      janela = porAparelho(janela).find((g) => g.some((o) => o.dia === ultimo.dia && (o.aparelho ?? '') === (ultimo.aparelho ?? '')))!
-        .filter((o) => vale(o) && !nivelPorSerie(o))
+      // Separa as partes por aparelho antes de tirar o nível: a parte em kg de um treino misto continua valendo.
+      const kg = partes(feitas).filter((o) => vale(o) && !nivelPorSerie(o))
+      const u = kg.at(-1)
+      // O treino mais recente manda: sem kg nele, não volta a um antigo.
+      if (!u || !mesmaSessao(u, feitas.at(-1)!)) continue
+      janela = kg.filter((o) => (o.aparelho ?? '') === (u.aparelho ?? ''))
     }
     const cargas = janela.map((o) => o.cargaMax!)
     if (cargas.length < 2) continue

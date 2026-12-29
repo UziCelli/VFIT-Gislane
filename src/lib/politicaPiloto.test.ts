@@ -112,24 +112,63 @@ describe('política do piloto', () => {
 })
 
 describe('historicoCobreJanela', () => {
-  // AGORA = 08/02; a janela de 4 semanas começa em 12/01.
   const atual = { id: 'm1', inicio: '2027-02-01' }
-  const cobre = (lidos: string[], ...outros: { id: string; inicio?: unknown }[]) => historicoCobreJanela([atual, ...outros], lidos, 'm1', new Date(AGORA), 4)
+  const cobre = (lidos: string[], ...outros: { id: string; inicio?: unknown }[]) => historicoCobreJanela([atual, ...outros], lidos, 'm1', new Date(AGORA))
   it('só o atual, sem outro ciclo: cobre', () => expect(cobre(['m1'])).toBe(true))
-  it('lista sem o ciclo do alvo não serve', () => expect(historicoCobreJanela([], ['m1'], 'm1', new Date(AGORA), 4)).toBe(false))
-  it('não lido no futuro não importa; não lido que já começou importa', () => {
+  it('lista sem o ciclo do alvo não serve', () => expect(historicoCobreJanela([], ['m1'], 'm1', new Date(AGORA))).toBe(false))
+  it('não lido no futuro não importa; não lido que já começou importa, por mais velho que seja', () => {
     expect(cobre(['m1'], { id: 'f', inicio: '2027-03-01' })).toBe(true)
     expect(cobre(['m1'], { id: 'v', inicio: '2026-11-02' })).toBe(false)
     expect(cobre(['m1'], { id: 'n', inicio: '2027-02-08' })).toBe(false) // começa hoje
+    expect(cobre(['m1', 'a'], { id: 'a', inicio: '2027-01-04' }, { id: 'v', inicio: '2026-11-02' })).toBe(false) // 3 iniciados
+    expect(cobre(['m1', 'a'], { id: 'a', inicio: '2027-01-04' })).toBe(true)
   })
-  it('não lido mais velho só não importa se o anterior lido começou até o 1º dia da janela', () => {
-    const velho = { id: 'v', inicio: '2026-11-02' }
-    expect(cobre(['m1', 'a'], { id: 'a', inicio: '2027-01-12' }, velho)).toBe(true)
-    expect(cobre(['m1', 'a'], { id: 'a', inicio: '2027-01-13' }, velho)).toBe(false)
-    expect(cobre(['m1', 'a'], { id: 'a', inicio: '2027-01-04' }, { id: 'entre', inicio: '2027-01-20' })).toBe(false)
-    expect(cobre(['m1', 'a'], { id: 'a', inicio: '2027-01-13' })).toBe(true) // não há outro
+  it('ciclo não lido sem data legível importa', () => {
+    expect(cobre(['m1'], { id: 'ruim' })).toBe(false)
+    expect(cobre(['m1'], { id: 'ruim', inicio: 'x' })).toBe(false)
   })
-  it('ciclo ilegível sem data pode cair na janela', () => {
-    expect(cobre(['m1', 'a'], { id: 'a', inicio: '2027-01-04' }, { id: 'ruim' })).toBe(false)
+})
+
+// Três consertos da revisão: com DUAS sessões boas presentes, na incerteza não há proposta.
+describe('incerteza com duas sessões boas: abstém', () => {
+  const extra = (o: Record<string, unknown>) => ({ ...reg(3, 2), ...o }) as unknown as RegistroExecutado
+  it('cenário positivo: duas sessões boas, inclusive no mesmo dia e hoje mais cedo', () => {
+    expect(pedir().proposta.tipo).toBe('proposta')
+    expect(pedir({ registros: [reg(1, 0.1), reg(2, 0.05)] }).proposta.tipo).toBe('proposta')
+  })
+  it('ciclo antigo não lido, já iniciado: sem proposta mesmo com o anterior lido', () => {
+    const r = pedir({
+      mesos: [{ id: 'm1', meso: M, registros: HISTORICO }, { id: 'a', meso: mesoDe({ inicio: '2026-12-07' }), registros: [] }],
+      ciclos: [{ id: 'm1', inicio: M.inicio }, { id: 'a', inicio: '2026-12-07' }, { id: 'v', inicio: '2026-10-05' }],
+    })
+    expect(faltas(r)).toEqual(['HISTORICO_NAO_COBRE_JANELA'])
+  })
+  it('treino marcado para mais tarde hoje não é evidência e aparece como APOS_CORTE', () => {
+    const r = pedir({ registros: [reg(1, 7), reg(2, -0.1)] })
+    expect(faltas(r)).toEqual(['SESSOES_INSUFICIENTES'])
+    expect(r.excluidas.map((x) => x.motivo)).toContain('APOS_CORTE')
+    const tres = pedir({ registros: [...HISTORICO, reg(3, -0.1, { kg: 40 })] })
+    expect(kgUsados(tres)).toEqual([60])
+    expect(tres.proposta.tipo).toBe('proposta')
+  })
+  it('dado que quebra cobertura ou identidade: HISTORICO_INCOMPLETO', () => {
+    const casos: RegistroExecutado[][] = [
+      [...HISTORICO, null as unknown as RegistroExecutado],
+      [...HISTORICO, reg(3, 2), reg(3, 1)],
+      [...HISTORICO, extra({ realizadoEm: null })],
+      [...HISTORICO, extra({ semana: 20 })],
+      [...HISTORICO, extra({ cargas: cols('abc') })],
+    ]
+    for (const registros of casos) expect(faltas(pedir({ registros }))).toEqual(['HISTORICO_INCOMPLETO'])
+    const dup = { id: 'a', meso: M, registros: [] }
+    expect(faltas(pedir({ mesos: [{ id: 'm1', meso: M, registros: HISTORICO }, dup, dup] }))).toEqual(['HISTORICO_INCOMPLETO'])
+    expect(pedir({ registros: casos[0], contexto: { dor: true } }).proposta).toEqual({ tipo: 'guarda', codigo: 'DOR' })
+  })
+  it('sem carga e peso do corpo só ficam visíveis', () => {
+    for (const o of [{ cargas: {} }, { cargas: {}, pc: { ex: 1 } }]) {
+      const r = pedir({ registros: [...HISTORICO, extra(o)] })
+      expect(r.fora.map((x) => x.motivo)).toContain('pc' in o ? 'PESO_DO_CORPO' : 'SEM_CARGA')
+      expect(r.proposta.tipo).toBe('proposta')
+    }
   })
 })

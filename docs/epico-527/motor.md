@@ -194,6 +194,8 @@ Mesmo exercício em dois slots do treino: **uma** sessão; cada série uma vez, 
 - **Tolerância 0%** sobre o RM estimado: última sessão abaixo da consolidada → manter.
 - **Salto 0% sobre o pico de RM estimado:** pico novo só vale depois de repetido em outra sessão. Não é teto da carga proposta (pode vir mais kg com menos reps).
 - **RIR** 0, 1, 2 ou 3 ("3 ou mais", categoria). Ausente não é 0; valores diferentes entre sessões não se comparam.
-- **Cobertura:** a tela lê o ciclo atual e o anterior. Ciclo não lido só não importa se começa no futuro, ou se é mais velho que o anterior lido e este começou até o 1º dia da janela; senão, `HISTORICO_NAO_COBRE_JANELA`.
+- **Cobertura:** a tela lê só o ciclo atual e o anterior. Qualquer outro ciclo já iniciado, ou sem data legível, dá `HISTORICO_NAO_COBRE_JANELA`; só o que começa no futuro é dispensado. **Consequência:** aluno com 3 ou mais ciclos iniciados não recebe proposta no piloto.
+- **Instante real:** treino concluído com horário depois de agora (mesmo hoje) não é evidência (`APOS_CORTE`).
+- **Histórico incompleto:** registro ou ciclo que o adaptador não lê por inteiro dá `HISTORICO_INCOMPLETO`; só `SEM_CARGA` e `PESO_DO_CORPO` ficam apenas visíveis.
 
-**Limites:** treino antigo lançado com atraso num ciclo mais velho não é visto. As propostas serão poucas de propósito.
+**Limites:** as propostas serão poucas de propósito.

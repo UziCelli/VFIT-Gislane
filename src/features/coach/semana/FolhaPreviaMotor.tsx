@@ -49,6 +49,7 @@ const TEXTOS: Record<string, string> = {
   ENTRADA_MALFORMADA: 'Há um dado ilegível.',
   ENTRADA_INVALIDA: 'Há um dado inválido.',
   HISTORICO_NAO_COBRE_JANELA: 'O histórico lido não cobre os últimos 28 dias.',
+  HISTORICO_INCOMPLETO: 'Há registro incompleto ou ilegível no histórico.',
   SESSOES_INSUFICIENTES: 'Faltam 2 sessões confirmadas neste aparelho.',
   // Guardas
   DOR: 'Há dor: sem proposta.',
@@ -82,7 +83,7 @@ const TEXTOS: Record<string, string> = {
   FORA_DA_FAIXA: 'fora da faixa',
   FORA_DO_TEMPO: 'não cabe no tempo',
   // Séries fora do histórico
-  APOS_CORTE: 'data depois de hoje',
+  APOS_CORTE: 'data no futuro',
   NAO_COMPROVADA: 'não comprovada',
   LEGADO: 'de antes do registro de aparelho',
   MAQUINA_DESCONHECIDA: 'aparelho desconhecido',
@@ -113,7 +114,7 @@ export const textoDoCodigo = (c: string) => (c.startsWith('PARAMETRO_INDEFINIDO:
 
 // Motivos que encerram a conversa antes de pedir qualquer campo.
 const BLOQUEIOS = new Set(['LEITURA_NAO_CONFIRMADA', 'SESSAO_CONCLUIDA', 'SESSAO_AJUSTADA_NO_PRESENCIAL', 'SESSAO_INICIADA', 'SESSAO_PASSADA', 'ALVO_NAO_ENCONTRADO',
-  'ALVO_ISOMETRICO', 'POLIMENTO', 'REDUCAO_PLANEJADA', 'SEMANA_DE_VOLTA', 'ESFORCO_MISTO_NA_SESSAO', 'ENTRADA_MALFORMADA', 'HISTORICO_NAO_COBRE_JANELA'])
+  'ALVO_ISOMETRICO', 'POLIMENTO', 'REDUCAO_PLANEJADA', 'SEMANA_DE_VOLTA', 'ESFORCO_MISTO_NA_SESSAO', 'ENTRADA_MALFORMADA', 'HISTORICO_NAO_COBRE_JANELA', 'HISTORICO_INCOMPLETO'])
 
 type Registros = EntradaProposta['mesos'][number]['registros']
 const n = (x: number) => x.toLocaleString('pt-BR', { maximumFractionDigits: 3 })

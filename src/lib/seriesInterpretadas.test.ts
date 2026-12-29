@@ -154,6 +154,14 @@ describe('seriesInterpretadas: cada motivo', () => {
     const tarde = rodar(M, [reg(M, 1), reg(M, 2, { realizadoEm: emMs(diaDe(M, 4)) }), reg(M, 3)]).series
     expect(motivos(daSemana(tarde, 3))).toEqual(Array(3).fill('SEMANA_DE_VOLTA'))
   })
+  it('redução planejada e a volta gradual dela não são referência nem queda', () => {
+    const red = { tipo: 'red' as const, pct: 40, de: 3, ate: 3, retorno: 2, alvo: { tipo: 'todos' as const } }
+    const m = mesoDe({ receita: { antes: { progressao: M.progressao }, ops: [red] } })
+    const { series } = rodar(m, [1, 2, 3, 4, 5, 6].map((w) => reg(m, w)))
+    expect([1, 2, 3, 4, 5, 6].map((w) => motivos(daSemana(series, w))[0])).toEqual([undefined, undefined, 'REDUCAO_PLANEJADA', 'REDUCAO_PLANEJADA', 'REDUCAO_PLANEJADA', undefined])
+    const prog = mesoDe({ receita: { antes: { progressao: M.progressao }, ops: [{ ...red, tipo: 'prog', pausas: [] }] } })
+    expect(motivos(daSemana(rodar(prog, [reg(prog, 2), reg(prog, 3)]).series, 3))[0]).toBeUndefined()
+  })
   it('treino não concluído', () => {
     expect(motivos(unica(M, { realizado: false, realizadoEm: undefined }))).toEqual(Array(3).fill('TREINO_NAO_CONCLUIDO'))
   })

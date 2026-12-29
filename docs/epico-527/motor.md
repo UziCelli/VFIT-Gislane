@@ -138,11 +138,11 @@ Repetir o mesmo pedido não duplica. Conflito preserva a evidência e abstém.
 | `modalidade` | `total` ou `por_lado` + `\|bilateral`, `unilateral` ou `alternado`. Em 2 lados, `kg` é o de **cada lado**, só quando iguais |
 | `esforco` | métodos ativos que cobrem a série (unidos por `+`) ou `tradicional`. RIR não entra: falta vira `lacunas: ['RIR_AUSENTE']` |
 | `comprovada` | carga anotada maior que zero e reps feitas anotadas na própria série |
-| `motivoExclusao` | `TREINO_NAO_CONCLUIDO`, `CONTEXTO_DEDUZIDO`, `HISTORICO_INCERTO`, `SEM_COPIA_DA_PRESCRICAO`, `DROP`, `SERIE_FORA_DA_PRESCRICAO`, `POLIMENTO`, `SEMANA_DE_VOLTA`, `ISOMETRIA`, `PESO_DO_CORPO`, `MINI_SERIES` (Rest-pause, Clusterset), `CARGA_INVALIDA`, `LADO_NAO_INFORMADO`, `LADOS_DIFERENTES`, `FORMA_DESCONHECIDA`, `SEM_REPS_FEITAS` |
+| `motivoExclusao` | `TREINO_NAO_CONCLUIDO`, `CONTEXTO_DEDUZIDO`, `HISTORICO_INCERTO`, `SEM_COPIA_DA_PRESCRICAO`, `DROP`, `SERIE_FORA_DA_PRESCRICAO`, `POLIMENTO`, `REDUCAO_PLANEJADA` (semanas da redução e da volta gradual, em qualquer exercício do meso), `SEMANA_DE_VOLTA`, `ISOMETRIA`, `PESO_DO_CORPO`, `MINI_SERIES` (Rest-pause, Clusterset), `CARGA_INVALIDA`, `LADO_NAO_INFORMADO`, `LADOS_DIFERENTES`, `FORMA_DESCONHECIDA`, `SEM_REPS_FEITAS` |
 | `fora` (sem número ou sem posição) | `SEM_CARGA`, `CARGA_INVALIDA`, `PESO_DO_CORPO`, `SEM_DATA_DE_EXECUCAO`, `POSICAO_INVALIDA`, `DATA_INVALIDA`, `SLOT_FORA_DA_PRESCRICAO`, `REGISTRO_DUPLICADO`, `MESO_DUPLICADO`, `ENTRADA_MALFORMADA` |
 
 Mesmo exercício em dois slots do treino: **uma** sessão; cada série uma vez, com a máquina e o método do slot dela.
 
-**Limites:** exercício fora do catálogo e sem resumo não compara (forma desconhecida); 2 lados, forma e peso do corpo usam o catálogo atual quando a cópia não diz; anotação num slot que não aparece em lugar nenhum do meso não é ligada ao exercício; volta de interrupção **entre** mesos (semana 1) não é detectada; `frequencia` mudada depois desloca a posição dentro da semana.
+**Limites:** exercício fora do catálogo e sem resumo não compara (forma desconhecida); 2 lados, forma e peso do corpo usam o catálogo atual quando a cópia não diz; anotação num slot que não aparece em lugar nenhum do meso não é ligada ao exercício; volta de interrupção **entre** mesos (semana 1) não é detectada; `frequencia` mudada depois desloca a posição dentro da semana; redução feita à mão (sem receita, ou com a receita apagada por edição) não é reconhecida.
 
-**Pendente (dono):** política de RIR; se `{maquina: null}` (peso livre) compara; se semana de redução planejada pelo coach (receita) e as semanas de volta dela entram (hoje entram).
+**Pendente (dono):** política de RIR; se `{maquina: null}` (peso livre) compara; exercício de texto livre.

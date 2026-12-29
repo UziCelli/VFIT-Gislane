@@ -137,6 +137,8 @@ function doRegistro(meso: Meso, mesoId: string, r: RegistroExecutado, registros:
         : !temCopia ? 'SEM_COPIA_DA_PRESCRICAO' : null
   // Volta: nada da semana anterior tinha sido concluído até o dia deste treino.
   const volta = semanaDeVolta(meso, registros.filter((x) => (instanteDoMomento(x.realizadoEm) ?? -Infinity) <= (feito ?? Infinity)), DEPOIS_DE_TUDO, semana)
+  // Redução planejada pelo coach e a volta gradual dela, em qualquer exercício do meso: de propósito, nunca é queda.
+  const reducao = (meso.receita?.ops ?? []).some((o) => o.tipo === 'red' && semana >= Math.max(2, o.de) && semana <= o.ate + (o.retorno ?? 2))
   const metodos = metodosDaSessao(meso, semana, treino).filter((m) => m.ativo)
 
   for (const e of exercicios) {
@@ -164,6 +166,7 @@ function doRegistro(meso: Meso, mesoId: string, r: RegistroExecutado, registros:
       const motivo = contexto
         ?? (drop ? 'DROP' : i >= e.n ? 'SERIE_FORA_DA_PRESCRICAO'
           : e.polimento != null ? 'POLIMENTO'
+            : reducao ? 'REDUCAO_PLANEJADA'
             : volta ? 'SEMANA_DE_VOLTA'
               : isometrico(e.slot) ? 'ISOMETRIA'
                 : corpo ? 'PESO_DO_CORPO'

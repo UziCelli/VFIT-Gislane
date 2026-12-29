@@ -125,17 +125,24 @@ Repetir o mesmo pedido não duplica. Conflito preserva a evidência e abstém.
 - **Salto** acima de `saltoMaximo` sobre o já visto: não vira recorde nem referência até outra sessão da janela repetir (`SALTO_A_CONFIRMAR`). Limite: o primeiro registro do histórico não tem com o que comparar.
 - **Processamento** (não é critério de treino): reps param na tabela de RM; no máximo 10.000 degraus (`ESCALA_FINA_DEMAIS`); incremento mínimo de 0,001 kg.
 - **Resultado calculado** precisa ser finito e maior que zero; senão a série ou sessão fica de fora com o motivo e, sem outra evidência, o motor abstém. Acima de 2^53 gramas a conta perde precisão: carga (`SEM_CARGA`), base e escala são recusadas.
-- **Sessão é um instante só:** séries da mesma sessão com `ordem` diferente são registro inconsistente (`TEMPO_DIVERGENTE`). O adaptador A3 deve mandar a mesma `ordem` em todas.
+- **Sessão é um instante só:** séries da mesma sessão com `ordem` diferente são registro inconsistente (`TEMPO_DIVERGENTE`). O adaptador A3 manda a mesma `ordem` em todas.
 
-### Adaptador esperado (recorte A3, ainda não escrito)
+### Adaptador (recorte A3, escrito e desligado)
 
-Cada série entra como `SerieInterpretada`, de um aluno e um exercício:
+[`seriesInterpretadas.ts`](../../src/lib/seriesInterpretadas.ts): meso + **todos** os registros do meso, de um aluno e um exercício → `{ series, fora }`. Nada no app, conector ou push importa (há teste de guarda). O motor não mudou.
 
-| Leitura da máquina por série | `maquina` |
+| Campo | Regra |
 | --- | --- |
-| `{maquina}` com máquina registrada | `{ chave, unidade }`: `chave` = `ref` + escala (unidade, polia, por lado) |
-| `'legado'` | `'legado'` |
-| `'desconhecida'` | `'desconhecida'` |
-| `{maquina: null}` (sem máquina, sabido) | `'desconhecida'` até o dono decidir se peso livre compara |
+| `maquina` | por série (`aparelhoDaSerie`). `chave` = `chaveMaquina`: ref, unidade, polia, por lado, degraus, limites, plaquinhas, níveis e kg por nível (o rótulo não). `{maquina: null}` e valor que não confere = `'desconhecida'`; sem cópia = `'legado'` |
+| `sessao` / `ordem` | `meso|semana-treino`; semanas de calendário de São Paulo ÷ 7, únicas entre mesos (`instanteDe` para o `corte`). Vale o **maior** entre o planejado (início da semana na cópia + (treino − 1) / frequência) e o dia do `realizadoEm` |
+| `modalidade` | `total` ou `por_lado` + `\|bilateral`, `unilateral` ou `alternado`. Em 2 lados, `kg` é o de **cada lado**, só quando iguais |
+| `esforco` | métodos ativos que cobrem a série (unidos por `+`) ou `tradicional`. RIR não entra: falta vira `lacunas: ['RIR_AUSENTE']` |
+| `comprovada` | carga anotada maior que zero e reps feitas anotadas na própria série |
+| `motivoExclusao` | `TREINO_NAO_CONCLUIDO`, `CONTEXTO_DEDUZIDO`, `HISTORICO_INCERTO`, `SEM_COPIA_DA_PRESCRICAO`, `DROP`, `SERIE_FORA_DA_PRESCRICAO`, `POLIMENTO`, `SEMANA_DE_VOLTA`, `ISOMETRIA`, `PESO_DO_CORPO`, `MINI_SERIES` (Rest-pause, Clusterset), `CARGA_INVALIDA`, `LADO_NAO_INFORMADO`, `LADOS_DIFERENTES`, `FORMA_DESCONHECIDA`, `SEM_REPS_FEITAS` |
+| `fora` (sem número ou sem posição) | `SEM_CARGA`, `CARGA_INVALIDA`, `PESO_DO_CORPO`, `SEM_DATA_DE_EXECUCAO`, `POSICAO_INVALIDA`, `DATA_INVALIDA`, `SLOT_FORA_DA_PRESCRICAO`, `REGISTRO_DUPLICADO`, `MESO_DUPLICADO`, `ENTRADA_MALFORMADA` |
 
-Só `unidade: 'kg'` entra na conta; legado, desconhecida, nível ou unidade não reconhecida nunca viram kg, recorde ou referência. `modalidade` (lado e forma) e `esforco` (método, até a falha) vêm preenchidos: vazio não compara. Aquecimento, drop, polimento e isometria vêm em `motivoExclusao`. `chaveAparelho` e `aparelho` da proposta são da mesma máquina.
+Mesmo exercício em dois slots do treino: **uma** sessão; cada série uma vez, com a máquina e o método do slot dela.
+
+**Limites:** exercício fora do catálogo e sem resumo não compara (forma desconhecida); 2 lados, forma e peso do corpo usam o catálogo atual quando a cópia não diz; anotação num slot que não aparece em lugar nenhum do meso não é ligada ao exercício; volta de interrupção **entre** mesos (semana 1) não é detectada; `frequencia` mudada depois desloca a posição dentro da semana.
+
+**Pendente (dono):** política de RIR; se `{maquina: null}` (peso livre) compara; se semana de redução planejada pelo coach (receita) e as semanas de volta dela entram (hoje entram).

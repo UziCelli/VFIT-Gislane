@@ -72,3 +72,17 @@ test('treino de hoje por fazer, confirmado pelo servidor: "Ciente" leva a ele', 
   await page.getByRole('dialog', { name: 'Mensalidade vencida' }).getByRole('button', { name: 'Ciente, ir para o treino' }).click()
   await expect(page).toHaveURL(/#\/treino\//)
 })
+
+test('sem internet: o aviso abre com os dados do aparelho e um clique leva ao Início', async ({ page, context }) => {
+  await entrar(page, FALTA)
+  const aviso = page.getByRole('dialog', { name: 'Mensalidade vencida' })
+  await expect(aviso.getByRole('button', { name: 'Ciente, ir para o treino' })).toBeVisible() // lido e guardado no aparelho
+  await page.evaluate(() => navigator.serviceWorker.ready) // sem ele o app não reabre sem internet
+  await context.setOffline(true)
+  await page.reload()
+  expect(await page.evaluate(() => navigator.onLine)).toBe(false)
+  await aviso.getByRole('button', { name: 'Ciente, ir para o app' }).click()
+  await expect(aviso).toHaveCount(0)
+  await expect(page).not.toHaveURL(/#\/treino\//)
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Início' })).toBeVisible()
+})

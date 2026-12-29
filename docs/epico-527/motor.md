@@ -139,7 +139,7 @@ Repetir o mesmo pedido não duplica. Conflito preserva a evidência e abstém.
 
 ### Adaptador (recorte A3, escrito e desligado)
 
-[`seriesInterpretadas.ts`](../../src/lib/seriesInterpretadas.ts): meso + **todos** os registros do meso, de um aluno e um exercício → `{ series, fora }`. Nada no app, conector ou push importa (há teste de guarda). O motor não mudou.
+[`seriesInterpretadas.ts`](../../src/lib/seriesInterpretadas.ts): meso + **todos** os registros do meso, de um aluno e um exercício → `{ series, fora }`. Nada no app, conector ou push importa (há teste de guarda).
 
 | Campo | Regra |
 | --- | --- |

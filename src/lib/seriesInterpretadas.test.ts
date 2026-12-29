@@ -92,6 +92,10 @@ describe('seriesInterpretadas: máquina', () => {
     expect(s.map((x) => x.maquina)).toEqual([{ chave: chaveMaquina(A), unidade: 'kg' }, { chave: chaveMaquina(B), unidade: 'kg' }, 'desconhecida'])
     expect(unica(M, { maquinas: { ex: { s1: comValor(50, null), s2: comValor(50, A), s3: comValor(50, A) } } })[0].maquina).toBe('desconhecida')
   })
+  it('lacuna (série com carga sem valor, em exercício com valores) = desconhecida', () => {
+    const s = unica(M, { maquinas: { ex: { s1: comValor(50, A), s3: comValor(50, A) } } })
+    expect(s[1].maquina).toBe('desconhecida')
+  })
   it('nível não é kg', () => {
     const nivel = { ref: A.ref, nome: 'Pilha', tipo: 'maquina', unidade: 'nivel', niveis: 20 } as MaquinaTreino
     const m = mesoDe({}, [slot({ maquina: nivel })])

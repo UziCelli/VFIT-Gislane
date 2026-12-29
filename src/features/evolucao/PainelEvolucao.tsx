@@ -5,8 +5,9 @@ import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { evolucaoExercicio } from '../../engine'
 import type { Usuario } from '../../lib/acesso'
 import { diaSP } from '../../lib/acesso'
-import { docParaMesoSeguro, docsParaRegistros, docsParaRegistrosReps, type MesoSalvo, type RegistroDoc } from '../../lib/conversores'
-import { comparacaoToneladas, historicoExercicios, notaVolume, textoVolume, painelEvolucao, type Conquista, type RegistroEvolucao } from '../../lib/evolucao'
+import { docParaMesoSeguro, docsParaRegistrosReps, type MesoSalvo, type RegistroDoc } from '../../lib/conversores'
+import { docsParaRegistrosKg } from '../../lib/maquinaSerie'
+import { comparacaoToneladas, historicoExercicios, notaVolume, pontosDaOcorrencia, textoVolume, painelEvolucao, type Conquista, type RegistroEvolucao } from '../../lib/evolucao'
 import { diaNumero, type CardioDoc } from '../../lib/cardio'
 import { db } from '../../lib/firebase'
 import { TEXTO_SEM_INTERNET, useDoc, useLista, useSemInternet } from '../../lib/hooks'
@@ -99,17 +100,18 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
           const slots = slotsDoExercicio(meso, nomeSel)
           // Volume pela mesma conta do resumo (#528): k-ésima aparição do exercício naquele treino.
           const vistos = new Map<string, number>()
-          return evolucaoExercicio(meso, docsParaRegistros(docs, meso), nomeSel, docsParaRegistrosReps(docs))
-            .map((x) => {
+          return evolucaoExercicio(meso, docsParaRegistrosKg(docs, meso), nomeSel, docsParaRegistrosReps(docs))
+            .flatMap((x) => {
               const dia = `${x.semana}-${x.treino}`
               const k = vistos.get(dia) ?? 0
               vistos.set(dia, k + 1)
               const o = historico[nomeSel]?.filter((y) => y.mesoId === id && y.semana === x.semana && y.treino === x.treino)[k]
-              const estimado = o?.volumeEstimado ?? 0
-              return { ...x, volume: (o?.volume ?? 0) + estimado || null, estimado, sem: o?.semEquivalencia ?? 0 }
+              const slot = slots[x.ocorrencia - 1]
+              // #533: com máquina por série, um ponto por aparelho da ocorrência; sem o campo, o aparelho do treino.
+              return pontosDaOcorrencia({ ...x, ...(!o?.porSerie && slot && aparelhoDoTreino(meso, x.semana, x.treino, slot)) }, o)
             })
             .filter((x) => x.cargaMax != null)
-            .map((x) => ({ ...x, ...(slots[x.ocorrencia - 1] && aparelhoDoTreino(meso, x.semana, x.treino, slots[x.ocorrencia - 1])), id: `${id}-${x.ocorrencia}`, meso: nm, rotuloMeso: `M${(ordemMeso.get(id) ?? 0) + 1}` }))
+            .map((x) => ({ ...x, id: `${id}-${x.ocorrencia}-${x.aparelho ?? ''}`, meso: nm, rotuloMeso: `M${(ordemMeso.get(id) ?? 0) + 1}` }))
         }),
     [mesos, regsL.dados, mesoId, nomeSel, ordemMeso, historico],
   )
@@ -503,7 +505,7 @@ export function Painel({ uid, nome, voltar, compartilhar = false, resumido = fal
                       <span className="sr-only">Meso {x.rotuloMeso.slice(1)}, semana {x.semana}, treino {x.treino}</span>
                       <span aria-hidden>{x.rotuloMeso} · S{x.semana} · T{x.treino}</span>
                     </td>
-                    <td className="px-1 pt-2 font-semibold">{fmt(x.cargaMax)}</td>
+                    <td className="px-1 pt-2 font-semibold">{'emNiveis' in x && 'nível '}{fmt(x.cargaMax)}</td>
                     <td className="px-1 pt-2 text-slate-300">{fmt(x.cargaMedia)}</td>
                     <td className="px-1 pt-2 text-slate-300">{x.volume == null && x.sem > 0 ? '— sem equivalência' : <>{x.estimado > 0 && '≈ '}{fmt(x.volume)}{x.sem > 0 && ' (parcial)'}</>}</td>
                   </tr>

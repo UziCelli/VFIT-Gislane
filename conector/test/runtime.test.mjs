@@ -30,7 +30,7 @@ test('OAuth PKCE → MCP HTTP → RPC/SQLite → prévia → confirmação com r
     await getAuth(app).setCustomUserClaims('runtimeCoach', { mfaDispensado: true })
     await db.doc('usuarios/runtimeAluno').set({ papel: 'aluno', nome: 'Aluno fictício' })
     const linhas = { w1: [10, 10], w2: [12, 12] }
-    await db.doc('mesos/runtimeCiclo').set({ alunoId: 'runtimeAluno', nome: 'Teste isolado', inicio: '2026-11-01', frequencia: 5, semanas: 2, pausaS: 90, divisao: { t1: [{ slotId: 'face1', nome: 'Facepull' }, { slotId: 'sup', nome: 'Supino Reto Barra' }], t2: [], t3: [], t4: [], t5: [{ slotId: 'face5', nome: 'Facepull' }] }, progressao: { principais: linhas, auxiliares: linhas }, metodos: [] })
+    await db.doc('mesos/runtimeCiclo').set({ alunoId: 'runtimeAluno', nome: 'Teste isolado', inicio: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()), frequencia: 5, semanas: 2, pausaS: 90, divisao: { t1: [{ slotId: 'face1', nome: 'Facepull' }, { slotId: 'sup', nome: 'Supino Reto Barra' }], t2: [], t3: [], t4: [], t5: [{ slotId: 'face5', nome: 'Facepull' }] }, progressao: { principais: linhas, auxiliares: linhas }, metodos: [] })
     await db.doc('registros/runtimeCiclo_s01_t1').set({ alunoId: 'runtimeAluno', mesoId: 'runtimeCiclo', semana: 1, treino: 1, cargas: { face1: { s1: 0 } }, reps: { face1: { s1: 10 } } })
     execFileSync(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'deploy', '--dry-run', '--outdir', pasta], { stdio: 'pipe', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } })
     const par = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'])

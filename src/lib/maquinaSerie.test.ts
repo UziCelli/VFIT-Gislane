@@ -214,6 +214,11 @@ describe('desconhecida nunca vira kg (adversarial)', () => {
     expect(pontosRm(mesos(), [r], NOME)).toMatchObject([{ rm: null, rir: 2 }])
   })
 
+  it('sugestão: última série desconhecida também abstém (não decide com o treino pela metade)', () => {
+    const r = comValores(kgs(40), cols(kgs(40).map((c, i) => (i === N - 1 ? '{x' : serie(A, c)))))
+    expect(ultimoTreinoDoExercicio(fonte(m, r), 2, 1, 1)).toBeNull()
+  })
+
   it('Físio: semana com série desconhecida não gera salto de volume', () => {
     const dia = 86_400_000
     const agora = new Date('2026-12-29T12:00:00-03:00')

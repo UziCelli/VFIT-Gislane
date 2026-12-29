@@ -95,6 +95,7 @@ export function ultimoTreinoDoExercicio(atual: Fonte, semana: number, treino: nu
     let trocou: boolean | null = null
     if (temMaquinaPorSerie(f.series?.[chave], id)) {
       const aps = colunas.map((k) => aparelhoDaSerie(f.meso, w, t, e.slot, k, f.series?.[chave]))
+      if (aps.some((a) => a.unidade === 'desconhecida')) return 'lacuna' // não se decide com parte do treino
       const hojeAp = alvo.maquina ? chaveMaquina(alvo.maquina) : ''
       const unidade = emNivelDoPino(alvo) ? 'nivel' : 'kg'
       const serve = aps.map((a) => (a.aparelho ?? '') === hojeAp && a.unidade === unidade)

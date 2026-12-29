@@ -102,7 +102,10 @@ for (const vp of [
     await page.getByLabel('E-mail').fill(ALUNO.email)
     await page.getByLabel('Senha').fill(ALUNO.senha)
     await page.getByRole('button', { name: 'Entrar', exact: true }).click()
-    await expect(page.getByText('Semana 1 de 4')).toBeVisible()
+    // Os viewports repetem o aluno: com o treino já iniciado, o Início troca o cartão do dia por "Treino em andamento".
+    const andamento = page.getByRole('region', { name: 'Treino em andamento' }).getByText(/^Semana 1 ·/)
+    await expect(page.getByText('Semana 1 de 4').or(andamento)).toBeVisible()
+    await expect(page.getByText('1 de 3 feitos')).toBeVisible() // meso e registros carregados
     await confere(page)
     if (prints) await page.screenshot({ path: 'test-results/prints/21-iphone14-inicio.png' })
 

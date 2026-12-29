@@ -10,12 +10,12 @@ export type PassoGuia = {
   alvo?: string // seletor na tela do treino; sem ele (Conta, tela mudou) o passo só não aponta
 }
 
-export function passosDoGuia({ comecou, aulas, avisos }: { comecou: boolean; aulas: boolean; avisos: boolean }): PassoGuia[] {
+export function passosDoGuia({ aulas, avisos }: { aulas: boolean; avisos: boolean }): PassoGuia[] {
   return [
     {
       id: 'carga',
       titulo: 'Carga e reps',
-      texto: `${comecou ? '' : 'Primeiro toque em "Iniciar treino". '}Digite o peso e quantas reps fez. Número cinza é só referência.`,
+      texto: 'Digite o peso e quantas reps fez. Número cinza, se aparecer, é só referência.',
       alvo: '[data-campos-serie]',
     },
     { id: 'confirmar', titulo: 'Confirme a série', texto: 'Terminou? Toque em S1, S2… A série fica verde.', alvo: '[data-campos-serie] button[aria-pressed]' },

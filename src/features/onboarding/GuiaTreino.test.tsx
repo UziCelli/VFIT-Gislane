@@ -21,8 +21,8 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 const faixa = (props: Partial<Parameters<typeof GuiaTreino>[0]> = {}) =>
-  renderToStaticMarkup(<GuiaTreino uid="a" pode comecou={false} anotou={false} {...props} />)
-const todos = (o: Partial<Parameters<typeof passosDoGuia>[0]> = {}) => passosDoGuia({ comecou: false, aulas: false, avisos: false, ...o })
+  renderToStaticMarkup(<GuiaTreino uid="a" pode comecou anotou={false} {...props} />)
+const todos = (o: Partial<Parameters<typeof passosDoGuia>[0]> = {}) => passosDoGuia({ aulas: false, avisos: false, ...o })
 
 describe('guia do treino', () => {
   it('oferece 1x: faixa com "Ver como funciona" e "Agora não"; visto, não volta', () => {
@@ -31,6 +31,10 @@ describe('guia do treino', () => {
     expect(faixa()).not.toContain('role="dialog"')
     memoria[CHAVE_GUIA] = '1'
     expect(faixa()).toBe('')
+  })
+
+  it('não aparece antes de iniciar o treino', () => {
+    expect(faixa({ comecou: false })).toBe('')
   })
 
   it('não mostra no presencial, na pausa (pode=false) nem com série já anotada', () => {
@@ -60,7 +64,7 @@ describe('guia do treino', () => {
     expect(JSON.stringify(todos())).not.toMatch(/aulas|Avisos/i)
     expect(todos({ aulas: true }).find((x) => x.id === 'depois')!.texto).toContain('Com aula marcada, ela aparece no Início')
     expect(todos({ avisos: true }).at(-1)!.id).toBe('avisos')
-    expect(todos({ comecou: true })[0].texto).not.toContain('Iniciar treino')
+    expect(JSON.stringify(todos())).not.toContain('Iniciar treino') // o guia só abre com o treino iniciado
   })
 
   it('não abre na mesma abertura de outra janela (tour, novidades, beta, prévia)', () => {

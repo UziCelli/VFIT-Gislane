@@ -13,7 +13,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       {
         publico: ['aluno'],
         titulo: 'Guia do treino',
-        texto: 'Antes da 1ª série você pode ver, em 1 minuto, como usar o treino. É opcional. Reveja em Conta → Guia do treino.',
+        texto: 'Depois de iniciar o treino, antes da 1ª série, veja em 1 minuto como usar a tela. É opcional. Reveja em Conta → Guia do treino.',
       },
     ],
   },

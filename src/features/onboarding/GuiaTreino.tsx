@@ -12,17 +12,21 @@ import { tutorialNaoVisto } from '../aluno/Tutorial'
 import { marcarVisto, naoVisto } from './Onboarding'
 import { CHAVE_GUIA, guardarPasso, lerPasso, passosDoGuia, type PassoGuia } from './percursoTreino'
 
-type Fase = 'oferta' | 'aberto' | 'fechado' | 'nada'
+type Fase = 'oferta' | 'aberto' | 'fechado' | 'encerrada' | 'nada'
 
-// No treino (aluno): faixa discreta "Ver como funciona" antes da 1ª série. Nunca abre sozinho, não grava nada no
-// Firestore e não cobre o treino. `pode`: preparação de um treino (sem pausa, anamnese pendente etc.).
+const DEPOIS = 'Para ver depois: Conta → Guia do treino.'
+
+// No treino (aluno): faixa discreta "Ver como funciona" com o treino iniciado (mesmo pendente offline) e antes da
+// 1ª série. Nunca abre sozinho, não grava nada no Firestore e não cobre o treino. `pode`: sem pausa, anamnese etc.
 // `coach`: é apresentação para o aluno, não função do treino; no presencial não aparece nem conta como visto.
 export default function GuiaTreino({ uid, coach, pode, comecou, anotou }: { uid: string; coach?: boolean; pode: boolean; comecou: boolean; anotou: boolean }) {
-  // Decidido ao abrir a tela: a faixa não aparece nem some sozinha no meio do treino (mexeria na rolagem do aluno).
+  // Decidido ao abrir a tela; só aparece depois do "Iniciar treino".
   const [fase, setFase] = useState<Fase>(() => (!coach && !anotou && naoVisto(CHAVE_GUIA) && !tutorialNaoVisto() && !janelaNestaAbertura() ? 'oferta' : 'nada'))
-  // Quem anota uma série sem abrir já começou a treinar: conta como visto. A faixa só sai quando ele sair da tela.
+  // A 1ª série encerra a oferta e conta como visto; o guia já aberto continua.
   useEffect(() => {
-    if (anotou && fase !== 'nada') marcarVisto(CHAVE_GUIA)
+    if (!anotou || fase === 'nada') return
+    marcarVisto(CHAVE_GUIA)
+    if (fase === 'oferta') setFase('encerrada')
   }, [anotou, fase])
   useEffect(() => {
     if (fase !== 'oferta') return
@@ -34,9 +38,11 @@ export default function GuiaTreino({ uid, coach, pode, comecou, anotou }: { uid:
     marcarVisto(CHAVE_GUIA)
     setFase('fechado')
   }
-  if (!pode || fase === 'nada') return null
+  if (!pode || !comecou || fase === 'nada') return null
   if (fase === 'fechado') return <Fechado />
-  if (fase === 'aberto') return <Guia uid={uid} comecou={comecou} fechar={fechar} />
+  if (fase === 'aberto') return <Guia uid={uid} fechar={fechar} />
+  // Mesma altura da faixa: o campo que o aluno está usando não pula de lugar.
+  if (fase === 'encerrada') return <p role="status" className="mb-3 flex min-h-15 items-center text-sm text-slate-400">{DEPOIS}</p>
   return (
     <div data-guia-treino className="mb-3 flex items-center gap-2 rounded-2xl bg-slate-900 p-2 ring-1 ring-white/10">
       <Botao type="button" className="flex-1 !px-2" onClick={() => setFase('aberto')}>
@@ -51,16 +57,16 @@ export default function GuiaTreino({ uid, coach, pode, comecou, anotou }: { uid:
 function Fechado() {
   const ref = useRef<HTMLParagraphElement>(null)
   useEffect(() => { ref.current?.focus({ preventScroll: true }) }, [])
-  return <p ref={ref} tabIndex={-1} role="status" className="mb-3 text-sm text-slate-400">Para ver depois: Conta → Guia do treino.</p>
+  return <p ref={ref} tabIndex={-1} role="status" className="mb-3 text-sm text-slate-400">{DEPOIS}</p>
 }
 
 // O percurso em si, no fluxo da página (usado no treino e na Conta).
-export function Guia({ uid, comecou, fechar }: { uid: string; comecou: boolean; fechar: () => void }) {
+export function Guia({ uid, fechar }: { uid: string; fechar: () => void }) {
   const { dados: perfil } = useDoc<Usuario>(doc(db, 'usuarios', uid))
   const plano = usePlanoDoAluno(perfil?.planoId)
   const [p, setP] = useState(permissao)
   const [pedir] = useState(() => permissao() === 'default') // o passo não some depois da resposta
-  const passos = passosDoGuia({ comecou, aulas: plano?.tipo === 'mensal' || plano?.tipo === 'pacote', avisos: pedir })
+  const passos = passosDoGuia({ aulas: plano?.tipo === 'mensal' || plano?.tipo === 'pacote', avisos: pedir })
   const ativar = async () => {
     try {
       await Notification.requestPermission()

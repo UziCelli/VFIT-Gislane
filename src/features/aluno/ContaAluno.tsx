@@ -243,7 +243,7 @@ export default function ContaAluno({ uid, perfil, abrirTutorial, abrirNovidades 
           <button ref={botaoGuia} type="button" aria-expanded={guia} onClick={() => setGuia((v) => !v)} className="block w-full py-2">
             <Linha icone={<IcHaltere className="size-5" />}>Guia do treino</Linha>
           </button>
-          {guia && <Guia uid={uid} comecou fechar={() => { setGuia(false); botaoGuia.current?.focus() }} />}
+          {guia && <Guia uid={uid} fechar={() => { setGuia(false); botaoGuia.current?.focus() }} />}
         </div>
         <button type="button" onClick={abrirNovidades} className="block w-full py-2">
           <Linha icone={<IcEstrela className="size-5" />}>Novidades do app</Linha>

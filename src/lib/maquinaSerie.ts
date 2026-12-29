@@ -2,8 +2,8 @@
 // Sem valor por série no exercício daquele registro (todo dado atual), o resultado é o da sessão, como antes.
 // Nada aqui grava.
 import type { MaquinaTreino } from '../engine/aparelho'
-import type { Meso } from '../engine/tipos'
-import { docParaCargas, docParaMaquinas, type RegistroDoc } from './conversores'
+import type { Cargas, Meso, Registros } from '../engine/tipos'
+import { docParaCargas, docParaMaquinas, docsParaRegistros, type RegistroDoc } from './conversores'
 import { APARELHO_NAO_CONFIRMADO, chaveMaquina, maquinaDaSerie, maquinaUsada } from './maquinas'
 
 // Registro BRUTO de um treino: o que `maquinaDaSerie` precisa.
@@ -18,12 +18,16 @@ export function temMaquinaPorSerie(registro: RegistroSerie | undefined, slotId: 
   return !!docParaMaquinas(registro?.maquinas)[slotId]?.some((v, i) => v !== undefined && cargas[i] != null)
 }
 
+// Em que unidade está o número da série. Quem vai contar kg exige 'kg' (nada de booleano que falha aberto).
+export type UnidadeSerie = 'kg' | 'nivel' | 'desconhecida'
 export type AparelhoSerie = {
-  maquina: MaquinaTreino | null | 'legado' // null = sem máquina
+  maquina: MaquinaTreino | null | 'legado' | 'desconhecida' // null = sem máquina
   aparelho?: string // chave de comparação, como em `aparelhoDoTreino`
   aparelhoNome?: string
-  emNivel: boolean // o número é (ou, sem confirmação, pode ser) nível do pino: não entra como kg
+  unidade: UnidadeSerie // sem cópia num slot de nível: 'nivel' (o número pode ser o pino)
 }
+
+const NAO_CONFIRMADO = { aparelho: APARELHO_NAO_CONFIRMADO, aparelhoNome: 'Aparelho não confirmado' }
 
 export function aparelhoDaSerie(
   meso: Pick<Meso, 'prescricoesRegistradas' | 'sessoes'>, semana: number, treino: number,
@@ -31,18 +35,26 @@ export function aparelhoDaSerie(
 ): AparelhoSerie {
   const porSerie = temMaquinaPorSerie(registro, slot.slotId)
   const u = porSerie ? maquinaDaSerie(meso, semana, treino, slot.slotId, coluna, registro) : maquinaUsada(meso, semana, treino, slot.slotId)
+  if (u === 'desconhecida') return { maquina: u, unidade: u, ...NAO_CONFIRMADO }
   if (u !== 'legado') {
     const m = u.maquina
-    return { maquina: m, emNivel: m?.unidade === 'nivel', ...(m && { aparelho: chaveMaquina(m), aparelhoNome: m.nome }) }
+    return { maquina: m, unidade: m?.unidade ?? 'kg', ...(m && { aparelho: chaveMaquina(m), aparelhoNome: m.nome }) }
   }
-  // Não confirmado. Com máquina em alguma série, nunca vira "sem máquina" (se compararia com o histórico antigo).
-  let emNivel = slot.maquina?.unidade === 'nivel'
-  if (porSerie) {
-    const sessao = maquinaUsada(meso, semana, treino, slot.slotId)
-    emNivel ||= (sessao !== 'legado' && sessao.maquina?.unidade === 'nivel')
-      || !!docParaMaquinas(registro?.maquinas)[slot.slotId]?.some((v) => typeof v === 'object' && v?.unidade === 'nivel')
-  }
-  return { maquina: 'legado', emNivel, ...((porSerie || slot.maquina) && { aparelho: APARELHO_NAO_CONFIRMADO, aparelhoNome: 'Aparelho não confirmado' }) }
+  // Com máquina em alguma série, nunca vira "sem máquina" (se compararia com o histórico antigo).
+  return { maquina: u, unidade: slot.maquina?.unidade === 'nivel' ? 'nivel' : 'kg', ...((porSerie || slot.maquina) && NAO_CONFIRMADO) }
+}
+
+// Para quem só recebe `Cargas`: com máquina por série, só fica a célula que é comprovadamente kg. Sem o campo, nada muda.
+export function soKg(registro: RegistroSerie | undefined, cargas: Cargas): Cargas {
+  return Object.fromEntries(Object.entries(cargas).map(([id, cs]) => [id, !temMaquinaPorSerie(registro, id) ? cs : cs.map((c, i) => {
+    const u = maquinaDaSerie({}, 0, 0, id, i, registro) // sem meso: série sem carga crua volta 'legado' e fica
+    return u === 'desconhecida' || (u !== 'legado' && u.maquina?.unidade === 'nivel') ? null : c
+  })]))
+}
+export function docsParaRegistrosKg(docs: RegistroDoc[], meso?: Meso): Registros {
+  const r = docsParaRegistros(docs, meso)
+  for (const d of docs) r[`${d.semana}-${d.treino}`] = soKg(d, r[`${d.semana}-${d.treino}`])
+  return r
 }
 
 // Colunas com carga, agrupadas por aparelho. O último grupo é o da última série feita (o "principal" do treino).

@@ -96,12 +96,12 @@ export function ultimoTreinoDoExercicio(atual: Fonte, semana: number, treino: nu
     if (temMaquinaPorSerie(f.series?.[chave], id)) {
       const aps = colunas.map((k) => aparelhoDaSerie(f.meso, w, t, e.slot, k, f.series?.[chave]))
       const hojeAp = alvo.maquina ? chaveMaquina(alvo.maquina) : ''
-      const emNivel = emNivelDoPino(alvo)
-      const serve = aps.map((a) => (a.aparelho ?? '') === hojeAp && a.emNivel === emNivel)
+      const unidade = emNivelDoPino(alvo) ? 'nivel' : 'kg'
+      const serve = aps.map((a) => (a.aparelho ?? '') === hojeAp && a.unidade === unidade)
       trocou = !serve.some(Boolean)
       const ultima = aps[aps.length - 1]
-      if (trocou && ultima.emNivel !== emNivel) return 'lacuna'
-      const ficam = colunas.flatMap((_, i) => ((trocou ? aps[i].aparelho === ultima.aparelho : serve[i]) ? [i] : []))
+      if (trocou && ultima.unidade !== unidade) return 'lacuna'
+      const ficam = colunas.flatMap((_, i) => ((trocou ? aps[i].aparelho === ultima.aparelho && aps[i].unidade === unidade : serve[i]) ? [i] : []))
       // A dica lê cada item pela posição (S1, S2...): se o filtro pular uma série, a carga iria para a série errada.
       if (ficam.some((i, posicao) => i !== posicao)) return 'lacuna'
       series = ficam.map((i) => series[i])

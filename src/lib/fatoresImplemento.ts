@@ -80,7 +80,7 @@ export function sessoesDoMeso({ fonte: f, quando }: MesoDaPessoa): SessaoVariaca
       const feitas = repsEfetivas(e.reps, f.reps?.[chave]?.[id])
       const k = variacao(ex.id, dois)
       for (let s = 0; s < e.n; s++) {
-        if (aparelhoDaSerie(f.meso, w, t, e.slot, s, f.series?.[chave]).emNivel) continue // o número anotado é o nível do pino, não kg
+        if (aparelhoDaSerie(f.meso, w, t, e.slot, s, f.series?.[chave]).unidade !== 'kg') continue // nível do pino ou máquina desconhecida: não é kg
         const cel = dois ? lerCelula(cargas[s], f.lados?.[chave]?.[id]?.[s]) : null
         const kg = cel ? (cel.esq != null && cel.dir != null ? (cel.esq + cel.dir) / 2 : null) : cargas[s]
         const rm = kg == null ? null : rmEstimado(kg, feitas[s])

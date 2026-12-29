@@ -4,11 +4,12 @@ import { mesoPadrao } from '../features/coach/meso/mesoPadrao'
 import type { MaquinaTreino } from '../engine/aparelho'
 import { metodosDaSessao, prescreverSessao } from '../engine/sessao'
 import type { Meso } from '../engine/tipos'
-import { historicoExercicios, realizadoPorSemana, recordeAnterior, recordesDe, resumoTreino, type RegistroEvolucao } from './evolucao'
+import { historicoExercicios, realizadoPorSemana, volumeDaExecucao, recordeAnterior, recordesDe, resumoTreino, type RegistroEvolucao } from './evolucao'
 import { sessoesDoMeso } from './fatoresImplemento'
 import { fonteDe } from './fonteAnterior'
 import { chaveMaquina, paraSlot, type Maquina } from './maquinas'
-import { aparelhoDaSerie, temMaquinaPorSerie } from './maquinaSerie'
+import { aparelhoDaSerie, docsParaRegistrosKg, temMaquinaPorSerie } from './maquinaSerie'
+import { sinaisProgressao } from './progressaoFisio'
 import { pontosRm } from './rmEvolucao'
 import { chaveModelo, modelosPorExercicio } from './rmPessoal'
 import { ultimoTreinoDoExercicio } from './sugestaoCarga'
@@ -27,13 +28,14 @@ const comMaquina = (maquina: MaquinaTreino | null): Meso => ({
 })
 const N = prescreverSessao(comMaquina(A), 1, 1)!.exercicios[0].n
 const cols = <T,>(v: T[]) => Object.fromEntries(v.map((x, i) => [`s${i + 1}`, x]))
-const serie = (m: MaquinaTreino | null) => (m ? JSON.stringify(m) : '')
+// Contrato da #577: o valor amarra a máquina à carga da série.
+const serie = (m: MaquinaTreino | null, carga: number | null) => JSON.stringify({ carga, maquina: m })
 // Um treino registrado com a cópia da sessão em `sessao`; `maquinas` por série é o campo do #533.
 const reg = (semana: number, sessao: MaquinaTreino | null, cargas: (number | null)[], maquinas?: (MaquinaTreino | null | string)[], copia = true): RegistroEvolucao => ({
   mesoId: 'm', semana, treino: 1, realizado: true,
   cargas: { ext: cols(cargas) as Record<string, number> },
   reps: { ext: cols(cargas.map(() => 10)) },
-  ...(maquinas && { maquinas: { ext: cols(maquinas.map((x) => (typeof x === 'string' ? x : serie(x)))) } }),
+  ...(maquinas && { maquinas: { ext: cols(maquinas.map((x, i) => (typeof x === 'string' ? x : serie(x, cargas[i])))) } }),
   ...(copia && { prescricaoRegistrada: JSON.stringify({ versao: 1, sessao: prescreverSessao(comMaquina(sessao), semana, 1), metodos: metodosDaSessao(comMaquina(sessao), semana, 1) }) }),
 })
 // S1 A / S2 B / S3 A, resto em A.
@@ -51,7 +53,7 @@ const anterior = (m: Meso, semana: number, r: RegistroEvolucao[], maquina?: Maqu
 describe('sem o campo, o resultado é o de hoje', () => {
   const dados = [reg(1, A, Array(N).fill(40)), reg(2, B, Array(N).fill(55)), reg(3, null, Array(N).fill(30), undefined, false), reg(4, NIVEL, Array(N).fill(8))]
   // Órfão: valor de máquina em série sem carga (sobra de cancelamento) não conta.
-  const orfaos = dados.map((r) => ({ ...r, maquinas: { ext: { s9: serie(B) } } }))
+  const orfaos = dados.map((r) => ({ ...r, maquinas: { ext: { s9: serie(B, 40) } } }))
   const m = comMaquina(A)
 
   it('órfão e registro bruto presente não mudam nenhum leitor', () => {
@@ -66,6 +68,7 @@ describe('sem o campo, o resultado é o de hoje', () => {
     expect(ultimoTreinoDoExercicio(com, 5, 1, 1)).toEqual(ultimoTreinoDoExercicio(sem, 5, 1, 1))
     expect(sessoesDoMeso({ fonte: com })).toEqual(sessoesDoMeso({ fonte: sem }))
     expect(oc(...dados).every((o) => !o.outros)).toBe(true)
+    expect(docsParaRegistrosKg(orfaos, m)).toEqual(fonte(m, ...dados).registros)
   })
 })
 
@@ -133,12 +136,92 @@ describe('kg → nível e legado por série', () => {
     expect(ultimoTreinoDoExercicio(fonte(comMaquina(B), reg(1, NIVEL, Array(N).fill(8), Array(N).fill(NIVEL))), 2, 1, 1)).toBeNull()
   })
 
-  it('valor ilegível é "não confirmado": não se compara com A nem com "sem máquina"', () => {
+  it('valor ilegível é desconhecido: não se compara com nada', () => {
     const r = reg(1, A, abba(40, 90), abba<MaquinaTreino | string>(A, '{quebrado'))
     const m = fonte(comMaquina(A), r).meso
-    expect(aparelhoDaSerie(m, 1, 1, { slotId: 'ext', maquina: A }, 1, r)).toMatchObject({ maquina: 'legado', aparelho: '?', emNivel: false })
-    expect(oc(r)[0]).toMatchObject({ cargaMax: 40, outros: [{ cargaMax: 90, aparelho: '?' }] })
+    expect(aparelhoDaSerie(m, 1, 1, { slotId: 'ext', maquina: A }, 1, r)).toMatchObject({ maquina: 'desconhecida', aparelho: '?', unidade: 'desconhecida' })
+    expect(oc(r)[0]).toMatchObject({ cargaMax: 40, semEquivalencia: 1 })
+    expect(oc(r)[0].outros).toBeUndefined()
     expect(anterior(comMaquina(A), 2, [r])!.series).toEqual(abba(40, null))
     expect(anterior(comMaquina(null), 2, [r])!.series.includes(90)).toBe(false)
+  })
+})
+
+describe('desconhecida nunca vira kg (adversarial)', () => {
+  const m = comMaquina(A)
+  const slot = { slotId: 'ext', nome: NOME, maquina: A }
+  const kgs = (v: number) => Array(N).fill(v) as number[]
+  const comValores = (cargas: (number | null)[], valores: Record<string, unknown>) =>
+    ({ ...reg(1, A, cargas), maquinas: { ext: valores as Record<string, string> } })
+  const todas = (texto: (carga: number) => unknown) => comValores(kgs(40), cols(kgs(40).map(texto)))
+  const casos = {
+    'JSON inválido': todas(() => '{quebrado'),
+    'texto longo demais': todas((c) => JSON.stringify({ carga: c, maquina: { ...A, nome: 'x'.repeat(2100) } })),
+    'não é texto': todas((c) => ({ carga: c, maquina: A })),
+    'carga divergente': todas((c) => serie(A, c + 1)),
+    'formato antigo': todas(() => JSON.stringify(A)),
+  }
+  const volume = (r: RegistroEvolucao, cargas: (number | null)[]) =>
+    volumeDaExecucao(m, 1, 1, slot, cargas.map(() => 10), cargas, [], 0, r)
+
+  it.each(Object.entries(casos))('%s: fora de volume, recorde, 1RM, referência, sugestão e fatores', (_, r) => {
+    expect(aparelhoDaSerie(m, 1, 1, slot, 0, r)).toMatchObject({ unidade: 'desconhecida', maquina: 'desconhecida' })
+    expect(volume(r, kgs(40))).toEqual({ medido: null, estimado: 0, semEquivalencia: N })
+    expect(oc(r)[0]).toMatchObject({ cargaMax: null, volume: null, semEquivalencia: N })
+    expect(recordesDe(hist(reg(1, A, kgs(30)), { ...r, semana: 2, prescricaoRegistrada: reg(2, A, kgs(40)).prescricaoRegistrada }))).toEqual([])
+    expect(pontosRm(mesos(), [r], NOME)).toEqual([])
+    expect(modelosPorExercicio(fonte(m, r), { semana: 2, treino: 1 }).size).toBe(0)
+    expect(anterior(m, 2, [r])).toBeNull()
+    expect(anterior(comMaquina(null), 2, [r])).toBeNull()
+    expect(ultimoTreinoDoExercicio(fonte(m, r), 2, 1, 1)).toBeNull()
+    expect(sessoesDoMeso({ fonte: fonte(m, r) })).toEqual([])
+    expect(realizadoPorSemana(mesos(), [r]).get('m-1')).toMatchObject({ kg: 0, semEquivalencia: N })
+    expect(docsParaRegistrosKg([r], m)['1-1'].ext.every((c) => c == null)).toBe(true)
+    expect(fonte(m, r).registros['1-1'].ext).toEqual(kgs(40)) // o número anotado continua lá
+  })
+
+  it('lacuna: S1 com valor e S2 sem', () => {
+    const r = comValores([40, 90], { s1: serie(A, 40) })
+    expect(aparelhoDaSerie(m, 1, 1, slot, 1, r).unidade).toBe('desconhecida')
+    expect(volume(r, [40, 90])).toEqual({ medido: 400, estimado: 0, semEquivalencia: 1 })
+    expect(oc(r)[0]).toMatchObject({ cargaMax: 40, aparelho: chaveMaquina(A) })
+    expect(docsParaRegistrosKg([r], m)['1-1'].ext).toEqual([40, null])
+  })
+
+  it('máquina null é "sem máquina", em kg; valor de série sem carga é sobra', () => {
+    const r = comValores([40, 40], { s1: serie(null, 40), s2: serie(null, 40), s3: serie(NIVEL, 8) })
+    expect(aparelhoDaSerie(m, 1, 1, slot, 0, r)).toMatchObject({ maquina: null, unidade: 'kg' })
+    expect(volume(r, [40, 40])).toEqual({ medido: 800, estimado: 0, semEquivalencia: 0 })
+  })
+
+  it('kg + nível + desconhecida misturados: cada um no seu lugar', () => {
+    const r = comValores([40, 8, 90], { s1: serie(A, 40), s2: serie(NIVEL, 8), s3: '{x' })
+    expect(volume(r, [40, 8, 90])).toEqual({ medido: 400, estimado: 0, semEquivalencia: 2 })
+    expect(oc(r)[0]).toMatchObject({ cargaMax: 8, emNiveis: true, outros: [{ cargaMax: 40 }] })
+    expect(docsParaRegistrosKg([r], m)['1-1'].ext).toEqual([40, null, null])
+    expect([...modelosPorExercicio(fonte(m, r), { semana: 2, treino: 1 }).keys()]).toEqual([chaveModelo(NOME, false, false, chaveMaquina(A))])
+    expect(anterior(comMaquina(A), 2, [r])!.series.slice(0, 3)).toEqual([40, null, null])
+  })
+
+  it('2 lados: a carga amarrada é o total', () => {
+    const dois = { ...slot, doisLados: true }
+    const r = comValores([50, 50], { s1: serie(A, 50), s2: serie(A, 25) })
+    expect(volumeDaExecucao(m, 1, 1, dois, [10, 10], [50, 50], [25, 25], 0, r)).toEqual({ medido: 500, estimado: 0, semEquivalencia: 1 })
+  })
+
+  it('1RM: o RIR continua quando nenhuma série é conhecida', () => {
+    const r = { ...casos['JSON inválido'], rir: { ext: { [`s${N}`]: 2 } } }
+    expect(pontosRm(mesos(), [r], NOME)).toMatchObject([{ rm: null, rir: 2 }])
+  })
+
+  it('Físio: semana com série desconhecida não gera salto de volume', () => {
+    const dia = 86_400_000
+    const agora = new Date('2026-12-29T12:00:00-03:00')
+    const r = (semana: number, atras: number, kg: number, extra?: (MaquinaTreino | string)[]) =>
+      ({ ...reg(semana, A, kgs(kg), extra), alunoId: 'a', realizadoEm: { toMillis: () => agora.getTime() - atras * dia } as never })
+    const base = [r(1, 22, 40), r(2, 15, 40), r(3, 8, 40)]
+    const sinais = (ultimo: ReturnType<typeof r>) => sinaisProgressao('a', new Map([['m', m]]), [...base, ultimo], agora).filter((s) => s.tipo === 'salto')
+    expect(sinais(r(4, 1, 80)).length).toBeGreaterThan(0) // sem o campo, como hoje
+    expect(sinais(r(4, 1, 80, ['{x', ...kgs(80).slice(1).map(() => A)]))).toEqual([])
   })
 })

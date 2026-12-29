@@ -84,6 +84,15 @@ describe('propostaDoExercicio', () => {
     expect(faltas(pedir({ alvo: { ...ALVO, slotId: 'nao' } }))).toEqual(['ALVO_NAO_ENCONTRADO'])
     expect(faltas(pedir({ registros: [reg(1)], agora: new Date(dia(3)) }))).toEqual(['SEMANA_DE_VOLTA'])
   })
+  it('alvo em segundos não vira reps, mesmo com histórico dinâmico de mesmo nome, aparelho e lateralidade', () => {
+    const proprio = (unidade: 'reps' | 'tempo') => slot({ nome: 'Exercício da casa', resumo: { equipamento: 'maquina_seletora', lateralidade: 'bilateral', modo: unidade === 'tempo' ? ['isometrico'] : [], unidade } })
+    const dinamico = mesoDe({}, proprio('reps'))
+    const registros = [reg(1, 60, 1, dinamico), reg(2, 60, 1, dinamico)]
+    expect(pedir({ meso: dinamico, registros }).proposta.tipo).toBe('proposta')
+    const alvo = mesoDe({ progressaoExercicio: { ex: Array(8).fill(dez) } }, proprio('tempo')) // 3 × 10 s
+    expect(faltas(pedir({ meso: alvo, registros }))).toEqual(['ALVO_ISOMETRICO'])
+    expect(pedir({ meso: alvo, registros, contexto: { dor: true } }).proposta).toEqual({ tipo: 'guarda', codigo: 'DOR' })
+  })
   it('método em parte das séries não é comparável', () => {
     const metodos = [{ semana: 3, treino: 1, exercicio: 1, metodo: 'Dropset', escopo: 'Última série', ativo: true }] as unknown as Meso['metodos']
     expect(faltas(pedir({ meso: mesoDe({ metodos }) }))).toEqual(['ESFORCO_MISTO_NA_SESSAO'])

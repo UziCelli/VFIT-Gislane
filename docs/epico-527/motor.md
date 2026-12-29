@@ -164,7 +164,7 @@ Mesmo exercício em dois slots do treino: **uma** sessão; cada série uma vez, 
 
 - **Do app:** exercício, séries e reps (só quando iguais em todas), aparelho e chave, modalidade, esforço (métodos) e o histórico (adaptador).
 - **Do coach, sem padrão:** fase, objetivo, estratégia, dor, restrição, recuperação, faixa, `repsReservaMin`, `repsMaxNoTempo` e `kgBase`. O que faltar vira `FALTA:…` no motor.
-- **Protegida ou não comparável** (só abstenção, nesta ordem): `LEITURA_NAO_CONFIRMADA`, `SESSAO_CONCLUIDA`, `SESSAO_AJUSTADA_NO_PRESENCIAL`, `SESSAO_INICIADA`, `SESSAO_PASSADA`, `ALVO_NAO_ENCONTRADO`. Depois da guarda de dor, restrição e recuperação: `POLIMENTO`, `REDUCAO_PLANEJADA`, `SEMANA_DE_VOLTA`, `ESFORCO_MISTO_NA_SESSAO`.
+- **Protegida ou não comparável** (só abstenção, nesta ordem): `LEITURA_NAO_CONFIRMADA`, `SESSAO_CONCLUIDA`, `SESSAO_AJUSTADA_NO_PRESENCIAL`, `SESSAO_INICIADA`, `SESSAO_PASSADA`, `ALVO_NAO_ENCONTRADO`. Depois da guarda de dor, restrição e recuperação: `ALVO_ISOMETRICO` (alvo em segundos), `POLIMENTO`, `REDUCAO_PLANEJADA`, `SEMANA_DE_VOLTA`, `ESFORCO_MISTO_NA_SESSAO`.
 - O corte inclui o que foi feito hoje. Sessão passada = semana encerrada ou, com dias marcados, data anterior a hoje.
 
 **Gate para ligar — o app ainda não guarda:**

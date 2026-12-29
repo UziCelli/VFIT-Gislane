@@ -2,7 +2,7 @@
 // proposta do coach para um exercício de uma sessão futura. Função pura e DESLIGADA: nada no app, conector ou push importa.
 // Nada é preenchido por padrão nem inferido: o que não veio fica ausente e o motor diz o que falta.
 import { resolverExercicio } from '../data/catalogo'
-import { metodosDaSessao, prescreverSessao, type ExercicioPrescrito } from '../engine'
+import { isometrico, metodosDaSessao, prescreverSessao, type ExercicioPrescrito } from '../engine'
 import { proporHipertrofia, VERSAO_MOTOR, type EntradaHipertrofia, type Proposta } from '../engine/progressaoHipertrofia'
 import { referencias, type Politica, type Referencias } from '../engine/referencia'
 import { cobre } from '../engine/sessao'
@@ -93,7 +93,8 @@ export function propostaDoExercicio(entrada: EntradaProposta): PropostaDoExercic
 
     // Semanas que o adaptador não usa como evidência também não recebem proposta. Dor e restrição seguem na frente.
     const reducao = (meso.receita?.ops ?? []).some((o) => o.tipo === 'red' && semana >= Math.max(2, o.de) && semana <= o.ate + (o.retorno ?? 2))
-    const protecao = e.polimento != null ? 'POLIMENTO'
+    const protecao = isometrico(e.slot) ? 'ALVO_ISOMETRICO' // `reps` do alvo são segundos
+      : e.polimento != null ? 'POLIMENTO'
       : reducao ? 'REDUCAO_PLANEJADA'
         : semanaDeVolta(meso, registros, agora, semana) ? 'SEMANA_DE_VOLTA'
           : esforcos.length > 1 ? 'ESFORCO_MISTO_NA_SESSAO' : null

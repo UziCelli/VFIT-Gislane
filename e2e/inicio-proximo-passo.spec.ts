@@ -13,11 +13,14 @@ const ALUNOS = {
   semTreino: 'sem.proximo-e2e@teste.com',
   vence: 'ven.proximo-e2e@teste.com',
   offline: 'off.proximo-e2e@teste.com',
+  prazo: 'pra.proximo-e2e@teste.com',
+  toque: 'toq.proximo-e2e@teste.com',
   guia360: 'g36.proximo-e2e@teste.com',
   guia820: 'g82.proximo-e2e@teste.com',
 }
 
 let mesoVence = ''
+const semeados: Record<string, [mesoId: string, alunoId: string]> = {}
 
 test.beforeAll(async () => {
   await limparEmuladores()
@@ -34,6 +37,7 @@ test.beforeAll(async () => {
       progressao: { principais: progressao, auxiliares: progressao },
     })
     if (caso === 'vence') mesoVence = mesoId
+    semeados[caso] = [mesoId, alunoId]
     if (caso.startsWith('guia')) await atualizarCampos(`usuarios/${alunoId}`, { estimativaRm: false }) // sem a pergunta da carga por reps
     // Treino 2 iniciado há 10 min (retomar) ou há 5 h (esquecido: não vira "Retomar").
     const ha = caso === 'retomar' ? 10 : caso === 'esquecido' ? 300 : 0
@@ -109,6 +113,34 @@ test('iniciado nesta abertura do app: retoma até 3 h, depois volta o treino do 
   await atualizarCampos(`registros/${mesoVence}_s01_t1`, { inicioEm: new Date(Date.now() - 5 * 3600_000) })
   await expect(page.getByRole('button', { name: 'Retomar treino' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Ver treino de hoje' })).toBeVisible()
+})
+
+// Parado no Início, sem nenhuma gravação: só o relógio do navegador anda. `inicioEm` é semeado uma vez, perto das 3 h.
+async function retomarPertoDoPrazo(page: Page, caso: 'prazo' | 'toque') {
+  const [mesoId, alunoId] = semeados[caso]
+  const inicio = Date.now() - (3 * 3600_000 - 120_000)
+  await criarRegistro(mesoId, alunoId, 1, 2, { inicioEm: new Date(inicio) })
+  await page.clock.install()
+  await entrar(page, ALUNOS[caso])
+  await expect(page.getByRole('button', { name: 'Retomar treino' })).toBeVisible()
+  return inicio + 3 * 3600_000
+}
+
+test('parado no Início: "Retomar" sai ao completar 3 h, sem recarregar nem nova gravação', async ({ page }) => {
+  const venceEm = await retomarPertoDoPrazo(page, 'prazo')
+  const agora = await page.evaluate(() => Date.now())
+  await page.clock.fastForward(venceEm - agora + 1000)
+  await expect(page.getByRole('button', { name: 'Ver treino de hoje' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retomar treino' })).toHaveCount(0)
+})
+
+test('toque com o prazo vencido e o timer ainda não disparado: não navega, volta o treino do dia', async ({ page }) => {
+  const venceEm = await retomarPertoDoPrazo(page, 'toque')
+  await page.clock.setSystemTime(venceEm + 1000) // muda a hora sem disparar timers
+  await page.getByRole('button', { name: 'Retomar treino' }).click()
+  await expect(page.getByRole('button', { name: 'Ver treino de hoje' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retomar treino' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: /Olá, Ana/ })).toBeVisible()
 })
 
 test('início offline (hora pendente): sem "Retomar", o cartão do dia abre o treino; sincronizado, "Retomar" aparece', async ({ page, context }) => {

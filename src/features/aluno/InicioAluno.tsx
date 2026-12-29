@@ -35,7 +35,7 @@ import { useAnamnese } from '../anamnese/useAnamnese'
 import BotaoSair from '../auth/BotaoSair'
 import { useOrientacoes } from '../fisio/useOrientacoes'
 import FitaFesta from '../festivo/Festivo'
-import { rotaRetomar } from './treinoEmCurso'
+import { retomada, useVenceRetomada } from './treinoEmCurso'
 
 // Sem treino para abrir: diz o que acontece, com o mesmo peso de um próximo passo.
 function Estado({ titulo, texto }: { titulo: string; texto: string }) {
@@ -89,12 +89,21 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
   const [corrida, setCorrida] = useState(false) // spoiler da prescrição de corrida (em breve)
   const [previa, setPrevia] = useState(false) // prévia de 2027, aberta pelo cartão (a automática fica no AlunoApp)
   const anamnese = useAnamnese(uid)
-  if (carregando || carregandoReg) return <Centro>Carregando…</Centro>
-
   // Próximo passo: retomar o treino em andamento vem antes do treino do dia. Só pelo registro:
   // a memória da bolha não sabe do teto de 3 h nem do treino concluído em outro aparelho.
   // Sem as duas leituras confirmadas (offline, cache, ciclo trocado) não destaca: o cartão do dia e a aba Treino abrem o treino.
-  const retomar = rotaRetomar(atual?.doc.id, mesosOk && registrosOk, registros, Date.now())
+  const retomadaAgora = () => retomada(atual?.doc.id, mesosOk && registrosOk, registros, Date.now())
+  const emCurso = retomadaAgora()
+  const retomar = emCurso?.rota
+  const renderizar = useVenceRetomada(uid, atual?.doc.id, retomar, emCurso?.venceEm)
+  // No toque vale a hora de agora: vencida (timer ainda não disparou) não navega e volta o cartão do dia.
+  const tocarRetomar = () => {
+    const valida = retomadaAgora()
+    if (valida) ir(valida.rota)
+    else renderizar()
+  }
+  if (carregando || carregandoReg) return <Centro>Carregando…</Centro>
+
   const data = hoje.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }).replace('-feira', '') // cabe numa linha ao lado do "Sair" em 360 px
   return (
     <main className="mx-auto max-w-md space-y-4 px-4 py-4">
@@ -109,7 +118,7 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
         </a>
       </div>
       {anamnese.motivo && <AnamnesePendente primeira={anamnese.motivo === 'primeira'} />}
-      {retomar && <Retomar rota={retomar} />}
+      {retomar && <Retomar rota={retomar} aoTocar={tocarRetomar} />}
       {erro || erroReg ? <ErroCarregar className="py-6" tentar={() => { if (erro) recarregar(); if (erroReg) recarregarReg() }} /> : <>
       {!retomar && !atual && <Estado titulo="Sem treino por enquanto" texto={semInternet ? TEXTO_SEM_INTERNET : 'Seu coach ainda não montou seu treino.'} />}
       {!retomar && atual?.estado.estado === 'antes' && <Estado titulo="Ciclo novo a caminho" texto={`Seu próximo ciclo começa em ${fmtData(atual.meso.inicio)}.`} />}
@@ -143,14 +152,14 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
 }
 
 // Treino iniciado e não concluído: é o próximo passo, no lugar do cartão do dia.
-function Retomar({ rota }: { rota: string }) {
+function Retomar({ rota, aoTocar }: { rota: string; aoTocar: () => void }) {
   const [, , semana, treino] = rota.split('/').slice(-4)
   return (
     <section className={cartaoGrande} aria-label="Treino em andamento">
       <Chip cor="bg-white/15 text-white">Em andamento</Chip>
       <h2 className="mt-3 text-[34px] leading-none text-white">Treino {treino}</h2>
       <p className="mt-2 text-sm text-white/80">Semana {semana} · o que você anotou está salvo</p>
-      <button type="button" onClick={() => ir(rota)} className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white text-base font-bold text-marca-900 shadow-lg">
+      <button type="button" onClick={aoTocar} className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white text-base font-bold text-marca-900 shadow-lg">
         Retomar treino <IcSeta className="size-5" />
       </button>
     </section>

@@ -253,4 +253,16 @@ describe('cópia deduzida na edição pelo conector', () => {
     const p = await editar(montar(legado, { sessoes, prescricoesRegistradas: { '1-1': null } }), { meso: { ...base, pausaS: 45 } })
     expect(maquinaUsada(vista(p), 1, 1, 'ext')).toEqual({ maquina })
   })
+
+  it.each([['só iniciado', { inicioEm: 'x' }], ['concluído sem carga', { realizado: true }]])('treino %s em semana passada mantém a prescrição na edição', async (_, estado) => {
+    const depois = vista(await editar(montar({ ciclo_s01_t1: { semana: 1, treino: 1, ...estado } }), { meso: { ...base, pausaS: 45 } }))
+    expect(prescreverSessao(depois, 1, 1)).toEqual(prescreverSessao(base, 1, 1))
+  })
+
+  it('lacuna A1: semana passada vazia (sem registro) muda com a edição; a anterior fica só em prescricoesAnteriores', async () => {
+    const depois = vista(await editar(montar(), { meso: { ...base, pausaS: 45 } }))
+    expect(prescreverSessao(depois, 1, 1)!.pausaS).toBe(45)
+    expect(depois.prescricoesRegistradas).toBeUndefined()
+    expect(depois.prescricoesAnteriores?.['1-1']?.[0].sessao).toEqual(prescreverSessao(base, 1, 1))
+  })
 })

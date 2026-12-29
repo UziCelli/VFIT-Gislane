@@ -62,6 +62,12 @@ Na troca pontual, preservar as séries feitas e resolver novamente [escala](carg
 - `registros/{id}.maquinas.<slotId>.sN` = texto JSON `{"carga": <o mesmo número gravado em cargas.<slotId>.sN>, "maquina": <MaquinaTreino ou null>}`; `null` = sem máquina, sabido. Texto, e não mapa, para o `merge` não misturar escalas kg/nível. `prescricaoRegistrada` segue `versao: 1`.
 - Leitura: `maquinaDaSerie` (`src/lib/maquinas.ts`) recebe o registro do treino. Exercício sem nenhum valor (ou série sem carga): como hoje (`maquinaUsada`: máquina ou `'legado'`). Valor válido com carga igual vale. Valor ilegível, carga diferente ou série com carga sem valor num exercício que tem valor em outra: `'desconhecida'`.
 - `'desconhecida'` nunca vira kg, volume, 1RM, recorde, referência, sugestão, dica ou máquina atual; a série segue feita e o número anotado segue visível.
+- Leitores (`src/lib/maquinaSerie.ts`): cada série tem `unidade` `'kg' | 'nivel' | 'desconhecida'`; só `'kg'` entra em conta de kg. Volume (desconhecida = série sem equivalência, total "parcial"), carga máxima, recorde, 1RM, carga anterior, sugestão, fatores, Evolução, semana do coach, base de drop/calculadora, progressão com polimento e Físio separam por série. Quem só recebe `Cargas` usa `soKg`/`docsParaRegistrosKg`.
+- Pendente antes de ligar a escrita:
+  - `features/coach/meso/filtrosVolume.ts` (`aparelho`, `opcoesVolume`): o filtro por aparelho usa a máquina da sessão, não a da série.
+  - `lib/xp.ts` (`metricasJanela`): o volume parcial entra no ranking sem a marca "parcial" (como já ocorre com nível).
+  - `conector/src/ferramentas.ts` (`resumirCargas`): mostra o número anotado sem dizer a máquina.
+  - `features/evolucao/PainelEvolucao.tsx`: o gráfico mostra só o aparelho da última série conhecida de cada treino.
 - Em 2 lados a carga amarrada é o total de `cargas` (o lado em `lados` não entra).
 - Risco que sobra: app antigo refazer a série com a **mesma** carga em outra máquina.
 - Ao ligar a escrita (outra entrega): gravar o valor junto de **toda** carga, liberar o campo nas regras (criação, atualização e cancelamento) e publicar as regras nas duas marcas antes do app.

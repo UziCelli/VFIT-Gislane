@@ -143,6 +143,17 @@ describe('kg → nível e legado por série', () => {
     expect(ultimoTreinoDoExercicio(fonte(comMaquina(B), reg(1, NIVEL, Array(N).fill(8), Array(N).fill(NIVEL))), 2, 1, 1)).toBeNull()
   })
 
+  it('1RM do coach: máquina da sessão em níveis também não vira kg; a resposta de esforço continua', () => {
+    // Como na tela da Evolução: o meso chega com as cópias dos treinos aplicadas.
+    const p = (r: RegistroEvolucao, plano = A) => pontosRm([{ id: 'm', meso: fonte(comMaquina(plano), r).meso }], [r], NOME)
+    const r = reg(1, NIVEL, Array(N).fill(8))
+    expect(p(r)).toEqual([])
+    expect(p({ ...r, rir: { ext: { [`s${N}`]: 2 } } })).toMatchObject([{ rm: null, rir: 2 }])
+    // Treino antigo sem cópia: vale a unidade do plano, como nos outros leitores.
+    expect(p(reg(1, NIVEL, Array(N).fill(8), undefined, false), NIVEL)).toEqual([])
+    expect(p(reg(1, A, Array(N).fill(40)))[0].rm).toBeGreaterThan(40)
+  })
+
   it('valor ilegível é desconhecido: não se compara com nada', () => {
     const r = reg(1, A, abba(40, 90), abba<MaquinaTreino | string>(A, '{quebrado'))
     const m = fonte(comMaquina(A), r).meso

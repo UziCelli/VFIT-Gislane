@@ -1,5 +1,5 @@
-import { expect, test, devices } from '@playwright/test'
-import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
+import { expect, test, devices, type Page } from '@playwright/test'
+import { criarAluno, criarCoach, criarMeso, criarRegistro, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
 const COACH = {nome:'Victor',email:'coach.iso@teste.com',senha:'senha123'}
 const ALUNO = {nome:'Bia Iso',email:'aluno.iso@teste.com',senha:'senha123'}
 const NOME = 'Prancha Frontal Isométrica (cotovelos)'
@@ -97,4 +97,140 @@ test('isometria: 3×30 s, cronômetro por série, segundos persistem offline e c
   const dinamico=pc.locator('li[data-exercicio="Supino Reto Barra"]').first()
   await expect(dinamico.locator('[data-metrica="volume"]')).toHaveText('240')
   await ctx.close()
+})
+
+// Fim automático no treino em foco, com meta curta (5 s).
+test.describe('isometria que zera sozinha (chave ligada)', () => {
+  test.skip(!LIGADO, 'precisa de VITE_TREINO_2027=1')
+  const PRANCHA = NOME, FLEXAO = 'Flexão de Braços Isométrica (meio do movimento)' // corpo é a carga (0,64 de 80 kg = 51,2)
+  let n = 0
+
+  async function semear(page: Page, nome: string) {
+    await limparEmuladores()
+    await criarCoach('Victor', `coach.zero${++n}@teste.com`, 'senha123')
+    const email = `bia.zero${n}-${Date.now()}@teste.com`
+    const alunoId = await criarAluno('Bia Zero', email, 'senha123', 80)
+    const cinco = [5, 5, 5, null, null, null]
+    const semanas = { w1: [8, 8, 8], w2: [8, 8, 8] }
+    const mesoId = await criarMeso({
+      alunoId, nome: 'Meso zero', frequencia: 1, semanas: 2, inicio: new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10), pausaS: 5,
+      divisao: { t1: [{ slotId: 'iso', nome }] },
+      progressao: { principais: semanas, auxiliares: semanas },
+      progressaoExercicio: { iso: { w1: cinco, w2: cinco } },
+    })
+    const antes = new Date(Date.now() - 7 * 86_400_000)
+    if (nome === PRANCHA) await criarRegistro(mesoId, alunoId, 1, 1, { cargas: { iso: { s1: 10, s2: 10, s3: 10 } }, inicioEm: antes, realizado: true, realizadoEm: antes })
+    await page.addInitScript(() => localStorage.setItem('forca-novidades-pc', '2'))
+    await page.goto('/')
+    await page.getByLabel('E-mail').fill(email); await page.getByLabel('Senha').fill('senha123')
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+    await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible()
+    const url = `/#/treino/${mesoId}/2/1`
+    await page.goto(url)
+    await page.getByRole('button', { name: 'Iniciar treino' }).click()
+    return { url, reg: `registros/${mesoId}_s02_t1` }
+  }
+  const iniciar = (page: Page, nome: string, s: number) => page.getByRole('button', { name: `Iniciar isometria: ${nome}, S${s} de 3, alvo 5 s` }).click()
+  const segundos = (page: Page, nome: string, s: number) => page.getByLabel(`${nome}, S${s}, segundos feitos`)
+  const carga = (page: Page, nome: string, s: number) => page.getByLabel(new RegExp(`, S${s}, carga`))
+  const ok = (page: Page, nome: string, s: number) => page.getByRole('button', { name: new RegExp(`^S${s} de 3 feita`) })
+  const contando = (page: Page, s: number) => page.getByText(`Isometria · S${s} de 3`, { exact: true })
+  const valor = async (reg: string, mapa: string, s?: number) => {
+    let v = ((await lerDoc(reg)) as any)?.fields?.[mapa]?.mapValue?.fields?.iso
+    if (s) v = v?.mapValue?.fields?.[`s${s}`]
+    return v === undefined ? undefined : v.booleanValue ?? Number(v.integerValue ?? v.doubleValue)
+  }
+  const serie = async (reg: string, s: number) => [await valor(reg, 'cargas', s), await valor(reg, 'reps', s), await valor(reg, 'ok', s)]
+  // Quantas gravações levaram o OK da série.
+  const contar = (page: Page, s: number) => {
+    const c = { n: 0 }
+    page.on('request', (r) => { if (decodeURIComponent((r.postData() ?? '').replace(/\+/g, ' ')).includes(`"ok.iso.s${s}"`)) c.n++ })
+    return c
+  }
+
+  test('corpo automático + extra: grava o peso do corpo e o extra continua o mesmo na tela', async ({ page }) => {
+    const { reg } = await semear(page, FLEXAO)
+    await iniciar(page, FLEXAO, 1)
+    await carga(page, FLEXAO, 1).fill('10')
+    await expect.poll(() => serie(reg, 1), { timeout: 20_000 }).toEqual([61.2, 5, true])
+    await expect.poll(() => valor(reg, 'pc')).toBe(51.2)
+    await expect(carga(page, FLEXAO, 1)).toHaveValue('10')
+  })
+
+  test('pausar, Pular, recarregar vencida, offline e "Confere?"', async ({ page, context }) => {
+    test.setTimeout(120_000)
+    await page.setViewportSize({ width: 320, height: 568 })
+    const { url, reg } = await semear(page, PRANCHA)
+    const s1 = contar(page, 1), s2 = contar(page, 2)
+    const barra = page.locator('[data-barra-descanso]')
+
+    // Pausa guarda o tempo: esperar mais que o restante não conta.
+    await iniciar(page, PRANCHA, 1)
+    await page.waitForTimeout(1500)
+    await page.getByRole('button', { name: 'Pausar isometria S1 de 3' }).click()
+    await page.waitForTimeout(6000)
+    await expect(contando(page, 1)).toBeVisible()
+    expect(await serie(reg, 1)).toEqual([undefined, undefined, undefined])
+    await page.getByRole('button', { name: 'Continuar isometria S1 de 3' }).click()
+    await expect.poll(() => serie(reg, 1), { timeout: 20_000 }).toEqual([10, 5, true])
+    await expect(page.locator('[data-serie-ativa]')).toContainText('Série 2 de 3')
+
+    // Pular o descanso e começar outro antes de a barra sair: o fim natural do novo não rola a página.
+    await expect(barra).toBeVisible()
+    await page.evaluate(async () => {
+      const botao = (re: RegExp) => [...document.querySelectorAll('button')].find((b) => re.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))!
+      botao(/^Pular$/).click()
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      botao(/^Descansar 5 s$/).click()
+    })
+    await page.waitForTimeout(800)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect(barra).toHaveCount(0, { timeout: 15_000 })
+    await page.waitForTimeout(800)
+    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    expect(s1.n).toBe(1)
+
+    // Pular antes da meta: nem segundos nem OK.
+    await iniciar(page, PRANCHA, 2)
+    await page.getByRole('button', { name: 'Pular isometria S2 de 3' }).click()
+    await page.waitForTimeout(7000)
+    expect(await serie(reg, 2)).toEqual([undefined, undefined, undefined])
+
+    // Recarregar com a contagem já vencida: não marca.
+    await iniciar(page, PRANCHA, 2)
+    await page.goto('about:blank')
+    await page.waitForTimeout(8000)
+    await page.goto(url)
+    await expect(ok(page, PRANCHA, 2)).toBeVisible()
+    await page.waitForTimeout(1500)
+    await expect(ok(page, PRANCHA, 2)).toHaveAttribute('aria-pressed', 'false')
+    expect(await serie(reg, 2)).toEqual([undefined, undefined, undefined])
+
+    // Cumprir offline: uma gravação só ao reconectar; desfazer mantém os segundos.
+    const depois = contar(page, 2)
+    await context.setOffline(true)
+    await iniciar(page, PRANCHA, 2)
+    await expect(segundos(page, PRANCHA, 2)).toHaveValue('5', { timeout: 20_000 })
+    await expect(ok(page, PRANCHA, 2)).toHaveAttribute('aria-pressed', 'true')
+    await context.setOffline(false)
+    await expect.poll(() => serie(reg, 2), { timeout: 20_000 }).toEqual([10, 5, true])
+    await page.waitForTimeout(2000)
+    expect(depois.n).toBe(1)
+    await ok(page, PRANCHA, 2).click()
+    await expect.poll(() => serie(reg, 2)).toEqual([10, 5, undefined]) // desfazer apaga o OK
+    await expect(segundos(page, PRANCHA, 2)).toHaveValue('5')
+    await expect(segundos(page, PRANCHA, 2)).toBeEnabled()
+    expect(s2.n).toBeGreaterThan(0)
+
+    // "Confere?" na carga ao zerar: só os segundos, sem OK e sem descanso.
+    await expect(barra).toHaveCount(0, { timeout: 15_000 })
+    await iniciar(page, PRANCHA, 3)
+    await carga(page, PRANCHA, 3).fill('400')
+    await expect.poll(() => valor(reg, 'reps', 3), { timeout: 20_000 }).toBe(5)
+    await expect(page.getByRole('button', { name: 'Está certo' })).toBeVisible()
+    await page.waitForTimeout(1000)
+    expect(await serie(reg, 3)).toEqual([undefined, 5, undefined])
+    await expect(ok(page, PRANCHA, 3)).toHaveAttribute('aria-pressed', 'false')
+    await expect(barra).toHaveCount(0)
+  })
 })

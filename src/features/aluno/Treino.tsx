@@ -600,7 +600,7 @@ type Vivo = {
 }
 
 // null = pergunta aberta num campo. `consumir` solta o que estava pendente (vai na mesma gravação).
-type LeSerie = () => { valores: ValoresSerie; consumir: () => void } | null
+type LeSerie = () => { valores: ValoresSerie; consumir: () => void; aposGravar: (total: number | null) => void } | null // aposGravar: os efeitos da carga gravada
 
 type PropsCartao = {
   semRecolher?: boolean // treino em foco (EtapasTreino): o concluído fica aberto
@@ -1029,6 +1029,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
             return {
               valores: valoresAoConfirmar({ dois, ed: !!ed, corpo, antigo: dois ? c.antigo : null, passo, carga, dir, reps, sugE: referenciaE, sugD: referenciaD, meta: repAlvo ?? null }),
               consumir: () => { carga.consumir(); dir?.consumir(); reps.consumir() },
+              aposGravar,
             }
           }
           if (foco && !mini && !dropStage) vivo.current.porSerie[slot] = porSerie.current
@@ -1673,7 +1674,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     }
     lida.consumir()
     registrarSerieFeita(mesoId, uid, semana, treino, alvo.slotId, alvo.coluna, { ...lida.valores, reps: segundos }).catch(() => {})
-    if (lida.valores.total !== undefined) vivo.current.aoGravar(e.slot.nome, lida.valores.total, alvo.slotId)
+    if (lida.valores.total !== undefined) lida.aposGravar(lida.valores.total) // os mesmos efeitos do toque (corpo, drop, recorde)
     ultimaFeita.current = Date.now()
     setEscolha(null)
     setIsoFeita({ slot: alvo.slotId })
@@ -1724,6 +1725,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     descanso.parar()
     if (emFoco) aposSair.current = true // só depois que a barra sai: a base ainda alta deslocaria a série
   }
+  if (descanso.visivel) aposSair.current = false // outro começou antes de a barra sair do Pular: o fim dele não rola
   // Uma barra só, em dois lugares: a base fixa (foco) ou o fim da página (chave desligada e presencial, como sempre).
   const barraDescanso = (
     <AnimatePresence onExitComplete={() => { if (aposSair.current) { aposSair.current = false; trazerSerie() } }}>

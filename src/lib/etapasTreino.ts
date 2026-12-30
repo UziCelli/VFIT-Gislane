@@ -57,3 +57,22 @@ export function serieEmDestaque(membros: readonly MembroSeries[], escolha: Serie
   const m = escolha && membros.find((x) => x.slot === escolha.slot)
   return m && escolha.serie < m.n && m.ok[escolha.serie] !== true ? escolha : proximoDaRodada(membros)
 }
+
+// "Série feita · descansar X s": o descanso começa no mesmo toque quando a série confirmada fecha a RODADA da etapa e
+// ainda falta rodada depois. A pausa e o exercício são os do último membro (onde fica o botão "Descansar").
+// `semDescanso`: colunas com drop ou minisséries de rest-pause (o esforço continua). `isometria`: contando ou pausada.
+export type MembroDescanso = MembroSeries & { pausaS: number; semDescanso?: readonly number[] }
+export function descansoAoConfirmar(membros: readonly MembroDescanso[], alvo: SerieDaVez, isometria: boolean): { slot: string; pausaS: number } | null {
+  const ultimo = membros[membros.length - 1]
+  const m = membros.find((x) => x.slot === alvo.slot)
+  if (!m || isometria || !(ultimo.pausaS > 0) || m.semDescanso?.includes(alvo.serie)) return null
+  const feita = (x: MembroDescanso, k: number) => x.ok[k] === true || (x.slot === alvo.slot && k === alvo.serie)
+  const rodadaFechada = membros.every((x) => alvo.serie >= x.n || feita(x, alvo.serie))
+  const faltaDepois = membros.some((x) => Array.from({ length: x.n }, (_, k) => k).some((k) => k > alvo.serie && !feita(x, k)))
+  return rodadaFechada && faltaDepois ? { slot: ultimo.slot, pausaS: ultimo.pausaS } : null
+}
+
+// Desfazer a série cujo toque começou o descanso em curso para esse descanso; outro (ciclo diferente) fica.
+export type DescansoDaSerie = SerieDaVez & { descanso: string; ciclo: number }
+export const paraAoDesfazer = (inicio: DescansoDaSerie | null, desfeita: SerieDaVez, atual: { slot: string | null; ciclo: number }) =>
+  !!inicio && inicio.slot === desfeita.slot && inicio.serie === desfeita.serie && inicio.descanso === atual.slot && inicio.ciclo === atual.ciclo

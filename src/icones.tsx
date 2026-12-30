@@ -34,6 +34,7 @@ export const IcVoltar = svg(<path d="M15 5l-7 7 7 7" />)
 // Minimizar (seta para baixo): o treino presencial segue vivo e volta pela bolha.
 export const IcMinimizar = svg(<path d="M6 9.5l6 6 6-6" />)
 export const IcMais = svg(<path d="M12 5v14M5 12h14" />)
+export const IcMenos = svg(<path d="M5 12h14" />)
 export const IcBaixar = svg(<><path d="M12 4v11m0 0-4-4m4 4 4-4" /><path d="M5 20h14" /></>)
 export const IcTrofeu = svg(<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9.5 17h5" />)
 export const IcRaio = svg(<path d="M13 2 4 14h7l-1 8 9-12h-7z" />)

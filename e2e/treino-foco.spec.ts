@@ -1,26 +1,27 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { criarAluno, criarCoach, criarMeso, criarRegistro, lerDoc, limparEmuladores } from './seed'
 
-// Um exercício por vez (redesenho 2027). Só com a chave ligada no build; sem ela, se pula:
-//   VITE_TREINO_UM_POR_VEZ=1 npm run test:e2e -- treino-um-por-vez
-test.skip(process.env.VITE_TREINO_UM_POR_VEZ !== '1', 'precisa de VITE_TREINO_UM_POR_VEZ=1')
+// Treino em foco, mapa e lista (redesenho 2027). Só com a chave ligada no build; sem ela, se pula:
+//   VITE_TREINO_2027=1 npm run test:e2e -- treino-foco
+test.skip(process.env.VITE_TREINO_2027 !== '1', 'precisa de VITE_TREINO_2027=1')
+test.use({ deviceScaleFactor: 2 }) // capturas
 
 const marca = process.env.MARCA ?? 'vfit'
-const PRINTS = process.env.CAPTURAS ?? 'test-results/prints/umporvez'
+const PRINTS = process.env.CAPTURAS ?? 'test-results/prints/foco'
 const PRANCHA = 'Prancha Frontal Isométrica (cotovelos)'
 const NOMES = ['Supino Reto Barra', 'Rosca Direta Barra', 'Tríceps Pulley Barra Reta', 'Agachamento Livre Halter', PRANCHA]
 const semanas = { w1: [8, 8, 8], w2: [8, 8, 8] }
 const dias = (n: number) => new Date(Date.now() - 3 * 3600_000 - n * 86_400_000).toISOString().slice(0, 10)
 
-async function semear(sufixo: string) {
-  await limparEmuladores()
-  await criarCoach('Victor', `victor.um-${sufixo}@teste.com`, 'senha123')
+async function semear(sufixo: string, limpar = true) {
+  if (limpar) await limparEmuladores()
+  if (limpar) await criarCoach('Victor', `victor.um-${sufixo}@teste.com`, 'senha123')
   const email = `bia.um-${sufixo}@teste.com`
   const alunoId = await criarAluno('Bia Etapas', email, 'senha123', 70)
   const biset = (exercicio: number) => ({ ativo: true, semana: 2, treino: 1, exercicio, metodo: 'Biset', escopo: 'Todas as séries', grupo: 1 })
   const mesoId = await criarMeso({
-    alunoId, nome: 'Meso etapas', frequencia: 1, semanas: 2, inicio: dias(7), pausaS: 90,
-    divisao: { t1: NOMES.map((nome, i) => ({ slotId: 'abcde'[i], nome })) },
+    alunoId, nome: 'Meso etapas', frequencia: 2, semanas: 2, inicio: dias(7), pausaS: 90,
+    divisao: { t1: NOMES.map((nome, i) => ({ slotId: 'abcde'[i], nome })), t2: [{ slotId: 'f', nome: NOMES[0] }, { slotId: 'g', nome: NOMES[3] }] },
     progressao: { principais: semanas, auxiliares: semanas },
     metodos: [biset(2), biset(3)],
   })
@@ -44,7 +45,11 @@ const barra = (page: Page) => page.locator('[data-barra-descanso]')
 const kg = (c: Locator, serie: number) => c.getByLabel(new RegExp(`S${serie}, carga`))
 const proximo = (page: Page) => rodape(page).getByRole('button', { name: /^Próximo:/ })
 const anterior = (page: Page) => rodape(page).getByRole('button', { name: /^Anterior/ })
-const contador = (page: Page, texto: string) => expect(page.locator('[data-etapas] p')).toHaveText(texto)
+const contador = (page: Page, texto: string) => expect(page.locator('[data-etapas] p').first()).toHaveText(texto)
+const feitos = (page: Page, texto: string) => expect(page.locator('[data-etapas] p').nth(1)).toHaveText(texto)
+const mapa = (page: Page) => page.getByRole('list', { name: 'Mapa do treino' })
+const verTodos = (page: Page) => rodape(page).getByRole('button', { name: 'Ver todos' })
+const semRolagemLateral = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 async function aVista(page: Page, nomes: string[]) {
   for (const n of NOMES) await expect(cartao(page, n), n).toBeVisible({ visible: nomes.includes(n) })
@@ -66,7 +71,7 @@ async function print(page: Page, width: number, nome: string) {
   await page.screenshot({ path: `${PRINTS}/${marca}-${width}-${nome}.png` })
 }
 
-for (const [width, height] of [[360, 740], [820, 1180]]) {
+for (const [width, height] of [[360, 740], [390, 844], [820, 1180]]) {
   test(`navega entre etapas sem perder nada e conclui (${width} px)`, async ({ page, context }) => {
     test.setTimeout(150_000)
     await page.setViewportSize({ width, height })
@@ -91,7 +96,7 @@ for (const [width, height] of [[360, 740], [820, 1180]]) {
       const c = (await b.boundingBox())!
       expect(Math.min(c.width, c.height)).toBeGreaterThanOrEqual(44)
     }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    await semRolagemLateral(page)
 
     // #237: trocar de etapa (e abrir "Ver todos") não redesenha nenhum cartão. Cartão redesenhado troca o objeto de
     // props guardado no elemento pelo React (mesma prova do treino-render.spec.ts).
@@ -103,8 +108,8 @@ for (const [width, height] of [[360, 740], [820, 1180]]) {
     await proximo(page).click()
     await proximo(page).click()
     await anterior(page).click()
-    await rodape(page).getByRole('button', { name: 'Ver todos' }).click()
-    await page.getByRole('button', { name: /^Etapa 1 de 4/ }).click()
+    await verTodos(page).click()
+    await mapa(page).getByRole('button', { name: /Supino Reto Barra/ }).click()
     await contador(page, '1 de 4')
     expect(await page.evaluate(() => {
       const antes = (window as unknown as { __cartoes: unknown[] }).__cartoes
@@ -157,14 +162,21 @@ for (const [width, height] of [[360, 740], [820, 1180]]) {
     await expect(barra(page)).toHaveCount(0)
     await semSobreposicao(faixa, rodape(page))
 
-    // Ver todos: lista completa, editável; "Continuar" volta à mesma etapa.
-    await rodape(page).getByRole('button', { name: 'Ver todos' }).click()
+    // Ver todos: mapa compacto (nenhum cartão à vista), lista completa editável; "Continuar" volta à mesma etapa.
+    await verTodos(page).click()
+    await aVista(page, [])
+    await expect(mapa(page).getByRole('button')).toHaveCount(4)
+    await expect(mapa(page).getByRole('button', { name: /Biset.*Rosca.*Tríceps/ })).toHaveAttribute('aria-current', 'step')
+    await expect(mapa(page).getByRole('button', { name: /Você está aqui/ })).toHaveCount(1)
+    await semRolagemLateral(page)
+    await noTopo(page)
+    await print(page, width, '4-ver-todos')
+    await page.getByRole('button', { name: 'Lista completa' }).click()
     await aVista(page, NOMES)
+    await semRolagemLateral(page)
     await kg(cartao(page, NOMES[3]), 1).fill('20')
     await kg(cartao(page, NOMES[3]), 1).blur()
     await expect(page.getByRole('button', { name: 'Concluir treino' })).toBeVisible()
-    await noTopo(page)
-    await print(page, width, '4-ver-todos')
     await rodape(page).getByRole('button', { name: 'Continuar no exercício 2' }).click()
     await aVista(page, [NOMES[1], NOMES[2]])
     await context.setOffline(false)
@@ -172,6 +184,8 @@ for (const [width, height] of [[360, 740], [820, 1180]]) {
     // Pular pelo traço; isometria segue rodando em outra etapa e "Registrar" grava.
     await page.getByRole('button', { name: /^Etapa 4 de 4/ }).click()
     await aVista(page, [PRANCHA])
+    await noTopo(page)
+    await print(page, width, '6-isometria')
     await cartao(page, PRANCHA).getByRole('button', { name: /^Iniciar isometria: .*S1 de 3/ }).click()
     await anterior(page).click()
     await expect(kg(cartao(page, NOMES[3]), 1)).toHaveValue('20')
@@ -182,11 +196,21 @@ for (const [width, height] of [[360, 740], [820, 1180]]) {
     await proximo(page).click()
     await expect(cartao(page, PRANCHA).getByLabel(`${PRANCHA}, S1, segundos feitos`)).toHaveValue(/^[1-9]$/)
 
-    // Concluir o exercício não avança sozinho; recarregar retoma na 1ª etapa por fazer.
+    // Concluir o exercício não avança sozinho nem recolhe o cartão; recarregar retoma na 1ª etapa por fazer.
     await page.getByRole('button', { name: /^Etapa 1 de 4/ }).click()
     for (let s = 1; s <= 3; s++) await supino.getByRole('button', { name: `S${s} de 3 feita: ${NOMES[0]}` }).click()
-    await expect(supino.getByText('Exercício concluído · 3/3')).toBeVisible()
+    await expect(supino.getByText('Exercício concluído', { exact: true })).toBeVisible()
+    await expect(supino.getByRole('button', { name: `Recolher ${NOMES[0]}` })).toHaveCount(0)
+    await expect(kg(supino, 1)).toBeVisible()
     await contador(page, '1 de 4')
+    await feitos(page, '1 de 4 feitos')
+    // Na lista, recolhe como sempre.
+    await verTodos(page).click()
+    await expect(mapa(page).getByRole('button', { name: /Supino/ })).toContainText('3/3 séries')
+    await page.getByRole('button', { name: 'Lista completa' }).click()
+    await expect(supino.getByText('Exercício concluído · 3/3')).toBeVisible()
+    await rodape(page).getByRole('button', { name: 'Continuar no exercício 1' }).click()
+    await expect(kg(supino, 1)).toBeVisible()
     await expect(page.locator('[data-traco]').first()).toHaveAttribute('data-traco', 'atual')
     await page.reload()
     await contador(page, '2 de 4')
@@ -235,6 +259,11 @@ test('guia do treino aponta o cartão à vista, mesmo fora da 1ª etapa', async 
   const campos = cartao(page, NOMES[1]).locator('[data-campos-serie]')
   await expect(campos).toHaveCSS('outline-style', 'solid')
   await expect(campos).toBeInViewport()
+  // Exercício isométrico em foco: o passo aponta o cartão dele.
+  await page.getByRole('button', { name: 'Pular', exact: true }).click()
+  await page.getByRole('button', { name: /^Etapa 4 de 4/ }).click()
+  await page.reload()
+  await page.getByRole('button', { name: /^Etapa 4 de 4/ }).click()
 })
 
 test('no presencial continua a lista, sem rodapé', async ({ page }) => {
@@ -247,4 +276,144 @@ test('no presencial continua a lista, sem rodapé', async ({ page }) => {
   await aVista(page, NOMES)
   await expect(rodape(page)).toHaveCount(0)
   await expect(page.locator('[data-etapas], [data-etapa]')).toHaveCount(0)
+})
+
+test('carga digitada + "Próximo" sem sair do campo grava uma vez; nota em edição sobrevive; offline, reconexão e recarregar', async ({ page, context }) => {
+  test.setTimeout(150_000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { mesoId, email } = await semear('campo')
+  await entrar(page, email)
+  await page.goto(`/#/treino/${mesoId}/2/1`)
+  await page.getByRole('dialog', { name: 'Métodos deste treino' }).getByRole('button', { name: 'Não mostrar de novo' }).click()
+  await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await contador(page, '1 de 4')
+  await expect(page.getByText('Como você está?')).toBeVisible()
+
+  let gravacoes = 0
+  page.on('request', (r) => {
+    gravacoes += decodeURIComponent(r.postData() ?? '').match(/"(integerValue|doubleValue)":"?47\b/g)?.length ?? 0
+  })
+  const supino = cartao(page, NOMES[0])
+  await supino.getByRole('button', { name: 'Anotação' }).click()
+  await supino.getByLabel(`Anotação de ${NOMES[0]}`).fill('banco 3')
+  await kg(supino, 1).fill('47')
+  await expect(kg(supino, 1)).toBeFocused()
+  // Como no Safari: o toque no botão não tira o foco do campo (dispatchEvent não move o foco).
+  await rodape(page).locator('button', { hasText: 'Próximo:' }).dispatchEvent('click') // invisível com o teclado aberto: fora da árvore de acessibilidade
+  await contador(page, '2 de 4')
+  await expect.poll(async () => JSON.stringify(await lerDoc(`registros/${mesoId}_s02_t1`))).toContain('"47"')
+  await page.waitForTimeout(1500)
+  expect(gravacoes).toBe(1)
+  await anterior(page).click()
+  await expect(supino.getByLabel(`Anotação de ${NOMES[0]}`)).toHaveValue('banco 3')
+  await supino.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(kg(supino, 1)).toHaveValue('47')
+
+  // Offline e reconexão no meio: a escolha fica.
+  await proximo(page).click()
+  await proximo(page).click()
+  await context.setOffline(true)
+  await kg(cartao(page, NOMES[3]), 1).fill('22')
+  await kg(cartao(page, NOMES[3]), 1).blur()
+  await contador(page, '3 de 4')
+  await context.setOffline(false)
+  await expect(page.getByTestId('faixa-pendentes')).toHaveCount(0, { timeout: 20_000 })
+  await contador(page, '3 de 4')
+
+  // Recarregar sem alcançar o banco: o que foi anotado vem do aparelho e a tela recomeça na 1ª por fazer.
+  await context.route(/:8080\//, (r) => r.abort())
+  await kg(cartao(page, NOMES[3]), 2).fill('23')
+  await kg(cartao(page, NOMES[3]), 2).blur()
+  await expect(page.getByTestId('faixa-pendentes')).toBeVisible()
+  await page.waitForTimeout(1000) // o cache do aparelho termina de gravar
+  await page.reload()
+  await contador(page, '1 de 4')
+  await expect(kg(supino, 1)).toHaveValue('47')
+  await proximo(page).click()
+  await proximo(page).click()
+  await expect(kg(cartao(page, NOMES[3]), 2)).toHaveValue('23')
+})
+
+test('trocar de treino e de aluno recomeça na 1ª etapa por fazer', async ({ page }) => {
+  test.setTimeout(150_000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const a = await semear('troca')
+  const b = await semear('troca2', false)
+  const iniciar = async (mesoId: string, treino: number) => {
+    await page.goto(`/#/treino/${mesoId}/2/${treino}`)
+    const metodos = page.getByRole('dialog', { name: 'Métodos deste treino' }).getByRole('button', { name: 'Não mostrar de novo' })
+    const botao = page.getByRole('button', { name: 'Iniciar treino' }).filter({ visible: true })
+    const etapas = page.locator('[data-etapas]').filter({ visible: true })
+    await expect(botao.or(etapas).or(metodos).first()).toBeVisible()
+    if (await metodos.isVisible()) await metodos.click()
+    if (await botao.isVisible()) await botao.click()
+    await expect(etapas).toBeVisible()
+  }
+  await entrar(page, a.email)
+  await iniciar(a.mesoId, 1)
+  await page.getByRole('button', { name: /^Etapa 3 de 4/ }).click()
+  await contador(page, '3 de 4')
+  await iniciar(a.mesoId, 2)
+  await contador(page, '1 de 2')
+  await iniciar(a.mesoId, 1)
+  await contador(page, '1 de 4')
+
+  await page.getByRole('button', { name: /^Etapa 3 de 4/ }).click()
+  await page.goto('/#/conta')
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: 'Sair' }).click()
+  await expect(page.getByLabel('E-mail')).toBeVisible({ timeout: 15_000 })
+  await page.getByLabel('E-mail').fill(b.email)
+  await page.getByLabel('Senha').fill('senha123')
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(page.getByRole('navigation', { name: /Menu/ })).toBeVisible()
+  await iniciar(b.mesoId, 1)
+  await contador(page, '1 de 4')
+})
+
+// A mesma sequência de ações em foco e na lista deixa o mesmo documento (fora horários e ids).
+test('o que é gravado em foco é igual ao gravado na lista', async ({ browser }) => {
+  test.setTimeout(150_000)
+  const rodar = async (naLista: boolean) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'pt-BR', baseURL: 'http://127.0.0.1:5173' })
+    const { mesoId, email } = await semear('payload')
+    await entrar(page, email)
+    await page.goto(`/#/treino/${mesoId}/2/1`)
+    await page.getByRole('dialog', { name: 'Métodos deste treino' }).getByRole('button', { name: 'Não mostrar de novo' }).click()
+    await page.getByRole('button', { name: 'Iniciar treino' }).click()
+    if (naLista) {
+      await verTodos(page).click()
+      await page.getByRole('button', { name: 'Lista completa' }).click()
+    }
+    const passo = async () => { if (!naLista) await proximo(page).click() }
+    const serie = async (nome: string, carga: string, reps: string) => {
+      const c = cartao(page, nome)
+      await kg(c, 1).fill(carga)
+      await c.getByLabel(`${nome}, S1, repetições feitas`).fill(reps)
+      await c.getByLabel(`${nome}, S1, repetições feitas`).blur()
+      await c.getByRole('button', { name: `S1 de 3 feita: ${nome}` }).click()
+    }
+    await serie(NOMES[0], '42', '8')
+    await passo()
+    await serie(NOMES[1], '15', '10')
+    await serie(NOMES[2], '30', '12')
+    await passo()
+    await serie(NOMES[3], '20', '9')
+    // Concluir parcial, pela mesma confirmação.
+    if (naLista) await page.getByRole('button', { name: 'Concluir treino' }).click()
+    else {
+      await passo()
+      await rodape(page).getByRole('button', { name: 'Concluir' }).click()
+    }
+    await page.getByRole('alertdialog', { name: 'Concluir o treino?' }).getByRole('button', { name: 'Sim, concluir' }).click()
+    const caminho = `registros/${mesoId}_s02_t1`
+    await expect.poll(async () => JSON.stringify(await lerDoc(caminho))).toContain('realizadoEm')
+    await page.waitForTimeout(1500)
+    const doc = JSON.stringify(await lerDoc(caminho), (k, v) => (['alunoId', 'mesoId', 'atualizadoEm', 'inicioEm', 'realizadoEm', 'createTime', 'updateTime', 'name'].includes(k) ? undefined : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v))
+    await page.close()
+    return doc
+  }
+  const foco = await rodar(false)
+  expect(foco).toContain('"42"')
+  expect(await rodar(true)).toBe(foco)
 })

@@ -18,8 +18,9 @@ const registro = () => JSON.parse(guardado['forca-descanso-push'] ?? 'null')
 const assentar = () => vi.advanceTimersByTimeAsync(50)
 
 // Cada chamada é uma abertura do app (módulos novos, mesmo armazenamento).
-async function abrir() {
+async function abrir(ligada = true) {
   vi.resetModules()
+  vi.stubEnv('VITE_TREINO_2027', ligada ? '1' : '')
   const push = await import('./push')
   const { criarDonoPush } = await import('./descanso')
   return criarDonoPush({ agendar: push.agendarPush, cancelar: push.cancelarPush })
@@ -265,5 +266,96 @@ describe('gatilhos', () => {
     await abrir()
     await assentar()
     expect(pedidos).toEqual([{ caminho: '/agendar', fimEm: 1_090_000 }])
+  })
+})
+
+// #606 (Astra): versão com a chave DESLIGADA lendo o que a ligada deixou. Se o app ficar fechado a queda toda,
+// um alarme já aceito pelo servidor ainda pode tocar; isso nenhum teste (nem o código) resolve.
+describe('chave desligada com pendência da versão ligada', () => {
+  // ON: confirmado em +60 s, +30 offline fica pendente.
+  async function pendente(tipo: 'agendar' | 'cancelar' = 'agendar') {
+    const { push, antigo } = await iniciado()
+    rede = false
+    if (tipo === 'agendar') push.agendar(A, antigo + 30_000, 'u1')
+    else push.cancelar(A, 'u1')
+    await assentar()
+    expect(registro()).toMatchObject({ pendente: tipo, conta: 'u1' })
+    return { antigo }
+  }
+  const relogios = { 'fim futuro': 0, 'fim vencido': 200_000, 'relógio atrasado': -900_000 }
+  it.each(Object.entries(relogios))('app reaberto, %s: só /cancelar, nunca /agendar', async (_, pulo) => {
+    await pendente()
+    vi.setSystemTime(Date.now() + pulo)
+    rede = true
+    await abrir(false)
+    await assentar()
+    expect(pedidos).toEqual([{ caminho: '/cancelar' }])
+    expect(servidor).toBeNull()
+    expect(registro()).toBeNull()
+  })
+  it('pendência de cancelar continua cancelando', async () => {
+    await pendente('cancelar')
+    rede = true
+    await abrir(false)
+    await assentar()
+    expect(pedidos).toEqual([{ caminho: '/cancelar' }])
+    expect(registro()).toBeNull()
+  })
+  it.each(['online', 'visibilitychange'])('offline mantém o cancelar; %s envia', async (evento) => {
+    await pendente()
+    await abrir(false)
+    await assentar()
+    expect(registro()).toMatchObject({ pendente: 'cancelar', conta: 'u1' })
+    rede = true
+    ouvintes[evento]()
+    await assentar()
+    expect(pedidos).toEqual([{ caminho: '/cancelar' }])
+    expect(registro()).toBeNull()
+  })
+  it('volta para ligada antes de cancelar: segue cancelando', async () => {
+    await pendente()
+    await abrir(false)
+    await assentar()
+    rede = true
+    await abrir()
+    await assentar()
+    expect(pedidos).toEqual([{ caminho: '/cancelar' }])
+  })
+  it('outra conta: descarta sem chamar o Worker', async () => {
+    await pendente()
+    rede = true
+    logar('u2')
+    await abrir(false)
+    await assentar()
+    expect(pedidos).toEqual([])
+    expect(registro()).toBeNull()
+  })
+  it('registro confirmado: nenhuma chamada', async () => {
+    await iniciado()
+    await abrir(false)
+    ouvintes.online()
+    await assentar()
+    expect(pedidos).toEqual([])
+  })
+  it.each(['já no ar', 'na fila'])('cancelar antigo %s não apaga o descanso novo', async (quando) => {
+    await pendente()
+    rede = true
+    let soltar!: () => void
+    segurar = new Promise((r) => (soltar = r))
+    // O app tem um dono só: a pendência entra depois da abertura, para o do módulo não reconciliar junto.
+    const salvo = guardado['forca-descanso-push']
+    delete guardado['forca-descanso-push']
+    const off = await abrir(false)
+    guardado['forca-descanso-push'] = salvo
+    off.reconciliar()
+    if (quando === 'já no ar') await assentar()
+    const fim = Date.now() + 90_000
+    off.agendar(B, fim)
+    segurar = null
+    soltar()
+    await assentar()
+    expect(pedidos).toEqual([{ caminho: '/cancelar' }, { caminho: '/agendar', fimEm: fim }])
+    expect(servidor).toBe(fim)
+    expect(registro()).toEqual({ dono: B, fimEm: fim })
   })
 })

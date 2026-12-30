@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { agendarPush, avisosLigados, cancelarPush, type Envio } from './push'
+import { TREINO_2027 } from './treino2027'
 
 export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
@@ -117,6 +118,7 @@ export function criarDonoPush(
   fx: { agendar: (fimEm: number, conta?: string) => void | Promise<Envio>; cancelar: (conta?: string) => void | Promise<Envio> },
   arm?: Armazem,
   agora: () => number = Date.now,
+  ligado: boolean = TREINO_2027,
 ) {
   let dono: string | null = null
   let versao = 0 // intenção atual: resposta atrasada de uma anterior não confirma nada
@@ -156,6 +158,8 @@ export function criarDonoPush(
     })
   }
   // Uma vez por gatilho (voltou a conexão ou a tela, app reaberto). Prazo vencido: cancela, para o antigo não tocar.
+  // Chave desligada nunca agenda o que a versão ligada deixou: cancela (a resposta perdida pode ter deixado alarme).
+  // Limite (ligada ou não): com o app fechado a queda toda, um alarme já aceito pelo Worker ainda pode tocar.
   const reconciliar = () => {
     const r = ler()
     if (!r?.pendente) return
@@ -163,9 +167,9 @@ export function criarDonoPush(
       deNovo = true
       return
     }
-    const vencido = r.pendente === 'agendar' && !(r.fimEm! > agora() + 2000) // o Worker recusa fim a menos de 1 s
-    const intencao: Registro = vencido ? { dono: r.dono, conta: r.conta, pendente: 'cancelar' } : r
-    if (vencido) salvar(intencao)
+    const desiste = r.pendente === 'agendar' && (!ligado || !(r.fimEm! > agora() + 2000)) // o Worker recusa fim a menos de 1 s
+    const intencao: Registro = desiste ? { dono: r.dono, conta: r.conta, pendente: 'cancelar' } : r
+    if (desiste) salvar(intencao)
     enviar(intencao)
   }
   return {
@@ -194,7 +198,7 @@ export function criarDonoPush(
   }
 }
 const pushDescanso = criarDonoPush({ agendar: agendarPush, cancelar: cancelarPush })
-// Fora do hook: a conexão pode voltar com o aluno em outra tela. Sem pendência (chave desligada) não faz nada.
+// Fora do hook: a conexão pode voltar com o aluno em outra tela. Sem pendência não faz nada.
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   window.addEventListener?.('online', pushDescanso.reconciliar)
   document.addEventListener?.('visibilitychange', () => {

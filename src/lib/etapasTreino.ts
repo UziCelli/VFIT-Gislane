@@ -37,3 +37,23 @@ export function etapaAtual(etapas: Etapa[], escolha: readonly string[] | undefin
 export const vizinha = (i: number, passo: -1 | 1, total: number) => Math.min(Math.max(i + passo, 0), Math.max(total - 1, 0))
 
 export const estadoTraco = (e: Etapa, i: number, atual: number): EstadoTraco => (i === atual ? 'atual' : etapaFeita(e) ? 'feita' : etapaParcial(e) ? 'parcial' : 'falta')
+
+// Cartão da série (#171): qual série fica em destaque. Um exercício é uma etapa de um membro só.
+export type MembroSeries = { slot: string; n: number; ok: readonly boolean[] }
+export type SerieDaVez = { slot: string; serie: number } // serie: coluna 0-based
+
+// Grupo: menor rodada incompleta → primeiro membro sem OK nela, na ordem. Séries desiguais não travam.
+export function proximoDaRodada(membros: readonly MembroSeries[]): SerieDaVez | null {
+  const rodadas = Math.max(0, ...membros.map((m) => m.n))
+  for (let serie = 0; serie < rodadas; serie++) {
+    const m = membros.find((x) => serie < x.n && x.ok[serie] !== true)
+    if (m) return { slot: m.slot, serie }
+  }
+  return null
+}
+
+// A série tocada vale até receber OK; sem ela, a da vez.
+export function serieEmDestaque(membros: readonly MembroSeries[], escolha: SerieDaVez | null): SerieDaVez | null {
+  const m = escolha && membros.find((x) => x.slot === escolha.slot)
+  return m && escolha.serie < m.n && m.ok[escolha.serie] !== true ? escolha : proximoDaRodada(membros)
+}

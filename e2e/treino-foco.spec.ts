@@ -51,6 +51,8 @@ const mapa = (page: Page) => page.getByRole('list', { name: 'Mapa do treino' })
 const verTodos = (page: Page) => rodape(page).getByRole('button', { name: 'Ver todos' })
 const semRolagemLateral = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
+const salva = (page: Page) => page.evaluate(() => localStorage.getItem('forca-etapa-treino'))
+
 async function aVista(page: Page, nomes: string[]) {
   for (const n of NOMES) await expect(cartao(page, n), n).toBeVisible({ visible: nomes.includes(n) })
 }
@@ -196,7 +198,7 @@ for (const [width, height] of [[360, 740], [390, 844], [820, 1180]]) {
     await proximo(page).click()
     await expect(cartao(page, PRANCHA).getByLabel(`${PRANCHA}, S1, segundos feitos`)).toHaveValue(/^[1-9]$/)
 
-    // Concluir o exercício não avança sozinho nem recolhe o cartão; recarregar retoma na 1ª etapa por fazer.
+    // Concluir o exercício não avança sozinho nem recolhe o cartão; recarregar fica na etapa escolhida.
     await page.getByRole('button', { name: /^Etapa 1 de 4/ }).click()
     for (let s = 1; s <= 3; s++) await supino.getByRole('button', { name: `S${s} de 3 feita: ${NOMES[0]}` }).click()
     await expect(supino.getByText('Exercício concluído', { exact: true })).toBeVisible()
@@ -213,9 +215,9 @@ for (const [width, height] of [[360, 740], [390, 844], [820, 1180]]) {
     await expect(kg(supino, 1)).toBeVisible()
     await expect(page.locator('[data-traco]').first()).toHaveAttribute('data-traco', 'atual')
     await page.reload()
-    await contador(page, '2 de 4')
-    await expect(page.locator('[data-traco]').first()).toHaveAttribute('data-traco', 'feita')
-    await aVista(page, [NOMES[1], NOMES[2]])
+    await contador(page, '1 de 4')
+    await feitos(page, '1 de 4 feitos')
+    await aVista(page, [NOMES[0]])
 
     // Concluir: o mesmo fluxo de sempre, com a confirmação à vista.
     await expect(page.getByText('Como você está?')).toBeVisible() // o check-in carrega depois e empurraria a etapa
@@ -231,6 +233,7 @@ for (const [width, height] of [[360, 740], [390, 844], [820, 1180]]) {
     await confirma.getByRole('button', { name: 'Sim, concluir' }).click()
     await page.getByRole('button', { name: 'Ver treino' }).click()
     await expect(page.getByText('Treino concluído')).toBeVisible()
+    await expect.poll(() => salva(page)).toBeNull() // concluir apaga a escolha
     await aVista(page, NOMES)
     await expect(rodape(page)).toHaveCount(0)
   })
@@ -259,7 +262,8 @@ for (const [tipo, etapa, nome] of [['grupo', 2, NOMES[1]], ['isometria', 4, PRAN
   const guia = page.getByRole('region', { name: 'Guia do treino' })
   // Os três passos que apontam algo na tela: campos, confirmar a série e descanso, sempre no cartão em foco.
   for (const alvo of ['[data-campos-serie]', '[data-campos-serie] button[aria-pressed]', '[data-treino-controles]']) {
-    const apontado = cartao(page, nome).locator(alvo).first()
+    // No grupo, o descanso só existe no último membro (é lá que o guia aponta).
+    const apontado = cartao(page, tipo === 'grupo' && alvo === '[data-treino-controles]' ? NOMES[2] : nome).locator(alvo).first()
     await expect(apontado).toHaveCSS('outline-style', 'solid')
     await expect(apontado).toBeInViewport()
     await guia.getByRole('button', { name: 'Próximo' }).click()
@@ -276,6 +280,7 @@ test('no presencial continua a lista, sem rodapé', async ({ page }) => {
   await aVista(page, NOMES)
   await expect(rodape(page)).toHaveCount(0)
   await expect(page.locator('[data-etapas], [data-etapa]')).toHaveCount(0)
+  expect(await salva(page)).toBeNull()
 })
 
 test('carga digitada + "Próximo" sem sair do campo grava uma vez; nota em edição sobrevive; offline, reconexão e recarregar', async ({ page, context }) => {
@@ -294,7 +299,7 @@ test('carga digitada + "Próximo" sem sair do campo grava uma vez; nota em ediç
     gravacoes += decodeURIComponent(r.postData() ?? '').match(/"(integerValue|doubleValue)":"?47\b/g)?.length ?? 0
   })
   const supino = cartao(page, NOMES[0])
-  await supino.getByRole('button', { name: 'Anotação' }).click()
+  await supino.getByRole('button', { name: 'Anotar' }).click()
   await supino.getByLabel(`Anotação de ${NOMES[0]}`).fill('banco 3')
   await kg(supino, 1).fill('47')
   await expect(kg(supino, 1)).toBeFocused()
@@ -332,18 +337,18 @@ test('carga digitada + "Próximo" sem sair do campo grava uma vez; nota em ediç
   await expect(page.getByTestId('faixa-pendentes')).toHaveCount(0, { timeout: 20_000 })
   await contador(page, '3 de 4')
 
-  // Recarregar sem alcançar o banco: o que foi anotado vem do aparelho e a tela recomeça na 1ª por fazer.
+  // Recarregar sem alcançar o banco: o que foi anotado vem do aparelho e a etapa escolhida também.
   await context.route(/:8080\//, (r) => r.abort())
   await kg(cartao(page, NOMES[3]), 2).fill('23')
   await kg(cartao(page, NOMES[3]), 2).blur()
   await expect(page.getByTestId('faixa-pendentes')).toBeVisible()
   await page.waitForTimeout(1000) // o cache do aparelho termina de gravar
   await page.reload()
-  await contador(page, '1 de 4')
-  await expect(kg(supino, 1)).toHaveValue('47')
-  await proximo(page).click()
-  await proximo(page).click()
+  await contador(page, '3 de 4')
   await expect(kg(cartao(page, NOMES[3]), 2)).toHaveValue('23')
+  await anterior(page).click()
+  await anterior(page).click()
+  await expect(kg(supino, 1)).toHaveValue('47')
 })
 
 test('trocar de treino e de aluno recomeça na 1ª etapa por fazer', async ({ page }) => {
@@ -375,11 +380,45 @@ test('trocar de treino e de aluno recomeça na 1ª etapa por fazer', async ({ pa
   page.once('dialog', (d) => d.accept())
   await page.getByRole('button', { name: 'Sair' }).click()
   await expect(page.getByLabel('E-mail')).toBeVisible({ timeout: 15_000 })
+  expect(await salva(page)).toBeNull() // sair da conta não deixa a escolha no aparelho
   await page.getByLabel('E-mail').fill(b.email)
   await page.getByLabel('Senha').fill('senha123')
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await expect(page.getByRole('navigation', { name: /Menu/ })).toBeVisible()
   await iniciar(b.mesoId, 1)
+  await contador(page, '1 de 4')
+})
+
+test('recarregar volta na etapa escolhida; exercício que saiu vai à 1ª por fazer; cancelar apaga', async ({ page }) => {
+  test.setTimeout(150_000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { alunoId, mesoId, email } = await semear('recarga')
+  await entrar(page, email)
+  await page.goto(`/#/treino/${mesoId}/2/1`)
+  await page.getByRole('dialog', { name: 'Métodos deste treino' }).getByRole('button', { name: 'Não mostrar de novo' }).click()
+  await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await page.getByRole('button', { name: /^Etapa 3 de 4/ }).click()
+  await contador(page, '3 de 4')
+  // Só a preferência de tela: chave do treino e slotIds.
+  expect(JSON.parse((await salva(page))!)).toEqual({ chave: `${alunoId}|${mesoId}|2-1`, slots: ['d'] })
+  await page.reload()
+  await contador(page, '3 de 4')
+  await aVista(page, [NOMES[3]])
+
+  // Outra semana e outro aluno no mesmo aparelho, e exercício que já não existe: não herda.
+  for (const [chave, slot] of [[`${alunoId}|${mesoId}|1-1`, 'd'], [`outro|${mesoId}|2-1`, 'd'], [`${alunoId}|${mesoId}|2-1`, 'zz']]) {
+    await page.evaluate(([c, x]) => localStorage.setItem('forca-etapa-treino', JSON.stringify({ chave: c, slots: [x] })), [chave, slot])
+    await page.reload()
+    await contador(page, '1 de 4')
+  }
+
+  // Cancelar o treino apaga.
+  await page.getByRole('button', { name: /^Etapa 3 de 4/ }).click()
+  await page.getByRole('button', { name: 'Cancelar treino' }).click()
+  await page.getByRole('button', { name: 'Sim, cancelar treino' }).click()
+  await expect(page.getByRole('button', { name: 'Iniciar treino' })).toBeVisible()
+  expect(await salva(page)).toBeNull()
+  await page.getByRole('button', { name: 'Iniciar treino' }).click()
   await contador(page, '1 de 4')
 })
 

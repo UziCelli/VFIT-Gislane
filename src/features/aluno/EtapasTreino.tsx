@@ -85,14 +85,24 @@ export default function EtapasTreino({ chave, envolver, ativo, itens, quieto, de
     caixa?.querySelector('button')?.focus({ preventScroll: true })
   }, [confirmando])
 
-  // Teclado aberto: o rodapé some (não cobre o campo).
+  // Teclado aberto: o rodapé some (não cobre o campo). Só volta um instante depois de sair do campo: voltando no meio
+  // do toque, ele ficava por cima de "Salvar"/"Enviar" lá embaixo e o toque se perdia.
   useEffect(() => {
     if (!ativo) return
-    const entrou = (e: FocusEvent) => setDigitando(digita(e.target))
-    const saiu = (e: FocusEvent) => setDigitando(digita(e.relatedTarget))
+    let volta: ReturnType<typeof setTimeout> | undefined
+    const entrou = (e: FocusEvent) => {
+      if (!digita(e.target)) return
+      clearTimeout(volta)
+      setDigitando(true)
+    }
+    const saiu = (e: FocusEvent) => {
+      clearTimeout(volta)
+      if (!digita(e.relatedTarget)) volta = setTimeout(() => setDigitando(false), 300)
+    }
     document.addEventListener('focusin', entrou)
     document.addEventListener('focusout', saiu)
     return () => {
+      clearTimeout(volta)
       document.removeEventListener('focusin', entrou)
       document.removeEventListener('focusout', saiu)
     }

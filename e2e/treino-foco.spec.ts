@@ -236,9 +236,9 @@ for (const [width, height] of [[360, 740], [390, 844], [820, 1180]]) {
   })
 }
 
-test('guia do treino aponta o cartão à vista, mesmo fora da 1ª etapa', async ({ page }) => {
+for (const [tipo, etapa, nome] of [['grupo', 2, NOMES[1]], ['isometria', 4, PRANCHA]] as const) test(`guia do treino aponta o cartão à vista (${tipo})`, async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
-  const { mesoId, email } = await semear('guia')
+  const { mesoId, email } = await semear(`guia-${tipo}`)
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'webdriver', { get: () => false })
     for (const k of ['forca-tutorial-v2-visto', 'forca-novidades-2026-12b', 'forca-onboarding-beta-2026-12-b']) localStorage.setItem(k, '1')
@@ -254,16 +254,16 @@ test('guia do treino aponta o cartão à vista, mesmo fora da 1ª etapa', async 
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
   await expect(page.getByText('Como você está?')).toBeVisible() // o check-in carrega depois e empurraria o alvo
   await page.waitForTimeout(1200) // e abre animando (como no guia-treino.spec.ts)
-  await proximo(page).click()
+  await page.getByRole('button', { name: new RegExp(`^Etapa ${etapa} de 4`) }).click()
   await page.getByRole('button', { name: 'Ver como funciona (1 min)' }).click()
-  const campos = cartao(page, NOMES[1]).locator('[data-campos-serie]')
-  await expect(campos).toHaveCSS('outline-style', 'solid')
-  await expect(campos).toBeInViewport()
-  // Exercício isométrico em foco: o passo aponta o cartão dele.
-  await page.getByRole('button', { name: 'Pular', exact: true }).click()
-  await page.getByRole('button', { name: /^Etapa 4 de 4/ }).click()
-  await page.reload()
-  await page.getByRole('button', { name: /^Etapa 4 de 4/ }).click()
+  const guia = page.getByRole('region', { name: 'Guia do treino' })
+  // Os três passos que apontam algo na tela: campos, confirmar a série e descanso, sempre no cartão em foco.
+  for (const alvo of ['[data-campos-serie]', '[data-campos-serie] button[aria-pressed]', '[data-treino-controles]']) {
+    const apontado = cartao(page, nome).locator(alvo).first()
+    await expect(apontado).toHaveCSS('outline-style', 'solid')
+    await expect(apontado).toBeInViewport()
+    await guia.getByRole('button', { name: 'Próximo' }).click()
+  }
 })
 
 test('no presencial continua a lista, sem rodapé', async ({ page }) => {
@@ -306,7 +306,19 @@ test('carga digitada + "Próximo" sem sair do campo grava uma vez; nota em ediç
   expect(gravacoes).toBe(1)
   await anterior(page).click()
   await expect(supino.getByLabel(`Anotação de ${NOMES[0]}`)).toHaveValue('banco 3')
-  await supino.getByRole('button', { name: 'Cancelar' }).click()
+  // Botão lá embaixo, com o teclado aberto: o toque é dele, o rodapé não volta por cima no meio do toque.
+  const salvar = supino.getByRole('button', { name: 'Salvar' })
+  await supino.getByLabel(`Anotação de ${NOMES[0]}`).focus()
+  await salvar.evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().bottom - window.innerHeight + 4, behavior: 'instant' }))
+  await expect(rodape(page)).toBeHidden()
+  const onde = (await salvar.boundingBox())!
+  expect(onde.y + onde.height / 2).toBeGreaterThan((await rodape(page).boundingBox())!.y) // o botão está mesmo sob o lugar do rodapé
+  await page.mouse.move(onde.x + onde.width / 2, onde.y + onde.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(150) // dedo/mouse não solta no mesmo instante
+  await page.mouse.up()
+  await expect(supino.getByRole('button', { name: `Editar anotação de ${NOMES[0]}` })).toContainText('banco 3')
+  await expect(rodape(page)).toBeVisible()
   await expect(kg(supino, 1)).toHaveValue('47')
 
   // Offline e reconexão no meio: a escolha fica.

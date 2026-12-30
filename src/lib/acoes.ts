@@ -61,6 +61,7 @@ import type { NovoReport } from './reports'
 import { caminhosParaCancelar, docParaMeso, docParaMesoSeguro, mesoParaDoc, registroId, type MesoDoc, type RegistroDoc, type RegistroGravado } from './conversores'
 import { contextoDoMeso, protegerPassado, type Protecao } from '../features/coach/meso/protegerPassado'
 import { auth, authCadastro, db, apagarCacheAoSair, concluirSaida, reabrirAposFalha } from './firebase'
+import { esquecerEtapa } from './etapaSalva'
 import { descartarEnviosAoSair, enviosNoAparelho } from './envioVideo'
 import { sincronizarAntesDeSair } from './saidaSegura'
 import type { Importado } from './planilha'
@@ -1014,6 +1015,7 @@ export function sair() {
     } catch {
       /* sem armazenamento */
     }
+    esquecerEtapa() // etapa do treino em foco (só tela): não passa para quem entrar depois
     try {
       await apagarCacheAoSair()
       await signOut(auth)

@@ -159,6 +159,11 @@ describe('seriesInterpretadas: cada motivo', () => {
     const tarde = rodar(M, [reg(M, 1), reg(M, 2, { realizadoEm: emMs(diaDe(M, 4)) }), reg(M, 3)]).series
     expect(motivos(daSemana(tarde, 3))).toEqual(Array(3).fill('SEMANA_DE_VOLTA'))
   })
+  it('volta histórica compara o instante, não o dia', () => {
+    const com = (ms: number) => rodar(M, [reg(M, 1), reg(M, 2, { realizadoEm: emMs(diaDe(M, 3) + ms) }), reg(M, 3)]).series
+    expect(motivos(daSemana(com(3600_000), 3))).toEqual(Array(3).fill('SEMANA_DE_VOLTA'))
+    expect(motivos(daSemana(com(-3600_000), 3))).toEqual(Array(3).fill(undefined))
+  })
   it('redução planejada e a volta gradual dela não são referência nem queda', () => {
     const red = { tipo: 'red' as const, pct: 40, de: 3, ate: 3, retorno: 2, alvo: { tipo: 'todos' as const } }
     const m = mesoDe({ receita: { antes: { progressao: M.progressao }, ops: [red] } })
@@ -333,11 +338,11 @@ describe('RIR, esforço, ordem, abstenção e o motor (com o motor)', () => {
 })
 
 describe('guarda: o adaptador está desligado', () => {
-  it('nada em src/ (fora de testes), conector/ ou push/ importa', () => {
+  it('em src/ (fora de testes), conector/ e push/, só o consumidor (também desligado) importa', () => {
     const arquivos = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
       d.isDirectory() ? (d.name === 'node_modules' ? [] : arquivos(join(dir, d.name))) : /\.[cm]?[jt]sx?$/.test(d.name) && !/\.test\./.test(d.name) ? [join(dir, d.name)] : [])
     const todos = ['src', 'conector', 'push'].flatMap(arquivos)
     expect(todos.length).toBeGreaterThan(100)
-    expect(todos.filter((a) => /['"/]seriesInterpretadas(\.[jt]s)?['"]/.test(readFileSync(a, 'utf8')))).toEqual([])
+    expect(todos.filter((a) => /['"/]seriesInterpretadas(\.[jt]s)?['"]/.test(readFileSync(a, 'utf8')))).toEqual([join('src', 'lib', 'propostaDoExercicio.ts')])
   })
 })

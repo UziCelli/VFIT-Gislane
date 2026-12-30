@@ -15,7 +15,7 @@ import { chaveExercicio, exercicioPorId, resolverExercicio } from '../data/catal
 import { prescreverSessao } from '../engine/sessao'
 import { kgDaPilha, problemasAparelho, type Aparelho, type MaquinaTreino, type RazaoPolia, type TipoAparelho, type Unidade } from '../engine/aparelho'
 import type { Meso } from '../engine/tipos'
-import { docParaCargas, docParaMaquinas, type RegistroDoc } from './conversores'
+import { docParaCargas, maquinasDoSlot, type RegistroDoc } from './conversores'
 import { proprioPorNome, proprios } from './catalogoProprio'
 
 export type TipoMaquina = Extract<TipoAparelho, 'maquina' | 'articulada' | 'polia' | 'duasPolias'>
@@ -254,7 +254,7 @@ export function maquinaDaSerie(
   registro?: Pick<RegistroDoc, 'maquinas' | 'cargas'>,
 ): MaquinaDaSerie {
   const cargas = docParaCargas(registro?.cargas)[slotId] ?? []
-  const valores = docParaMaquinas(registro?.maquinas)[slotId] ?? []
+  const valores = maquinasDoSlot(registro?.maquinas, slotId)
   const carga = cargas[coluna]
   if (carga == null || !valores.some((v, i) => v !== undefined && cargas[i] != null)) return maquinaUsada(meso, semana, treino, slotId)
   const v = valores[coluna]

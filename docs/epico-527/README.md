@@ -66,6 +66,7 @@ flowchart TD
 | Cenários de aceite | [aceite.md](aceite.md) | todas |
 | Ordem, contratos A–F e próximos passos | [plano.md](plano.md) | todas |
 | Escrita do aparelho por série e ranking público (plano) | [escrita.md](escrita.md) | #527, #533 |
+| Gate para abrir a escrita do aluno | [escrita-regras.md](escrita-regras.md) | #533 |
 
 ## Ao preparar uma PR de código
 

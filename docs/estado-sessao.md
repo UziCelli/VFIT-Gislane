@@ -9,7 +9,7 @@ Leia apenas se a tarefa depender de trabalho em andamento. Esta lista não subst
 | Conector MCP VFIT | Coach + agente da tarefa: validar login real com MFA, autorização, renovação, revogação e chamadas autenticadas. [Evidências locais e limites](conector-revisao-codex.md). Conferir o estado atual das PRs antes de alterar. Não presumir produção validada. |
 | Segurança externa | Proprietário + agente: confirmar Environments/Rulesets, IAM, MFA, App Check e restauração isolada conforme [plano](security/REMEDIATION_PLAN.md). Não registrar como concluído sem evidência do provedor. |
 | Montagem por voz | Desligada a pedido do proprietário por custo/interpretação. Manter desligada; código e referências em [mapa](mapa.md). |
-| Redesenho 2027 | PR #171 é rascunho, não juntar; não incorporar ao trabalho atual sem pedido. |
+| Redesenho 2027 | `docs/redesenho/` veio do PR #171 (não juntar o #171). Recorte 1 (Início) na candidata `release/2027-01-04`, aguardando revisão cruzada; decisões em aberto são do Victor. |
 | Documentação enxuta | Codex implementa; Claude faz revisão cruzada antes do merge. Validar separação dos guias, links e ausência de perda das restrições. |
 
 As pendências antigas foram preservadas no [histórico](estado-sessao-historico.md), sem reafirmar que continuam abertas. Consultar apenas a seção relacionada à tarefa. Não copiar entregas concluídas para este arquivo.

@@ -351,7 +351,7 @@ function BotaoDescanso({ contagem, rodando, pausaS, alternar, iso, calmo, escond
     <Botao
       tipo={contagem && !calmo ? 'primario' : undefined}
       aria-label={contagem ? `${rodando ? 'Pausar' : 'Continuar'} ${tempo}` : `Descansar ${pausaS} s`}
-      className={`inline-flex items-center justify-center gap-1${escondido ? ' invisible' : ''}`}
+      className={`inline-flex items-center justify-center gap-1${escondido ? ' [[data-descanso-parado]_&]:invisible' : ''}`}
       onClick={alternar}
     >
       {contagem && rodando ? <IcPausa className="entra-icone size-4" /> : <IcPlay className={contagem ? 'entra-icone size-4' : 'size-4'} />} {iso && (contagem || !calmo) && 'Descanso '}{contagem ? tempo : `${calmo != null ? 'Descansar ' : ''}${pausaS} s`}
@@ -747,6 +747,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
   const coletaDir = useRef<Coletor>(null)
   const coletaReps = useRef<Coletor>(null)
   const porSerie = useRef<Record<number, LeSerie>>({})
+  porSerie.current = {} // refeito a cada desenho: nada de leitura de um desenho antigo (outro modo, outra série)
   const feitaAgora = useRef<{ k: number; em: number } | null>(null)
   if (foco && ativa != null) jaAtivas.current.add(ativa)
   const slot = e.slot.slotId
@@ -1058,7 +1059,8 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 const u = feitaAgora.current
                 if (u?.k === k && Date.now() - u.em < 700) return
                 // Desfazer (ou drop, minissérie, chave desligada): só o OK, como hoje.
-                const ler = ok[k] === true ? undefined : porSerie.current[k]
+                const ler = ok[k] === true || !foco ? undefined : porSerie.current[k]
+                if (ok[k] === true) vivo.current.ultimaFeita.current = 0 // desfazer é de propósito: o próximo "Série feita" vale
                 if (!ler && !destaque) {
                   feitaAgora.current = null
                   return vivo.current.alternarOk(slot, e.n, ok, k)
@@ -1809,7 +1811,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
         // Check-in só para treino concluído há pouco (até 12 h): resumo de treino antigo não pergunta (a hora gravada seria a de agora).
         checkin={fimMs == null || Date.now() - fimMs > 12 * 3600_000 ? undefined : { ...dadosCheckin, forcar: forcarCheckin }}
       />}
-    <div ref={paginaTreino} className="treino-pagina min-h-lvh" hidden={verResumo} inert={verResumo}>
+    <div ref={paginaTreino} data-descanso-parado={(emFoco && !descanso.visivel) || undefined} className="treino-pagina min-h-lvh" hidden={verResumo} inert={verResumo}>
     <main className={`mx-auto max-w-md px-4 ${emFoco ? 'pb-[calc(7rem+env(safe-area-inset-bottom)+var(--reserva-treino,0px))]' : 'pb-[calc(7rem+env(safe-area-inset-bottom)+var(--rodape-treino,0px))]'} pt-4`}>
       <AvisoNotificacoes />
       {meso.historicoIncerto?.includes(chave) && <p role="status" className="p-3 text-sm text-amber-200">Este registro antigo chegou sem versão da prescrição. A prescrição anterior é uma referência; confira as cargas e repetições registradas.</p>}
@@ -1935,7 +1937,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               ativa={destaque?.slot === slot ? destaque.serie : null}
               agora={agora}
               descansoCta={destaque?.slot === slot ? promessa?.pausaS : undefined}
-              semManual={!!promessa && !descanso.visivel}
+              semManual={!!promessa}
               isoFeita={isoFeita?.slot === slot}
               isoContagem={emFoco && isoCol != null ? descanso.contagem : undefined}
               rodando={descanso.slot === slot && descanso.rodando}

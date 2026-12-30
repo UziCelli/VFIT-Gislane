@@ -346,10 +346,10 @@ function BotaoDescanso({ contagem, rodando, pausaS, alternar, iso, calmo }: {
     <Botao
       tipo={contagem && !calmo ? 'primario' : undefined}
       aria-label={contagem ? `${rodando ? 'Pausar' : 'Continuar'} ${tempo}` : `Descansar ${pausaS} s`}
-      className="inline-flex items-center gap-1"
+      className="inline-flex items-center justify-center gap-1"
       onClick={alternar}
     >
-      {contagem && rodando ? <IcPausa className="entra-icone size-4" /> : <IcPlay className={contagem ? 'entra-icone size-4' : 'size-4'} />} {iso && 'Descanso '}{contagem ? tempo : `${pausaS} s`}
+      {contagem && rodando ? <IcPausa className="entra-icone size-4" /> : <IcPlay className={contagem ? 'entra-icone size-4' : 'size-4'} />} {iso && (contagem || !calmo) && 'Descanso '}{contagem ? tempo : `${calmo != null ? 'Descansar ' : ''}${pausaS} s`}
     </Botao>
   )
 }
@@ -760,7 +760,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
   )
   const botoesDescanso = (!grupo || grupo.ordem === grupo.total - 1) && (
     <>
-      <BotaoDescanso contagem={contagem} rodando={rodando} pausaS={e.pausaS} iso={iso} calmo={foco && ativa != null} alternar={() => descanso().alternar(e.pausaS, slot)} />
+      <BotaoDescanso contagem={contagem} rodando={rodando} pausaS={e.pausaS} iso={iso} calmo={foco ? ativa != null : undefined} alternar={() => descanso().alternar(e.pausaS, slot)} />
       {contagem && (
         <Botao aria-label="Reiniciar" className="min-w-11" onClick={() => descanso().iniciar(e.pausaS, slot)}>
           <IcReiniciar className="size-4" />
@@ -975,7 +975,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
               aria-pressed={feita}
               aria-label={`${rotuloCol} de ${e.n} feita: ${e.slot.nome}${destaque ? ' · Série feita' : ''}`}
               data-ok={foco ? true : undefined}
-              className={destaque ? classesBotao('primario', 'lg', 'order-6 col-span-2 flex w-full items-center justify-center gap-2 hover:!bg-marca-600') : `flex min-h-11 items-center justify-center gap-0.5 rounded-lg text-xs font-bold ring-1 disabled:opacity-50 ${feita ? 'bg-emerald-500/20 text-emerald-200 ring-emerald-400/60' : `ring-slate-600 ${cores[0] ? COR_METODO[cores[0]].texto : 'text-slate-300'}`}`}
+              className={destaque ? classesBotao(isoAtivo === k ? 'secundario' : 'primario', 'lg', `order-6 col-span-2 flex w-full items-center justify-center gap-2${isoAtivo === k ? '' : ' hover:!bg-marca-600'}`) : `flex min-h-11 items-center justify-center gap-0.5 rounded-lg text-xs font-bold ring-1 disabled:opacity-50 ${feita ? 'bg-emerald-500/20 text-emerald-200 ring-emerald-400/60' : `ring-slate-600 ${cores[0] ? COR_METODO[cores[0]].texto : 'text-slate-300'}`}`}
               onClick={() => vivo.current.alternarOk(slot, e.n, ok, k)}
             >
               <IcCheck className={`marca-serie shrink-0 ${destaque ? 'size-5' : `size-3.5 ${feita ? '' : 'opacity-40'}`}`} />
@@ -1123,7 +1123,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
         })()}
       </div>
       {foco && (botoesDescanso || agora) && (
-        <div className="mt-3 flex flex-wrap gap-1.5 [&>button]:flex-1" data-treino-controles>
+        <div className="mt-3 flex flex-wrap gap-1.5 [&>button]:flex-1 [&>button[aria-label=Reiniciar]]:flex-none" data-treino-controles>
           {botoesDescanso}
           {agora && (
             <Botao onClick={(ev) => {
@@ -1138,7 +1138,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
       {/* Anotação no fim do cartão (#443): é o que menos se usa durante a série. */}
       <Nota key={notaTexto} uid={uid} nome={e.slot.nome.trim()} texto={notaTexto} em={notaEm} outras={notaOutras} sessao={{ treino, semana, mesoId }} aoEditar={setAnotando} atalho={foco} />
       {foco && (
-        <div data-atalho className="mt-2 [&>button]:w-full [&>button]:justify-center">
+        <div data-atalho className="mt-2 [&>button]:w-full [&>button]:justify-center [&>button]:whitespace-nowrap [&>button]:!px-2">
           <RelatarDor uid={uid} exercicio={e.slot.nome.trim()} sessao={{ mesoId, semana, treino }} slots={{ [e.slot.nome.trim()]: e.slot.slotId }} />
         </div>
       )}

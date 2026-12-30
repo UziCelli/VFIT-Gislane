@@ -8,9 +8,11 @@ Não ler tudo: escolha apenas o assunto da tarefa. Guias ativos são curtos; rel
 | Guia exclusivo | Codex: `CODEX.md`; Claude: `CLAUDE.md`. Leia somente o seu. |
 | Fila do GitHub Actions | [actions.md](actions.md) |
 | Segurança e incidentes | [SECURITY.md](../SECURITY.md) |
-| Estilo | [CODE_STYLE.md](../CODE_STYLE.md) |
+| Estilo de código | [CODE_STYLE.md](../CODE_STYLE.md) |
+| Visual e UX (obrigatório em mudança de tela) | [DESIGN_STYLE.md](../DESIGN_STYLE.md) |
+| Princípios de UX, gráficos, acessibilidade e checklist | [UX_DESIGN_PRINCIPLES.md](UX_DESIGN_PRINCIPLES.md) |
 | Arquitetura e fluxo | [ARCHITETURE.md](../ARCHITETURE.md) |
-| Pendências atuais | [estado-sessao.md](estado-sessao.md) |
+| Situação (publicado, candidata, rascunho) e pendências | [estado-sessao.md](estado-sessao.md) |
 | Localizar código/relações | Busca `rg` ou consulta limitada ao Graphify existente; confirmar no código |
 | Restrições específicas de uma área | Buscar o tema em [mapa.md](mapa.md#pontos-sensíveis-leia-antes-de-auditar-ou-mexer); ler só linhas relacionadas |
 | Segurança: evidência e ações externas | [security/REMEDIATION_PLAN.md](security/REMEDIATION_PLAN.md) e relatórios relacionados |

@@ -64,3 +64,10 @@ section:has(> .treino-pagina) {
     background-color: var(--color-marca-600);
   }
 }
+
+/* Troca de etapa (treino em foco): só transform e opacidade, curta, sem travar o toque. */
+@media (prefers-reduced-motion: no-preference) {
+  .treino-pagina .entra-etapa {
+    animation: revelar 0.2s ease-out;
+  }
+}

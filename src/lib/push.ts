@@ -87,28 +87,45 @@ async function chamar(base: string, caminho: string, corpo: object) {
 // As chamadas saem uma de cada vez e na ordem: um "cancelar" nunca é ultrapassado por um "agendar" mais lento.
 let fila: Promise<unknown> = Promise.resolve()
 let ultimo = 0
-const enfileirar = (tarefa: () => Promise<void>) => {
-  fila = fila.then(tarefa).catch(() => {}) // sem push: o cronômetro segue normal
+// 'feito' = o Worker respondeu de vez (aceitou ou recusou o pedido); 'falhou' = vale tentar de novo depois.
+export type Envio = 'feito' | 'falhou' | 'outra-conta'
+const enfileirar = (tarefa: () => Promise<Envio>) => {
+  const r = fila.then(tarefa).catch((): Envio => 'falhou') // sem push: o cronômetro segue normal
+  fila = r
+  return r
+}
+
+// `conta`: uid de quem pediu; com outro logado, nada é enviado em nome dele.
+async function enviar(base: string, caminho: string, corpo: object, conta?: string): Promise<Envio> {
+  if (conta) {
+    const { auth } = await import('./firebase')
+    await auth.authStateReady()
+    const uid = auth.currentUser?.uid
+    if (uid !== conta) return uid ? 'outra-conta' : 'falhou'
+  }
+  const r = await chamar(base, caminho, corpo)
+  if (!r) return 'falhou'
+  return r.ok || (r.status >= 400 && r.status < 500 && ![401, 408, 429].includes(r.status)) ? 'feito' : 'falhou'
 }
 
 // fimEm: instante (ms desde 1970) em que o descanso acaba.
-export function agendarPush(fimEm: number) {
-  if (!disponivel() || !avisosLigados()) return
+export function agendarPush(fimEm: number, conta?: string): Promise<Envio> {
+  if (!disponivel() || !avisosLigados()) return Promise.resolve('feito')
   const base = BASE!
   const meu = ++ultimo
-  enfileirar(async () => {
-    if (meu !== ultimo) return // já foi cancelado ou substituído
+  return enfileirar(async () => {
+    if (meu !== ultimo) return 'falhou' // já foi cancelado ou substituído
     const sub = await inscricao(base)
-    if (meu !== ultimo) return
-    await chamar(base, '/agendar', { subscription: sub.toJSON(), fimEm })
+    if (meu !== ultimo) return 'falhou'
+    return enviar(base, '/agendar', { subscription: sub.toJSON(), fimEm }, conta)
   })
 }
 
-export function cancelarPush() {
-  if (!disponivel()) return
+export function cancelarPush(conta?: string): Promise<Envio> {
+  if (!disponivel()) return Promise.resolve('feito')
   const base = BASE!
   ultimo++
-  enfileirar(async () => void (await chamar(base, '/cancelar', {})))
+  return enfileirar(() => enviar(base, '/cancelar', {}, conta))
 }
 
 // Avisos fixos (tudo menos o descanso): inscrição guardada no Worker. Cada tipo liga/desliga em Conta.

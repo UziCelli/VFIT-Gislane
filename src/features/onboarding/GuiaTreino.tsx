@@ -95,7 +95,7 @@ export function Passos({ passos, permissao: p, ativar, fechar }: { passos: Passo
   useEffect(() => { titulo.current?.focus({ preventScroll: true }) }, [i])
   // Contorna o que o passo ensina e rola só o necessário para ele não ficar atrás do guia (que gruda no topo).
   useEffect(() => {
-    // O 1º à vista: no treino um exercício por vez, os outros cartões ficam montados e escondidos.
+    // O 1º à vista: no treino em foco, os outros cartões ficam montados e escondidos.
     const alvo = passo.alvo ? [...(caixa.current?.closest('main')?.querySelectorAll<HTMLElement>(passo.alvo) ?? [])].find((el) => !el.closest('[data-etapa][hidden]')) : null
     if (!alvo || !caixa.current) return
     alvo.style.outline = '2px solid var(--color-marca-300)'

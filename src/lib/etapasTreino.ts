@@ -1,9 +1,10 @@
 // Treino "um exercício por vez" (redesenho 2027): etapa = um exercício ou um grupo inteiro (Biset, Triset, Circuito…).
-// `feito` = todas as séries com OK (progressoExercicio); `grupo` = chave do grupo, com os membros já juntos na lista.
+// `feito` = todas as séries com OK e `feitas` = quantas têm OK (progressoExercicio); `grupo` = chave do grupo, com os
+// membros já juntos na lista.
 
-export type ItemEtapa = { slot: string; grupo: string | null; feito: boolean }
+export type ItemEtapa = { slot: string; grupo: string | null; feito: boolean; feitas: number }
 export type Etapa<T extends ItemEtapa = ItemEtapa> = { slots: string[]; itens: T[] }
-export type EstadoTraco = 'feita' | 'atual' | 'falta'
+export type EstadoTraco = 'feita' | 'atual' | 'parcial' | 'falta'
 
 export function montarEtapas<T extends ItemEtapa>(itens: T[]): Etapa<T>[] {
   const etapas: Etapa<T>[] = []
@@ -18,6 +19,8 @@ export function montarEtapas<T extends ItemEtapa>(itens: T[]): Etapa<T>[] {
 }
 
 export const etapaFeita = (e: Etapa) => e.itens.every((x) => x.feito)
+export const etapaParcial = (e: Etapa) => !etapaFeita(e) && e.itens.some((x) => x.feitas > 0)
+export const etapasFeitas = (etapas: Etapa[]) => etapas.filter(etapaFeita).length
 
 // A primeira com algo por fazer; tudo feito, a última.
 export function etapaInicial(etapas: Etapa[]): number {
@@ -33,4 +36,4 @@ export function etapaAtual(etapas: Etapa[], escolha: readonly string[] | undefin
 
 export const vizinha = (i: number, passo: -1 | 1, total: number) => Math.min(Math.max(i + passo, 0), Math.max(total - 1, 0))
 
-export const estadoTraco = (e: Etapa, i: number, atual: number): EstadoTraco => (i === atual ? 'atual' : etapaFeita(e) ? 'feita' : 'falta')
+export const estadoTraco = (e: Etapa, i: number, atual: number): EstadoTraco => (i === atual ? 'atual' : etapaFeita(e) ? 'feita' : etapaParcial(e) ? 'parcial' : 'falta')

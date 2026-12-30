@@ -54,7 +54,7 @@ section:has(> .treino-pagina) {
   }
 }
 
-/* Troca de etapa (um exercício por vez): só transform e opacidade, curta, sem travar o toque. */
+/* Troca de etapa (treino em foco): só transform e opacidade, curta, sem travar o toque. */
 @media (prefers-reduced-motion: no-preference) {
   .treino-pagina .entra-etapa {
     animation: revelar 0.2s ease-out;

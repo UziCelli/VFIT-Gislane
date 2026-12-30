@@ -25,7 +25,7 @@ import AvisoNotificacoes from './AvisoNotificacoes'
 import GuiaTreino from '../onboarding/GuiaTreino'
 import FimTreino from './FimTreino'
 import EtapasTreino from './EtapasTreino'
-import { TREINO_UM_POR_VEZ } from '../../lib/treinoUmPorVez'
+import { TREINO_2027 } from '../../lib/treino2027'
 import { cancelarTreino, confirmarSerie, marcarInicio, marcarRealizado, reabrirTreino, registrarCarga, registrarCargaLados, registrarPc, registrarReps, registrarSerieIsometrica, registrarUnidade, salvarNota, salvarPeso } from '../../lib/acoes'
 import { alternarSerie, cartaoRecolhido, confirmarAoRegistrar, progressoExercicio } from '../../lib/seriesConfirmadas'
 import { duracaoTreino, fimDaSessao, TETO_TREINO_MS } from '../../lib/resumo'
@@ -552,6 +552,7 @@ type Vivo = {
 }
 
 type PropsCartao = {
+  semRecolher?: boolean // treino em foco (EtapasTreino): o concluído fica aberto
   versaoAjustes: number // ajustesCatalogo mudou (carga por lado): o memo precisa ver a diferença
   e: ExercicioPrescrito
   maquinaOculta: boolean // treino antigo sem cópia: máquina do dia desconhecida (#261)
@@ -675,7 +676,7 @@ function PartesDaSerie({ partes: p, aberto, alternar, linha }: { partes: PartesS
 // outros nove. Tudo que aparece na tela vem por prop (comparada por valor); o que só vale no toque vem de `vivo`.
 const CartaoExercicio = memo(function CartaoExercicio({
   e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, partesMetodo, colunasCargas, colunasKg, colunasReps, colunasLados, ok, reaberto, anterior, semReferenciaMaquina, dicaCoach, dicaAlgoritmo, unidade, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
-  meso, mesoId, uid, semana, treino, som, contagem, rodando, isoAtivo, isoRodando, notaTexto, notaEm, notaOutras, fisio, rir, dropsAbertos, pesoKg, demo, videos, vivo,
+  meso, mesoId, uid, semana, treino, som, contagem, rodando, isoAtivo, isoRodando, notaTexto, notaEm, notaOutras, fisio, rir, dropsAbertos, pesoKg, demo, videos, vivo, semRecolher,
 }: PropsCartao) {
   const t = useTextosVoz()
   // Chavinha dos blocos/mini-séries (`${metodo}-${serie}`): estado do próprio cartão, abrir não redesenha os outros.
@@ -722,7 +723,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
   const aoConferir = useCallback((p: boolean) => setConferindo((c) => Math.max(0, c + (p ? 1 : -1))), [])
   // Anotação aberta e não salva também segura o cartão aberto.
   const [anotando, setAnotando] = useState(false)
-  const recolhido = cartaoRecolhido(prog, reaberto) && conferindo === 0 && !anotando
+  const recolhido = !semRecolher && cartaoRecolhido(prog, reaberto) && conferindo === 0 && !anotando
   const botaoAbrir = useRef<HTMLButtonElement>(null)
   const recolhidoAntes = useRef(recolhido)
   useEffect(() => {
@@ -779,7 +780,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
           {prog.concluido ? (
             <div className="mt-1.5 flex items-center justify-between gap-2">
               <p role="status" className="flex items-center gap-1 text-sm font-semibold text-emerald-300"><IcCheck className="entra-icone size-4 shrink-0" />Exercício concluído</p>
-              <Botao tipo="fantasma" aria-expanded aria-label={`Recolher ${e.slot.nome}`} onClick={() => vivo.current.setReaberto(slot, false)}>Recolher</Botao>
+              {!semRecolher && <Botao tipo="fantasma" aria-expanded aria-label={`Recolher ${e.slot.nome}`} onClick={() => vivo.current.setReaberto(slot, false)}>Recolher</Botao>}
             </div>
           ) : prog.feitas > 0 && (
             <p role="status" className="mt-1.5 flex items-center gap-1 text-xs text-slate-400"><IcCheck className="size-3.5 shrink-0" />{prog.feitas} de {prog.total} séries feitas</p>
@@ -1437,7 +1438,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     },
     setReaberto: (slot, aberto) => setReabertos((p) => ({ ...p, [chaveReaberto(slot)]: aberto })),
   }
-  const umPorVez = TREINO_UM_POR_VEZ && !coach // redesenho 2027: só o layout do aluno; o presencial continua na lista
+  const emFoco = TREINO_2027 && !coach // redesenho 2027: só o layout do aluno; o presencial continua na lista
   // O resumo entra por cima e a tela do treino fica montada e escondida (`hidden`): trocar a árvore inteira
   // (return antecipado) desmontava todos os cartões ao concluir e os remontava em "Ver treino".
   return (
@@ -1498,8 +1499,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
       {resumoPol && <FaixaPolimento semana={semanaDePolimento(meso, semana)} resumo={resumoPol} />}
       <EtapasTreino
         chave={`${uid}|${mesoId}|${chave}`}
-        envolver={umPorVez}
-        ativo={umPorVez && comecou && !realizado && !travado}
+        envolver={emFoco}
+        ativo={emFoco && comecou && !realizado && !travado}
         quieto={quieto}
         descansoVisivel={descanso.visivel}
         confirmando={comecou && !realizado && confirmarFim}
@@ -1514,11 +1515,15 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
           const automatica = manual || corpo > 0 ? null : dicaAutomatica(foco, treino, e)
           const isoAqui = lerChaveIsometria(descanso.slot, sessaoCrono)
           const isoCol = isoAqui?.slotId === slot ? isoAqui.coluna : null
+          const prog = progressoExercicio(e.n, okDia[slot] ?? SEM_OK)
           return {
             slot,
             nome,
             grupo: gk,
-            feito: progressoExercicio(e.n, okDia[slot] ?? SEM_OK).concluido,
+            feito: prog.concluido,
+            feitas: prog.feitas,
+            total: prog.total,
+            rotulo: e.rotulo || null,
             cartao: <CartaoExercicio
               key={slot}
               versaoAjustes={versaoAjustes()}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { estadoTraco, etapaAtual, etapaFeita, etapaInicial, montarEtapas, vizinha } from './etapasTreino'
+import { estadoTraco, etapaAtual, etapaFeita, etapaInicial, etapaParcial, etapasFeitas, montarEtapas, vizinha } from './etapasTreino'
 
-const item = (slot: string, feito = false, grupo: string | null = null) => ({ slot, feito, grupo })
+const item = (slot: string, feito = false, grupo: string | null = null, feitas = feito ? 3 : 0) => ({ slot, feito, grupo, feitas })
 const slots = (e: { slots: string[] }[]) => e.map((x) => x.slots)
 
 describe('montarEtapas', () => {
@@ -64,5 +64,16 @@ describe('vizinha e traços', () => {
   it('atual vence feita; o resto é feita ou falta', () => {
     const e = montarEtapas([item('a', true), item('b', true), item('c')])
     expect(e.map((x, i) => estadoTraco(x, i, 1))).toEqual(['feita', 'atual', 'falta'])
+  })
+})
+
+describe('parcial e contagem (só OK real)', () => {
+  it('parcial: tem OK mas falta; grupo com um feito e outro não é parcial', () => {
+    const e = montarEtapas([item('a', false, null, 1), item('b', true, 'Biset|1'), item('c', false, 'Biset|1'), item('d'), item('e', true)])
+    expect(e.map(etapaParcial)).toEqual([true, true, false, false])
+    expect(e.map((x, i) => estadoTraco(x, i, 2))).toEqual(['parcial', 'parcial', 'atual', 'feita'])
+  })
+  it('conta etapas inteiras feitas', () => {
+    expect(etapasFeitas(montarEtapas([item('a', true), item('b', false, null, 2), item('c', true, 'Biset|1'), item('d', true, 'Biset|1')]))).toBe(2)
   })
 })

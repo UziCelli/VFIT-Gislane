@@ -25,11 +25,12 @@ export const esquecerConvite = () => {
 }
 
 // undefined = perguntando; null = não convidar. Treino em andamento neste aparelho: nunca convida.
-function useConvite(): RespostaConvite | null | undefined {
+// `visivel` falso: ainda não pergunta (perguntar conta como abordagem no servidor).
+function useConvite(visivel = true): RespostaConvite | null | undefined {
   const treinando = useEmAndamento().length > 0
   const [r, setR] = useState<RespostaConvite | null | undefined>(() => (silencioLocal() ? null : undefined))
   useEffect(() => {
-    if (silencioLocal()) return
+    if (!visivel || silencioLocal()) return
     let vivo = true
     abordarComCache().then(
       (x) => vivo && setR(x),
@@ -38,8 +39,21 @@ function useConvite(): RespostaConvite | null | undefined {
     return () => {
       vivo = false
     }
-  }, [])
+  }, [visivel])
   return treinando ? null : r
+}
+
+// Início 2027: o convite pode estar escondido na fila ou fora da rolagem. `true` depois que apareceu de fato na tela.
+function useApareceu(esperar: boolean) {
+  const [el, ref] = useState<HTMLElement | null>(null)
+  const [apareceu, setApareceu] = useState(!esperar)
+  useEffect(() => {
+    if (apareceu || !el) return
+    const o = new IntersectionObserver((es) => es.some((e) => e.isIntersecting && e.intersectionRatio >= 0.5) && setApareceu(true), { threshold: 0.5 })
+    o.observe(el)
+    return () => o.disconnect()
+  }, [el, apareceu])
+  return [ref, apareceu] as const
 }
 
 // Sem internet, a escolha vai quando a conexão voltar (o silêncio local já vale neste aparelho).
@@ -108,18 +122,18 @@ const CardEvidente = () => (
 )
 
 // Início: com convite ativo, card grande com "Agora não" e "Não me convide"; fora disso, só o atalho pequeno.
-export function FaixaFeedback({ texto = 'O que melhorar no app? Conte em 1 minuto' }: { texto?: string }) {
-  const r = useConvite()
+// `soVisivel` (fila "Para você"): só pergunta pelo convite quando a faixa aparece na tela.
+export function FaixaFeedback({ texto = 'O que melhorar no app? Conte em 1 minuto', soVisivel = false }: { texto?: string; soVisivel?: boolean }) {
+  const [ref, apareceu] = useApareceu(soVisivel)
+  const r = useConvite(apareceu)
   const [fechado, setFechado] = useState(false)
-  if (r?.pode && !fechado) {
-    return (
-      <div className="space-y-1">
-        <CardEvidente />
-        <OpcoesConvite aoFechar={() => setFechado(true)} />
-      </div>
-    )
-  }
-  return <Faixa texto={texto} />
+  const conteudo = r?.pode && !fechado ? (
+    <div className="space-y-1">
+      <CardEvidente />
+      <OpcoesConvite aoFechar={() => setFechado(true)} />
+    </div>
+  ) : <Faixa texto={texto} />
+  return soVisivel ? <div ref={ref}>{conteudo}</div> : conteudo
 }
 
 // Relatório: a faixa só aparece com o convite ativo (o mesmo convite da Início, sem contar de novo).

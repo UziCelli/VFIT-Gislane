@@ -40,7 +40,7 @@ Triagem de 25/12/2026, atualizada em 29/12/2026. **A1 não está concluído.** "
 | Alertas → Aplicar (`aplicarSugestaoNoMeso`) | Protegidos (regra do editor, #551) | Transação: relê meso e registros; offline ou versão diferente não grava |
 | Máquinas da academia (`aplicarAcademiaNoMeso`, Alunos → academia) | Protegidos (regra do editor) | Transação: relê perfil, meso e registros |
 | Máquinas após proposta do conector (`associarMaquinasDaProposta`) | Protegidos (regra do editor); ciclo encerrado não é gravado | Mesma transação da academia; offline não grava |
-| Editor do meso (abas e proposta Físio; `salvarMeso`) | Protegidos **pela tela** | **Lacuna:** sem transação; treino iniciado entre a conferência e a gravação (fila offline) muda |
+| Editor do meso (abas e proposta Físio; `salvarMeso`) | Protegidos **pela tela**, inclusive as datas ao trocar os dias | **Lacuna:** sem transação; treino iniciado entre a conferência e a gravação (fila offline) muda |
 | Início do próximo ciclo (`MesosDoAluno`, `salvarMeso`) | Ciclo ainda não visível ao aluno | **Lacuna:** grava o meso inteiro da tela, sem transação (tela aberta após o ciclo começar) |
 | Conector, editar ciclo (`prepararPrescricao`) | Protegidos (regra do editor, mesma função): semana passada vazia, treino iniciado e ajuste presencial ficam; o pedido vale nas próximas sessões e a prévia avisa. Dias com registro mantêm a cópia do aluno (ou referência, como antes) | Condições de versão no commit, inclusive registro que ainda não existe; semana virada entre preparar e confirmar recusa |
 | Presencial (`salvarSessaoEditada`) | **Lacuna:** sem trava; muda semana passada vazia e vence a cópia do aluno em treino iniciado ou concluído | Grava só o campo da sessão; offline fica na fila e chega depois |
@@ -71,7 +71,6 @@ A confirmação reconfere a proposta com o ciclo, os registros e o relógio atua
 
 Tarefas próprias, ainda abertas:
 
-- editor do app: trocar os dias de treino desloca a data de semana encerrada;
 - A1 incompleto: dia já passado e sem registro da semana atual ainda pode mudar de data (regra a definir).
 
 Limite: métodos, pausas e textos livres do assistente (`objetivo`, `destaques`, `motivos`) descrevem o pedido; o aviso da prévia é que informa o que ficou como estava. O Worker só muda em produção quando for publicado.

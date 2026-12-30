@@ -43,6 +43,7 @@ import MontarDemo from '../demo/MontarDemo'
 import PausaDemo from '../demo/PausaDemo'
 import { lerPacote } from '../../lib/aulas'
 import ErroCarregar from './ErroCarregar'
+import { INICIO_2027 } from '../../lib/inicio2027'
 
 export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario }) {
   const nome = perfil.nome
@@ -107,7 +108,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
   else if (rota === '/ranking') tela = <RankingAluno uid={uid} perfil={perfil} />
   else if (rota === '/aulas') tela = <MinhasAulas uid={uid} planoId={perfil.planoId} base={lerPacote(perfil)} />
   else if (rota === '/evolucao') tela = <EvolucaoAluno uid={uid} nome={nome} />
-  else if (rota === '/conta') tela = <ContaAluno uid={uid} perfil={perfil} abrirTutorial={() => setTutorial(true)} abrirNovidades={() => setNovidades('conta')} />
+  else if (rota === '/conta') tela = <ContaAluno uid={uid} perfil={perfil} pausado={pausado} abrirTutorial={() => setTutorial(true)} abrirNovidades={() => setNovidades('conta')} />
 
   // Lead da demo grátis: anamnese (PAR-Q) -> sem "sim" (ou liberado pelo coach) -> monta o treino. Sem leitura confiável, nada de treino.
   if (perfil.status === 'demo' && rota !== '/anamnese' && rota !== '/conta') {
@@ -132,7 +133,13 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
   // Sem barra na tela do treino (e no fim do treino, que mora nela): ela cobriria os botões.
   const interna = !!p || rota === '/anamnese'
   const comBarra = !interna
-  const abas = [
+  // Redesenho 2027 (chave): 4 abas; "Você" é a rota /conta de sempre e reúne o Físio.
+  const abas = INICIO_2027 ? [
+    { rotulo: 'Início', href: '#/', Icone: IcCasa, ativo: rota === '/' || rota === '/aulas' },
+    { rotulo: 'Treino', href: '#/treino', Icone: IcHaltere, ativo: rota === '/treino' },
+    { rotulo: 'Evolução', href: '#/evolucao', Icone: IcGrafico, ativo: rota === '/evolucao' },
+    { rotulo: 'Você', href: '#/conta', Icone: IcPessoa, ativo: ['/conta', '/fisio', '/metodos', '/feedback', '/ranking'].includes(rota) },
+  ] : [
     { rotulo: 'Início', href: '#/', Icone: IcCasa, ativo: rota === '/' || rota === '/ranking' || rota === '/aulas' },
     { rotulo: 'Treino', href: '#/treino', Icone: IcHaltere, ativo: rota === '/treino' },
     { rotulo: 'Físio', href: '#/fisio', Icone: IcFisio, ativo: rota === '/fisio' },
@@ -162,7 +169,7 @@ export default function AlunoApp({ uid, perfil }: { uid: string; perfil: Usuario
           return <section key={chaveMontada} aria-label="Treino" hidden={!chaveTreino}><Escondido ativo={!chaveTreino}><Treino uid={uid} mesoId={mesoId} semana={Number(semana)} treino={Number(treino)} /></Escondido></section>
         })()}
       </div>
-      {comBarra && <BarraAbas abas={abas} />}
+      {comBarra && <BarraAbas abas={abas} opaca={INICIO_2027} />}
       <BolhaTreino esconder={!!chaveTreino} />
       {/* Report do beta: selo na borda direita em toda tela (mais fino no treino); no treino, balançar só mostra um aviso pequeno. */}
       <ReportBeta uid={uid} papel="aluno" emTreino={!!chaveTreino} />

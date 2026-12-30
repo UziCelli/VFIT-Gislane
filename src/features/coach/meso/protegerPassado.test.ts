@@ -247,3 +247,38 @@ describe('#549: a regra do que é passado é calculada na hora de proteger', () 
     expect(chaves('2026-12-21T00:01:00-03:00')).toEqual(['3-1-3', '4-1-3', '5-1-3', '6-1-3'])
   })
 })
+
+describe('trocar os dias de treino não muda a data do que já passou (#527 A1)', () => {
+  // 07/12/2026 é segunda. Sem `dias`, 2 treinos caem em segunda e quinta.
+  const comDias = (dias: number[]): Meso => ({ ...base, dias })
+  const seg = comDias([1, 4])
+  const semana1 = new Date('2026-12-08T12:00:00-03:00')
+  const MSG = /data de semanas encerradas ou treinos iniciados.*próximo ciclo/
+  const iniciado: RegistroDoc[] = [{ semana: 1, treino: 1, cargas: { Supino: { s1: 40 } } }]
+
+  it('semana encerrada, vazia ou com registro', () => {
+    for (const antes of [seg, base]) {
+      expect(bloqueio(antes, comDias([2, 4]))).toMatch(MSG)
+      expect(bloqueio(antes, comDias([2, 4]), iniciado)).toMatch(MSG)
+    }
+  })
+  it('treino iniciado ou ajustado no presencial na semana atual', () => {
+    expect(bloqueio(seg, comDias([2, 4]), iniciado, semana1)).toMatch(MSG)
+    const ajustado: Meso = { ...seg, sessoes: { '1-2': { semana: 1, treino: 2, exercicios: [slot('Agacho')], metodos: [] } } }
+    expect(bloqueio(ajustado, { ...ajustado, dias: [1, 5] }, [], semana1)).toMatch(MSG)
+    // Dia a mais antes do treino iniciado passa a data dele para outro treino.
+    expect(bloqueio(seg, { ...comDias([1, 2, 4]), frequencia: 3, divisao: [...base.divisao, []] }, [{ semana: 1, treino: 2, cargas: { Agacho: { s1: 40 } } }], semana1)).toMatch(MSG)
+  })
+  it('passam: ciclo não iniciado, mesmos dias ou calendário automático igual, e só sessão ainda não iniciada', () => {
+    expect(bloqueio(seg, comDias([2, 4]), [], new Date('2026-12-01T12:00:00-03:00'))).toBeUndefined()
+    expect(bloqueio(seg, comDias([1, 4]))).toBeUndefined()
+    expect(bloqueio(base, seg)).toBeUndefined()
+    expect(bloqueio(seg, base)).toBeUndefined()
+    const depois = comDias([1, 5])
+    expect(guardar(seg, depois, iniciado, semana1)).toBe(depois) // nada reescrito: o mesmo objeto
+  })
+  it('a semana vira à meia-noite de São Paulo, não de UTC', () => {
+    expect(bloqueio(seg, comDias([2, 4]), [], new Date('2026-12-14T00:30:00Z'))).toBeUndefined() // domingo 21h30: semana 1
+    expect(bloqueio(seg, comDias([2, 4]), [], new Date('2026-12-14T03:00:00Z'))).toMatch(MSG)
+  })
+})

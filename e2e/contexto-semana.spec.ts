@@ -122,3 +122,39 @@ test('virada da semana sem redesenhar a tela: Salvar protege a semana que acabou
   const trocas = async () => Object.keys(((await lerDoc(`mesos/${id}`))!.fields as any).trocas?.mapValue?.fields ?? {}).sort()
   await expect.poll(trocas, { timeout: 10_000 }).toEqual(['3-1-1', '4-1-1', '5-1-1', '6-1-1'])
 })
+
+test('treino iniciado na 1ª semana: tirar o dia dele é recusado e o resto da edição é salvo', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  const alunoId = await criarAluno('Dias Teste', 'dias.e2e@teste.com', 'senha123')
+  const linha = Object.fromEntries([1, 2, 3, 4].map((w) => [`w${w}`, [10, 10, 10, null, null, null]]))
+  const inicio = diasAtras(1)
+  const dow = (mais: number) => (new Date(`${inicio}T12:00:00Z`).getUTCDay() + mais) % 7
+  const nomes = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+  const id = await criarMeso({
+    alunoId, nome: 'Meso Dias', frequencia: 2, semanas: 4, inicio, pausaS: 60, // sem `dias`: calendário automático (início e +3)
+    divisao: { t1: [{ slotId: 'd1', nome: 'Agachamento Livre Halter' }], t2: [{ slotId: 'd2', nome: 'Cadeira Extensora' }] },
+    progressao: { principais: linha, auxiliares: linha },
+  })
+  await criarRegistro(id, alunoId, 1, 1, { cargas: { d1: { s1: 20 } } })
+  await page.goto('/')
+  await page.getByLabel('E-mail').fill(COACH.email)
+  await page.getByLabel('Senha').fill(COACH.senha)
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible()
+  await page.goto(`/#/meso/${id}`)
+
+  const dia = (mais: number) => page.locator('fieldset').getByRole('button', { name: nomes[dow(mais)], exact: true })
+  await dia(5).click() // um dia depois dos treinos: não muda a data de nenhum
+  await expect(dia(5)).toHaveAttribute('aria-pressed', 'true')
+  await dia(0).click() // o dia do treino já iniciado
+  await expect(page.getByText(/alterariam a data de semanas encerradas ou treinos iniciados/)).toBeVisible()
+  await expect(dia(0)).toHaveAttribute('aria-pressed', 'true')
+  await print(page, '360-dias-recusado')
+
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click()
+  await expect(page.getByText('Salvo', { exact: true })).toBeVisible({ timeout: 10_000 })
+  const salvos = async () =>
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ((await lerDoc(`mesos/${id}`))!.fields as any).dias.arrayValue.values.map((v: { integerValue: string }) => Number(v.integerValue))
+  await expect.poll(salvos, { timeout: 10_000 }).toEqual([dow(0), dow(3), dow(5)].sort((a, b) => a - b))
+})

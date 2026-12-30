@@ -34,16 +34,29 @@ import { FaixaFeedback } from '../feedback/ConviteFeedback'
 import { useAnamnese } from '../anamnese/useAnamnese'
 import BotaoSair from '../auth/BotaoSair'
 import { useOrientacoes } from '../fisio/useOrientacoes'
-import FitaFesta from '../festivo/Festivo'
+import FitaFesta, { LogoFestivo } from '../festivo/Festivo'
+import Logo from '@marca/Logo'
+import { INICIO_2027 } from '../../lib/inicio2027'
+import { avisoPagamento, ordenarFila } from '../../lib/paraVoce'
+import ParaVoce, { AvisoPagamento } from './ParaVoce'
+import { retomada, useVenceRetomada } from './treinoEmCurso'
 
-const Msg = ({ children }: { children: string }) => <p className="py-6 text-center text-slate-400">{children}</p>
+// Sem treino para abrir: diz o que acontece, com o mesmo peso de um próximo passo.
+function Estado({ titulo, texto }: { titulo: string; texto: string }) {
+  return (
+    <Quadro className="!p-5">
+      <h2 className="text-lg font-bold">{titulo}</h2>
+      <p className="mt-1 text-sm text-slate-300">{texto}</p>
+    </Quadro>
+  )
+}
 
 const cartaoGrande = 'relative overflow-hidden rounded-[28px] bg-gradient-to-br from-marca-600 via-marca-700 to-marca-900 p-5 ring-1 ring-white/15 shadow-[0_20px_50px_-12px_rgb(0_0_0/0.7)]'
 
 export default function InicioAluno({ uid, nome }: { uid: string; nome: string }) {
-  const { dados: mesos, carregando, erro, recarregar } = useLista<MesoSalvo>(query(collection(db, 'mesos'), where('alunoId', '==', uid)))
+  const { dados: mesos, carregando, erro, recarregar, confirmada: mesosOk } = useLista<MesoSalvo>(query(collection(db, 'mesos'), where('alunoId', '==', uid)))
   const atual = mesoAtual(mesos)
-  const { dados: registros, carregando: carregandoReg, erro: erroReg, recarregar: recarregarReg } = useLista<RegistroAlerta>(
+  const { dados: registros, carregando: carregandoReg, erro: erroReg, recarregar: recarregarReg, confirmada: registrosOk } = useLista<RegistroAlerta>(
     atual ? query(collection(db, 'registros'), where('alunoId', '==', uid), where('mesoId', '==', atual.doc.id)) : null,
   )
   const hoje = useHoje()
@@ -80,47 +93,75 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
   const [corrida, setCorrida] = useState(false) // spoiler da prescrição de corrida (em breve)
   const [previa, setPrevia] = useState(false) // prévia de 2027, aberta pelo cartão (a automática fica no AlunoApp)
   const anamnese = useAnamnese(uid)
+  // Próximo passo: retomar o treino em andamento vem antes do treino do dia. Só pelo registro:
+  // a memória da bolha não sabe do teto de 3 h nem do treino concluído em outro aparelho.
+  // Sem as duas leituras confirmadas (offline, cache, ciclo trocado) não destaca: o cartão do dia e a aba Treino abrem o treino.
+  const retomadaAgora = () => retomada(atual?.doc.id, mesosOk && registrosOk, registros, Date.now())
+  const emCurso = retomadaAgora()
+  const retomar = emCurso?.rota
+  const renderizar = useVenceRetomada(uid, atual?.doc.id, retomar, emCurso?.venceEm)
+  // No toque vale a hora de agora: vencida (timer ainda não disparou) não navega e volta o cartão do dia.
+  const tocarRetomar = () => {
+    const valida = retomadaAgora()
+    if (valida) ir(valida.rota)
+    else renderizar()
+  }
   if (carregando || carregandoReg) return <Centro>Carregando…</Centro>
+  const aoPagar = perfil?.status === 'ativo' && perfil.pagoAte ? () => setPix(true) : undefined
+  const pagamento = avisoPagamento(perfil, hoje)
 
-  const data = hoje.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' })
+  const data = hoje.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }).replace('-feira', '') // cabe numa linha ao lado do "Sair" em 360 px
   return (
     <main className="mx-auto max-w-md space-y-4 px-4 py-4">
       <div className="flex items-center gap-3 pt-2">
         <div className="min-w-0 flex-1">
-          <p className="text-sm text-slate-400">{data[0].toUpperCase() + data.slice(1)}</p>
+          <p className="text-xs text-slate-400">{data[0].toUpperCase() + data.slice(1)}</p>
           <h1 className="truncate text-[28px] leading-tight">Olá, {nome.split(' ')[0]}</h1>
         </div>
-        <BotaoSair />
-        <a href="#/conta" aria-label="Minha conta" className="toque rounded-full">
-          <Avatar img={foto?.img} nome={nome} selo={perfil?.selo} coroa={coroaAtiva(perfil)} tamanho={44} />
-        </a>
+        {INICIO_2027 ? <LogoFestivo className="shrink-0"><Logo className="h-6 text-white" /></LogoFestivo> : <>
+          <BotaoSair />
+          <a href="#/conta" aria-label="Minha conta" className="toque rounded-full">
+            <Avatar img={foto?.img} nome={nome} selo={perfil?.selo} coroa={coroaAtiva(perfil)} tamanho={44} />
+          </a>
+        </>}
       </div>
       {anamnese.motivo && <AnamnesePendente primeira={anamnese.motivo === 'primeira'} />}
+      {retomar && <Retomar rota={retomar} aoTocar={tocarRetomar} />}
       {erro || erroReg ? <ErroCarregar className="py-6" tentar={() => { if (erro) recarregar(); if (erroReg) recarregarReg() }} /> : <>
-      {!atual && <Msg>{semInternet ? TEXTO_SEM_INTERNET : 'Seu coach ainda não montou seu treino.'}</Msg>}
-      {atual?.estado.estado === 'antes' && <Msg>{`Seu próximo ciclo começa em ${fmtData(atual.meso.inicio)}.`}</Msg>}
-      {atual?.estado.estado === 'depois' && <Msg>Mesociclo concluído — fale com seu coach.</Msg>}
-      {atual?.estado.estado === 'durante' && <Treinos mesoId={atual.doc.id} meso={atual.meso} registros={registros} hoje={hoje} />}
+      {!retomar && !atual && <Estado titulo="Sem treino por enquanto" texto={semInternet ? TEXTO_SEM_INTERNET : 'Seu coach ainda não montou seu treino.'} />}
+      {!retomar && atual?.estado.estado === 'antes' && <Estado titulo="Ciclo novo a caminho" texto={`Seu próximo ciclo começa em ${fmtData(atual.meso.inicio)}.`} />}
+      {!retomar && atual?.estado.estado === 'depois' && <Estado titulo="Ciclo encerrado" texto="Mesociclo concluído — fale com seu coach." />}
+      {atual?.estado.estado === 'durante' && <Treinos mesoId={atual.doc.id} meso={atual.meso} registros={registros} hoje={hoje} semDestaque={!!retomar} />}
       </>}
       {(erro || erroReg || atual?.estado.estado !== 'durante') && <FitaFesta />}
-      <FaixaFeedback />
-      <CardioHoje uid={uid} hoje={hoje} />
-      <RelatorioPronto relatorios={relatorios.dados} mesos={mesos} />
-      <AvaliacaoPronta a={avaliacoes.dados[0]} />
       {fisio.dados.length > 0 && <a href="#/fisio" className="flex min-h-11 items-center rounded-2xl border border-marca-500/50 bg-marca-950/60 p-4 font-semibold">Físio · {fisio.dados.length} {fisio.dados.length === 1 ? 'orientação do seu coach' : 'orientações do seu coach'}</a>}
-      <CartaoCorrida abrir={() => setCorrida(true)} />
-      <CartaoPrevia abrir={() => setPrevia(true)} />
-      <Quadros pagoAte={perfil?.pagoAte?.toMillis()} ultima={avaliacoes.dados[0]} aoPagar={perfil?.status === 'ativo' && perfil.pagoAte ? () => setPix(true) : undefined} />
+      {INICIO_2027 ? <ParaVoce itens={ordenarFila([
+        pagamento && { id: 'pagamento' as const, conteudo: <AvisoPagamento perfil={perfil!} hoje={hoje} situacao={pagamento} aoPagar={aoPagar} /> },
+        relatorios.dados.length > 0 && { id: 'relatorio' as const, conteudo: <RelatorioPronto relatorios={relatorios.dados} mesos={mesos} /> },
+        avaliacaoRecente(avaliacoes.dados[0]) && { id: 'avaliacao' as const, conteudo: <AvaliacaoPronta a={avaliacoes.dados[0]} /> },
+        { id: 'cardio' as const, conteudo: <CardioHoje uid={uid} hoje={hoje} /> },
+        { id: 'feedback' as const, conteudo: <FaixaFeedback soVisivel /> },
+      ])} /> : <>
+        <RelatorioPronto relatorios={relatorios.dados} mesos={mesos} />
+        <AvaliacaoPronta a={avaliacoes.dados[0]} />
+        <CardioHoje uid={uid} hoje={hoje} />
+        <FaixaFeedback />
+        <Quadros pagoAte={perfil?.pagoAte?.toMillis()} ultima={avaliacoes.dados[0]} aoPagar={aoPagar} />
+      </>}
       {plano && <CartaoDoPlano uid={uid} plano={plano} base={lerPacote(perfil)} />}
       <CartaoAvaliacao uid={uid} plano={plano} base={lerPacote(perfil)} />
       <CartaoAulas uid={uid} plano={plano ?? null} base={lerPacote(perfil)} />
-      <a href="#/ranking" className="toque block">
-        <Quadro className="flex items-center gap-3">
-          <IconeQuadrado><IcTrofeu className="size-5" /></IconeQuadrado>
-          <span className="flex-1 text-base font-semibold">Ranking dos alunos</span>
-          <IcSeta className="size-5 text-slate-500" />
-        </Quadro>
-      </a>
+      {!INICIO_2027 && <>
+        <a href="#/ranking" className="toque block">
+          <Quadro className="flex items-center gap-3">
+            <IconeQuadrado><IcTrofeu className="size-5" /></IconeQuadrado>
+            <span className="flex-1 text-base font-semibold">Ranking dos alunos</span>
+            <IcSeta className="size-5 text-slate-500" />
+          </Quadro>
+        </a>
+        <CartaoCorrida abrir={() => setCorrida(true)} />
+        <CartaoPrevia abrir={() => setPrevia(true)} />
+      </>}
       <AnimatePresence>{corrida && <CorridaEmBreve fechar={() => setCorrida(false)} />}</AnimatePresence>
       <AnimatePresence>{previa && <PreviaAno uid={uid} fechar={() => setPrevia(false)} />}</AnimatePresence>
       <AnimatePresence>{pix && perfil && <PixPopup uid={uid} perfil={perfil} hoje={hoje} copiar={copiarPix} fechar={() => { setPix(false); setCopiarPix(false) }} />}</AnimatePresence>
@@ -128,7 +169,22 @@ export default function InicioAluno({ uid, nome }: { uid: string; nome: string }
   )
 }
 
-function Treinos({ mesoId, meso, registros, hoje }: { mesoId: string; meso: Meso; registros: RegistroAlerta[]; hoje: Date }) {
+// Treino iniciado e não concluído: é o próximo passo, no lugar do cartão do dia.
+function Retomar({ rota, aoTocar }: { rota: string; aoTocar: () => void }) {
+  const [, , semana, treino] = rota.split('/').slice(-4)
+  return (
+    <section className={cartaoGrande} aria-label="Treino em andamento">
+      <Chip cor="bg-white/15 text-white">Em andamento</Chip>
+      <h2 className="mt-3 text-[34px] leading-none text-white">Treino {treino}</h2>
+      <p className="mt-2 text-sm text-white/80">Semana {semana} · o que você anotou está salvo</p>
+      <button type="button" onClick={aoTocar} className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-white text-base font-bold text-marca-900 shadow-lg">
+        Retomar treino <IcSeta className="size-5" />
+      </button>
+    </section>
+  )
+}
+
+function Treinos({ mesoId, meso, registros, hoje, semDestaque }: { mesoId: string; meso: Meso; registros: RegistroAlerta[]; hoje: Date; semDestaque: boolean }) {
   const h = treinoDeHoje(meso, registros, hoje)
   if (!h) return <FitaFesta />
   const feitos = new Set(registros.filter((r) => r.realizado).map((r) => `${r.semana}-${r.treino}`))
@@ -168,7 +224,7 @@ function Treinos({ mesoId, meso, registros, hoje }: { mesoId: string; meso: Meso
 
   return (
     <>
-      {sessao && treinoProx ? (
+      {semDestaque ? null : sessao && treinoProx ? (
         <section className={cartaoGrande}>
           <div aria-hidden className="absolute -right-16 -top-20 size-56 rounded-full bg-white/10 blur-2xl" />
           <div className="relative">
@@ -275,9 +331,11 @@ function AnamnesePendente({ primeira }: { primeira: boolean }) {
   )
 }
 
+const avaliacaoRecente = (a?: { liberadoEmMs?: number }) => !!a?.liberadoEmMs && Date.now() - a.liberadoEmMs <= 7 * 86400000
+
 // Avaliação física liberada mais recente (a lista já vem da mais nova para a mais antiga).
 function AvaliacaoPronta({ a }: { a?: { id: string; liberadoEmMs?: number } }) {
-  if (!a?.liberadoEmMs || Date.now() - a.liberadoEmMs > 7 * 86400000) return null
+  if (!a || !avaliacaoRecente(a)) return null
   return (
     <a href={`#/avaliacao/${a.id}`} className="toque block">
       <Quadro className="flex items-center gap-3">

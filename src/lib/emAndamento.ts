@@ -43,7 +43,7 @@ export const useEmAndamento = () => useSyncExternalStore(global.assinar, global.
 
 // Segundos que faltam do descanso (null = sem descanso): pausado vale o que ficou; rodando, o relógio.
 export const restanteDe = (a: Andamento, agora: number) => {
-  const r = a.pausadoRestante ?? (a.fimEm != null ? Math.round((a.fimEm - agora) / 1000) : null)
+  const r = a.pausadoRestante != null ? Math.round(a.pausadoRestante) : a.fimEm != null ? Math.round((a.fimEm - agora) / 1000) : null // isometria pausada guarda a fração
   return r != null && r > 0 ? r : null
 }
 // Nome da contagem na bolha: isometria e descanso são ações diferentes (#362).

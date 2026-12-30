@@ -19,7 +19,8 @@ export function valoresAoConfirmar(p: {
   sugD: number | null
   meta: number | null // reps (ou segundos) em cinza
 }): ValoresSerie {
-  const sugestao = (v: number | null) => (v != null && v > 0 && nivelValido(p.passo, v) ? v : null)
+  // Com o corpo somado, extra 0 à vista é valor (grava o corpo); sem corpo, 0 não é carga. null = desconhecido, nunca vira 0.
+  const sugestao = (v: number | null) => (v != null && (v === 0 ? p.corpo > 0 : v > 0 && nivelValido(p.passo, v)) ? v : null)
   const r: ValoresSerie = {}
   const meta = p.meta != null && p.meta > 0 ? p.meta : null
   const reps = p.reps.kg ?? meta

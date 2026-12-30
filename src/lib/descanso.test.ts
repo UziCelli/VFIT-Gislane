@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { avisaAoSair, chaveIsometria, criarDonoPush, descreverCronometro, ehIsometria, gravarEstado, lerChaveIsometria, lerEstado, marcosBipes, mmss, registroIsometria, vibracaoDoMarco, isometriaCumprida } from './descanso'
+import { avisaAoSair, chaveIsometria, criarDonoPush, descreverCronometro, ehIsometria, gravarEstado, lerChaveIsometria, lerEstado, marcosBipes, mmss, cronometroAcabou, sobraNaPausa, registroIsometria, vibracaoDoMarco, isometriaCumprida } from './descanso'
 
 const mem = () => {
   const d: Record<string, string> = {}
@@ -239,5 +239,34 @@ describe('isometria cumprida (zero na hora)', () => {
     expect(isometriaCumprida(e, 3, 30_000, true)).toBeNull() // Registrar veio antes, no mesmo instante
     expect(isometriaCumprida({ ...e, slot: 'a' }, null, 30_000, true)).toBeNull()
     expect(registroIsometria(e, 3, 30_000)).toBeNull() // e o contrário: depois de zerar, Registrar não grava
+  })
+})
+
+describe('isometria: só no prazo de verdade', () => {
+  const chave = 'iso:m:1:1:a:0'
+  const e = { slot: chave, ciclo: 1, total: 30, fimEm: 30_000, pausadoRestante: null }
+  it('fronteira: nunca antes de fimEm; até 2 s depois', () => {
+    for (const agora of [29_501, 29_999]) {
+      expect(cronometroAcabou(chave, 30_000, agora)).toBe(false)
+      expect(isometriaCumprida(e, null, agora, true)).toBeNull()
+    }
+    for (const agora of [30_000, 32_000]) expect(isometriaCumprida(e, null, agora, true)).toEqual({ chave, segundos: 30 })
+    expect(cronometroAcabou(chave, 30_000, 30_000)).toBe(true)
+    expect(isometriaCumprida(e, null, 32_001, true)).toBeNull()
+    expect(isometriaCumprida(e, 1, 30_000, true)).toBeNull() // uma vez por ciclo
+  })
+  it('descanso comum segue arredondando', () => {
+    expect(cronometroAcabou('a', 30_000, 29_600)).toBe(true)
+    expect(cronometroAcabou('a', 30_000, 29_400)).toBe(false)
+  })
+  it('pausa perto do fim guarda o que falta; a retomada acaba no prazo novo', () => {
+    const sobra = sobraNaPausa(chave, 30_000, 29_700, 0)
+    expect(sobra).toBeCloseTo(0.3)
+    const fim = 50_000 + sobra * 1000
+    expect(cronometroAcabou(chave, fim, 50_000)).toBe(false)
+    expect(isometriaCumprida({ ...e, fimEm: fim }, null, fim - 1, true)).toBeNull()
+    expect(isometriaCumprida({ ...e, fimEm: fim }, null, fim, true)).not.toBeNull()
+    expect(sobraNaPausa('a', 30_000, 29_700, 0)).toBe(0) // descanso: o número da tela
+    expect(registroIsometria({ ...e, fimEm: null, pausadoRestante: sobra }, null, 0)?.segundos).toBe(30) // Registrar arredonda, como sempre
   })
 })

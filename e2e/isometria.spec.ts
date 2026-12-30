@@ -1,4 +1,4 @@
-import { expect, test, devices, type Page } from '@playwright/test'
+import { expect, test, devices, type Page } from './semPush'
 import { criarAluno, criarCoach, criarMeso, criarRegistro, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
 const COACH = {nome:'Victor',email:'coach.iso@teste.com',senha:'senha123'}
 const ALUNO = {nome:'Bia Iso',email:'aluno.iso@teste.com',senha:'senha123'}
@@ -105,7 +105,7 @@ test.describe('isometria que zera sozinha (chave ligada)', () => {
   const PRANCHA = NOME, FLEXAO = 'Flexão de Braços Isométrica (meio do movimento)' // corpo é a carga (0,64 de 80 kg = 51,2)
   let n = 0
 
-  async function semear(page: Page, nome: string) {
+  async function semear(page: Page, nome: string, semana1?: Record<string, unknown>) {
     await limparEmuladores()
     await criarCoach('Victor', `coach.zero${++n}@teste.com`, 'senha123')
     const email = `bia.zero${n}-${Date.now()}@teste.com`
@@ -119,7 +119,8 @@ test.describe('isometria que zera sozinha (chave ligada)', () => {
       progressaoExercicio: { iso: { w1: cinco, w2: cinco } },
     })
     const antes = new Date(Date.now() - 7 * 86_400_000)
-    if (nome === PRANCHA) await criarRegistro(mesoId, alunoId, 1, 1, { cargas: { iso: { s1: 10, s2: 10, s3: 10 } }, inicioEm: antes, realizado: true, realizadoEm: antes })
+    const anterior = semana1 ?? (nome === PRANCHA ? { cargas: { iso: { s1: 10, s2: 10, s3: 10 } } } : null)
+    if (anterior) await criarRegistro(mesoId, alunoId, 1, 1, { ...anterior, inicioEm: antes, realizado: true, realizadoEm: antes })
     await page.addInitScript(() => localStorage.setItem('forca-novidades-pc', '2'))
     await page.goto('/')
     await page.getByLabel('E-mail').fill(email); await page.getByLabel('Senha').fill('senha123')
@@ -147,6 +148,47 @@ test.describe('isometria que zera sozinha (chave ligada)', () => {
     page.on('request', (r) => { if (decodeURIComponent((r.postData() ?? '').replace(/\+/g, ' ')).includes(`"ok.iso.s${s}"`)) c.n++ })
     return c
   }
+
+  // No relógio do aparelho: a contagem só some no prazo (nunca no meio segundo antes) e pausar perto do fim guarda o que falta.
+  test('não completa antes do prazo; pausar com menos de 0,5 s não zera', async ({ page }) => {
+    const { reg } = await semear(page, PRANCHA)
+    const fim = () => page.evaluate(() => Number(JSON.parse(Object.entries(localStorage).find(([k]) => k.startsWith('forca-descanso:'))?.[1] ?? '{}').fimEm))
+    const gravado = contar(page, 1)
+    await iniciar(page, PRANCHA, 1)
+    await expect.poll(fim).toBeGreaterThan(0)
+    const prazo = await fim()
+    // Espera dentro da página até faltar 300 ms e pausa.
+    await page.evaluate(async (prazo) => {
+      while (Date.now() < prazo - 300) await new Promise((r) => setTimeout(r, 10))
+      document.querySelector<HTMLButtonElement>('button[aria-label="Pausar isometria S1 de 3"]')?.click()
+    }, prazo)
+    await page.waitForTimeout(2500)
+    expect(await serie(reg, 1)).toEqual([undefined, undefined, undefined])
+    await expect(contando(page, 1)).toBeVisible()
+    // Continuar: falta o que faltava; a contagem só some no prazo ou depois.
+    const sumiu = await page.evaluate(async () => {
+      document.querySelector<HTMLButtonElement>('button[aria-label="Continuar isometria S1 de 3"]')!.click()
+      const salvo = () => JSON.parse(Object.entries(localStorage).find(([k]) => k.startsWith('forca-descanso:'))?.[1] ?? '{}')
+      while (!salvo().fimEm || !String(salvo().slot).startsWith('iso:')) await new Promise((r) => setTimeout(r, 5))
+      const prazo = salvo().fimEm, falta = prazo - Date.now()
+      while (String(salvo().slot).startsWith('iso:')) await new Promise((r) => setTimeout(r, 5))
+      return { falta, antes: prazo - Date.now() }
+    })
+    expect(sumiu.falta).toBeGreaterThan(100)
+    expect(sumiu.antes).toBeLessThanOrEqual(0)
+    await expect.poll(() => serie(reg, 1)).toEqual([10, 5, true])
+    await page.waitForTimeout(1000)
+    expect(gravado.n).toBe(1)
+  })
+
+  test('corpo automático, extra 0 em cinza: zera e grava o corpo', async ({ page }) => {
+    const { reg } = await semear(page, FLEXAO, { cargas: { iso: { s1: 51.2, s2: 51.2, s3: 51.2 } }, pc: { iso: 51.2 } })
+    await expect(carga(page, FLEXAO, 1)).toHaveAttribute('placeholder', '0')
+    await iniciar(page, FLEXAO, 1)
+    await expect.poll(() => serie(reg, 1), { timeout: 20_000 }).toEqual([51.2, 5, true])
+    await expect.poll(() => valor(reg, 'pc')).toBe(51.2)
+    await expect(carga(page, FLEXAO, 1)).toHaveValue('0')
+  })
 
   test('corpo automático + extra: grava o peso do corpo e o extra continua o mesmo na tela', async ({ page }) => {
     const { reg } = await semear(page, FLEXAO)

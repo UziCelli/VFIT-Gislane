@@ -1,6 +1,6 @@
 import { m } from 'motion/react'
 import { agil } from '../../../movimento'
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { IcCheck } from '../../../icones'
 import { cargaSuspeita } from '../../../lib/conferirCarga'
 import { fmt } from './format'
@@ -12,7 +12,7 @@ import { Botao } from '../../../ui'
 import { IcMais, IcMenos } from '../../../icones'
 import { DEGRAU_LB, kgDoCampo, paraUnidadeOuNulo, rotuloUnidade, type Unidade } from '../../../lib/unidade'
 
-// null = há uma pergunta aberta ("Confere?" ou nível inválido): não confirmar a série.
+// null = há uma pergunta aberta ("Confere?", nível inválido ou texto que não é número): não confirmar a série.
 export type Coletor = () => { kg: number | null; mudou: boolean; consumir: () => void } | null
 
 // Próximo campo de série do mesmo exercício (ordem da tela: carga, reps, próxima série). Só campos com `proximo`.
@@ -85,6 +85,8 @@ export default function LoadInput({
   const [rascunho, setRascunho] = useState<number | null>(null) // número mostrado nas setas
   const [conferir, setConferir] = useState<number | null>(null) // valor digitado bem fora da referência, esperando 1 toque
   const [invalido, setInvalido] = useState<number | null>(null) // nível que não existe na máquina (#528): não grava
+  const [naoNumero, setNaoNumero] = useState(false) // foco: texto que não é número fica no campo e segura o OK
+  const idErro = useId()
   const campoRef = useRef<HTMLInputElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   // Enquanto o campo tem foco ou as setas estão abertas, a `key` fica congelada: um valor que chega (ex.: o D vira 0 ao
@@ -108,7 +110,7 @@ export default function LoadInput({
   // A pergunta não sobrevive a campo desabilitado (treino cancelado ou travado) nem a outro valor chegando na célula
   // (o coach no presencial, outro aparelho): "Está certo" nunca grava por cima.
   // Trocar kg | lb também: o número pendente foi digitado na unidade antiga (#454).
-  useEffect(() => { setConferir(null); setInvalido(null) }, [disabled, valor, unidade])
+  useEffect(() => { setConferir(null); setInvalido(null); setNaoNumero(false) }, [disabled, valor, unidade])
   useEffect(() => { soltarToques() }, [disabled, unidade]) // eslint-disable-line react-hooks/exhaustive-deps
   if (coleta) coleta.current = () => {
     const campo = campoRef.current
@@ -117,7 +119,11 @@ export default function LoadInput({
     if (conferir != null || invalido != null) return null // pergunta aberta: fica à vista
     const t = campo.value.trim().replace(',', '.')
     let v = t === '' ? null : Number(t)
-    if (v != null && !/^(\d+\.?\d*|\.\d+)$/.test(t)) v = valor
+    if (v != null && !/^(\d+\.?\d*|\.\d+)$/.test(t)) {
+      soltarToques()
+      setNaoNumero(true)
+      return null // nem o valor anterior nem o cinza no lugar do que foi digitado
+    }
     if (document.activeElement === campo && valor !== aoFocar.current.valor && campo.value === aoFocar.current.texto) v = valor
     if (v != null && v !== valor) {
       // A mesma trava do commit, na hora (sem esperar o próximo desenho).
@@ -159,7 +165,7 @@ export default function LoadInput({
   // Só avisa nas trocas (de aberto para fechado e vice-versa) e ao desmontar com a pergunta aberta, para a contagem do cartão não sair do zero.
   const avisar = useRef(aoConferir)
   avisar.current = aoConferir
-  const pendente = (conferir != null || invalido != null) && !disabled
+  const pendente = (conferir != null || invalido != null || naoNumero) && !disabled
   const pendenteAntes = useRef(false)
   useEffect(() => {
     if (pendente === pendenteAntes.current) return
@@ -172,12 +178,14 @@ export default function LoadInput({
     if (bloqueado.current) return false // OK chegou (aqui ou de outro aparelho): nada pendente passa por cima
     setConferir(null) // qualquer nova saída do campo invalida a pergunta anterior (ela guardava o valor velho)
     setInvalido(null)
+    setNaoNumero(false)
     // Outro valor chegou com o foco aqui e nada foi digitado: não grava o texto velho por cima (ex.: o coach no presencial).
     if (valor !== aoFocar.current.valor && campo.value === aoFocar.current.texto) return false
     const t = campo.value.trim().replace(',', '.')
     const v = t === '' ? null : Number(t)
     // Só dígitos com um ponto: Number() aceitaria "1e3", "0x10" e "-0".
     if (v != null && !/^(\d+\.?\d*|\.\d+)$/.test(t)) {
+      if (coleta) { setNaoNumero(true); return true } // foco: o digitado fica até corrigir, limpar ou usar −/+
       campo.value = valor == null ? '' : String(valor) // texto inválido nunca apaga nem grava
       return false
     }
@@ -245,6 +253,7 @@ export default function LoadInput({
     setTocado(novo)
     setConferir(null)
     setInvalido(null)
+    setNaoNumero(false)
     toques.tocar(novo)
   }
   const botao = (dir: 1 | -1) => (
@@ -369,6 +378,8 @@ export default function LoadInput({
     <input
       ref={campoRef}
       aria-label={ariaLabel}
+      aria-invalid={(naoNumero && !disabled) || undefined}
+      aria-describedby={naoNumero && !disabled ? idErro : undefined}
       type="text"
       inputMode="decimal"
       autoComplete="off"
@@ -389,7 +400,7 @@ export default function LoadInput({
         adiado.current = false
         if (passo && !botoes && !semSetas) setBarra(true) // só aparece no modo teclado (ver render)
       }}
-      onChange={() => { setConferir(null); setInvalido(null) }}
+      onChange={() => { setConferir(null); setInvalido(null); setNaoNumero(false) }}
       onBlur={(e) => {
         if (pularBlur.current) return void setFocado(false)
         // Dedo no "Usar setas" (o iPhone tira o foco no toque de qualquer botão): o botão fica e quem grava é o clique
@@ -410,6 +421,7 @@ export default function LoadInput({
     />
     {botoes && botao(-1)}
     {botoes && botao(1)}
+    {naoNumero && !disabled && <p id={idErro} role="alert" className={`order-last text-center text-xs font-semibold text-amber-300 ${botoes ? (botoes.linha ? 'col-span-3' : 'col-span-2') : ''}`}>Digite um número</p>}
     {setas && !disabled && (
       // Por cima do campo: o toque abre as setas e o campo não ganha foco (sem teclado). Fora do Tab: Tab e "Próximo"
       // continuam indo para o campo e digitando.

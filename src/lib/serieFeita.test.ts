@@ -26,6 +26,14 @@ describe('valoresAoConfirmar', () => {
     expect(valoresAoConfirmar({ ...base, corpo: 70, sugE: 5 })).toEqual({ total: 75, reps: 8 })
     expect(valoresAoConfirmar({ ...base, corpo: 70, sugE: null })).toEqual({ reps: 8 })
   })
+  it('peso do corpo: extra 0 é valor (sugestão ou digitado), desconhecido não vira 0', () => {
+    expect(valoresAoConfirmar({ ...base, corpo: 51.2, sugE: 0 })).toEqual({ total: 51.2, reps: 8 })
+    expect(valoresAoConfirmar({ ...base, corpo: 51.2, sugE: null, carga: { kg: 0, mudou: true } })).toEqual({ total: 51.2, reps: 8 })
+    expect(valoresAoConfirmar({ ...base, corpo: 51.2, sugE: null })).toEqual({ reps: 8 })
+    expect(valoresAoConfirmar({ ...base, corpo: 51.2, dois: true, sugE: 0, sugD: 0 })).toEqual({ total: 51.2, esq: 0, reps: 8 })
+    expect(valoresAoConfirmar({ ...base, corpo: 51.2, dois: true, ed: true, dir: vazio, sugE: 0, sugD: null })).toEqual({ reps: 8 })
+    expect(valoresAoConfirmar({ ...base, corpo: 0, sugE: 0 })).toEqual({ reps: 8 })
+  })
   it('2 lados: só com os dois conhecidos', () => {
     const dois = { ...base, dois: true, sugE: 10, sugD: 12 }
     expect(valoresAoConfirmar({ ...dois, ed: true, dir: vazio })).toEqual({ total: 22, esq: 10, reps: 8 })

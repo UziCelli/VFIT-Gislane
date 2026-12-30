@@ -80,11 +80,18 @@ export function registroIsometria(e: EstadoCronometro, cicloRegistrado: number |
   return { chave: e.slot, segundos: Math.min(e.total, Math.max(0, Math.round(e.total - restante))) }
 }
 
+// O descanso acaba quando a tela mostra 0 (arredonda); a isometria, só no prazo de verdade: o meio segundo que falta
+// ainda é esforço. A pausa da isometria guarda o que falta de verdade (menos de 0,5 s não vira 0); a do descanso, o da tela.
+export const cronometroAcabou = (slot: string | null, fimEm: number, agora: number) =>
+  ehIsometria(slot) ? agora >= fimEm : Math.round((fimEm - agora) / 1000) <= 0
+export const sobraNaPausa = (slot: string | null, fimEm: number, agora: number, naTela: number) =>
+  ehIsometria(slot) ? Math.max(0, (fimEm - agora) / 1000) : naTela
+
 // A isometria chegou a zero na hora certa: conta a meta inteira (`total`), uma vez por contagem (`ciclo`, a mesma guarda
 // do Registrar). Zero visto mais de 2 s depois do fim (voltou do segundo plano) ou com o app escondido não conta: não
 // dá para saber se a pessoa sustentou, e a série fica aberta para marcar à mão.
 export function isometriaCumprida(e: EstadoCronometro, cicloRegistrado: number | null, agora: number, visivel: boolean): { chave: string; segundos: number } | null {
-  if (!visivel || !e.slot || !ehIsometria(e.slot) || cicloRegistrado === e.ciclo || e.fimEm == null || agora - e.fimEm > 2000) return null
+  if (!visivel || !e.slot || !ehIsometria(e.slot) || cicloRegistrado === e.ciclo || e.fimEm == null || agora < e.fimEm || agora - e.fimEm > 2000) return null
   return { chave: e.slot, segundos: e.total }
 }
 
@@ -404,7 +411,7 @@ export function useDescanso({ alunoId, nome, rota, sessao, aoCumprirIsometria }:
           const v = vibracaoDoMarco(m)
           if (v) navigator.vibrate?.(v)
         }
-      if (r === 0) {
+      if (cronometroAcabou(atual.current.slot, fimEm, Date.now())) {
         const cumprida = isometriaCumprida(atual.current, registrado.current, Date.now(), document.visibilityState === 'visible')
         if (cumprida) registrado.current = atual.current.ciclo
         setFimEm(null)
@@ -467,7 +474,7 @@ export function useDescanso({ alunoId, nome, rota, sessao, aoCumprirIsometria }:
         setSlot(ini.slot)
         setFimEm(ini.fimEm)
         setPausado(ini.pausadoRestante)
-        contagem.atualizar(ini.pausadoRestante ?? (ini.fimEm ? Math.max(0, Math.round((ini.fimEm - Date.now()) / 1000)) : 0))
+        contagem.atualizar(Math.round(ini.pausadoRestante ?? (ini.fimEm ? Math.max(0, (ini.fimEm - Date.now()) / 1000) : 0)))
         setTotal(ini.total)
         setSessaoSalva(ini.sessao)
         if (ini.fimEm != null && !ehIsometria(ini.slot)) pushDescanso.assumir(eu)
@@ -559,7 +566,7 @@ export function useDescanso({ alunoId, nome, rota, sessao, aoCumprirIsometria }:
     if (fimEm != null) {
       cancelarSons()
       pushDescanso.cancelar(eu, conta)
-      setPausado(contagem.ler())
+      setPausado(sobraNaPausa(s, fimEm, Date.now(), contagem.ler()))
       setFimEm(null)
     } else if (pausado != null) {
       const fim = Date.now() + pausado * 1000

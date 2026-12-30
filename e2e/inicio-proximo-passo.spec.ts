@@ -5,6 +5,7 @@ import { atualizarCampos, criarAluno, criarCoach, criarMeso, criarRegistro, hoje
 // Início do aluno (#171): um próximo passo por vez (retomar > treino do dia > estado explicado).
 // PRINTS_DIR=<pasta> também grava as prévias em 360 e 820 px (dados fictícios).
 const MARCA = process.env.MARCA ?? 'vfit'
+const ABA = process.env.VITE_INICIO_2027 === '1' ? 'Você' : 'Conta' // nome da aba do aluno no build em teste
 const SENHA = 'senha123'
 const ALUNOS = {
   iniciar: 'ini.proximo-e2e@teste.com',
@@ -193,7 +194,7 @@ for (const largura of [360, 820]) {
     await page.waitForTimeout(1200) // o check-in abre animando e empurra os exercícios
     await page.getByRole('button', { name: 'Ver como funciona (1 min)' }).click()
     await page.getByRole('region', { name: 'Guia do treino' }).getByRole('button', { name: 'Pular' }).click()
-    await expect(page.getByText('Para ver depois: Conta → Guia do treino.')).toBeVisible()
+    await expect(page.getByText(`Para ver depois: ${ABA} → Guia do treino.`)).toBeVisible()
     const exercicio = page.locator('.rounded-xl.border').filter({ hasText: 'Agachamento Livre Barra' })
     const kg = exercicio.locator('input[inputmode="decimal"]').first()
     await kg.fill('40')

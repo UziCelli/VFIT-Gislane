@@ -1,9 +1,9 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState } from 'react'
 import { FirebaseError } from 'firebase/app'
 import { doc } from 'firebase/firestore'
 import marca from '@marca/marca.json'
 import { Avatar } from '../../avatar'
-import { IcBalao, IcEstrela, IcHaltere, IcLivro, IcPessoa, IcPrancheta, IcSair, IcSeta, IcSino } from '../../icones'
+import { IcBalao, IcEstrela, IcHaltere, IcLivro, IcPessoa, IcPrancheta, IcSair, IcSino } from '../../icones'
 import { coroaAtiva, type Foto, type Usuario } from '../../lib/acesso'
 import { apagarFoto, recuperarSenha, sair, salvarFoto, salvarNome, salvarPeso, salvarSelo } from '../../lib/acoes'
 import { db } from '../../lib/firebase'
@@ -20,17 +20,11 @@ import ChaveConvites from '../feedback/ChaveConvites'
 import { permissao } from './AvisoNotificacoes'
 import { Guia } from '../onboarding/GuiaTreino'
 import PagarPix, { dataCurta, PIX } from './PagarPix'
+import { INICIO_2027 } from '../../lib/inicio2027'
+import Voce, { Linha } from './Voce'
 
 const SEM_INTERNET = 'Sem internet. Verifique sua conexão e tente de novo.'
 const GRAVAR = 'Não deu para gravar. Tente de novo.'
-
-const Linha = ({ icone, children }: { icone: ReactNode; children: ReactNode }) => (
-  <span className="flex min-h-12 w-full items-center gap-3 text-left text-base font-semibold">
-    <IconeQuadrado>{icone}</IconeQuadrado>
-    <span className="flex-1">{children}</span>
-    <IcSeta className="size-5 text-slate-500" />
-  </span>
-)
 
 function Peso({ uid, atual }: { uid: string; atual?: number }) {
   const [kg, setKg] = useState(atual != null ? String(atual) : '')
@@ -129,7 +123,8 @@ function Mensalidade({ uid, perfil }: { uid: string; perfil: Usuario }) {
 }
 
 // Aba Conta do aluno: perfil (foto, nome, selo), peso, avisos, segurança, ajuda e Sair.
-export default function ContaAluno({ uid, perfil, abrirTutorial, abrirNovidades }: { uid: string; perfil: Usuario; abrirTutorial: () => void; abrirNovidades: () => void }) {
+// Com o redesenho 2027, a mesma aba vira "Você": os mesmos blocos, agrupados em `Voce`.
+export default function ContaAluno({ uid, perfil, pausado, abrirTutorial, abrirNovidades }: { uid: string; perfil: Usuario; pausado?: boolean; abrirTutorial: () => void; abrirNovidades: () => void }) {
   const { dados: foto } = useDoc<Foto>(doc(db, 'fotos', uid))
   const arquivo = useRef<HTMLInputElement>(null)
   const [editando, setEditando] = useState(false)
@@ -176,101 +171,145 @@ export default function ContaAluno({ uid, perfil, abrirTutorial, abrirNovidades 
     sair().catch(() => setSaindo(false))
   }
 
+  const cabecalho = (
+    <section className="flex flex-col items-center gap-2 pt-2 text-center">
+      <input ref={arquivo} type="file" accept="image/*" className="hidden" onChange={(e) => escolherFoto(e.target.files?.[0])} />
+      <button type="button" onClick={() => arquivo.current?.click()} aria-label="Escolher foto" className="toque rounded-full">
+        <Avatar img={foto?.img} nome={perfil.nome} selo={perfil.selo} coroa={coroaAtiva(perfil)} tamanho={96} />
+      </button>
+      {editando ? (
+        <form
+          className="w-full space-y-2 text-left"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!nomeValido) return
+            salvarNome(uid, nome).catch(falhou)
+            setEditando(false)
+          }}
+        >
+          <Campo rotulo="Nome" value={nome} maxLength={80} autoFocus onChange={(e) => setNome(e.target.value)} />
+          <div className="flex gap-2">
+            <Botao tipo="primario" className="flex-1" disabled={!nomeValido}>Salvar</Botao>
+            <Botao type="button" tipo="fantasma" className="flex-1" onClick={() => setEditando(false)}>Cancelar</Botao>
+          </div>
+        </form>
+      ) : (
+        <div className="flex items-center gap-2">
+          <h1 className="text-[28px] leading-tight">{perfil.nome}</h1>
+          <Botao type="button" tipo="vidro" onClick={() => { setNome(perfil.nome); setEditando(true) }}>Editar</Botao>
+        </div>
+      )}
+      <p className="break-all text-sm text-slate-400">{perfil.email}</p>
+      {perfil.criadoEm && <p className="text-sm text-slate-500">Aluno desde {desde(perfil.criadoEm.toDate())}</p>}
+      <div className="flex gap-2">
+        <Botao type="button" tipo="vidro" disabled={enviandoFoto} carregando={enviandoFoto} onClick={() => arquivo.current?.click()}>Trocar foto</Botao>
+        {foto && <Botao type="button" tipo="fantasma" onClick={() => window.confirm('Remover sua foto?') && apagarFoto(uid).catch(falhou)}>Remover foto</Botao>}
+      </div>
+      {!foto && <p className="text-sm text-slate-400">Sua foto aparece só para você e seu coach. Remova quando quiser.</p>}
+      <Msg>{erro && <Aviso>{erro}</Aviso>}</Msg>
+    </section>
+  )
+  const selo = (
+    <Quadro>
+      <div className="flex min-h-12 items-center gap-3">
+        <span className="flex-1 text-base font-semibold">Selo {marca.nome} na foto</span>
+        <Chave ligada={!!perfil.selo} rotulo={`Selo ${marca.nome} na foto`} onChange={(v) => salvarSelo(uid, v).catch(falhou)} />
+      </div>
+    </Quadro>
+  )
+  const estimativa = (
+    <Quadro>
+      <ChaveEstimativaRm uid={uid} ligada={perfil.estimativaRm === true} falhou={falhou} />
+    </Quadro>
+  )
+  const senha = (
+    <Quadro className="space-y-3">
+      <Botao type="button" tipo="vidro" className="w-full" disabled={enviandoSenha} onClick={trocarSenha}>{enviandoSenha ? 'Enviando…' : 'Trocar senha'}</Botao>
+      <Msg>{senhaOk && <p className="text-sm text-emerald-400">{senhaOk}</p>}</Msg>
+    </Quadro>
+  )
+  const comoUsar = (
+    <button type="button" onClick={abrirTutorial} className="block w-full py-2">
+      <Linha icone={<IcPrancheta className="size-5" />}>Como usar</Linha>
+    </button>
+  )
+  const guiaTreino = (
+    <div>
+      <button ref={botaoGuia} type="button" aria-expanded={guia} onClick={() => setGuia((v) => !v)} className="block w-full py-2">
+        <Linha icone={<IcHaltere className="size-5" />}>Guia do treino</Linha>
+      </button>
+      {guia && <Guia uid={uid} fechar={() => { setGuia(false); botaoGuia.current?.focus() }} />}
+    </div>
+  )
+  const novidades = (
+    <button type="button" onClick={abrirNovidades} className="block w-full py-2">
+      <Linha icone={<IcEstrela className="size-5" />}>Novidades do app</Linha>
+    </button>
+  )
+  const metodos = (
+    <a href="#/metodos" className="toque block py-2">
+      <Linha icone={<IcLivro className="size-5" />}>Guia de métodos</Linha>
+    </a>
+  )
+  const anamnese = (
+    <a href="#/anamnese" className="toque block py-2">
+      <Linha icone={<IcPrancheta className="size-5" />}>Minha anamnese</Linha>
+    </a>
+  )
+  const fisio = (
+    <a href="#/fisio" className="toque block py-2">
+      <Linha icone={<IcLivro className="size-5" />}>Físio · minhas orientações</Linha>
+    </a>
+  )
+  const opiniao = (
+    <a href="#/feedback" className="toque block py-2">
+      <Linha icone={<IcBalao className="size-5" />}>Sua opinião</Linha>
+    </a>
+  )
+  const privacidade = (
+    <a href="/privacidade" className="toque block py-2">
+      <Linha icone={<IcPessoa className="size-5" />}>Política de Privacidade</Linha>
+    </a>
+  )
+  const sairBotao = (
+    <Botao type="button" tipo="vidro" tamanho="lg" disabled={saindo} onClick={sairAgora} className="flex w-full items-center justify-center gap-2 !text-rose-300">
+      <IcSair className="size-5" /> {saindo ? 'Saindo…' : 'Sair'}
+    </Botao>
+  )
+  const mensalidade = <Mensalidade uid={uid} perfil={perfil} />
+  const peso = <Peso uid={uid} atual={perfil.pesoKg} />
+  const descanso = <AvisoDescanso />
+  const sobre = (
+    <Quadro>
+      <SobreApp papel="aluno" />
+    </Quadro>
+  )
+
+  if (INICIO_2027)
+    return <Voce uid={uid} perfil={perfil} pausado={pausado} {...{ cabecalho, selo, estimativa, mensalidade, peso, descanso, senha, comoUsar, guiaTreino, novidades, metodos, anamnese, fisio, opiniao, privacidade, sobre, sairBotao }} />
+
   return (
     <main className="mx-auto max-w-md space-y-4 px-4 py-4">
-      <section className="flex flex-col items-center gap-2 pt-2 text-center">
-        <input ref={arquivo} type="file" accept="image/*" className="hidden" onChange={(e) => escolherFoto(e.target.files?.[0])} />
-        <button type="button" onClick={() => arquivo.current?.click()} aria-label="Escolher foto" className="toque rounded-full">
-          <Avatar img={foto?.img} nome={perfil.nome} selo={perfil.selo} coroa={coroaAtiva(perfil)} tamanho={96} />
-        </button>
-        {editando ? (
-          <form
-            className="w-full space-y-2 text-left"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (!nomeValido) return
-              salvarNome(uid, nome).catch(falhou)
-              setEditando(false)
-            }}
-          >
-            <Campo rotulo="Nome" value={nome} maxLength={80} autoFocus onChange={(e) => setNome(e.target.value)} />
-            <div className="flex gap-2">
-              <Botao tipo="primario" className="flex-1" disabled={!nomeValido}>Salvar</Botao>
-              <Botao type="button" tipo="fantasma" className="flex-1" onClick={() => setEditando(false)}>Cancelar</Botao>
-            </div>
-          </form>
-        ) : (
-          <div className="flex items-center gap-2">
-            <h1 className="text-[28px] leading-tight">{perfil.nome}</h1>
-            <Botao type="button" tipo="vidro" onClick={() => { setNome(perfil.nome); setEditando(true) }}>Editar</Botao>
-          </div>
-        )}
-        <p className="break-all text-sm text-slate-400">{perfil.email}</p>
-        {perfil.criadoEm && <p className="text-sm text-slate-500">Aluno desde {desde(perfil.criadoEm.toDate())}</p>}
-        <div className="flex gap-2">
-          <Botao type="button" tipo="vidro" disabled={enviandoFoto} carregando={enviandoFoto} onClick={() => arquivo.current?.click()}>Trocar foto</Botao>
-          {foto && <Botao type="button" tipo="fantasma" onClick={() => window.confirm('Remover sua foto?') && apagarFoto(uid).catch(falhou)}>Remover foto</Botao>}
-        </div>
-        {!foto && <p className="text-sm text-slate-400">Sua foto aparece só para você e seu coach. Remova quando quiser.</p>}
-        <Msg>{erro && <Aviso>{erro}</Aviso>}</Msg>
-      </section>
-
-      <Quadro>
-        <div className="flex min-h-12 items-center gap-3">
-          <span className="flex-1 text-base font-semibold">Selo {marca.nome} na foto</span>
-          <Chave ligada={!!perfil.selo} rotulo={`Selo ${marca.nome} na foto`} onChange={(v) => salvarSelo(uid, v).catch(falhou)} />
-        </div>
-      </Quadro>
-
-      <Quadro>
-        <ChaveEstimativaRm uid={uid} ligada={perfil.estimativaRm === true} falhou={falhou} />
-      </Quadro>
-
-      <Mensalidade uid={uid} perfil={perfil} />
-      <Peso uid={uid} atual={perfil.pesoKg} />
-      <AvisoDescanso />
-
-      <Quadro className="space-y-3">
-        <Botao type="button" tipo="vidro" className="w-full" disabled={enviandoSenha} onClick={trocarSenha}>{enviandoSenha ? 'Enviando…' : 'Trocar senha'}</Botao>
-        <Msg>{senhaOk && <p className="text-sm text-emerald-400">{senhaOk}</p>}</Msg>
-      </Quadro>
-
+      {cabecalho}
+      {selo}
+      {estimativa}
+      {mensalidade}
+      {peso}
+      {descanso}
+      {senha}
       <Quadro className="divide-y divide-white/10 !py-1">
-        <button type="button" onClick={abrirTutorial} className="block w-full py-2">
-          <Linha icone={<IcPrancheta className="size-5" />}>Como usar</Linha>
-        </button>
-        <div>
-          <button ref={botaoGuia} type="button" aria-expanded={guia} onClick={() => setGuia((v) => !v)} className="block w-full py-2">
-            <Linha icone={<IcHaltere className="size-5" />}>Guia do treino</Linha>
-          </button>
-          {guia && <Guia uid={uid} fechar={() => { setGuia(false); botaoGuia.current?.focus() }} />}
-        </div>
-        <button type="button" onClick={abrirNovidades} className="block w-full py-2">
-          <Linha icone={<IcEstrela className="size-5" />}>Novidades do app</Linha>
-        </button>
-        <a href="#/metodos" className="toque block py-2">
-          <Linha icone={<IcLivro className="size-5" />}>Guia de métodos</Linha>
-        </a>
-        <a href="#/anamnese" className="toque block py-2">
-          <Linha icone={<IcPrancheta className="size-5" />}>Minha anamnese</Linha>
-        </a>
-        <a href="#/fisio" className="toque block py-2">
-          <Linha icone={<IcLivro className="size-5" />}>Físio · minhas orientações</Linha>
-        </a>
-        <a href="#/feedback" className="toque block py-2">
-          <Linha icone={<IcBalao className="size-5" />}>Sua opinião</Linha>
-        </a>
-        <a href="/privacidade" className="toque block py-2">
-          <Linha icone={<IcPessoa className="size-5" />}>Política de Privacidade</Linha>
-        </a>
+        {comoUsar}
+        {guiaTreino}
+        {novidades}
+        {metodos}
+        {anamnese}
+        {fisio}
+        {opiniao}
+        {privacidade}
       </Quadro>
       <ChaveConvites />
-      <Quadro>
-        <SobreApp papel="aluno" />
-      </Quadro>
-      <Botao type="button" tipo="vidro" tamanho="lg" disabled={saindo} onClick={sairAgora} className="flex w-full items-center justify-center gap-2 !text-rose-300">
-        <IcSair className="size-5" /> {saindo ? 'Saindo…' : 'Sair'}
-      </Botao>
+      {sobre}
+      {sairBotao}
     </main>
   )
 }

@@ -21,6 +21,12 @@ async function entrar(page: Page, email: string, titulo: RegExp) {
   await expect(page.getByRole('heading', { name: titulo })).toBeVisible()
 }
 
+// Com o treino em foco (redesenho 2027) o "Concluir treino" fica na lista, atrás de "Ver todos".
+async function pedirConclusao(page: Page) {
+  if (process.env.VITE_TREINO_2027 === '1') await page.getByRole('button', { name: 'Ver todos' }).click()
+  await page.getByRole('button', { name: 'Concluir treino' }).click()
+}
+
 async function concluir(page: Page, treino: number) {
   await page.goto(`/#/treino/${mesoId}/1/${treino}`)
   await expect(page.getByRole('heading', { name: `Treino ${treino}` })).toBeVisible()
@@ -28,7 +34,7 @@ async function concluir(page: Page, treino: number) {
   const kg = page.locator('input[inputmode="decimal"]').first()
   await kg.fill('40')
   await kg.blur()
-  await page.getByRole('button', { name: 'Concluir treino' }).click()
+  await pedirConclusao(page)
   await page.getByRole('button', { name: 'Sim, concluir' }).click()
   await expect(page.getByRole('heading', { name: /Treino concluído/ })).toBeVisible()
 }
@@ -330,7 +336,7 @@ test('trocar de sessão ou de aluno recomeça o cartão, sem esconder dor já co
   const kg = page.locator('input[inputmode="decimal"]:visible').first()
   await kg.fill('40')
   await kg.blur()
-  await page.getByRole('button', { name: 'Concluir treino' }).click()
+  await pedirConclusao(page)
   await page.getByRole('button', { name: 'Sim, concluir' }).click()
   await expect(page.getByRole('heading', { name: /Treino concluído/ })).toBeVisible()
   await expect(pergunta).toBeVisible()
@@ -344,4 +350,25 @@ test('trocar de sessão ou de aluno recomeça o cartão, sem esconder dor já co
   await abrir(sol.meso, 1)
   await expect(responder).toHaveAttribute('aria-expanded', 'false')
   await expect(cartao.getByText('Check-in opcional · 1 min')).toBeVisible()
+})
+
+// Presencial: o coach pergunta ali na hora, então o cartão do começo continua aberto (só o do aluno recolhe).
+test('no presencial o check-in do começo fica aberto e não grava sem envio', async ({ page }) => {
+  const pia = await criarAluno('Pia Exemplo', 'pia.checkin@exemplo.com', senha)
+  const w = { w1: [8, 8, 8, null, null, null] }
+  const novo = await criarMeso({
+    alunoId: pia, nome: 'Meso Pia', frequencia: 1, semanas: 1, inicio: hojeSaoPaulo(), pausaS: 60,
+    divisao: { t1: [{ slotId: 'a', nome: 'Supino Reto Barra' }] },
+    progressao: { principais: w, auxiliares: w },
+  })
+  await entrar(page, coach, /Início/)
+  await page.goto(`/#/aluno/${pia}/presencial/treino/${novo}/1/1`)
+  await page.getByRole('region', { name: 'Treino de Pia Exemplo' }).getByRole('button', { name: 'Iniciar treino' }).click()
+  const cartao = page.getByRole('region', { name: 'Como Pia está?' })
+  await expect(cartao.getByText('Como Pia dormiu esta noite?')).toBeVisible()
+  await expect(cartao.getByRole('button', { name: 'Como você dormiu esta noite? 4', exact: true })).toBeVisible() // o rótulo da nota não muda de voz
+  await expect(cartao.getByRole('button', { name: /^(Responder|Recolher)$/ })).toHaveCount(0)
+  await cartao.getByRole('button', { name: 'Responder depois' }).click()
+  await expect(cartao).toHaveCount(0)
+  expect((await listarDocs('fisioCheckins')).filter((d) => d.fields.alunoId?.stringValue === pia)).toHaveLength(0)
 })

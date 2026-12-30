@@ -52,6 +52,17 @@ section:has(> .treino-pagina) {
   .treino-pagina button.bg-slate-800:not(:disabled):hover {
     border-color: var(--color-marca-400);
   }
+
+  /* Texto branco: o brightness(1.12) do index.css clareia o fundo, então o hover escurece para a marca-600. */
+  .treino-pagina button.bg-marca-500:not(:disabled):hover {
+    background: linear-gradient(160deg,
+      color-mix(in srgb, var(--color-marca-600) 96%, white),
+      var(--color-marca-600));
+  }
+
+  .treino-pagina button:not(:disabled):hover .pilula-seletora {
+    background-color: var(--color-marca-600);
+  }
 }
 
 /* Troca de etapa (treino em foco): só transform e opacidade, curta, sem travar o toque. */

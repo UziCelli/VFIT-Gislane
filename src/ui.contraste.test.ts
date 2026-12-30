@@ -34,3 +34,22 @@ test.each(['vfit', 'gislane'])('%s: hover do botão primário e foco dos campos 
     }
   }
 })
+
+// Na tela Treino o gradiente do treino.css vence o `hover:bg-*` do botão: precisa do próprio hover.
+test.each(['vfit', 'gislane'])('%s: hover dos botões preenchidos na tela Treino tem contraste', (marca) => {
+  const tema = ler(`marcas/${marca}/tema.css`)
+  const hover = ler('src/features/aluno/treino.css').split('@media (hover: hover)')[1] ?? ''
+  for (const seletor of [
+    '.treino-pagina button.bg-marca-500:not(:disabled):hover', // primário (cronômetro incluso) e opção marcada
+    '.treino-pagina button:not(:disabled):hover .pilula-seletora', // kg|lb
+  ]) {
+    const regra = hover.split(`${seletor} {`)[1]?.split('}')[0] ?? ''
+    const cores = [...regra.matchAll(/var\(--color-(marca-\d+)\)(?: (\d+)%, white)?/g)]
+    expect(cores.length, seletor).toBeGreaterThan(0)
+    for (const [, token, pct = '100'] of cores) {
+      const base = rgb(new RegExp(`--color-${token}: (#[0-9a-f]{6})`, 'i').exec(tema)![1])
+      const fundo = base.map((v) => Math.min(255, ((v * Number(pct) + 255 * (100 - Number(pct))) / 100) * brilho))
+      expect(contraste([255, 255, 255], fundo)).toBeGreaterThanOrEqual(4.5)
+    }
+  }
+})

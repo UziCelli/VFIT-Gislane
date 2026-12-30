@@ -11,6 +11,7 @@ Propósito: proteger identidade, dados de treino/saúde, segredos, disponibilida
 ## Ambientes e segredos
 
 - Nunca commitar/logar tokens, chaves privadas, credenciais administrativas ou dados reais. Configuração web pública do Firebase não é credencial administrativa.
+- O repositório é público: GitHub Secrets não protege texto em `.md`. Conteúdo sensível fica fora do repositório, em lugar privado com controle de acesso; aqui, só placeholders.
 - IA usa segredo no Durable Object, não no navegador; voz está desligada. Não reativar por conveniência.
 - Jobs privilegiados restringem branch à main, mas YAML não protege sozinho segredos contra colaborador malicioso. GitHub Environment restrito, Rulesets, IAM e MFA das contas dependem de confirmação no provedor: **não verificados por este guia**.
 - Instalar dependências de jobs privilegiados sem credencial no ambiente e com lockfile; usar `--ignore-scripts` onde já exigido. Nunca ampliar exposição do segredo.

@@ -1,9 +1,10 @@
 # VFIT — Princípios de UX, visualização de dados e tomada de decisão
 
-> **Status:** especificação proposta de produto e engenharia, versão 1.0.  
-> **Escopo:** VFITCOACH e Gislane Training; interfaces de personal trainer e aluno, web e PWA, dispositivos móveis e desktop.  
-> **Uso:** referência para implementação, revisão de código, auditoria de interface e critérios de aceitação de PRs.  
-> **Nota:** este documento não representa uma auditoria da implementação atual. Exemplos, cores e metas de desempenho são propostas a validar com dados e testes reais.
+> **Status:** especificação proposta de produto e engenharia, versão 1.1.\
+> **Escopo:** VFITCOACH e Gislane Training; interfaces de personal trainer e aluno, web e PWA, dispositivos móveis e desktop.\
+> **Uso:** referência para implementação, revisão de código, auditoria de interface e critérios de aceitação de PRs.\
+> **Nota:** este documento não representa uma auditoria da implementação atual. Exemplos, cores e metas de desempenho são propostas a validar com dados e testes reais.\
+> **Valores:** códigos hexadecimais e metas numéricas deste documento são **exemplos ilustrativos**, não a paleta nem resultados do app. O guia operacional do visual é o [DESIGN_STYLE.md](../DESIGN_STYLE.md). Mudanças da 1.1 na [seção 13](#13-o-que-mudou-da-versão-10).
 
 ## 1. Filosofia de produto
 
@@ -31,6 +32,18 @@ O dashboard do aluno deve ser a tela de referência para acompanhamento da evolu
 - Não aplicar todos os princípios indiscriminadamente. Resolver conflitos em favor de segurança, integridade, acessibilidade e eficiência da tarefa.
 - Não remover informações necessárias em nome do minimalismo. Preferir hierarquia e divulgação progressiva.
 - Na revisão da PR, indicar critérios atendidos, testes realizados, limitações e exceções. Marcar itens não aplicáveis como N/A, com justificativa.
+
+### 1.2 Tipos de afirmação
+
+Nos pontos acrescentados na 1.1, a marca no início diz o peso da afirmação:
+
+| Marca | Significado |
+|---|---|
+| **[Norma]** | Requisito de um padrão publicado (ex.: WCAG). Vale o texto oficial |
+| **[Produto]** | Regra adotada pelo VFIT, que pode ser mais exigente que a norma |
+| **[Evidência]** | Resultado de estudo, válido dentro das condições dele |
+| **[Heurística]** | Orientação prática, sem garantia de efeito |
+| **[Meta]** | Número desejado, **não medido** no app |
 
 ## 2. Leis e princípios fundamentais de UX
 
@@ -111,6 +124,9 @@ O dashboard DEVE responder, em ordem:
 | Informação acionável | Conectar achados a ações possíveis e ao contexto necessário para decidir. |
 | Honestidade gráfica | Não manipular eixos, omitir períodos desfavoráveis ou apresentar ausência de dados como zero. |
 
+- **[Evidência]** Cleveland e McGill (1984) compararam a precisão de leitura de codificações gráficas; posição em escala comum saiu à frente de ângulo e área. Heer e Bostock (2010) repetiram parte desses experimentos com participantes on-line. Limite: tarefas de comparação em laboratório, não um painel de treino no celular.
+- **[Produto]** Gráfico honesto: ausência de dado não é zero, lacuna não vira linha e estimativa é identificada.
+
 ### 4.3 Seleção de gráficos
 
 | Informação | Visualização preferencial |
@@ -179,6 +195,7 @@ O motor DEVE ser explicável, versionado, testável e conservador. Um alerta nã
 - Preservar o histórico após alterações de programa. Não recalcular silenciosamente registros anteriores com regras incompatíveis.
 - Não atribuir causalmente toda evolução ao método ou ao treinador sem evidência suficiente.
 - Proteger dados pessoais e respeitar permissões; não expor métricas de outros alunos.
+- **[Heurística]** Coletar e mostrar só o necessário à tarefa do usuário, na linha da minimização de dados dos [Privacy Principles do W3C](https://www.w3.org/TR/privacy-principles/) (W3C Statement, 2025).
 
 ## 5. Dashboard do aluno — storytelling de evolução
 
@@ -327,6 +344,12 @@ Valores meramente ilustrativos. O sistema não deve sugerir progressão automát
 - Evitar modais de confirmação para ações triviais e reversíveis; exigir proteção proporcional para exclusões, publicação, alterações amplas ou irreversíveis.
 - Permitir navegação eficiente por teclado em desktop e não depender de hover no mobile.
 
+### 6.5 Offline e sincronização
+
+- **[Evidência]** O [Firestore com persistência](https://firebase.google.com/docs/firestore/manage-data/enable-offline) lê e grava no cache local sem rede e envia depois; um dado marcado `fromCache` pode estar desatualizado ou incompleto.
+- **[Produto]** Cache não é confirmação remota: "salvo/sincronizado" só com evidência do servidor; até lá, "no aparelho" ou "aguardando envio".
+- **[Evidência]** No [WebKit](https://webkit.org/blog/14403/updates-to-storage-policy/), o armazenamento de um site pode ser apagado pelo sistema; o modo persistente pode ser pedido e é concedido por heurística (por exemplo, app aberto pela Tela de Início). Não tratar o aparelho como cópia de segurança. Sobre apps na Tela de Início no iOS e avisos, ver [Web Push no iOS](https://webkit.org/blog/13878/).
+
 ## 7. Sistema de cores, design tokens e acessibilidade
 
 ### 7.1 Princípios cromáticos
@@ -349,6 +372,9 @@ A regra 60–30–10 pode servir como referência flexível para base neutra, es
 ### 7.2 Tokens semânticos propostos
 
 Os valores abaixo são **pontos de partida ilustrativos**, não substituem os tokens existentes nem constituem uma paleta validada. Testar cada combinação de foreground/background e cada estado nos dois temas.
+
+- **[Heurística]** O formato [Design Tokens (DTCG)](https://www.designtokens.org/faq/), com primeira versão estável 2025.10 (não é padrão W3C), serve de referência para trocar tokens entre ferramentas. A divisão primitivo/semântico/componente é convenção deste documento; **não há migração prevista agora**.
+- **[Heurística]** Componente novo só entra se for útil e não duplicar um existente (mesma ideia dos [critérios de contribuição do GOV.UK](https://design-system.service.gov.uk/community/contribution-criteria/)).
 
 | Token conceitual | Cor inicial | Papel |
 |---|---|---|
@@ -416,11 +442,27 @@ Ausência de dado deve ser neutra e explicitamente rotulada, nunca automaticamen
 | Gráficos | Alternativa textual ou tabela acessível para os dados relevantes. |
 | Temas | Validar claro e escuro separadamente. |
 
-A validação deve combinar ferramentas automatizadas e inspeção manual, inclusive teclado, leitores de tela, zoom, contraste e simulação de deficiências de visão de cores. A aprovação de um teste automatizado isolado não comprova conformidade integral com WCAG.
+Complementos (fonte: [WCAG 2.2](https://www.w3.org/TR/WCAG22/)):
+
+- **[Norma]** Alvo de ponteiro de pelo menos 24 × 24 CSS px, com exceções (espaçamento, equivalente, em linha, controlado pelo navegador, essencial). **[Produto]** VFIT usa 44; 48 para conforto.
+- **[Norma]** Reflow a 320 CSS px sem rolagem em duas direções (salvo conteúdo que exige, como tabelas) e texto ampliável a 200% sem perda.
+- **[Norma]** Foco visível e não totalmente encoberto; tudo operável por teclado; arrastar tem alternativa com um único ponteiro; campos com rótulo ou instrução; autenticação sem depender de teste de memória ou quebra-cabeça sem alternativa ou ajuda.
+- **[Heurística]** Em [diálogo modal](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) (guia APG), o foco entra ao abrir e, em regra, volta a quem abriu ao fechar.
+- **[Produto]** Cronômetro não é anunciado pelo leitor de tela a cada segundo.
+
+Referências de plataforma, que usam unidades diferentes de CSS px:
+
+- **[Heurística]** [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/accessibility): em iOS, controle padrão de 44 × 44 **pt** e mínimo de 28 × 28 pt.
+- **[Heurística]** [Android](https://developer.android.com/develop/ui/compose/accessibility/api-defaults): alvo de 48 **dp**.
+- **[Evidência]** [Parhi, Karlson e Bederson (2006)](https://www.microsoft.com/en-us/research/publication/target-size-study-for-one-handed-thumb-use-on-small-touchscreen-devices/) estudaram o toque com o polegar, uma mão, em aparelhos pequenos da época, e recomendaram tamanhos em milímetros. Não há um valor universal em px.
+
+A validação deve combinar ferramentas automatizadas e inspeção manual, inclusive teclado, leitores de tela, zoom, contraste e simulação de deficiências de visão de cores. A aprovação de um teste automatizado isolado não comprova conformidade integral com WCAG (ver [Playwright](https://playwright.dev/docs/accessibility-testing): axe não detecta todos os problemas).
 
 ## 8. Desempenho e avaliação da experiência
 
 As metas abaixo são propostas iniciais para orientar testes, não resultados já obtidos. Estabelecer baseline e revisar metas com uso real, sem reduzir a segurança ou a integridade para atingir um número de cliques.
+
+**[Meta]** Nenhum número desta seção foi medido no app. LCP, INP e CLS seguem a referência "bom" do [Web Vitals](https://web.dev/articles/vitals), no percentil 75, separando celular e computador.
 
 | Métrica | Meta inicial | Como medir |
 |---|---|---|
@@ -449,6 +491,11 @@ A meta de tornar o dashboard a tela mais visitada não justifica navegação obr
 - Usar cenários com dados ausentes, mudanças de prescrição, deload, recordes, estagnação e progresso não linear.
 - Testar em celular de tela pequena, desktop e condições de rede degradada; incluir uso durante o treino.
 - Comparar baseline e versão modificada; documentar amostra, cenário e limitações.
+
+### 8.3 Usabilidade e dados de teste
+
+- **[Norma]** A [ISO 9241-11:2018](https://www.iso.org/standard/63500.html) trata usabilidade como eficácia, eficiência e satisfação de usuários específicos, em um contexto de uso. Texto pago: conferir na própria norma antes de citar trechos.
+- **[Produto]** Testes e capturas usam dados sintéticos, em [emuladores do Firebase](https://firebase.google.com/docs/rules/emulator-setup), nunca dados reais de aluno.
 
 ## 9. Checklist obrigatório de auditoria de UX
 
@@ -581,6 +628,16 @@ A meta de tornar o dashboard a tela mais visitada não justifica navegação obr
 
 P0 representa requisito de qualidade e proteção, não necessariamente uma reescrita imediata de toda a aplicação. Fazer diagnóstico do código existente e dividir implementação em mudanças incrementais, priorizadas conforme impacto e risco.
 
+### 10.1 Gravidade de achados em revisão
+
+A tabela acima ordena a implementação. Para um achado em PR, **[Produto]**:
+
+| Gravidade | Exemplos | O que fazer |
+|---|---|---|
+| P0 | Perda de dado, identidade trocada, falha de segurança, tarefa essencial inacessível | Bloqueia |
+| P1 | Contraste, foco, cronômetro, retorno da ação | Corrigir no fluxo |
+| P2 | Refino | Registrar para depois |
+
 ## 11. Modelo de relatório de revisão para agentes
 
 ```markdown
@@ -617,6 +674,7 @@ P0 representa requisito de qualidade e proteção, não necessariamente uma rees
 - Edward Tufte — *The Visual Display of Quantitative Information*.
 - Cole Nussbaumer Knaflic — *Storytelling with Data*.
 - Stephen Few — *Information Dashboard Design*.
+- Heer, J.; Bostock, M. (2010). [Crowdsourcing Graphical Perception](https://idl.uw.edu/papers/crowdsourcing-graphical-perception). CHI.
 - MIT Visualization Group — [Cooperative Dashboards](https://vis.mit.edu/pubs/cooperative-dashboards/).
 - [ColorBrewer](https://colorbrewer2.org/) — paletas sequenciais, divergentes e qualitativas.
 
@@ -631,8 +689,21 @@ P0 representa requisito de qualidade e proteção, não necessariamente uma rees
 
 - W3C — [Web Content Accessibility Guidelines (WCAG) 2.2](https://www.w3.org/TR/WCAG22/).
 - Google — [Web Vitals](https://web.dev/articles/vitals).
+- Demais fontes da 1.1: links nos próprios pontos.
 
 As referências são pontos de partida conceituais, não uma revisão sistemática da eficácia de cada princípio no VFIT.
+
+## 13. O que mudou da versão 1.0
+
+- Aviso de que hex e metas numéricas são ilustrativos; ligação com o DESIGN_STYLE.md.
+- Legenda de tipos de afirmação (1.2).
+- Evidência sobre gráficos (4.2) e minimização de dados (4.6).
+- Offline e sincronização (6.5).
+- Tokens e componentes novos (7.2); complementos WCAG, diálogo, cronômetro e plataformas (7.5).
+- Metas não medidas (8), ISO 9241-11 e dados sintéticos (8.3).
+- Gravidade de achados P0–P2 (10.1) e uma referência (12).
+
+Nada foi removido: estrutura, fundamentação e checklist da 1.0 permanecem.
 
 ---
 

@@ -8,7 +8,8 @@ const CHAVE = 'forca-descanso'
 const chaveDe = (alunoId?: string) => (alunoId ? `${CHAVE}:${alunoId}` : CHAVE)
 const CHAVE_SOM = 'forca-descanso-som'
 
-export type EstadoSalvo = { slot: string; fimEm: number | null; total: number; pausadoRestante: number | null; uid?: string }
+// `sessao` (meso|semana|treino): o mesmo slot existe em outra semana; só o +15/+30 usa. Estado antigo não tem.
+export type EstadoSalvo = { slot: string; fimEm: number | null; total: number; pausadoRestante: number | null; uid?: string; sessao?: string }
 export type Bipe = { em: number; tons: { freq: number; dur: number; vol: number; atraso: number }[] }
 
 // Bipes que ainda faltam, com o atraso (s) a partir de agora. Marcos: 5,4 médio; 3,2,1 agudo; 0 fim.
@@ -76,6 +77,25 @@ export function registroIsometria(e: EstadoCronometro, cicloRegistrado: number |
   const restante = e.pausadoRestante ?? (e.fimEm != null ? Math.max(0, (e.fimEm - agora) / 1000) : null)
   if (restante == null) return null
   return { chave: e.slot, segundos: Math.min(e.total, Math.max(0, Math.round(e.total - restante))) }
+}
+
+// +15 s / +30 s no descanso ativo. Teto: o Worker do push recusa fim além de 15 min (push/src/validar.ts);
+// os 10 s são folga para relógio de aparelho adiantado.
+export const TETO_DESCANSO_S = 15 * 60 - 10
+export type EstadoExtensao = EstadoCronometro & { sessao?: string | null }
+// null = não faz nada: outro slot, ciclo ou sessão; isometria; nada rodando; já acabou; passaria do teto.
+export function estenderDescanso(e: EstadoExtensao, segundos: 15 | 30, alvo: { slot: string | null; ciclo: number }, sessaoTela: string | undefined, agora: number) {
+  if (!e.slot || ehIsometria(e.slot) || e.slot !== alvo.slot || e.ciclo !== alvo.ciclo) return null
+  if (!sessaoTela || e.sessao !== sessaoTela) return null
+  const atual = e.pausadoRestante ?? (e.fimEm != null ? (e.fimEm - agora) / 1000 : 0)
+  const restante = atual + segundos
+  if (atual <= 0 || restante > TETO_DESCANSO_S) return null
+  return {
+    fimEm: e.pausadoRestante != null ? null : e.fimEm! + segundos * 1000, // soma ao fim real, não ao número arredondado
+    pausadoRestante: e.pausadoRestante != null ? restante : null,
+    total: e.total + segundos,
+    restante,
+  }
 }
 
 // Aviso local ao sair do app: só para descanso (a isometria é a própria série, a pessoa está fazendo).
@@ -248,7 +268,8 @@ async function fecharAviso() {
 
 // Cronômetro de descanso: persistente, com sons (Web Audio), vibração e tela acesa.
 // `alunoId` separa o estado de cada aluno (presencial); `nome` e `rota` vão no aviso do app em segundo plano.
-export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: string; rota?: string } = {}) {
+// `sessao`: a tela atual (só onde o +15/+30 aparece); fica salva com o descanso que começar nela.
+export function useDescanso({ alunoId, nome, rota, sessao }: { alunoId?: string; nome?: string; rota?: string; sessao?: string } = {}) {
   const [uid, setUid] = useState<string | null>(null) // quem está logado; só depois disso o estado é lido/gravado
   const tocou = useRef(false) // o aluno já iniciou um descanso antes de o uid chegar
   const [slot, setSlot] = useState<string | null>(null)
@@ -257,6 +278,7 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
   const [contagem] = useState(criarContagemDescanso)
   const [total, setTotal] = useState(1)
   const [ciclo, setCiclo] = useState(0)
+  const [sessaoSalva, setSessaoSalva] = useState<string | undefined>()
   const [som, setSom] = useState(lerSom)
   const ctx = useRef<AudioContext | null>(null)
   const agendados = useRef<Oscs[]>([])
@@ -375,6 +397,7 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
         setPausado(ini.pausadoRestante)
         contagem.atualizar(ini.pausadoRestante ?? (ini.fimEm ? Math.max(0, Math.round((ini.fimEm - Date.now()) / 1000)) : 0))
         setTotal(ini.total)
+        setSessaoSalva(ini.sessao)
         if (ini.fimEm != null && !ehIsometria(ini.slot)) pushDescanso.assumir(eu)
       }
       setUid(u)
@@ -387,8 +410,8 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
   // Persistência
   useEffect(() => {
     if (!uid) return
-    gravarEstado(slot ? { slot, fimEm, total, pausadoRestante: pausado, uid } : null, undefined, alunoId)
-  }, [uid, slot, fimEm, total, pausado, alunoId])
+    gravarEstado(slot ? { slot, fimEm, total, pausadoRestante: pausado, uid, ...(sessaoSalva ? { sessao: sessaoSalva } : {}) } : null, undefined, alunoId)
+  }, [uid, slot, fimEm, total, pausado, sessaoSalva, alunoId])
 
   // Tela acesa enquanto roda
   const rodando = fimEm != null
@@ -418,6 +441,7 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
     setSlot(s)
     setPausado(null)
     setTotal(Math.max(1, segundos))
+    setSessaoSalva(sessao)
     setCiclo((c) => c + 1)
     contagem.atualizar(segundos)
     const fim = Date.now() + segundos * 1000
@@ -433,6 +457,25 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
     setFimEm(null)
     setPausado(null)
     setSlot(null)
+    atual.current.slot = null // um +15/+30 no mesmo instante já não age
+  }
+  // Valor atual do cronômetro: dois toques antes do redesenho somam os dois, e o botão que sai animando lê o de agora.
+  const atual = useRef<EstadoExtensao>(null as never)
+  atual.current = { slot, sessao: sessaoSalva, ciclo, total, fimEm, pausadoRestante: pausado }
+  // Estende o descanso em curso sem reiniciar (mesmo ciclo). Devolve os segundos que passam a faltar, ou null.
+  const estender = (segundos: 15 | 30, alvo: { slot: string | null; ciclo: number }) => {
+    const n = estenderDescanso(atual.current, segundos, alvo, sessao, Date.now())
+    if (!n) return null
+    atual.current = { ...atual.current, fimEm: n.fimEm, pausadoRestante: n.pausadoRestante, total: n.total }
+    setTotal(n.total)
+    contagem.atualizar(Math.round(n.restante))
+    if (n.fimEm == null) setPausado(n.pausadoRestante) // pausado: sem som nem push
+    else {
+      setFimEm(n.fimEm)
+      agendarSons(n.restante)
+      pushDescanso.agendar(eu, n.fimEm) // substitui o alarme anterior
+    }
+    return Math.round(n.restante)
   }
   // Um toque: inicia; rodando pausa; pausado continua.
   const alternar = (segundos: number, s: string) => {
@@ -470,7 +513,7 @@ export function useDescanso({ alunoId, nome, rota }: { alunoId?: string; nome?: 
       /* ignora */
     }
   }
-  return { slot, rodando, fimEm, pausadoRestante: pausado, pausado: pausado != null, visivel: slot != null, contagem, total, ciclo, som, iniciar, alternar, alternarSom, parar, registrar }
+  return { slot, rodando, fimEm, pausadoRestante: pausado, pausado: pausado != null, visivel: slot != null, contagem, total, ciclo, sessao: sessaoSalva, som, iniciar, alternar, estender, alternarSom, parar, registrar }
 }
 
 type WakeLockLike = { release(): Promise<void> }

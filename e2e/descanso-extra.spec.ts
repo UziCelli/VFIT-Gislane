@@ -122,6 +122,63 @@ test('estende o descanso ativo: correndo, recarregar, offline, teclado, pausado,
   await semExtra(page)
 })
 
+// P1 da #606. Worker SIMULADO por rota (não é push real): inscrição falsa, permissão forçada.
+test('push: +30, pausa e Pular sem rede chegam ao Worker quando a conexão volta', async ({ page, context }) => {
+  const { alunoId, mesoId } = await semear()
+  const pedidos: { caminho: string; fimEm?: number }[] = []
+  let semRede = false
+  await page.route(/\.workers\.dev\//, (rota) => {
+    const caminho = new URL(rota.request().url()).pathname
+    if (semRede) return rota.abort('internetdisconnected')
+    const corpo = rota.request().postDataJSON() as { fimEm?: number } | null
+    if (caminho === '/agendar' || caminho === '/cancelar') pedidos.push({ caminho, ...(corpo?.fimEm ? { fimEm: corpo.fimEm } : {}) })
+    return rota.fulfill({ json: caminho === '/vapid' ? { publicKey: 'AQID' } : { ok: true }, headers: { 'Access-Control-Allow-Origin': '*' } })
+  })
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, 'permission', { get: () => 'granted' })
+    const sub = { endpoint: 'https://fcm.googleapis.com/x', options: { applicationServerKey: new Uint8Array([1, 2, 3]).buffer }, toJSON: () => ({}), unsubscribe: async () => true }
+    PushManager.prototype.getSubscription = async () => sub as unknown as PushSubscription
+  })
+  const rede = async (ligada: boolean) => {
+    semRede = !ligada
+    await context.setOffline(!ligada)
+  }
+  await entrar(page, 'bia.desc@teste.com')
+  await page.goto(`/#/treino/${mesoId}/1/1`)
+  await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await supino(page).getByRole('button', { name: 'Descansar 60 s' }).click()
+  await expect.poll(() => pedidos.map((p) => p.caminho)).toEqual(['/agendar'])
+  const antigo = pedidos[0].fimEm!
+
+  await rede(false)
+  await mais(page, 30).click()
+  await expect.poll(async () => (await salvo(page, alunoId)).fimEm).toBe(antigo + 30_000)
+  pedidos.length = 0
+  await rede(true)
+  await expect.poll(() => pedidos).toEqual([{ caminho: '/agendar', fimEm: antigo + 30_000 }])
+
+  await rede(false)
+  await supino(page).getByRole('button', { name: /^Pausar/ }).click()
+  await expect.poll(async () => (await salvo(page, alunoId)).pausadoRestante).not.toBeNull()
+  pedidos.length = 0
+  await rede(true)
+  await expect.poll(() => pedidos).toEqual([{ caminho: '/cancelar' }])
+
+  // Pular com o Worker fora do ar, recarregar e só então a conexão voltar.
+  await supino(page).getByRole('button', { name: /^Continuar/ }).click()
+  await expect.poll(() => pedidos.at(-1)?.caminho).toBe('/agendar')
+  semRede = true
+  await barra(page).getByRole('button', { name: 'Pular', exact: true }).click()
+  await page.reload()
+  await expect(supino(page).getByRole('button', { name: 'Descansar 60 s' })).toBeVisible()
+  pedidos.length = 0
+  await rede(false)
+  await rede(true)
+  await expect.poll(() => pedidos).toEqual([{ caminho: '/cancelar' }])
+  await page.waitForTimeout(1500)
+  expect(pedidos).toHaveLength(1)
+})
+
 test('presencial: sem +15/+30', async ({ page }) => {
   const { alunoId } = await semear()
   await entrar(page, 'victor.desc@teste.com')

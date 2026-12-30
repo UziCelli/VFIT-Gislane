@@ -147,7 +147,7 @@ describe('estender descanso (hook)', () => {
     const t = await com35()
     h.agendar.mockClear()
     t.mais()
-    expect(h.agendar.mock.calls).toEqual([[t.d().fimEm]])
+    expect(h.agendar.mock.calls).toEqual([[t.d().fimEm, 'u1']]) // a conta liga o reenvio (#606)
     t.agir((d) => d.parar())
     expect(h.cancelar).toHaveBeenCalledTimes(1)
   })
@@ -219,6 +219,7 @@ describe('estender descanso (hook)', () => {
   })
   it('sem sessão na tela (chave desligada ou presencial): nada novo é salvo', async () => {
     await com35({ alunoId: 'a' })
+    expect(h.agendar.mock.calls.at(-1)).toEqual([expect.any(Number), undefined])
     expect(Object.keys(salvo())).toEqual(['slot', 'fimEm', 'total', 'pausadoRestante', 'uid'])
   })
   it('estado novo continua sendo um EstadoSalvo comum para quem não conhece `sessao`', () => {

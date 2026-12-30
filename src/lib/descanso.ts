@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { agendarPush, avisosLigados, cancelarPush } from './push'
+import { agendarPush, avisosLigados, cancelarPush, type Envio } from './push'
 
 export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
@@ -109,54 +109,99 @@ export const avisaAoSair = (chave: string | null | undefined, fimEm: number | nu
 // O dono também fica salvo no aparelho (com o fim do alarme): ao recarregar a página na tela de A, o alarme que B
 // agendou por último continua de B, e não de quem restaurou primeiro.
 const CHAVE_DONO_PUSH = 'forca-descanso-push'
+// Com `conta` (só no fluxo com sessão, #606) o registro guarda também o último pedido ainda NÃO confirmado pelo Worker
+// (sem rede ou erro passageiro). `reconciliar` reenvia só ele; sem `conta` o registro é o de sempre.
+type Registro = { dono: string; fimEm?: number; conta?: string; pendente?: 'agendar' | 'cancelar' }
 type Armazem = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 export function criarDonoPush(
-  fx: { agendar: (fimEm: number) => void; cancelar: () => void },
+  fx: { agendar: (fimEm: number, conta?: string) => void | Promise<Envio>; cancelar: (conta?: string) => void | Promise<Envio> },
   arm?: Armazem,
   agora: () => number = Date.now,
 ) {
   let dono: string | null = null
-  const salvar = (quem: string | null, fimEm?: number) => {
+  let versao = 0 // intenção atual: resposta atrasada de uma anterior não confirma nada
+  let noAr = 0
+  let deNovo = false
+  const salvar = (r: Registro | null) => {
     try {
       const a = arm ?? localStorage
-      if (quem) a.setItem(CHAVE_DONO_PUSH, JSON.stringify({ dono: quem, fimEm }))
+      if (r) a.setItem(CHAVE_DONO_PUSH, JSON.stringify(r))
       else a.removeItem(CHAVE_DONO_PUSH)
     } catch {
       /* sem armazenamento: vale só o dono em memória */
     }
   }
-  // undefined = não deu para ler (sem armazenamento); null = nenhum alarme pendente salvo.
-  const lerSalvo = (): string | null | undefined => {
+  // undefined = não deu para ler (sem armazenamento); null = nada salvo.
+  const ler = (): Registro | null | undefined => {
     try {
-      const s = JSON.parse((arm ?? localStorage).getItem(CHAVE_DONO_PUSH) ?? 'null') as { dono?: unknown; fimEm?: unknown } | null
-      return s && typeof s.dono === 'string' && typeof s.fimEm === 'number' && s.fimEm > agora() ? s.dono : null
+      const r = JSON.parse((arm ?? localStorage).getItem(CHAVE_DONO_PUSH) ?? 'null') as Registro | null
+      return r && typeof r.dono === 'string' ? r : null
     } catch {
       return undefined
     }
   }
+  const enviar = (r: Registro) => {
+    const minha = ++versao
+    noAr = 0
+    deNovo = false
+    const envio = r.pendente === 'cancelar' || r.fimEm == null ? fx.cancelar(r.conta) : fx.agendar(r.fimEm, r.conta)
+    if (!r.conta) return
+    noAr = minha
+    void Promise.resolve(envio).then((res) => {
+      if (minha !== versao) return
+      noAr = 0
+      if (res === 'feito') salvar(r.pendente === 'agendar' ? { dono: r.dono, fimEm: r.fimEm, conta: r.conta } : null)
+      else if (res === 'outra-conta') salvar(null)
+      else if (deNovo) reconciliar()
+    })
+  }
+  // Uma vez por gatilho (voltou a conexão ou a tela, app reaberto). Prazo vencido: cancela, para o antigo não tocar.
+  const reconciliar = () => {
+    const r = ler()
+    if (!r?.pendente) return
+    if (noAr) {
+      deNovo = true
+      return
+    }
+    const vencido = r.pendente === 'agendar' && !(r.fimEm! > agora() + 2000) // o Worker recusa fim a menos de 1 s
+    const intencao: Registro = vencido ? { dono: r.dono, conta: r.conta, pendente: 'cancelar' } : r
+    if (vencido) salvar(intencao)
+    enviar(intencao)
+  }
   return {
-    agendar: (quem: string, fimEm: number) => {
+    agendar: (quem: string, fimEm: number, conta?: string) => {
       dono = quem
-      salvar(quem, fimEm)
-      fx.agendar(fimEm)
+      const r: Registro = { dono: quem, fimEm, ...(conta ? { conta, pendente: 'agendar' } : {}) }
+      salvar(r)
+      enviar(r)
     },
-    cancelar: (quem: string) => {
+    cancelar: (quem: string, conta?: string) => {
       if (dono !== quem) return
       dono = null
-      salvar(null)
-      fx.cancelar()
+      const r: Registro = { dono: quem, pendente: 'cancelar', conta }
+      salvar(conta ? r : null)
+      enviar(r)
     },
+    reconciliar,
     // Descanso restaurado (recarregou a página): o alarme salvo diz de quem ele é. Sem registro (já tocou, foi
     // cancelado ou é de outro aluno) ninguém assume; sem armazenamento, quem restaura primeiro assume (como antes).
     assumir: (quem: string) => {
       if (dono != null) return
-      const salvo = lerSalvo()
-      dono = salvo === undefined ? quem : salvo
+      const r = ler()
+      dono = r === undefined ? quem : r?.fimEm != null && r.fimEm > agora() ? r.dono : null
     },
     dono: () => dono,
   }
 }
 const pushDescanso = criarDonoPush({ agendar: agendarPush, cancelar: cancelarPush })
+// Fora do hook: a conexão pode voltar com o aluno em outra tela. Sem pendência (chave desligada) não faz nada.
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  window.addEventListener?.('online', pushDescanso.reconciliar)
+  document.addEventListener?.('visibilitychange', () => {
+    if (document.visibilityState === 'visible') pushDescanso.reconciliar()
+  })
+  pushDescanso.reconciliar() // app reaberto
+}
 
 // Só restaura o estado de quem iniciou (uid): de outra conta (ou sem uid) é ignorado e apagado.
 // Sem nada na chave do aluno, lê a chave antiga (única) e a migra.
@@ -285,6 +330,7 @@ export function useDescanso({ alunoId, nome, rota, sessao }: { alunoId?: string;
   const feitos = useRef(new Set<number>())
   const lock = useRef<WakeLockLike | null>(null)
   const eu = `aluno:${alunoId ?? ''}` // dono do push: estável entre remontagens do mesmo aluno
+  const conta = sessao && uid ? uid : undefined // só o fluxo com sessão reenvia o push que falhou
 
   const cancelarSons = () => {
     for (const { o, g } of agendados.current)
@@ -447,13 +493,13 @@ export function useDescanso({ alunoId, nome, rota, sessao }: { alunoId?: string;
     const fim = Date.now() + segundos * 1000
     setFimEm(fim)
     agendarSons(segundos)
-    if (ehIsometria(s)) pushDescanso.cancelar(eu) // a isometria troca o descanso deste aluno, nunca o de outro
-    else pushDescanso.agendar(eu, fim)
+    if (ehIsometria(s)) pushDescanso.cancelar(eu, conta) // a isometria troca o descanso deste aluno, nunca o de outro
+    else pushDescanso.agendar(eu, fim, conta)
   }
   // Pular (descanso ou isometria): só para a contagem; não grava nada.
   const parar = () => {
     cancelarSons()
-    pushDescanso.cancelar(eu)
+    pushDescanso.cancelar(eu, conta)
     setFimEm(null)
     setPausado(null)
     setSlot(null)
@@ -473,7 +519,7 @@ export function useDescanso({ alunoId, nome, rota, sessao }: { alunoId?: string;
     else {
       setFimEm(n.fimEm)
       agendarSons(n.restante)
-      pushDescanso.agendar(eu, n.fimEm) // substitui o alarme anterior
+      pushDescanso.agendar(eu, n.fimEm, conta) // substitui o alarme anterior
     }
     return Math.round(n.restante)
   }
@@ -482,14 +528,14 @@ export function useDescanso({ alunoId, nome, rota, sessao }: { alunoId?: string;
     if (slot !== s) return iniciar(segundos, s)
     if (fimEm != null) {
       cancelarSons()
-      pushDescanso.cancelar(eu)
+      pushDescanso.cancelar(eu, conta)
       setPausado(contagem.ler())
       setFimEm(null)
     } else if (pausado != null) {
       const fim = Date.now() + pausado * 1000
       setFimEm(fim)
       agendarSons(pausado)
-      if (!ehIsometria(s)) pushDescanso.agendar(eu, fim)
+      if (!ehIsometria(s)) pushDescanso.agendar(eu, fim, conta)
       setPausado(null)
     } else iniciar(segundos, s)
   }

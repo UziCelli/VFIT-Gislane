@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { m } from 'motion/react'
+import { ABA_CONTA } from '../../lib/inicio2027'
 import marca from '@marca/marca.json'
 import Logo from '@marca/Logo'
 import { COR_METODO } from '../../data/metodos'
@@ -32,7 +33,7 @@ const Selo = ({ nome, cor }: { nome: string; cor: keyof typeof COR_METODO }) => 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 function Abas() {
-  const abas = [['Início', IcCasa], ['Treino', IcHaltere], ['Evolução', IcGrafico], ['Conta', IcPessoa]] as const
+  const abas = [['Início', IcCasa], ['Treino', IcHaltere], ['Evolução', IcGrafico], [ABA_CONTA, IcPessoa]] as const
   return (
     <div className="space-y-6 text-center">
       <Logo className="mx-auto h-10 text-white" />
@@ -99,7 +100,7 @@ const passos = (nome: string): Passo[] => [
   {
     rotulo: nome ? `Oi, ${nome}!` : 'Boas-vindas',
     titulo: marca.boasVindas,
-    texto: 'Em menos de 1 minuto você aprende a usar o app no treino. Embaixo ficam Início, Treino, Evolução e Conta.',
+    texto: `Em menos de 1 minuto você aprende a usar o app no treino. Embaixo ficam Início, Treino, Evolução e ${ABA_CONTA}.`,
     ilustracao: <Palco><Abas /></Palco>,
   },
   {

@@ -5,6 +5,8 @@ import { prescreverSessao, type Meso } from '../../engine'
 import { comVolta, diaDoFeito, diasDaSemana, semanaAbreEm, semanaDeVolta, travado, treinoDeHoje } from '../../lib/agenda'
 import { repsAbaixo, type RegistroAlerta } from '../../lib/alertas'
 import { db } from '../../lib/firebase'
+import { INICIO_2027 } from '../../lib/inicio2027'
+import { useOrientacoes } from '../fisio/useOrientacoes'
 import { TEXTO_SEM_INTERNET, useDoc, useHoje, useLista, useSemInternet } from '../../lib/hooks'
 import type { Usuario } from '../../lib/acesso'
 import { useTextosVoz, VozTreino } from './voz'
@@ -26,6 +28,13 @@ import type { MesoSalvo } from '../../lib/conversores'
 const Msg = ({ children }: { children: ReactNode }) => <p className="mt-10 text-center text-slate-400">{children}</p>
 
 // `abrirHoje` (presencial): recebe a rota do treino de hoje, se houver, para abrir direto.
+// Redesenho 2027: sem a aba Físio, quem tem orientação a vê também no Treino.
+function LinkFisio({ uid }: { uid: string }) {
+  const n = useOrientacoes(uid).dados.length
+  if (!n) return null
+  return <a href="#/fisio" className="mb-3 flex min-h-11 items-center rounded-2xl border border-marca-500/50 bg-marca-950 p-3 text-sm font-semibold">Físio · {n} {n === 1 ? 'orientação do seu coach' : 'orientações do seu coach'}</a>
+}
+
 export default function Hoje({ uid, base = '', coach, abrirHoje }: { uid: string; base?: string; coach?: boolean; abrirHoje?: (rota: string) => void }) {
   const { dados: mesos, carregando, erro, recarregar } = useLista<MesoSalvo>(query(collection(db, 'mesos'), where('alunoId', '==', uid)))
   const hoje = useHoje()
@@ -41,6 +50,7 @@ export default function Hoje({ uid, base = '', coach, abrirHoje }: { uid: string
   return (
     <main className="mx-auto max-w-md px-4 py-4">
       <AvisoNotificacoes />
+      {INICIO_2027 && !base && <LinkFisio uid={uid} />}
       {estado.estado === 'antes' && <Msg>Seu próximo ciclo começa em {fmtData(meso.inicio)}.</Msg>}
       {estado.estado === 'depois' && <Msg>Mesociclo concluído — fale com seu coach.</Msg>}
       {estado.estado === 'durante' && <VozTreino.Provider value={{ coach: !!coach, nome }}><Semana uid={uid} base={base} coach={coach} abrirHoje={abrirHoje} mesoId={doc.id} nome={doc.nome} meso={meso} hoje={hoje} /></VozTreino.Provider>}

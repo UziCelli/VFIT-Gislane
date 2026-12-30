@@ -1,5 +1,6 @@
 import { doc } from 'firebase/firestore'
 import { useEffect, useRef, useState } from 'react'
+import { ABA_CONTA } from '../../lib/inicio2027'
 import type { Usuario } from '../../lib/acesso'
 import { janelaNestaAbertura } from '../../lib/aberturaAvisos'
 import { db } from '../../lib/firebase'
@@ -14,7 +15,7 @@ import { CHAVE_GUIA, guardarPasso, lerPasso, passosDoGuia, type PassoGuia } from
 
 type Fase = 'oferta' | 'aberto' | 'fechado' | 'encerrada' | 'nada'
 
-const DEPOIS = 'Para ver depois: Conta → Guia do treino.'
+const DEPOIS = `Para ver depois: ${ABA_CONTA} → Guia do treino.`
 
 // No treino (aluno): faixa discreta "Ver como funciona" com o treino iniciado (mesmo pendente offline) e antes da
 // 1ª série. Nunca abre sozinho, não grava nada no Firestore e não cobre o treino. `pode`: sem pausa, anamnese etc.
@@ -131,7 +132,7 @@ export function Passos({ passos, permissao: p, ativar, fechar }: { passos: Passo
       </div>
       {passo.id === 'avisos' && (p === 'default'
         ? <Botao type="button" className="mt-2 w-full" onClick={ativar}>Ativar avisos</Botao>
-        : <p role="status" className="mt-2 text-sm font-semibold text-slate-100">{p === 'granted' ? 'Avisos ligados.' : 'Sem problema. Dá para mudar em Conta.'}</p>)}
+        : <p role="status" className="mt-2 text-sm font-semibold text-slate-100">{p === 'granted' ? 'Avisos ligados.' : 'Sem problema. Dá para mudar em ' + ABA_CONTA + '.'}</p>)}
       <div className="mt-3 flex items-center gap-2">
         <Botao type="button" tipo="fantasma" className="mr-auto !px-2" onClick={fechar}>Pular</Botao>
         {i > 0 && <Botao type="button" onClick={() => ir(i - 1)}>Voltar</Botao>}

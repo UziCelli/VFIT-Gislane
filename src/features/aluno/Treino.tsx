@@ -27,6 +27,7 @@ import FimTreino from './FimTreino'
 import EtapasTreino from './EtapasTreino'
 import { esquecerEtapa } from '../../lib/etapaSalva'
 import { TREINO_2027 } from '../../lib/treino2027'
+import EstenderDescanso from './EstenderDescanso'
 import { proximoDaRodada, serieEmDestaque, type SerieDaVez } from '../../lib/etapasTreino'
 import FolhaMais from './FolhaMais'
 import { cancelarTreino, confirmarSerie, marcarInicio, marcarRealizado, reabrirTreino, registrarCarga, registrarCargaLados, registrarPc, registrarReps, registrarSerieIsometrica, registrarUnidade, salvarNota, salvarPeso } from '../../lib/acoes'
@@ -1251,7 +1252,9 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const [fisioId, setFisioId] = useState<string | null>(null) // só o id: a orientação é lida da lista a cada render (recolher/sinal chegam sem recarregar)
   const pedirAnamnese = !coach && an.travar // coach/presencial nunca trava
   const rotaTreino = `${base}/treino/${mesoId}/${semana}/${treino}`
-  const descanso = useDescanso({ alunoId: uid, nome: perfil?.nome?.trim().split(/\s+/)[0], rota: rotaTreino })
+  // +15/+30 (#594): só o aluno, com a chave ligada; a sessão impede agir no descanso de outra semana com o mesmo slot.
+  const sessaoExtra = TREINO_2027 && !coach ? `${mesoId}|${semana}|${treino}` : undefined
+  const descanso = useDescanso({ alunoId: uid, nome: perfil?.nome?.trim().split(/\s+/)[0], rota: rotaTreino, sessao: sessaoExtra })
   const semInternet = useSemInternet()
   const [explicar, setExplicar] = useState<{ metodo: Metodo; texto?: string } | null>(null)
   // Chavinha do drop de cada série (`${slotId}-${serie}`). Sem escolha: aberto se o drop já tem algo anotado.
@@ -1750,7 +1753,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
         >
           <div className="mx-auto mb-2 h-1.5 max-w-md overflow-hidden rounded bg-slate-800">
             <m.div
-              key={descanso.ciclo}
+              key={`${descanso.ciclo}:${descanso.total}`} // +15/+30 muda o total: a barra recomeça da fração nova
               className={`h-full w-full origin-left rounded ${crono.tipo === 'isometria' ? 'bg-slate-200' : 'bg-marca-500'}`} // scaleX (GPU), não width: corre o descanso inteiro; cor do descanso só no descanso
               initial={{ transform: `scaleX(${descanso.contagem.ler() / descanso.total})` }}
               animate={{ transform: descanso.pausado ? `scaleX(${descanso.contagem.ler() / descanso.total})` : 'scaleX(0)' }}
@@ -1786,7 +1789,14 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
                 <div className="text-xs text-slate-400">Descanso</div>
                 <NumeroDescanso contagem={descanso.contagem} />
               </div>
-              <Botao onClick={descanso.parar}>Pular</Botao>
+              {sessaoExtra && descanso.sessao === sessaoExtra ? (
+                <div className="flex gap-2">
+                  <EstenderDescanso contagem={descanso.contagem} ciclo={descanso.ciclo} estender={(s) => descanso.estender(s, { slot: descanso.slot, ciclo: descanso.ciclo })} />
+                  <Botao onClick={descanso.parar}>Pular</Botao>
+                </div>
+              ) : (
+                <Botao onClick={descanso.parar}>Pular</Botao>
+              )}
             </div>
           )}
         </m.div>

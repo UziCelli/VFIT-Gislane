@@ -33,7 +33,7 @@ export const Cartao = ({ children, className = '' }: { children: ReactNode; clas
 )
 
 const estilos = {
-  primario: 'border-marca-400 bg-marca-500 text-white hover:bg-marca-400',
+  primario: 'border-marca-400 bg-marca-500 text-white hover:bg-marca-600',
   secundario: 'border-slate-600 hover:border-slate-500 bg-slate-800 text-slate-100 hover:bg-slate-700',
   perigo: 'border-red-400 bg-red-600 text-white hover:bg-red-500',
   destaque: 'border-amber-300 bg-amber-400 text-slate-950 hover:bg-amber-300',
@@ -146,7 +146,7 @@ export const Campo = ({ rotulo, className = '', ...p }: InputHTMLAttributes<HTML
             /* navegador sem showPicker */
           }
       }}
-      className={`${campoBase} px-3 py-2 outline-none transition-[border-color,box-shadow] focus:border-marca-500 focus:shadow-[0_0_0_3px_rgba(63,114,166,0.3)]`}
+      className={`${campoBase} px-3 py-2 outline-none transition-[border-color,box-shadow] focus:border-marca-500 focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-marca-500)_30%,transparent)]`}
     />
   </label>
 )
@@ -196,7 +196,7 @@ export function CampoNumero({
         onFocus={(e) => e.currentTarget.select()}
         onBlur={confirmar}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-        className={`${campoBase} px-3 py-2 outline-none transition-[border-color,box-shadow] focus:border-marca-500 focus:shadow-[0_0_0_3px_rgba(63,114,166,0.3)]`}
+        className={`${campoBase} px-3 py-2 outline-none transition-[border-color,box-shadow] focus:border-marca-500 focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-marca-500)_30%,transparent)]`}
       />
     </label>
   )

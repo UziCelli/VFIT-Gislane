@@ -1,9 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 import { criarAluno, criarCoach, criarMeso, lerDoc, limparEmuladores } from './seed'
 
-// +15 s e +30 s no descanso ativo (#594). Só com a chave ligada no build; sem ela, se pula:
+// +15 s e +30 s no descanso ativo (#594). Roda com a chave ligada e desligada no build:
 //   VITE_TREINO_2027=1 npm run test:e2e -- descanso-extra
-test.skip(process.env.VITE_TREINO_2027 !== '1', 'precisa de VITE_TREINO_2027=1')
+//   npm run test:e2e -- descanso-extra
+// Desligada, só os dois testes do recurso em si se pulam; a matriz aluno x presencial roda sempre.
+const LIGADO = process.env.VITE_TREINO_2027 === '1'
+const SO_LIGADO = 'precisa de VITE_TREINO_2027=1'
 
 const PRANCHA = 'Prancha Frontal Isométrica (cotovelos)'
 const semanas = { w1: [8, 8, 8], w2: [8, 8, 8] }
@@ -43,6 +46,7 @@ const fracao = (page: Page) => barra(page).locator('.origin-left').evaluate((el)
 const supino = (page: Page) => page.locator('[data-treino-cartao]').filter({ hasText: 'Supino Reto Barra' })
 
 test('estende o descanso ativo: correndo, recarregar, offline, teclado, pausado, sem gravar registro', async ({ page, context }) => {
+  test.skip(!LIGADO, SO_LIGADO)
   test.setTimeout(120_000)
   await page.setViewportSize({ width: 320, height: 640 })
   const { alunoId, mesoId } = await semear()
@@ -124,6 +128,7 @@ test('estende o descanso ativo: correndo, recarregar, offline, teclado, pausado,
 
 // P1 da #606. Worker SIMULADO por rota (não é push real): inscrição falsa, permissão forçada.
 test('push: +30, pausa e Pular sem rede chegam ao Worker quando a conexão volta', async ({ page, context }) => {
+  test.skip(!LIGADO, SO_LIGADO)
   const { alunoId, mesoId } = await semear()
   const pedidos: { caminho: string; fimEm?: number }[] = []
   let semRede = false
@@ -179,14 +184,51 @@ test('push: +30, pausa e Pular sem rede chegam ao Worker quando a conexão volta
   expect(pedidos).toHaveLength(1)
 })
 
-test('presencial: sem +15/+30', async ({ page }) => {
-  const { alunoId } = await semear()
-  await entrar(page, 'victor.desc@teste.com')
-  await page.goto(`/#/aluno/${alunoId}`)
-  await page.getByRole('button', { name: 'Treino presencial' }).click()
-  const tela = page.getByRole('region', { name: 'Treino de Bia Descanso' })
-  await tela.getByRole('button', { name: 'Iniciar treino' }).click()
-  await tela.getByRole('button', { name: 'Descansar 60 s' }).first().click()
+// Barra do descanso ativo: rótulo, tempo e só os botões esperados.
+async function conferirBarra(page: Page, extras: boolean) {
+  await expect(barra(page)).toContainText('Descanso')
   await expect(barra(page).getByRole('button', { name: 'Pular', exact: true })).toBeVisible()
-  await semExtra(page)
+  await expect(barra(page).getByRole('button')).toHaveText(extras ? ['+15 s', '+30 s', 'Pular'] : ['Pular'])
+}
+
+async function pausarEPular(page: Page, onde: ReturnType<Page['locator']>, alunoId: string) {
+  await onde.getByRole('button', { name: /^Pausar/ }).first().click()
+  await expect.poll(async () => (await salvo(page, alunoId)).pausadoRestante).not.toBeNull()
+  const parado = await faltam(page)
+  await page.waitForTimeout(1500)
+  expect(await faltam(page)).toBe(parado)
+  await barra(page).getByRole('button', { name: 'Pular', exact: true }).click()
+  await expect(barra(page)).toHaveCount(0)
+}
+
+test('mesmo treino, descanso ativo: +15/+30 só para o aluno com a chave ligada', async ({ page, browser }) => {
+  test.setTimeout(120_000)
+  const { alunoId, mesoId } = await semear()
+  await entrar(page, 'bia.desc@teste.com')
+  await page.goto(`/#/treino/${mesoId}/1/1`)
+  await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await expect.poll(async () => JSON.stringify(await lerDoc(`registros/${mesoId}_s01_t1`))).toContain('inicioEm')
+  await supino(page).getByRole('button', { name: 'Descansar 60 s' }).click()
+  await conferirBarra(page, LIGADO)
+  if (LIGADO) {
+    for (const s of [15, 30] as const) {
+      const antes = (await salvo(page, alunoId)).fimEm!
+      await mais(page, s).click()
+      await expect.poll(async () => (await salvo(page, alunoId)).fimEm).toBe(antes + s * 1000)
+    }
+  }
+  await pausarEPular(page, supino(page), alunoId)
+
+  const contexto = await browser.newContext()
+  const coach = await contexto.newPage()
+  await entrar(coach, 'victor.desc@teste.com')
+  const presencial = coach.getByRole('button', { name: 'Treino presencial' })
+  const tela = coach.getByRole('region', { name: 'Treino de Bia Descanso' })
+  await coach.goto(`/#/aluno/${alunoId}`)
+  await presencial.click()
+  await tela.getByRole('button', { name: 'Descansar 60 s' }).first().click()
+  await expect(coach).toHaveURL(new RegExp(`${mesoId}/1/1`))
+  await conferirBarra(coach, false)
+  await pausarEPular(coach, tela, alunoId)
+  await contexto.close()
 })

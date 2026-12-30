@@ -4,17 +4,11 @@ Substitui a planilha de treino "Força 2027.1" por um app que funciona **sem int
 
 - **Coach (web):** monta o mesociclo (2–7 treinos/semana, 1–12 semanas, métodos avançados) e controla o acesso dos alunos ("pago até" + bloquear/liberar).
 - **Aluno (Android e iPhone):** vê o treino do dia e registra a carga de cada série.
-  - Android: APK enviado por WhatsApp ou baixado pelo link.
-  - iPhone: link → "Adicionar à Tela de Início".
+  - App web instalável (PWA): abre pelo link no navegador.
+  - Android: instalar pelo Chrome. iPhone: "Adicionar à Tela de Início".
 
-## Fases
-| Fase | Entrega | Status |
-|---|---|---|
-| 0 | Fundação: motor de cálculo, regras de segurança, catálogo, CI | ✅ |
-| 1 | Painel do coach (alunos, acesso, mesociclos, visão semanal) | ✅ falta publicar ([guia do Firebase](docs/firebase-setup.md)) |
-| 2 | App do aluno + APK + página `/instalar` | — |
-| 3 | Avaliação física | — |
-| 4 | Extras (rotina, importação, PDF) | — |
+## Situação
+O que está publicado, na candidata ou em rascunho: [estado do trabalho](docs/estado-sessao.md).
 
 ## Para desenvolvedores
 ```bash
@@ -29,11 +23,12 @@ npm run build
 ```
 - Especificação das fórmulas: [`docs/logica-planilha.md`](docs/logica-planilha.md)
 - Regras comuns dos agentes: [`AGENTS.md`](AGENTS.md). Cada agente lê apenas seu guia exclusivo, indicado ali.
+- Visual e UX: [`DESIGN_STYLE.md`](DESIGN_STYLE.md) e [princípios](docs/UX_DESIGN_PRINCIPLES.md).
 - Documentação sob demanda: [índice curto](docs/README.md).
 
 ## Manutenção
 - **Trocar e-mail de aluno** (o aluno não troca sozinho): GitHub → **Actions** → **Alterar e-mail de aluno** → **Run workflow** → e-mail atual e e-mail novo. A conta, a senha e o histórico continuam. Coaches trocam o próprio e-mail no app (clique no seu nome → Minha conta).
-- **Gerar APK**: ver [`docs/apk.md`](docs/apk.md).
+- **APK** (reserva; o acesso promovido é pelo navegador): ver [`docs/apk.md`](docs/apk.md).
 
 ## Direitos de uso
 Este repositório é público para consulta, mas **não tem licença de código aberto**. A visibilidade pública não autoriza republicar, redistribuir ou comercializar o código original do projeto, nem obras derivadas dele, sem autorização por escrito dos titulares. Texto completo: [`LICENSE.md`](LICENSE.md).

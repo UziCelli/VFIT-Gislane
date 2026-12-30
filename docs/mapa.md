@@ -473,7 +473,7 @@ Consulta detalhada, não leitura inicial. Para localizar código, prefira busca 
 | Workflow | Trigger | O que faz |
 |----------|---------|----------|
 | `ci.yml` | PR pronto | `verificar` (gitleaks, typecheck, testes, build, regras, MCP) + e2e em 2 partes |
-| `deploy.yml` | push main | build + deploy Firebase Hosting |
+| `deploy.yml` | push na main → `Segredos no código` (`workflow_run`), ou manual | portão + build + deploy Firebase Hosting |
 | `android.yml` | push com tag `android-*` | gera APK (TWA) |
 | `apk.yml` | dispatch manual | idem |
 | `importar-meso.yml` | `/importar` comment | sobe meso + cargas (token) |

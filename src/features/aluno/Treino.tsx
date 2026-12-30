@@ -702,6 +702,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
   const [partesAbertas, setPartesAbertas] = useState<Record<string, boolean>>({})
   // Foco: séries que já estiveram em destaque; o drop e os blocos delas não se fecham sozinhos depois do OK.
   const jaAtivas = useRef(new Set<number>())
+  const feitaAgora = useRef<{ k: number; em: number } | null>(null)
   if (foco && ativa != null) jaAtivas.current.add(ativa)
   const slot = e.slot.slotId
   const iso = isometrico(e.slot)
@@ -976,7 +977,13 @@ const CartaoExercicio = memo(function CartaoExercicio({
               aria-label={`${rotuloCol} de ${e.n} feita: ${e.slot.nome}${destaque ? ' · Série feita' : ''}`}
               data-ok={foco ? true : undefined}
               className={destaque ? classesBotao(isoAtivo === k ? 'secundario' : 'primario', 'lg', `order-6 col-span-2 flex w-full items-center justify-center gap-2${isoAtivo === k ? '' : ' hover:!bg-marca-600'}`) : `flex min-h-11 items-center justify-center gap-0.5 rounded-lg text-xs font-bold ring-1 disabled:opacity-50 ${feita ? 'bg-emerald-500/20 text-emerald-200 ring-emerald-400/60' : `ring-slate-600 ${cores[0] ? COR_METODO[cores[0]].texto : 'text-slate-300'}`}`}
-              onClick={() => vivo.current.alternarOk(slot, e.n, ok, k)}
+              onClick={() => {
+                // Toque duplo em "Série feita": enquanto o botão ainda é o destaque (snapshot a caminho), não grava de novo.
+                const u = feitaAgora.current
+                if (destaque && u?.k === k && Date.now() - u.em < 400) return
+                feitaAgora.current = destaque ? { k, em: Date.now() } : null
+                vivo.current.alternarOk(slot, e.n, ok, k)
+              }}
             >
               <IcCheck className={`marca-serie shrink-0 ${destaque ? 'size-5' : `size-3.5 ${feita ? '' : 'opacity-40'}`}`} />
               <span>{destaque ? 'Série feita' : rotuloCol}</span>

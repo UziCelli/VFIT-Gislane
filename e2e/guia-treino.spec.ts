@@ -163,7 +163,7 @@ test('pular primeiro pela Conta: a faixa não aparece depois no treino', async (
   await expect(guia(page)).toHaveCount(0)
   await abrirTreino(page)
   await iniciar(page).click()
-  await expect(page.getByRole('button', { name: 'Concluir treino' })).toBeVisible()
+  await expect(page.getByText('Treino em andamento')).toBeVisible()
   await expect(guia(page)).toHaveCount(0)
 })
 

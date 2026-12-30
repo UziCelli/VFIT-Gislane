@@ -364,3 +364,98 @@ test('foco pelo teclado não fica atrás do rodapé', async ({ page }) => {
     expect(encoberto).toBe('')
   }
 })
+
+// Conta, nos pedidos de gravação, quantas vezes cada campo entrou no updateMask (desfazer também conta).
+function gravacoesDe(page: Page, campos: string[]) {
+  const n = Object.fromEntries(campos.map((c) => [c, 0]))
+  page.on('request', (r) => {
+    const corpo = decodeURIComponent((r.postData() ?? '').replace(/\+/g, ' '))
+    for (const c of campos) n[c] += corpo.split(`"${c}"`).length - 1
+  })
+  return n
+}
+
+test('carga digitada + "Série feita" grava a carga uma vez e o OK uma vez', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const s = await semear()
+  await abrir(page, s.email, s.mesoId)
+  const supino = cartao(page, SUPINO)
+  const n = gravacoesDe(page, ['cargas.a.s1', 'ok.a.s1'])
+  await kg(supino, 1).fill('47')
+  await expect(kg(supino, 1)).toBeFocused()
+  await feita(supino).click()
+  await expect(ok(supino, 1)).toHaveAttribute('aria-pressed', 'true')
+  await page.waitForTimeout(2000)
+  expect(n).toEqual({ 'cargas.a.s1': 1, 'ok.a.s1': 1 })
+})
+
+// Dedo que bate duas vezes no mesmo lugar: nem confirma a série seguinte nem desfaz a atual.
+for (const [largura, pausa] of [[320, 0], [320, 120], [390, 0], [390, 120], [390, 300], [820, 120]] as const)
+  test(`toque duplo em "Série feita" confirma só a atual (${largura} px, ${pausa} ms)`, async ({ page }) => {
+    await page.setViewportSize({ width: largura, height: 844 })
+    const s = await semear()
+    await abrir(page, s.email, s.mesoId)
+    const supino = cartao(page, SUPINO)
+    const n = gravacoesDe(page, ['ok.a.s1', 'ok.a.s2', 'ok.a.s3'])
+    await feita(supino).scrollIntoViewIfNeeded()
+    await feita(supino).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    await page.waitForTimeout(800)
+    const b = (await feita(supino).boundingBox())!
+    const [x, y] = [b.x + b.width / 2, b.y + b.height / 2]
+    await page.mouse.click(x, y)
+    await page.waitForTimeout(pausa)
+    await page.mouse.click(x, y, { clickCount: 1 })
+    await page.waitForTimeout(2000)
+    await expect(ok(supino, 1)).toHaveAttribute('aria-pressed', 'true')
+    await expect(ok(supino, 2)).toHaveAttribute('aria-pressed', 'false')
+    expect(n).toEqual({ 'ok.a.s1': 1, 'ok.a.s2': 0, 'ok.a.s3': 0 })
+  })
+
+// O cartão mais alto (cronômetro grande da isometria): o segundo toque não alcança o "Série feita" seguinte.
+test('toque duplo em "Série feita" na isometria confirma só a atual', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const s = await semear()
+  await abrir(page, s.email, s.mesoId)
+  await etapa(page, 6)
+  const prancha = cartao(page, PRANCHA)
+  const n = gravacoesDe(page, ['ok.f.s1', 'ok.f.s2'])
+  await page.waitForTimeout(800)
+  await feita(prancha).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  const b = (await feita(prancha).boundingBox())!
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
+  await page.waitForTimeout(150)
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
+  await page.waitForTimeout(2000)
+  await expect(ok(prancha, 1)).toHaveAttribute('aria-pressed', 'true')
+  await expect(ok(prancha, 2)).toHaveAttribute('aria-pressed', 'false')
+  expect(n).toEqual({ 'ok.f.s1': 1, 'ok.f.s2': 0 })
+})
+
+// #237 no treino em foco (o treino-render cobre só o presencial): anotar, confirmar e o tique do descanso redesenham
+// só o próprio cartão. Cartão redesenhado troca o objeto `__reactProps$…` do elemento.
+test('foco: carga, "Série feita" e descanso redesenham só o próprio cartão (#237)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const s = await semear()
+  await abrir(page, s.email, s.mesoId)
+  const supino = cartao(page, SUPINO)
+  const fotografar = () => page.evaluate(() => {
+    ;(window as any).__cartoes = [...document.querySelectorAll('[data-treino-cartao]')].map((el: any) => el[Object.keys(el).find((k) => k.startsWith('__reactProps$'))!])
+  })
+  const redesenhados = () => page.evaluate(() =>
+    [...document.querySelectorAll('[data-treino-cartao]')].flatMap((el: any, i) => el[Object.keys(el).find((k) => k.startsWith('__reactProps$'))!] === (window as any).__cartoes[i] ? [] : [i]))
+  await page.waitForTimeout(2000)
+  await fotografar()
+  await digita(kg(supino, 1), '47')
+  await page.waitForTimeout(1500)
+  expect(await redesenhados()).toEqual([0])
+  await fotografar()
+  await feita(supino).click()
+  await expect(ok(supino, 1)).toHaveAttribute('aria-pressed', 'true')
+  await page.waitForTimeout(1500)
+  expect(await redesenhados()).toEqual([0])
+  await supino.getByRole('button', { name: /^Descansar \d+ s$/ }).click()
+  await page.waitForTimeout(500)
+  await fotografar()
+  await page.waitForTimeout(2200)
+  expect(await redesenhados()).toEqual([])
+})

@@ -89,8 +89,8 @@ export default function EtapasTreino({ chave, envolver, ativo, itens, quieto, de
     caixa?.querySelector('button')?.focus({ preventScroll: true })
   }, [confirmando])
 
-  // Teclado aberto: o rodapé some (não cobre o campo). A volta espera: o toque que tira o foco do campo (ex.: "Série
-  // feita" na parte de baixo) ainda está no ar, e o rodapé voltando na hora ficava por baixo do dedo e roubava o toque.
+  // Teclado aberto: o rodapé some (não cobre o campo). Só volta um instante depois de sair do campo: voltando no meio
+  // do toque, ele ficava por cima de "Salvar"/"Enviar" lá embaixo e o toque se perdia.
   useEffect(() => {
     if (!ativo) return
     let volta: ReturnType<typeof setTimeout> | undefined

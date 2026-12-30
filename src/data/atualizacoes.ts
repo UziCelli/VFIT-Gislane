@@ -18,6 +18,17 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
     ],
   },
   {
+    id: 'contraste-foco', // VFIT e Gislane.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['coach', 'aluno'],
+        titulo: 'Botões e campos mais fáceis de ver',
+        texto: 'Com o mouse em cima, o botão principal agora escurece e o texto fica legível. O brilho do campo selecionado segue a cor do app.',
+      },
+    ],
+  },
+  {
     id: 'editor-dias-passado', // #527 (A1): VFIT e Gislane.
     data: '2027-01-04',
     notas: [

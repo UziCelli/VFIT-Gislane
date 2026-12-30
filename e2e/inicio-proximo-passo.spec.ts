@@ -152,13 +152,13 @@ test('início offline (hora pendente): sem "Retomar", o cartão do dia abre o tr
   await expect(page.getByRole('button', { name: 'Iniciar treino' })).toBeVisible()
   await context.setOffline(true)
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
-  await expect(page.getByRole('button', { name: 'Concluir treino' })).toBeVisible()
+  await expect(page.getByText('Treino em andamento')).toBeVisible()
   await page.getByRole('button', { name: 'Voltar', exact: true }).click()
   await expect(verHoje).toBeVisible()
   await expect(retomar).toHaveCount(0)
   await verHoje.click()
   await expect(page.getByRole('heading', { name: 'Treino 1' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Concluir treino' })).toBeVisible() // continua iniciado
+  await expect(page.getByText('Treino em andamento')).toBeVisible() // continua iniciado
   await page.getByRole('button', { name: 'Voltar', exact: true }).click()
   await expect(retomar).toHaveCount(0)
   await context.setOffline(false)
@@ -206,7 +206,7 @@ for (const largura of [360, 820]) {
     await expect(retomar).toBeVisible()
     await retomar.click()
     await expect(page.getByRole('heading', { name: 'Treino 1' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Concluir treino' })).toBeVisible()
+    await expect(page.getByText('Treino em andamento')).toBeVisible()
     await expect(guia).toHaveCount(0)
   })
 }

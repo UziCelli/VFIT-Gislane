@@ -1,3 +1,5 @@
+import { TREINO_2027 } from '../../lib/treino2027'
+
 // Guia do treino: percurso curto e pulável, na própria tela (nunca janela por cima). Só texto sobre o que está ativo.
 // Trocar a chave faz todos verem a oferta de novo 1x.
 export const CHAVE_GUIA = 'forca-guia-treino-v1'
@@ -18,8 +20,8 @@ export function passosDoGuia({ aulas, avisos }: { aulas: boolean; avisos: boolea
       texto: 'Digite o peso e quantas reps fez. Número cinza, se aparecer, é só referência.',
       alvo: '[data-campos-serie]',
     },
-    { id: 'confirmar', titulo: 'Confirme a série', texto: 'Terminou? Toque em S1, S2… A série fica verde.', alvo: '[data-campos-serie] button[aria-pressed]' },
-    { id: 'descanso', titulo: 'Descanso', texto: 'Toque no botão com os segundos para contar. O sino liga ou desliga o som.', alvo: '[data-treino-controles]' },
+    { id: 'confirmar', titulo: 'Confirme a série', texto: TREINO_2027 ? 'Terminou? Toque em "Série feita". A série fica verde.' : 'Terminou? Toque em S1, S2… A série fica verde.', alvo: '[data-campos-serie] button[aria-pressed]' },
+    { id: 'descanso', titulo: 'Descanso', texto: `Toque no botão com os segundos para contar. ${TREINO_2027 ? 'O som liga ou desliga em "Mais".' : 'O sino liga ou desliga o som.'}`, alvo: '[data-treino-controles]' },
     {
       id: 'depois',
       titulo: aulas ? 'Evolução e aulas' : 'Evolução',

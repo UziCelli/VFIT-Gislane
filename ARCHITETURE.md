@@ -18,7 +18,7 @@ Força é uma PWA de treino offline, com painel do coach e aplicativo do aluno. 
 2. O cliente lê/escreve via SDK Firestore com persistência IndexedDB e sincronização posterior. O motor calcula o treino localmente; preserve registros pendentes e compatibilidade de clientes antigos.
 3. Push/IA passam pelo Worker, com verificação de identidade/autorização. Chaves privadas não entram no bundle. A montagem por voz permanece desligada por decisão de custo.
 4. O conector usa OAuth e renova o token Firebase do coach para consultar Firestore sob as regras dele; não usa credencial administrativa para ignorá-las.
-5. PR → revisão cruzada e CI → merge autorizado na main → workflows de publicação. Documentação não substitui as restrições do provedor.
+5. PR → revisão cruzada e CI → candidata do lançamento (`release/…`) → merge autorizado na main → busca de segredos → `Publicar`, automático. Documentação não substitui as restrições do provedor.
 
 ## Crescimento e limites
 

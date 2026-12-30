@@ -70,13 +70,16 @@ test('fluxo completo do aluno, incluindo offline', async ({ page, context }) => 
     // Duas colunas por série (kg, reps): a de kg é a de índice par (0, 2, 4...).
     await kgInputs.nth(0).fill('40')
     await kgInputs.nth(0).blur()
+    // Reps feitas da série 1 (segundo input do par), antes do descanso: com a chave ligada, ele fecha e trava a série.
+    await kgInputs.nth(1).fill('6')
+    await kgInputs.nth(1).blur()
 
     // Gravar carga não liga o cronômetro sozinho.
     await expect(page.getByText('Pular')).toBeHidden()
-    await expect(cartaoExercicio1.getByRole('button', { name: /Descansar 60 s/ })).toBeVisible()
+    await expect(cartaoExercicio1.getByRole('button', { name: /(^Descansar|· descansar) 60 s$/ })).toBeVisible()
 
     // Play liga o descanso; pausa e reinicia.
-    await cartaoExercicio1.getByRole('button', { name: /Descansar 60 s/ }).click()
+    await cartaoExercicio1.getByRole('button', { name: /(^Descansar|· descansar) 60 s$/ }).click()
     await expect(page.getByText('Pular')).toBeVisible({ timeout: 5000 })
     await expect(page.getByText(/^\d:\d\d$/)).toBeVisible()
     await expect(cartaoExercicio1.getByRole('button', { name: /Pausar/ })).toBeVisible()
@@ -90,9 +93,6 @@ test('fluxo completo do aluno, incluindo offline', async ({ page, context }) => 
     await expect(cartaoExercicio1.getByRole('button', { name: /Pausar/ })).toBeVisible()
     await page.getByRole('button', { name: 'Pular' }).click()
 
-    // Reps feitas da série 1 (segundo input do par).
-    await kgInputs.nth(1).fill('6')
-    await kgInputs.nth(1).blur()
   })
 
   await test.step('offline: grava a série 2 e mostra o aviso de pendente', async () => {

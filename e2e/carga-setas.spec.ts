@@ -6,6 +6,8 @@ const COACH = { nome: 'Victor', email: 'victor.setas-e2e@teste.com', senha: 'sen
 const ALUNO = { nome: 'Caio Aluno', email: 'caio.setas-e2e@teste.com', senha: 'senha123' }
 
 test.use({ ...devices['Pixel 7'] })
+// Com a chave ligada a série do aluno usa −/+ direto no número, sem este painel (treino-serie-feita.spec.ts).
+test.skip(process.env.VITE_TREINO_2027 === '1', 'o painel de setas é do treino com a chave desligada')
 
 const num = (v: any) => (v ? Number(v.integerValue ?? v.doubleValue) : null)
 

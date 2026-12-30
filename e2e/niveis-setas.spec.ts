@@ -59,7 +59,16 @@ test('aluno: dica em nível, setas 8 → 9 e param em 12 mesmo com lb escolhida 
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
   const cartao = page.locator('.rounded-xl.border').filter({ hasText: 'Leg Press Horizontal' })
   await expect(cartao.locator('[data-dica-coach]')).toHaveText('Coach sugeriu nível 8')
-  await subirAte12(page, cartao.getByRole('button', { name: 'Setas da carga', exact: true }).first(), cartao.locator('input[inputmode="decimal"]').first())
+  const campo = cartao.locator('input[inputmode="decimal"]').first()
+  if (process.env.VITE_TREINO_2027 === '1') {
+    // Treino em foco: −/+ direto no número, sem painel; parte do nível gravado (8) e para em 12.
+    const mais = cartao.getByRole('button', { name: 'Aumentar carga: Leg Press Horizontal, S1' })
+    await expect(campo).toHaveValue('8')
+    await mais.tap()
+    await expect(campo).toHaveValue('9')
+    for (let i = 0; i < 5; i++) await mais.tap()
+    await expect(campo).toHaveValue('12')
+  } else await subirAte12(page, cartao.getByRole('button', { name: 'Setas da carga', exact: true }).first(), campo)
   await expect.poll(carga, { timeout: 15_000 }).toBe(12)
 })
 

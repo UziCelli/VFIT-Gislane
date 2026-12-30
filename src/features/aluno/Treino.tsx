@@ -1243,7 +1243,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
         })()}
       </div>
       {foco && (botoesDescanso || agora) && (
-        <div className="mt-3 flex flex-wrap gap-1.5 [&>button]:flex-1 [&>button[aria-label=Reiniciar]]:flex-none" data-treino-controles={botoesDescanso ? true : undefined}>
+        <div className="mt-3 flex flex-wrap gap-1.5 [&>button]:flex-1 [&>button[aria-label=Reiniciar]]:flex-none" data-treino-controles={botoesDescanso && !descansoCta ? true : undefined}>
           {botoesDescanso}
           {agora && (
             <Botao onClick={(ev) => {
@@ -1707,9 +1707,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
       setEscolha(null)
       if (destaque && r.valor) {
         avancar.current = true
-        // Isometria de OUTRA série contando ou pausada: não troca. A desta série já virou "Registrar" no toque.
-        const iso = ehIsometria(descanso.slot) ? lerChaveIsometria(descanso.slot, sessaoCrono) : null
-        if (!ehIsometria(descanso.slot) || (iso?.slotId === slot && iso.coluna === coluna)) comecarDescanso(slot, coluna, false)
+        // Isometria contando ou pausada: não troca pelo descanso (a desta série vale como "Registrar", que não descansa).
+        if (!ehIsometria(descanso.slot)) comecarDescanso(slot, coluna, false)
       } else if (!r.valor && paraAoDesfazer(descansoDaSerie.current, { slot, serie: coluna }, descanso)) descanso.parar()
       if (r.concluiu) recolherAoConcluir(slot)
       if (r.valor && valores) registrarSerieFeita(mesoId, uid, semana, treino, slot, coluna, valores).catch(() => {}) // erro já registrado

@@ -94,7 +94,7 @@ test('voltar à tela com descanso correndo: a base já nasce presa embaixo', asy
 })
 
 // Só o descanso (sem marcar série): o botão manual, mesmo guardando lugar invisível, sem o Playwright rolar até ele.
-const soDescanso = (page: Page) => page.locator('[data-etapa]:not([hidden]) div[data-treino-controles] button').first().evaluate((el: HTMLButtonElement) => el.click())
+const soDescanso = (page: Page) => page.locator('[data-etapa]:not([hidden]) button[aria-label^="Descansar "]').first().evaluate((el: HTMLButtonElement) => el.click())
 
 const serieAVista = (page: Page) => page.evaluate(() => {
   const r = document.querySelector('[data-etapa]:not([hidden]) [data-serie-ativa]')!.getBoundingClientRect()

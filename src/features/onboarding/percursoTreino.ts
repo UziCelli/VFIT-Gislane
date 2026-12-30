@@ -17,11 +17,11 @@ export function passosDoGuia({ aulas, avisos }: { aulas: boolean; avisos: boolea
     {
       id: 'carga',
       titulo: 'Carga e reps',
-      texto: 'Digite o peso e quantas reps fez. Número cinza, se aparecer, é só referência.',
+      texto: TREINO_2027 ? 'Digite ou ajuste o peso e as reps. "Série feita" grava o que está na tela, até o número cinza.' : 'Digite o peso e quantas reps fez. Número cinza, se aparecer, é só referência.',
       alvo: '[data-campos-serie]',
     },
     { id: 'confirmar', titulo: 'Confirme a série', texto: TREINO_2027 ? 'Terminou? Toque em "Série feita". A série fica verde.' : 'Terminou? Toque em S1, S2… A série fica verde.', alvo: '[data-campos-serie] button[aria-pressed]' },
-    { id: 'descanso', titulo: 'Descanso', texto: `Toque no botão com os segundos para contar. ${TREINO_2027 ? 'O som liga ou desliga em "Mais".' : 'O sino liga ou desliga o som.'}`, alvo: '[data-treino-controles]' },
+    { id: 'descanso', titulo: 'Descanso', texto: TREINO_2027 ? 'Em "Série feita · descansar" o tempo começa sozinho. O som liga ou desliga em "Mais".' : 'Toque no botão com os segundos para contar. O sino liga ou desliga o som.', alvo: '[data-treino-controles]' },
     {
       id: 'depois',
       titulo: aulas ? 'Evolução e aulas' : 'Evolução',

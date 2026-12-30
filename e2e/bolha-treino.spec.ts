@@ -53,7 +53,7 @@ test('coach: presencial fica vivo em outra tela e a bolha volta com o descanso c
   const kg = t.locator('input[inputmode="decimal"]').first()
   await kg.fill('42')
   await kg.blur()
-  await t.getByRole('button', { name: 'Descansar 60 s', exact: true }).first().click()
+  await t.getByRole('button', { name: /(^Descansar|· descansar) 60 s$/ }).first().click()
   await expect(t.getByRole('button', { name: 'Pular', exact: true })).toBeVisible()
 
   await page.goto('/#/alunos')
@@ -108,7 +108,7 @@ test('coach: minimizar o presencial pelo botão e voltar pela bolha (1 aluno e g
   const kg = t.locator('input[inputmode="decimal"]').first()
   await kg.fill('42')
   await kg.blur()
-  await t.getByRole('button', { name: 'Descansar 60 s', exact: true }).first().click()
+  await t.getByRole('button', { name: /(^Descansar|· descansar) 60 s$/ }).first().click()
   await expect(t.getByRole('button', { name: 'Pular', exact: true })).toBeVisible()
   await minimizar.click()
   await expect(page.getByRole('heading', { name: 'Início' })).toBeVisible() // volta à tela de antes
@@ -174,7 +174,7 @@ test('aluno: treino iniciado continua ao trocar de aba e a bolha volta a ele', a
   await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible()
   await page.goto(`/#/treino/${mesoId}/1/1`)
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
-  await page.getByRole('button', { name: 'Descansar 60 s', exact: true }).first().click()
+  await page.getByRole('button', { name: /(^Descansar|· descansar) 60 s$/ }).first().click()
   await expect(page.getByRole('button', { name: 'Pular', exact: true })).toBeVisible()
 
   await page.goto('/#/evolucao')
@@ -231,7 +231,7 @@ test('aluno: aviso do descanso em segundo plano fecha ao voltar', async ({ page,
   await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible()
   await page.goto(`/#/treino/${mesoId}/1/1`)
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
-  await page.getByRole('button', { name: 'Descansar 60 s', exact: true }).first().click()
+  await page.getByRole('button', { name: /(^Descansar|· descansar) 60 s$/ }).first().click()
   const visibilidade = (v: 'hidden' | 'visible') => page.evaluate((v) => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v })
     document.dispatchEvent(new Event('visibilitychange'))

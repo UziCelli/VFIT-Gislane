@@ -742,10 +742,9 @@ const CartaoExercicio = memo(function CartaoExercicio({
   const [partesAbertas, setPartesAbertas] = useState<Record<string, boolean>>({})
   // Foco: séries que já estiveram em destaque; o drop e os blocos delas não se fecham sozinhos depois do OK.
   const jaAtivas = useRef(new Set<number>())
-  // Série em destaque: os campos, para o "Série feita" ler na hora do toque.
-  const coletaKg = useRef<Coletor>(null)
-  const coletaDir = useRef<Coletor>(null)
-  const coletaReps = useRef<Coletor>(null)
+  // Campos de cada série, para o OK ler o que está na tela na hora do toque (antes de qualquer novo desenho).
+  const coletas = useRef<Record<number, Record<'kg' | 'dir' | 'reps', { current: Coletor | null }>>>({})
+  const coletasDe = (k: number) => (coletas.current[k] ??= { kg: { current: null }, dir: { current: null }, reps: { current: null } })
   const porSerie = useRef<Record<number, LeSerie>>({})
   porSerie.current = {} // refeito a cada desenho: nada de leitura de um desenho antigo (outro modo, outra série)
   const feitaAgora = useRef<{ k: number; em: number } | null>(null)
@@ -1019,12 +1018,13 @@ const CartaoExercicio = memo(function CartaoExercicio({
           const botoesReps = destaque && !iso ? { nome: 'repetições', rotulo: `${e.slot.nome}, ${rotuloCol}`, passo: { tipo: 'fixo' as const, kg: 1 }, min: 1 } : undefined
           if (foco && !mini && !dropStage) porSerie.current[k] = () => {
             const c = celula(k)
-            const lido = (r: RefObject<Coletor | null>, gravado: number | null) =>
-              destaque && r.current ? r.current() : { kg: gravado, mudou: false, consumir: () => {} }
+            const lido = (r: { current: Coletor | null }, gravado: number | null) =>
+              r.current ? r.current() : { kg: gravado, mudou: false, consumir: () => {} }
             const extra = dois ? c.esq : colunasCargas[k] == null ? null : Math.max(0, Math.round((colunasCargas[k]! - corpo) * 100) / 100)
-            const carga = lido(coletaKg, extra)
-            const dir = dois && ed ? lido(coletaDir, c.dir) : undefined
-            const reps = lido(coletaReps, colunasReps[k] ?? null)
+            const refs = coletasDe(k)
+            const carga = lido(refs.kg, extra)
+            const dir = dois && ed ? lido(refs.dir, c.dir) : undefined
+            const reps = lido(refs.reps, colunasReps[k] ?? null)
             if (!carga || dir === null || !reps) return null
             return {
               valores: valoresAoConfirmar({ dois, ed: !!ed, corpo, antigo: dois ? c.antigo : null, passo, carga, dir, reps, sugE: referenciaE, sugD: referenciaD, meta: repAlvo ?? null }),
@@ -1046,9 +1046,9 @@ const CartaoExercicio = memo(function CartaoExercicio({
               aria-label={`${rotuloCol} de ${e.n} feita: ${e.slot.nome}${destaque ? ` · ${textoFeita}` : ''}`}
               data-ok={foco ? true : undefined}
               data-treino-controles={destaque && descansoCta ? true : undefined}
-              data-feita={destaque ? true : undefined}
+              data-feita={foco && !mini && !dropStage ? true : undefined}
               // O toque não tira o foco do campo antes da hora: quem grava é o clique, tudo junto.
-              onMouseDown={destaque ? (ev) => ev.preventDefault() : undefined}
+              onMouseDown={foco && !mini && !dropStage ? (ev) => ev.preventDefault() : undefined}
               className={destaque ? classesBotao(isoAtivo === k ? 'secundario' : 'primario', 'lg', `order-6 col-span-2 flex w-full items-center justify-center gap-2${isoAtivo === k ? '' : ' hover:!bg-marca-600'}`) : `flex min-h-11 items-center justify-center gap-0.5 rounded-lg text-xs font-bold ring-1 disabled:opacity-50 ${feita ? 'bg-emerald-500/20 text-emerald-200 ring-emerald-400/60' : `ring-slate-600 ${cores[0] ? COR_METODO[cores[0]].texto : 'text-slate-300'}`}`}
               // Tecla segurada não age de novo (o navegador repete o "click" do Enter).
               onKeyDown={foco ? (ev) => { if (ev.repeat && (ev.key === 'Enter' || ev.key === ' ')) ev.preventDefault() } : undefined}
@@ -1063,6 +1063,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 if (ok[k] === true) vivo.current.ultimaFeita.current = 0 // desfazer é de propósito: o próximo "Série feita" vale
                 if (!ler && !destaque) {
                   feitaAgora.current = null
+                  if (foco) ev.currentTarget.focus({ preventScroll: true }) // sai do campo que estiver aberto (grava)
                   return vivo.current.alternarOk(slot, e.n, ok, k)
                 }
                 // Vale para qualquer "Série feita" da etapa (no grupo, o próximo membro aparece sob o dedo).
@@ -1095,6 +1096,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
             <div
               key={k}
               className={destaque ? 'relative grid grid-cols-2 items-start gap-2 rounded-2xl border-2 border-marca-300 bg-slate-900 p-3' : `relative grid ${colunasSerie} items-center gap-1.5 ${mini ? '' : dropStage ? 'pl-6' : e.rotulo ? 'pl-3' : ''}`}
+              data-serie-linha={foco ? true : undefined}
               data-serie-ativa={destaque ? true : undefined}
               // Tocar em outra série sem OK a põe em destaque (o OK dela não conta como escolha).
               onClickCapture={foco && !mini && !dropStage && !feita && !destaque ? (ev) => { if (!(ev.target as Element).closest('[data-ok]')) vivo.current.escolher({ slot, serie: k }) } : undefined}
@@ -1141,8 +1143,8 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   legenda={legendaCarga}
                   feita={travada}
                   semSetas={!!foco && !mini && !dropStage}
-                  coleta={destaque ? coletaKg : undefined}
-                  coletaDir={destaque ? coletaDir : undefined}
+                  coleta={foco && !mini && !dropStage ? coletasDe(k).kg : undefined}
+                  coletaDir={foco && !mini && !dropStage ? coletasDe(k).dir : undefined}
                   unidade={unidade}
                   passo={passo}
                   proximo
@@ -1168,7 +1170,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   legenda={legendaCarga}
                   feita={travada}
                   semSetas={!!foco && !mini && !dropStage}
-                  coleta={destaque ? coletaKg : undefined}
+                  coleta={foco && !mini && !dropStage ? coletasDe(k).kg : undefined}
                   unidade={unidade}
                   passo={passo}
                   proximo
@@ -1190,7 +1192,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 className={destaque ? `order-4 w-full min-w-0 [&_input]:!min-h-14 [&_input]:!text-3xl${ladosSeparados ? ' col-span-2' : ''}` : 'w-full min-w-0'}
                 botoes={botoesReps}
                 feita={travada}
-                coleta={destaque ? coletaReps : undefined}
+                coleta={foco && !mini && !dropStage ? coletasDe(k).reps : undefined}
                 legenda={destaque ? (iso ? 'segundos' : 'reps') : undefined}
                 proximo
                 disabled={travado}

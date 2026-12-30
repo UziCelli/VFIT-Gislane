@@ -142,9 +142,9 @@ export default function LoadInput({
     if (!comBotoes) return
     const fora = (e: PointerEvent) => {
       if (caixaRef.current?.contains(e.target as Node)) return
-      // O "Série feita" desta série lê o campo e grava tudo junto: não grava antes.
+      // O OK desta série lê o campo e grava tudo junto: não grava antes.
       const feito = (e.target as Element).closest?.('[data-feita]')
-      if (feito && caixaRef.current && feito.closest('[data-serie-ativa]')?.contains(caixaRef.current)) return
+      if (feito && caixaRef.current && feito.closest('[data-serie-linha]')?.contains(caixaRef.current)) return
       toques.descarregar()
     }
     const saiu = () => { if (document.visibilityState === 'hidden') toques.descarregar() }

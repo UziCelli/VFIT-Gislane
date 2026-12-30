@@ -1123,7 +1123,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
         })()}
       </div>
       {foco && (botoesDescanso || agora) && (
-        <div className="mt-3 flex flex-wrap gap-1.5 [&>button]:flex-1 [&>button[aria-label=Reiniciar]]:flex-none" data-treino-controles>
+        <div className="mt-3 flex flex-wrap gap-1.5 [&>button]:flex-1 [&>button[aria-label=Reiniciar]]:flex-none" data-treino-controles={botoesDescanso ? true : undefined}>
           {botoesDescanso}
           {agora && (
             <Botao onClick={(ev) => {

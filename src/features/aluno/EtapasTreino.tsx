@@ -112,6 +112,23 @@ export default function EtapasTreino({ chave, envolver, ativo, itens, quieto, de
     }
   }, [ativo])
 
+  // O campo em foco pode sumir sem `focusout` (WebKit: salvar a nota, painel que fecha, drop recolhido): sem isto o
+  // rodapé ficava invisível para sempre. A mesma espera de 300 ms vale aqui.
+  useEffect(() => {
+    if (!digitando) return
+    let volta: ReturnType<typeof setTimeout> | undefined
+    const noCampo = () => {
+      const el = document.activeElement
+      return digita(el) && ((el as HTMLElement).checkVisibility?.() ?? (el as HTMLElement).getClientRects().length > 0)
+    }
+    const olho = new MutationObserver(() => {
+      if (volta || noCampo()) return
+      volta = setTimeout(() => { volta = undefined; if (!noCampo()) setDigitando(false) }, 300)
+    })
+    olho.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class', 'style', 'open'] })
+    return () => { olho.disconnect(); clearTimeout(volta) }
+  }, [digitando])
+
   // Empilha sobre a barra do descanso/isometria e avisa a página (`--rodape-treino`) para nada ficar atrás do rodapé.
   useEffect(() => {
     const el = rodape.current
@@ -121,6 +138,8 @@ export default function EtapasTreino({ chave, envolver, ativo, itens, quieto, de
     const medir = () => {
       setSobreDescanso(barra?.offsetHeight ?? 0)
       pagina.style.setProperty('--rodape-treino', `${el.offsetHeight}px`)
+      // Foco pelo teclado rola para cima do rodapé, não para trás dele.
+      document.documentElement.style.scrollPaddingBottom = `${el.offsetHeight + (barra?.offsetHeight ?? 0)}px`
     }
     medir()
     const ro = new ResizeObserver(medir)
@@ -129,6 +148,7 @@ export default function EtapasTreino({ chave, envolver, ativo, itens, quieto, de
     return () => {
       ro.disconnect()
       pagina.style.removeProperty('--rodape-treino')
+      document.documentElement.style.removeProperty('scroll-padding-bottom')
     }
   }, [temRodape, descansoVisivel])
 

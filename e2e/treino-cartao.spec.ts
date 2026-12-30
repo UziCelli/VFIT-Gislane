@@ -322,3 +322,45 @@ test('biset e triset: um destaque por vez, "Agora" leva o foco e não marca nada
     await expect(page.locator('[data-rodape-etapas]').getByRole('button', { name: /^(Próximo:|Concluir)/ })).toHaveClass(/bg-marca-500/)
   }
 })
+
+// Campo em foco que some sem `focusout` (WebKit ao remover ou esconder): o rodapé tem de voltar.
+for (const some of ['remove', 'esconde'] as const) for (const semBlur of [false, true])
+  test(`rodapé volta quando o campo em foco some (${some}${semBlur ? ', sem focusout' : ''})`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const s = await semear()
+    await abrir(page, s.email, s.mesoId)
+    const rodape = page.locator('[data-rodape-etapas]')
+    await expect(rodape).toBeVisible()
+    await page.evaluate((calar) => {
+      if (calar) window.addEventListener('focusout', (e) => e.stopImmediatePropagation(), true)
+      const campo = document.body.appendChild(document.createElement('input'))
+      campo.id = 'campo-teste'
+      campo.focus()
+    }, semBlur)
+    await expect(rodape).toBeHidden()
+    await page.evaluate((modo) => {
+      const campo = document.getElementById('campo-teste')!
+      if (modo === 'remove') campo.remove()
+      else campo.style.display = 'none'
+    }, some)
+    await expect(rodape).toBeVisible({ timeout: 3000 })
+  })
+
+test('foco pelo teclado não fica atrás do rodapé', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 })
+  const s = await semear()
+  await abrir(page, s.email, s.mesoId)
+  await expect(page.locator('[data-rodape-etapas]')).toBeVisible()
+  await cartao(page, SUPINO).locator('[data-treino-nome]').evaluate((el) => { el.setAttribute('tabindex', '-1'); el.focus() })
+  for (let i = 0; i < 16; i++) {
+    await page.keyboard.press('Tab')
+    const encoberto = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement
+      const rodape = document.querySelector('[data-rodape-etapas]')
+      if (!rodape || rodape.contains(el) || !el.closest('[data-treino-cartao]')) return ''
+      const r = el.getBoundingClientRect()
+      return r.top + r.height / 2 > rodape.getBoundingClientRect().top ? (el.getAttribute('aria-label') ?? el.textContent ?? el.tagName) : ''
+    })
+    expect(encoberto).toBe('')
+  }
+})

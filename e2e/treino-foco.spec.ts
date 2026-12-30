@@ -259,7 +259,8 @@ for (const [tipo, etapa, nome] of [['grupo', 2, NOMES[1]], ['isometria', 4, PRAN
   const guia = page.getByRole('region', { name: 'Guia do treino' })
   // Os três passos que apontam algo na tela: campos, confirmar a série e descanso, sempre no cartão em foco.
   for (const alvo of ['[data-campos-serie]', '[data-campos-serie] button[aria-pressed]', '[data-treino-controles]']) {
-    const apontado = cartao(page, nome).locator(alvo).first()
+    // No grupo, o descanso só existe no último membro (é lá que o guia aponta).
+    const apontado = cartao(page, tipo === 'grupo' && alvo === '[data-treino-controles]' ? NOMES[2] : nome).locator(alvo).first()
     await expect(apontado).toHaveCSS('outline-style', 'solid')
     await expect(apontado).toBeInViewport()
     await guia.getByRole('button', { name: 'Próximo' }).click()
@@ -294,7 +295,7 @@ test('carga digitada + "Próximo" sem sair do campo grava uma vez; nota em ediç
     gravacoes += decodeURIComponent(r.postData() ?? '').match(/"(integerValue|doubleValue)":"?47\b/g)?.length ?? 0
   })
   const supino = cartao(page, NOMES[0])
-  await supino.getByRole('button', { name: 'Anotação' }).click()
+  await supino.getByRole('button', { name: 'Anotar' }).click()
   await supino.getByLabel(`Anotação de ${NOMES[0]}`).fill('banco 3')
   await kg(supino, 1).fill('47')
   await expect(kg(supino, 1)).toBeFocused()

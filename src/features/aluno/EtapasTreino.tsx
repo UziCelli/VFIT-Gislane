@@ -7,7 +7,7 @@ import { cascata, Botao } from '../../ui'
 // Treino em foco, mapa e lista (redesenho 2027, só a navegação). Todos os cartões ficam montados (carga em "Confere?",
 // anotação aberta e estado não se perdem); os das outras etapas só se escondem. Trocar de etapa muda o estado daqui: a
 // tela do treino não redesenha e os cartões chegam como os mesmos elementos (#237).
-export type ItemCartao = ItemEtapa & { nome: string; total: number; rotulo: string | null; cartao: ReactElement<{ semRecolher?: boolean }> }
+export type ItemCartao = ItemEtapa & { nome: string; total: number; rotulo: string | null; cartao: ReactElement<{ semRecolher?: boolean; foco?: boolean }> }
 
 // Onde a pessoa está (slotIds da etapa), só em memória e só do último treino aberto: trocar de aluno, ciclo, semana ou
 // treino (e recarregar) recomeça na 1ª etapa por fazer.
@@ -16,6 +16,10 @@ let lembrada: { chave: string; slots: string[] } | null = null
 const nomeGrupo = (e: Etapa<ItemCartao>) => e.itens[0].grupo!.split('|')[0]
 const nomeEtapa = (e: Etapa<ItemCartao>) =>
   e.itens.length > 1 ? `${nomeGrupo(e)}: ${e.itens.map((x) => x.nome).join(' + ')}` : e.itens[0].nome
+
+// No mapa, o método do grupo já está no cabeçalho: fica só o que é do exercício.
+const rotuloDe = (e: Etapa<ItemCartao>, x: ItemCartao) =>
+  e.itens.length > 1 ? x.rotulo?.split('; ').filter((p) => !p.startsWith(nomeGrupo(e))).join('; ') : x.rotulo
 
 // Campo que abre o teclado do aparelho.
 const digita = (el: unknown) =>
@@ -31,7 +35,7 @@ export default function EtapasTreino({ chave, envolver, ativo, itens, quieto, de
   confirmando: boolean // "Concluir o treino?" à vista
   pedirConclusao: () => void
   entre: ReactNode
-  fim: ReactNode // concluir / treino concluído
+  fim: (secundario: boolean) => ReactNode // concluir / treino concluído
 }) {
   const [modo, setModo] = useState<'foco' | 'mapa' | 'lista'>('foco')
   const [pedido, setPedido] = useState(0) // nº de trocas pedidas por toque: rola e leva o foco
@@ -85,14 +89,24 @@ export default function EtapasTreino({ chave, envolver, ativo, itens, quieto, de
     caixa?.querySelector('button')?.focus({ preventScroll: true })
   }, [confirmando])
 
-  // Teclado aberto: o rodapé some (não cobre o campo).
+  // Teclado aberto: o rodapé some (não cobre o campo). A volta espera: o toque que tira o foco do campo (ex.: "Série
+  // feita" na parte de baixo) ainda está no ar, e o rodapé voltando na hora ficava por baixo do dedo e roubava o toque.
   useEffect(() => {
     if (!ativo) return
-    const entrou = (e: FocusEvent) => setDigitando(digita(e.target))
-    const saiu = (e: FocusEvent) => setDigitando(digita(e.relatedTarget))
+    let volta: ReturnType<typeof setTimeout> | undefined
+    const entrou = (e: FocusEvent) => {
+      if (!digita(e.target)) return
+      clearTimeout(volta)
+      setDigitando(true)
+    }
+    const saiu = (e: FocusEvent) => {
+      clearTimeout(volta)
+      if (!digita(e.relatedTarget)) volta = setTimeout(() => setDigitando(false), 300)
+    }
     document.addEventListener('focusin', entrou)
     document.addEventListener('focusout', saiu)
     return () => {
+      clearTimeout(volta)
       document.removeEventListener('focusin', entrou)
       document.removeEventListener('focusout', saiu)
     }
@@ -126,7 +140,7 @@ export default function EtapasTreino({ chave, envolver, ativo, itens, quieto, de
         <div ref={topo} data-etapas className="mb-3 scroll-mt-[calc(env(safe-area-inset-top)+4rem)]">
           <p className="text-center text-sm font-bold tabular-nums text-slate-100">{atual + 1} de {etapas.length}</p>
           <p className="text-center text-xs tabular-nums text-slate-400">{etapasFeitas(etapas)} de {etapas.length} feitos</p>
-          <div role="group" aria-label="Etapas do treino" className="flex flex-wrap gap-x-1">
+          <div role="group" aria-label="Etapas do treino" className="-my-2.5 flex flex-wrap gap-x-1">
             {etapas.map((e, i) => {
               const estado = estadoTraco(e, i, atual)
               return (
@@ -153,17 +167,18 @@ export default function EtapasTreino({ chave, envolver, ativo, itens, quieto, de
         {itens.map((x) => {
           if (!envolver) return <Fragment key={x.slot}>{x.cartao}</Fragment>
           const oculto = etapas.length > 0 && (modo === 'mapa' || (um && !etapas[atual].slots.includes(x.slot)))
-          // No foco (e sob o mapa) o concluído não recolhe sozinho. Só o cartão concluído muda de props: os outros não redesenham.
-          const semRecolher = etapas.length > 0 && modo !== 'lista' && x.feito
+          // Foco (e sob o mapa): o cartão da série, e o concluído não recolhe sozinho. Trocar de etapa não muda as props.
+          const foco = etapas.length > 0 && modo !== 'lista'
           return (
             <div key={x.slot} data-etapa hidden={oculto} inert={oculto} className={um && pedido && !quieto ? 'entra-etapa' : undefined}>
-              {semRecolher ? cloneElement(x.cartao, { semRecolher }) : x.cartao}
+              {foco ? cloneElement(x.cartao, { foco, ...(x.feito && { semRecolher: true }) }) : x.cartao}
             </div>
           )
         })}
       </m.div>
       {entre}
-      {(!um || confirmando) && fim}
+      {/* Com o rodapé "Continuar" (mapa e lista), ele é o único botão principal. */}
+      {(!um || confirmando) && fim(temRodape && !um)}
       {temRodape && (
         <div
           data-rodape-etapas
@@ -178,9 +193,9 @@ export default function EtapasTreino({ chave, envolver, ativo, itens, quieto, de
                 </Botao>
                 <Botao className="shrink-0 whitespace-nowrap !px-3" onClick={() => mostrar('mapa')}>Ver todos</Botao>
                 {atual === etapas.length - 1 ? (
-                  <Botao tipo="primario" className="min-w-0 flex-1" onClick={() => { largar(); pediuFim.current = true; pedirConclusao() }}>Concluir</Botao>
+                  <Botao tipo={etapaFeita(etapas[atual]) ? 'primario' : 'secundario'} className="min-w-0 flex-1" onClick={() => { largar(); pediuFim.current = true; pedirConclusao() }}>Concluir</Botao>
                 ) : (
-                  <Botao tipo="primario" className="flex min-w-0 flex-1 items-center justify-center gap-1 !px-3" onClick={() => ir(proxima)}>
+                  <Botao tipo={etapaFeita(etapas[atual]) ? 'primario' : 'secundario'} className="flex min-w-0 flex-1 items-center justify-center gap-1 !px-3" onClick={() => ir(proxima)}>
                     <span className="line-clamp-2 text-sm leading-tight [overflow-wrap:anywhere]">Próximo: {nomeEtapa(etapas[proxima])}</span>
                     <IcVoltar className="size-4 shrink-0 rotate-180" />
                   </Botao>
@@ -215,7 +230,7 @@ function Mapa({ etapas, atual, ir, listaCompleta }: { etapas: Etapa<ItemCartao>[
                 <span key={x.slot} className={`flex items-center gap-2 py-1 ${e.itens.length > 1 ? 'border-l-2 border-slate-500 pl-2' : ''}`}>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold text-slate-100 [overflow-wrap:anywhere]">{x.nome}</span>
-                    {x.rotulo && <span className="block text-xs text-slate-400">{x.rotulo}</span>}
+                    {rotuloDe(e, x) && <span className="block text-xs text-slate-400">{rotuloDe(e, x)}</span>}
                   </span>
                   <span className={`flex shrink-0 items-center gap-1 text-xs tabular-nums ${x.feito ? 'font-bold text-emerald-300' : x.feitas > 0 ? 'text-slate-100' : 'text-slate-400'}`}>
                     {x.feito && <IcCheck className="size-3.5" />}

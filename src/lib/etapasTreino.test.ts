@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estadoTraco, etapaAtual, etapaFeita, etapaInicial, etapaParcial, etapasFeitas, montarEtapas, vizinha } from './etapasTreino'
+import { estadoTraco, etapaAtual, etapaFeita, etapaInicial, etapaParcial, etapasFeitas, montarEtapas, vizinha , proximoDaRodada, serieEmDestaque } from './etapasTreino'
 
 const item = (slot: string, feito = false, grupo: string | null = null, feitas = feito ? 3 : 0) => ({ slot, feito, grupo, feitas })
 const slots = (e: { slots: string[] }[]) => e.map((x) => x.slots)
@@ -75,5 +75,40 @@ describe('parcial e contagem (só OK real)', () => {
   })
   it('conta etapas inteiras feitas', () => {
     expect(etapasFeitas(montarEtapas([item('a', true), item('b', false, null, 2), item('c', true, 'Biset|1'), item('d', true, 'Biset|1')]))).toBe(2)
+  })
+})
+
+describe('proximoDaRodada', () => {
+  const m = (slot: string, ...ok: boolean[]) => ({ slot, n: ok.length, ok })
+  it('um exercício: primeira série sem OK', () => {
+    expect(proximoDaRodada([m('a', true, false, false)])).toEqual({ slot: 'a', serie: 1 })
+  })
+  it('grupo: menor rodada incompleta, na ordem dos membros', () => {
+    expect(proximoDaRodada([m('a', true, false), m('b', false, false)])).toEqual({ slot: 'b', serie: 0 })
+    expect(proximoDaRodada([m('a', true, false), m('b', true, false)])).toEqual({ slot: 'a', serie: 1 })
+  })
+  it('séries desiguais não travam', () => {
+    expect(proximoDaRodada([m('a', true), m('b', true, false, false)])).toEqual({ slot: 'b', serie: 1 })
+  })
+  it('tudo feito ou sem séries: nada', () => {
+    expect(proximoDaRodada([m('a', true), m('b')])).toBeNull()
+  })
+  it('OK com buraco (lista esparsa) conta como não feito', () => {
+    expect(proximoDaRodada([{ slot: 'a', n: 3, ok: [] }])).toEqual({ slot: 'a', serie: 0 })
+  })
+})
+
+describe('serieEmDestaque', () => {
+  const membros = [{ slot: 'a', n: 3, ok: [true, false, false] }, { slot: 'b', n: 2, ok: [false, false] }]
+  it('sem escolha: a da vez', () => {
+    expect(serieEmDestaque(membros, null)).toEqual({ slot: 'b', serie: 0 })
+  })
+  it('a tocada vale até receber OK', () => {
+    expect(serieEmDestaque(membros, { slot: 'a', serie: 2 })).toEqual({ slot: 'a', serie: 2 })
+    expect(serieEmDestaque(membros, { slot: 'a', serie: 0 })).toEqual({ slot: 'b', serie: 0 })
+  })
+  it('escolha de outra etapa ou fora das séries é ignorada', () => {
+    expect(serieEmDestaque(membros, { slot: 'z', serie: 0 })).toEqual({ slot: 'b', serie: 0 })
+    expect(serieEmDestaque(membros, { slot: 'b', serie: 5 })).toEqual({ slot: 'b', serie: 0 })
   })
 })

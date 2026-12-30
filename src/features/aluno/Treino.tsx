@@ -26,6 +26,8 @@ import GuiaTreino from '../onboarding/GuiaTreino'
 import FimTreino from './FimTreino'
 import EtapasTreino from './EtapasTreino'
 import { TREINO_2027 } from '../../lib/treino2027'
+import { proximoDaRodada, serieEmDestaque, type SerieDaVez } from '../../lib/etapasTreino'
+import FolhaMais from './FolhaMais'
 import { cancelarTreino, confirmarSerie, marcarInicio, marcarRealizado, reabrirTreino, registrarCarga, registrarCargaLados, registrarPc, registrarReps, registrarSerieIsometrica, registrarUnidade, salvarNota, salvarPeso } from '../../lib/acoes'
 import { alternarSerie, cartaoRecolhido, confirmarAoRegistrar, progressoExercicio } from '../../lib/seriesConfirmadas'
 import { duracaoTreino, fimDaSessao, TETO_TREINO_MS } from '../../lib/resumo'
@@ -241,7 +243,7 @@ function AvisoAdaptado({ chave }: { chave: string }) {
   )
 }
 
-function Nota({ uid, nome, texto, em, outras, sessao, aoEditar }: { uid: string; nome: string; texto: string; em?: number; outras: string[]; sessao: { treino: number; semana: number; mesoId: string }; aoEditar?: (editando: boolean) => void }) {
+function Nota({ uid, nome, texto, em, outras, sessao, aoEditar, atalho }: { uid: string; nome: string; texto: string; em?: number; outras: string[]; sessao: { treino: number; semana: number; mesoId: string }; aoEditar?: (editando: boolean) => void; atalho?: boolean }) {
   const [editando, setEditando] = useState(false)
   const [rascunho, setRascunho] = useState('')
   // Avisa o cartão enquanto há anotação aberta (#370): ele não recolhe, senão o rascunho não salvo se perde.
@@ -304,6 +306,10 @@ function Nota({ uid, nome, texto, em, outras, sessao, aoEditar }: { uid: string;
         <IcLixeira className="size-4" />
       </button>
     </div>
+  ) : atalho ? (
+    <Botao onClick={abrir} className="inline-flex w-full items-center justify-center gap-1.5 !px-2">
+      <IcLapis className="size-4" /> Anotar
+    </Botao>
   ) : (
     <Botao tipo="fantasma" onClick={abrir} className="mt-2 inline-flex items-center gap-1.5 !px-2">
       <IcMais className="size-4" /> Anotação
@@ -312,6 +318,8 @@ function Nota({ uid, nome, texto, em, outras, sessao, aoEditar }: { uid: string;
   return (
     <m.div
       key={editando ? 'e' : 'v'}
+      data-atalho={atalho && !editando && !texto ? true : undefined}
+      className={atalho && !editando && !texto ? 'mt-2' : undefined}
       // sem animar altura (travava no iPhone) e troca na hora: só opacidade + deslize ao entrar, como o Painel
       initial={montou ? { opacity: 0, ...mexe('translateY(-8px)') } : false}
       animate={sobe}
@@ -330,13 +338,13 @@ const hms = (ms: number) => {
 }
 
 // `iso`: no cartão isométrico os botões da série também têm tempo; a palavra separa o descanso da isometria (#362).
-function BotaoDescanso({ contagem, rodando, pausaS, alternar, iso }: {
-  contagem?: ContagemDescanso; rodando: boolean; pausaS: number; alternar: () => void; iso?: boolean
+function BotaoDescanso({ contagem, rodando, pausaS, alternar, iso, calmo }: {
+  contagem?: ContagemDescanso; rodando: boolean; pausaS: number; alternar: () => void; iso?: boolean; calmo?: boolean
 }) {
   const tempo = mmss(useContagemDescanso(contagem))
   return (
     <Botao
-      tipo={contagem ? 'primario' : undefined}
+      tipo={contagem && !calmo ? 'primario' : undefined}
       aria-label={contagem ? `${rodando ? 'Pausar' : 'Continuar'} ${tempo}` : `Descansar ${pausaS} s`}
       className="inline-flex items-center gap-1"
       onClick={alternar}
@@ -344,6 +352,11 @@ function BotaoDescanso({ contagem, rodando, pausaS, alternar, iso }: {
       {contagem && rodando ? <IcPausa className="entra-icone size-4" /> : <IcPlay className={contagem ? 'entra-icone size-4' : 'size-4'} />} {iso && 'Descanso '}{contagem ? tempo : `${pausaS} s`}
     </Botao>
   )
+}
+
+// Cronômetro grande da isometria no cartão em destaque (sem aria-live: não é anunciado a cada segundo).
+function ContagemGrande({ contagem }: { contagem: ContagemDescanso }) {
+  return <span className="font-display text-5xl font-bold tabular-nums">{mmss(useContagemDescanso(contagem))}</span>
 }
 
 function NumeroDescanso({ contagem }: { contagem: ContagemDescanso }) {
@@ -549,10 +562,15 @@ type Vivo = {
   setFisioId: (id: string) => void
   alternarOk: (slot: string, n: number, ok: boolean[], coluna: number) => void // OK da série (#370): confirma ou desfaz
   setReaberto: (slot: string, aberto: boolean) => void // reabrir/recolher o cartão do exercício concluído
+  escolher: (serie: SerieDaVez) => void // treino em foco: tocar numa série a põe em destaque
 }
 
 type PropsCartao = {
   semRecolher?: boolean // treino em foco (EtapasTreino): o concluído fica aberto
+  foco?: boolean // treino em foco (EtapasTreino): mesmo cartão, outra disposição (#171)
+  ativa: number | null // foco: coluna da série em destaque neste cartão
+  agora?: { slot: string; texto: string } // foco, grupo: quem vem agora
+  isoContagem?: ContagemDescanso // foco: contagem da isometria deste exercício
   versaoAjustes: number // ajustesCatalogo mudou (carga por lado): o memo precisa ver a diferença
   e: ExercicioPrescrito
   maquinaOculta: boolean // treino antigo sem cópia: máquina do dia desconhecida (#261)
@@ -677,10 +695,14 @@ function PartesDaSerie({ partes: p, aberto, alternar, linha }: { partes: PartesS
 const CartaoExercicio = memo(function CartaoExercicio({
   e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, partesMetodo, colunasCargas, colunasKg, colunasReps, colunasLados, ok, reaberto, anterior, semReferenciaMaquina, dicaCoach, dicaAlgoritmo, unidade, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
   meso, mesoId, uid, semana, treino, som, contagem, rodando, isoAtivo, isoRodando, notaTexto, notaEm, notaOutras, fisio, rir, dropsAbertos, pesoKg, demo, videos, vivo, semRecolher,
+  foco, ativa, agora, isoContagem,
 }: PropsCartao) {
   const t = useTextosVoz()
   // Chavinha dos blocos/mini-séries (`${metodo}-${serie}`): estado do próprio cartão, abrir não redesenha os outros.
   const [partesAbertas, setPartesAbertas] = useState<Record<string, boolean>>({})
+  // Foco: séries que já estiveram em destaque; o drop e os blocos delas não se fecham sozinhos depois do OK.
+  const jaAtivas = useRef(new Set<number>())
+  if (foco && ativa != null) jaAtivas.current.add(ativa)
   const slot = e.slot.slotId
   const iso = isometrico(e.slot)
   const partes = e.rotulo ? e.rotulo.split('; ').map((p) => ({ p, mt: metodoDoRotulo(p) })) : []
@@ -738,7 +760,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
   )
   const botoesDescanso = (!grupo || grupo.ordem === grupo.total - 1) && (
     <>
-      <BotaoDescanso contagem={contagem} rodando={rodando} pausaS={e.pausaS} iso={iso} alternar={() => descanso().alternar(e.pausaS, slot)} />
+      <BotaoDescanso contagem={contagem} rodando={rodando} pausaS={e.pausaS} iso={iso} calmo={foco && ativa != null} alternar={() => descanso().alternar(e.pausaS, slot)} />
       {contagem && (
         <Botao aria-label="Reiniciar" className="min-w-11" onClick={() => descanso().iniciar(e.pausaS, slot)}>
           <IcReiniciar className="size-4" />
@@ -764,7 +786,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
       </m.div>
     )
   return (
-    <m.div variants={item} className={`relative rounded-xl border p-4 ${gc ? gc.borda : pol && !discretoPol ? 'border-teal-400/50' : 'border-slate-700/70'}`} data-treino-cartao>
+    <m.div variants={item} className={`relative rounded-xl border p-4 ${gc ? gc.borda : pol && !discretoPol ? 'border-teal-400/50' : 'border-slate-700/70'}${foco ? ' flex flex-wrap content-start gap-x-1.5 [&>:not([data-atalho])]:basis-full [&>[data-atalho]]:flex-1' : ''}`} data-treino-cartao data-slot={foco ? slot : undefined}>
       {grupo && grupo.ordem > 0 && <span aria-hidden className={`absolute -top-4 left-6 h-4 w-0.5 ${gc?.faixa}`} />}
       {cabecaGrupo}
       <div className={`mb-3 space-y-2.5 ${reaberto ? 'entra-conteudo' : ''}`}>
@@ -775,8 +797,8 @@ const CartaoExercicio = memo(function CartaoExercicio({
             <div className="min-w-0 break-words text-base font-semibold leading-snug tracking-tight" data-treino-nome>{e.slot.nome}</div>
           </div>
           <PilulasExercicio nome={e.slot.nome} resumo={e.slot.resumo} className="mt-1.5" />
-          {!maquinaOculta && <LinhaMaquina maquina={e.slot.maquina} className="mt-1.5" />}
-          {demo && <Demonstracao nome={e.slot.nome.trim()} fonte={demo} />}
+          {!maquinaOculta && !foco && <LinhaMaquina maquina={e.slot.maquina} className="mt-1.5" />}
+          {demo && !foco && <Demonstracao nome={e.slot.nome.trim()} fonte={demo} />}
           {prog.concluido ? (
             <div className="mt-1.5 flex items-center justify-between gap-2">
               <p role="status" className="flex items-center gap-1 text-sm font-semibold text-emerald-300"><IcCheck className="entra-icone size-4 shrink-0" />Exercício concluído</p>
@@ -802,11 +824,11 @@ const CartaoExercicio = memo(function CartaoExercicio({
               ))}
             </div>
           )}
-          <MecanicaMetodos itens={mecanicas} />
+          {!foco && <MecanicaMetodos itens={mecanicas} />}
         </div>}
         {/* Linha de ações (#443): descanso à esquerda, em destaque; à direita, só ícones: dor (âmbar), calcular carga só no presencial
             (cor da marca), som do cronômetro e, no presencial, editar. Quebra a linha em tela estreita, sem sobrepor. */}
-        <div className="flex flex-wrap items-center gap-1.5" data-treino-controles>
+        {!foco && <div className="flex flex-wrap items-center gap-1.5" data-treino-controles>
           {botoesDescanso}
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
             <RelatarDor icone uid={uid} exercicio={e.slot.nome.trim()} sessao={{ mesoId, semana, treino }} slots={{ [e.slot.nome.trim()]: e.slot.slotId }} />
@@ -831,7 +853,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
             </Botao>
             {coach && <EditarExercicio meso={meso} mesoId={mesoId} semana={semana} treino={treino} pos={e.pos} nome={e.slot.nome} n={e.n} temCarga={colunasCargas.some((v) => v != null)} />}
           </div>
-        </div>
+        </div>}
       </div>
       {pol && <SeloPolimento mudancas={pol} discreto={discretoPol} />}
       {videos !== null && videos !== undefined && <VideosDoCartao alunoId={uid} nome={e.slot.nome.trim()} exercicioId={chaveExercicio(e.slot.nome)} sessao={{ mesoId, semana, treino }} coach={coach} resumo={videos.orientacao || videos.execucao ? videos : undefined} />}
@@ -839,7 +861,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
       {dois && (
         <div className="mb-2 flex items-center justify-between gap-2">
           <span className="text-xs text-slate-400">Anote a carga de cada lado (o app soma os dois).</span>
-          {!ladosDiferentes(colunasCargas.map((_, k) => celula(k))) && <BotaoLadosDiferentes aberto={edAberto} onAlternar={() => vivo.current.setEdAberto((p) => ({ ...p, [slot]: !p[slot] }))} />}
+          {!foco && !ladosDiferentes(colunasCargas.map((_, k) => celula(k))) && <BotaoLadosDiferentes aberto={edAberto} onAlternar={() => vivo.current.setEdAberto((p) => ({ ...p, [slot]: !p[slot] }))} />}
         </div>
       )}
       {fisio.map((o) => (
@@ -852,7 +874,8 @@ const CartaoExercicio = memo(function CartaoExercicio({
       {dicaCoach && <p data-dica-coach className="mb-2 text-sm font-semibold text-marca-300">{dicaCoach}</p>}
       {semReferenciaMaquina && <p data-sem-referencia className="mb-2 text-xs text-slate-400">Sem referência nesta máquina</p>}
       {anterior && (anterior.estimada || anterior.origem.anterior || anterior.origem.treino !== treino) && <p className="mb-2 text-xs text-slate-400">Cargas em cinza: {anterior.estimada ? 'ajustadas às repetições de hoje, a partir do' : 'última vez no'} Treino {anterior.origem.treino} · {anterior.origem.anterior ? `ciclo anterior (semana ${anterior.origem.semana})` : anterior.origem.semana === semana ? 'esta semana' : `semana ${anterior.origem.semana}`}</p>}
-      <LinhaPesoCorpo ligado={corpo > 0} corpo={corpo} pesoKg={pesoKg} frac={frac} vemLigado={auto || (corpo > 0 && corpoEhCarga(e.slot.nome))} desabilitada={trocandoPc || travado} alternar={alternarPc} />
+      {!foco ? <LinhaPesoCorpo ligado={corpo > 0} corpo={corpo} pesoKg={pesoKg} frac={frac} vemLigado={auto || (corpo > 0 && corpoEhCarga(e.slot.nome))} desabilitada={trocandoPc || travado} alternar={alternarPc} />
+        : corpo > 0 && <p className="mb-2 text-xs text-slate-400">Inclui o peso do corpo · {fmt(corpo)} kg</p>}
       {/* Títulos das colunas uma vez só (#443), no lugar do "9 reps", "kg" e "feitas" em cada série. As reps planejadas
           ficam em cinza dentro do campo. Os campos têm nome acessível próprio: os títulos são só para o olho. */}
       {/* kg | lb (#450): o aluno troca a unidade do exercício aqui (a máquina dele pode ser em lb). A carga continua
@@ -939,26 +962,41 @@ const CartaoExercicio = memo(function CartaoExercicio({
           const nomeCampo = `${e.slot.nome}, ${rotuloCol}` // nome acessível dos campos da linha (#528)
           // OK da série (#370): o rótulo S1, S2… é o botão (checkbox de alvo ≥ 44 px). Drop não tem OK: vale o da série.
           const feita = !dropStage && ok[k] === true
+          const destaque = !!foco && !mini && !dropStage && ativa === k
           const rotulo = mini ? (
             <span className={`text-xs font-bold ${COR_METODO['Rest-pause'].texto}`}>{mini.rotulo}<span className="sr-only"> da S{mini.serie}</span></span>
           ) : dropStage ? (
             <span className={`text-xs ${cores[0] ? `font-bold ${COR_METODO[cores[0]].texto}` : 'text-slate-400'}`}>{rotuloCol}</span>
           ) : (
+            // O mesmo botão é o OK compacto e, na série em destaque, o "Série feita" (não remonta nem perde o foco).
             <button
               type="button"
               disabled={travado}
               aria-pressed={feita}
-              aria-label={`${rotuloCol} de ${e.n} feita: ${e.slot.nome}`}
-              className={`flex min-h-11 items-center justify-center gap-0.5 rounded-lg text-xs font-bold ring-1 disabled:opacity-50 ${feita ? 'bg-emerald-500/20 text-emerald-200 ring-emerald-400/60' : `ring-slate-600 ${cores[0] ? COR_METODO[cores[0]].texto : 'text-slate-300'}`}`}
+              aria-label={`${rotuloCol} de ${e.n} feita: ${e.slot.nome}${destaque ? ' · Série feita' : ''}`}
+              data-ok={foco ? true : undefined}
+              className={destaque ? classesBotao('primario', 'lg', 'order-6 col-span-2 flex w-full items-center justify-center gap-2 hover:!bg-marca-600') : `flex min-h-11 items-center justify-center gap-0.5 rounded-lg text-xs font-bold ring-1 disabled:opacity-50 ${feita ? 'bg-emerald-500/20 text-emerald-200 ring-emerald-400/60' : `ring-slate-600 ${cores[0] ? COR_METODO[cores[0]].texto : 'text-slate-300'}`}`}
               onClick={() => vivo.current.alternarOk(slot, e.n, ok, k)}
             >
-              <IcCheck className={`marca-serie size-3.5 shrink-0 ${feita ? '' : 'opacity-40'}`} />
-              <span>{rotuloCol}</span>
+              <IcCheck className={`marca-serie shrink-0 ${destaque ? 'size-5' : `size-3.5 ${feita ? '' : 'opacity-40'}`}`} />
+              <span>{destaque ? 'Série feita' : rotuloCol}</span>
             </button>
           )
           return (
-            <div key={k} className={`relative grid ${colunasSerie} items-center gap-1.5 ${mini ? '' : dropStage ? 'pl-6' : e.rotulo ? 'pl-3' : ''}`}>
-              {!mini && cores.length > 0 && (
+            <div
+              key={k}
+              className={destaque ? 'relative grid grid-cols-2 items-start gap-2 rounded-2xl border-2 border-marca-300 bg-slate-900 p-3' : `relative grid ${colunasSerie} items-center gap-1.5 ${mini ? '' : dropStage ? 'pl-6' : e.rotulo ? 'pl-3' : ''}`}
+              data-serie-ativa={destaque ? true : undefined}
+              // Tocar em outra série sem OK a põe em destaque (o OK dela não conta como escolha).
+              onClickCapture={foco && !mini && !dropStage && !feita && !destaque ? (ev) => { if (!(ev.target as Element).closest('[data-ok]')) vivo.current.escolher({ slot, serie: k }) } : undefined}
+            >
+              {destaque && (
+                <p className="entra-conteudo order-1 col-span-2 flex items-baseline justify-between gap-2 pl-1 tabular-nums">
+                  <span className="text-base font-bold text-slate-100">Série {k + 1} de {e.n}</span>
+                  <span className="text-xs text-slate-400">meta: {repAlvo} {iso ? 's' : 'reps'}</span>
+                </p>
+              )}
+              {!destaque && !mini && cores.length > 0 && (
                 <span aria-hidden className="absolute inset-y-0 left-0 flex gap-0.5">
                   {cores.map((c) => (
                     <span key={c} className={`w-1 rounded-full ${COR_METODO[c].faixa}`} />
@@ -974,17 +1012,22 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   disabled={travado}
                   aria-label={`${isoAtivo === k ? (isoRodando ? 'Pausar' : 'Continuar') : 'Iniciar'} isometria: ${e.slot.nome}, ${dropStage ? rotuloCol : `${rotuloCol} de ${e.n}`}, alvo ${repAlvo} s`}
                   aria-pressed={isoAtivo === k}
-                  className={`flex min-h-11 items-center justify-center gap-0.5 rounded-lg px-1 text-xs font-bold ring-1 disabled:opacity-50 ${isoAtivo === k ? 'bg-slate-100 text-slate-900 ring-slate-100' : 'text-slate-100 ring-slate-600'}`}
+                  className={`flex items-center justify-center rounded-lg px-1 font-bold ring-1 disabled:opacity-50 ${destaque ? 'order-2 col-span-2 min-h-28 flex-col gap-1 text-sm' : 'min-h-11 gap-0.5 text-xs'} ${isoAtivo === k && !destaque ? 'bg-slate-100 text-slate-900 ring-slate-100' : 'text-slate-100 ring-slate-600'}`}
                   onClick={() => descanso().alternar(repAlvo, chaveIso(k))}
                 >
-                  <span className={`whitespace-nowrap font-normal ${isoAtivo === k ? '' : 'text-slate-400'}`}>{repAlvo} s</span>
-                  {isoAtivo === k ? (isoRodando ? <IcPausa className="entra-icone size-4 shrink-0" /> : <IcPlay className="entra-icone size-4 shrink-0" />) : <IcRelogio className="size-4 shrink-0" />}
+                  {destaque && isoAtivo === k && isoContagem
+                    ? <ContagemGrande contagem={isoContagem} />
+                    : <span className={`whitespace-nowrap ${destaque ? 'font-display text-5xl tabular-nums' : `font-normal ${isoAtivo === k ? '' : 'text-slate-400'}`}`}>{repAlvo} s</span>}
+                  <span className="flex items-center gap-1">
+                    {isoAtivo === k ? (isoRodando ? <IcPausa className="entra-icone size-4 shrink-0" /> : <IcPlay className="entra-icone size-4 shrink-0" />) : <IcRelogio className="size-4 shrink-0" />}
+                    {destaque && (isoAtivo === k ? (isoRodando ? 'Pausar' : 'Continuar') : 'Iniciar')}
+                  </span>
                 </button>
               ) : iso ? <span aria-hidden /> : null}
               {dois ? (
                 <CampoLados
                   rotulo={nomeCampo}
-                  className="min-w-0"
+                  className={destaque ? 'order-3 min-w-0 [&_input]:!min-h-14 [&_input]:!text-3xl' : 'min-w-0'}
                   unidade={unidade}
                   passo={passo}
                   proximo
@@ -1005,7 +1048,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 />
               ) : (
                 <LoadInput
-                  className="w-full min-w-0 max-w-28"
+                  className={destaque ? 'order-3 w-full min-w-0 [&_input]:!min-h-14 [&_input]:!text-3xl' : 'w-full min-w-0 max-w-28'}
                   unidade={unidade}
                   passo={passo}
                   proximo
@@ -1024,7 +1067,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 />
               )}
               <LoadInput
-                className="w-full min-w-0"
+                className={destaque ? 'order-4 w-full min-w-0 [&_input]:!min-h-14 [&_input]:!text-3xl' : 'w-full min-w-0'}
                 proximo
                 disabled={travado}
                 ariaLabel={`${e.slot.nome}, ${rotuloCol}, ${iso ? 'segundos feitos' : 'repetições feitas'}`}
@@ -1032,6 +1075,12 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 placeholder={mini ? alvoMini(mini.alvo) : repAlvo}
                 onSalvar={(v) => { registrarReps(mesoId, uid, semana, treino, e.slot.slotId, k, v) }}
               />
+              {destaque && (
+                <p aria-hidden className="order-5 col-span-2 -mt-1 grid grid-cols-2 gap-2 text-center text-xs text-slate-400">
+                  <span>{corpo > 0 ? 'extra ' : ''}{rotuloUnidade(unidade, emNivelDoPino(e.slot))}{dois && !ed ? ' por lado' : ''}</span>
+                  <span>{iso ? 'segundos' : 'reps'}</span>
+                </p>
+              )}
             </div>
           )
         }
@@ -1040,7 +1089,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
             {Array.from({ length: e.n }, (_, k) => {
               const cols = dropsDa(k + 1)
               const chave = `${slot}-${k + 1}`
-              const aberto = dropsAbertos[chave] ?? cols.some((c) => colunasCargas[c] != null || colunasReps[c] != null)
+              const aberto = dropsAbertos[chave] ?? (jaAtivas.current.has(k) || cols.some((c) => colunasCargas[c] != null || colunasReps[c] != null))
               return (
                 <Fragment key={k}>
                   {linha(k)}
@@ -1062,7 +1111,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   {cols.length > 0 && <Painel aberto={aberto} className="space-y-2">{aberto && cols.map((c) => linha(c))}</Painel>}
                   {partesMetodo.filter((p) => p.serie === k + 1).map((p) => {
                     const chaveP = `${p.metodo}-${p.serie}`
-                    const aberta = partesAbertas[chaveP] ?? p.passos.some((x) => x.tipo === 'esforco' && x.coluna != null && (colunasCargas[x.coluna] != null || colunasReps[x.coluna] != null))
+                    const aberta = partesAbertas[chaveP] ?? (jaAtivas.current.has(k) || p.passos.some((x) => x.tipo === 'esforco' && x.coluna != null && (colunasCargas[x.coluna] != null || colunasReps[x.coluna] != null)))
                     return <PartesDaSerie key={chaveP} partes={p} linha={linha} aberto={aberta} alternar={() => setPartesAbertas((a) => ({ ...a, [chaveP]: !aberta }))} />
                   })}
                 </Fragment>
@@ -1073,8 +1122,42 @@ const CartaoExercicio = memo(function CartaoExercicio({
         )
         })()}
       </div>
+      {foco && (botoesDescanso || agora) && (
+        <div className="mt-3 flex flex-wrap gap-1.5 [&>button]:flex-1" data-treino-controles>
+          {botoesDescanso}
+          {agora && (
+            <Botao onClick={(ev) => {
+              const alvo = ev.currentTarget.closest('main')?.querySelector<HTMLElement>(`[data-slot="${CSS.escape(agora.slot)}"] [data-treino-nome]`)
+              alvo?.setAttribute('tabindex', '-1')
+              alvo?.scrollIntoView({ block: 'center', behavior: 'instant' })
+              alvo?.focus({ preventScroll: true })
+            }}>{agora.texto}</Botao>
+          )}
+        </div>
+      )}
       {/* Anotação no fim do cartão (#443): é o que menos se usa durante a série. */}
-      <Nota key={notaTexto} uid={uid} nome={e.slot.nome.trim()} texto={notaTexto} em={notaEm} outras={notaOutras} sessao={{ treino, semana, mesoId }} aoEditar={setAnotando} />
+      <Nota key={notaTexto} uid={uid} nome={e.slot.nome.trim()} texto={notaTexto} em={notaEm} outras={notaOutras} sessao={{ treino, semana, mesoId }} aoEditar={setAnotando} atalho={foco} />
+      {foco && (
+        <div data-atalho className="mt-2 [&>button]:w-full [&>button]:justify-center">
+          <RelatarDor uid={uid} exercicio={e.slot.nome.trim()} sessao={{ mesoId, semana, treino }} slots={{ [e.slot.nome.trim()]: e.slot.slotId }} />
+        </div>
+      )}
+      {foco && (
+        <div data-atalho className="mt-2 [&>button]:w-full">
+          <FolhaMais nome={e.slot.nome.trim()}>
+            {!maquinaOculta && <LinhaMaquina maquina={e.slot.maquina} />}
+            <MecanicaMetodos itens={mecanicas} />
+            {demo && <Demonstracao nome={e.slot.nome.trim()} fonte={demo} />}
+            <LinhaPesoCorpo ligado={corpo > 0} corpo={corpo} pesoKg={pesoKg} frac={frac} vemLigado={auto || (corpo > 0 && corpoEhCarga(e.slot.nome))} desabilitada={trocandoPc || travado} alternar={alternarPc} />
+            {dois && !ladosDiferentes(colunasCargas.map((_, k) => celula(k))) && (
+              <div><BotaoLadosDiferentes aberto={edAberto} onAlternar={() => vivo.current.setEdAberto((p) => ({ ...p, [slot]: !p[slot] }))} /></div>
+            )}
+            <Botao className="flex w-full items-center justify-center gap-2" onClick={() => descanso().alternarSom()}>
+              {som ? <IcSino className="size-5" /> : <IcSinoMudo className="size-5" />} Som do cronômetro: {som ? 'ligado' : 'desligado'}
+            </Botao>
+          </FolhaMais>
+        </div>
+      )}
     </m.div>
   )
 }, iguais)
@@ -1165,6 +1248,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   // Exercícios concluídos que a pessoa reabriu (#370), por `${mesoId}|${semana}-${treino}|${slotId}`: só neste aparelho
   // e neste aluno (o presencial em grupo tem um Treino por aluno).
   const [reabertos, setReabertos] = useState<Record<string, boolean>>({})
+  const [escolha, setEscolha] = useState<SerieDaVez | null>(null) // treino em foco: série tocada
   const [inicioLocal, setInicioLocal] = useState<number | null>(null) // hora do toque, até o servidor confirmar
   const jaIniciou = useRef(false)
   // Festa no recorde: só leitura do histórico inteiro do aluno.
@@ -1433,10 +1517,12 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     alternarOk: (slot, n, ok, coluna) => {
       const r = alternarSerie(n, ok, coluna)
       if (!r) return
+      setEscolha(null)
       if (r.concluiu) recolherAoConcluir(slot)
       confirmarSerie(mesoId, uid, semana, treino, slot, coluna, r.valor).catch(() => {}) // erro já registrado
     },
     setReaberto: (slot, aberto) => setReabertos((p) => ({ ...p, [chaveReaberto(slot)]: aberto })),
+    escolher: setEscolha,
   }
   const emFoco = TREINO_2027 && !coach // redesenho 2027: só o layout do aluno; o presencial continua na lista
   // O resumo entra por cima e a tela do treino fica montada e escondida (`hidden`): trocar a árvore inteira
@@ -1516,6 +1602,15 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
           const isoAqui = lerChaveIsometria(descanso.slot, sessaoCrono)
           const isoCol = isoAqui?.slotId === slot ? isoAqui.coluna : null
           const prog = progressoExercicio(e.n, okDia[slot] ?? SEM_OK)
+          // Cartão da série: os membros da etapa (o grupo, ou só este) decidem o destaque e quem vem agora.
+          const daEtapa = (gk ? membros : [e]).map((x) => ({ slot: x.slot.slotId, n: x.n, ok: okDia[x.slot.slotId] ?? SEM_OK }))
+          const destaque = emFoco ? serieEmDestaque(daEtapa, escolha) : null
+          const prox = emFoco && gk ? proximoDaRodada(daEtapa) : null
+          const iProx = prox ? daEtapa.findIndex((x) => x.slot === prox.slot) : -1
+          // "Agora: A2" aparece no membro anterior a ele na volta, depois que esse tem série feita.
+          const agora = prox && prog.feitas > 0 && daEtapa[(iProx - 1 + daEtapa.length) % daEtapa.length].slot === slot
+            ? { slot: prox.slot, texto: `Agora: ${String.fromCharCode(65 + ordemGrupos.indexOf(gk))}${iProx + 1} · ${membros[iProx].slot.nome.trim()}` }
+            : undefined
           return {
             slot,
             nome,
@@ -1564,6 +1659,9 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               treino={treino}
               som={descanso.som}
               contagem={descanso.slot === slot ? descanso.contagem : undefined}
+              ativa={destaque?.slot === slot ? destaque.serie : null}
+              agora={agora}
+              isoContagem={emFoco && isoCol != null ? descanso.contagem : undefined}
               rodando={descanso.slot === slot && descanso.rodando}
               isoAtivo={isoCol}
               isoRodando={isoCol != null && descanso.rodando}
@@ -1585,7 +1683,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
 
       {!verResumo && comecou && !realizado && quaseFim && <div className="mt-6"><CheckinFim momento="lembrete" {...dadosCheckin} /></div>}
         </>}
-        fim={<div className="mt-6">
+        fim={(secundario) => <div className="mt-6">
         {realizado ? (
           <div className="space-y-2 text-center">
             <p className="font-semibold text-emerald-400">
@@ -1617,7 +1715,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               </div>
             </div>
           ) : (
-            <Botao tipo="primario" tamanho="lg" className="w-full" onClick={() => setConfirmarFim(true)}>
+            <Botao tipo={secundario ? 'secundario' : 'primario'} tamanho="lg" className="w-full" onClick={() => setConfirmarFim(true)}>
               Concluir treino
             </Botao>
           ))

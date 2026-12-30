@@ -33,7 +33,7 @@ export const Cartao = ({ children, className = '' }: { children: ReactNode; clas
 )
 
 const estilos = {
-  primario: 'border-marca-400 bg-marca-500 text-white hover:bg-marca-600',
+  primario: 'border-marca-400 bg-marca-500 text-white not-disabled:hover:bg-marca-600',
   secundario: 'border-slate-600 hover:border-slate-500 bg-slate-800 text-slate-100 hover:bg-slate-700',
   perigo: 'border-red-400 bg-red-600 text-white hover:bg-red-500',
   destaque: 'border-amber-300 bg-amber-400 text-slate-950 hover:bg-amber-300',

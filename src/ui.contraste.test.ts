@@ -21,7 +21,7 @@ test.each(['vfit', 'gislane'])('%s: hover do botão primário e foco dos campos 
   const cor = (token: string) => rgb(new RegExp(`--color-${token}: (#[0-9a-f]{6})`, 'i').exec(tema)![1])
 
   // texto branco no hover, já com o brightness do index.css (o filtro clareia o fundo; o branco satura em 255)
-  const fundo = cor(/hover:bg-(marca-\d+)/.exec(classesBotao('primario', 'md'))![1]).map((v) => Math.min(255, v * brilho))
+  const fundo = cor(/not-disabled:hover:bg-(marca-\d+)/.exec(classesBotao('primario', 'md'))![1]).map((v) => Math.min(255, v * brilho))
   expect(contraste([255, 255, 255], fundo)).toBeGreaterThanOrEqual(4.5)
 
   for (const arquivo of ['src/ui.tsx', 'src/features/aluno/Treino.tsx']) {
@@ -33,6 +33,12 @@ test.each(['vfit', 'gislane'])('%s: hover do botão primário e foco dos campos 
       expect(contraste(cor(borda), cor('slate-900'))).toBeGreaterThanOrEqual(3) // fundo da tela
     }
   }
+})
+
+// Link com cara de botão não casa com `:enabled`, por isso `not-disabled`.
+test('botão primário desabilitado não muda de fundo com o mouse em cima', () => {
+  const hovers = classesBotao('primario', 'md').split(' ').filter((c) => c.includes('hover:bg-'))
+  expect(hovers).toEqual(['not-disabled:hover:bg-marca-600'])
 })
 
 // Na tela Treino o gradiente do treino.css vence o `hover:bg-*` do botão: precisa do próprio hover.

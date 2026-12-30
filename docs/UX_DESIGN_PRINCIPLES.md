@@ -435,7 +435,7 @@ Ausência de dado deve ser neutra e explicitamente rotulada, nunca automaticamen
 | Componentes e gráficos essenciais | Pelo menos 3:1 entre elementos relevantes, conforme aplicabilidade. |
 | Alvo de toque | Meta de conforto: 44–48 CSS px; mínimo WCAG 2.2 AA: 24 × 24 CSS px ou exceções previstas no critério 2.5.8. |
 | Uso da cor | Nunca como único meio de transmitir informação ou estado. |
-| Movimento | Respeitar `prefers-reduced-motion`; evitar animações desnecessárias. |
+| Movimento | **[Produto]** Respeitar `prefers-reduced-motion`; evitar animações desnecessárias. O critério específico [WCAG 2.2 2.3.3 (animação por interação)](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions) é AAA, não AA. |
 | Tipografia e layout | Ampliação, reflow e espaçamento sem perda de conteúdo ou função. |
 | Teclado e foco | Operação por teclado, foco visível, ordem lógica e foco não oculto. |
 | Semântica | Labels, nomes acessíveis, estados anunciados e estrutura de headings correta. |

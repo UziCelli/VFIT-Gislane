@@ -25,6 +25,7 @@ import AvisoNotificacoes from './AvisoNotificacoes'
 import GuiaTreino from '../onboarding/GuiaTreino'
 import FimTreino from './FimTreino'
 import EtapasTreino from './EtapasTreino'
+import { esquecerEtapa } from '../../lib/etapaSalva'
 import { TREINO_2027 } from '../../lib/treino2027'
 import { proximoDaRodada, serieEmDestaque, type SerieDaVez } from '../../lib/etapasTreino'
 import FolhaMais from './FolhaMais'
@@ -977,10 +978,14 @@ const CartaoExercicio = memo(function CartaoExercicio({
               aria-label={`${rotuloCol} de ${e.n} feita: ${e.slot.nome}${destaque ? ' · Série feita' : ''}`}
               data-ok={foco ? true : undefined}
               className={destaque ? classesBotao(isoAtivo === k ? 'secundario' : 'primario', 'lg', `order-6 col-span-2 flex w-full items-center justify-center gap-2${isoAtivo === k ? '' : ' hover:!bg-marca-600'}`) : `flex min-h-11 items-center justify-center gap-0.5 rounded-lg text-xs font-bold ring-1 disabled:opacity-50 ${feita ? 'bg-emerald-500/20 text-emerald-200 ring-emerald-400/60' : `ring-slate-600 ${cores[0] ? COR_METODO[cores[0]].texto : 'text-slate-300'}`}`}
+              // Tecla segurada não age de novo (o navegador repete o "click" do Enter).
+              onKeyDown={foco ? (ev) => { if (ev.repeat && (ev.key === 'Enter' || ev.key === ' ')) ev.preventDefault() } : undefined}
+              onBlur={() => { if (feitaAgora.current?.k === k) feitaAgora.current = null }} // foi a outro lugar: o próximo toque é de propósito
               onClick={() => {
-                // Toque duplo em "Série feita": enquanto o botão ainda é o destaque (snapshot a caminho), não grava de novo.
+                // Depois de "Série feita", o mesmo botão vira o OK compacto, ainda com o foco: um segundo acionamento
+                // logo em seguida (toque ou Enter/Espaço duplo) não grava de novo nem desfaz.
                 const u = feitaAgora.current
-                if (destaque && u?.k === k && Date.now() - u.em < 400) return
+                if (u?.k === k && Date.now() - u.em < 700) return
                 feitaAgora.current = destaque ? { k, em: Date.now() } : null
                 vivo.current.alternarOk(slot, e.n, ok, k)
               }}
@@ -1398,6 +1403,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const cancelar = () => {
     setConfirmarCancelar(false)
     cancelarTreino(mesoId, semana, treino, docAtual)
+    if (emFoco) esquecerEtapa(`${uid}|${mesoId}|${chave}`)
     limparTreino()
     setInicioLocal(null)
     setFimLocal(null)
@@ -1594,6 +1600,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
         chave={`${uid}|${mesoId}|${chave}`}
         envolver={emFoco}
         ativo={emFoco && comecou && !realizado && !travado}
+        concluido={realizado}
         quieto={quieto}
         descansoVisivel={descanso.visivel}
         confirmando={comecou && !realizado && confirmarFim}

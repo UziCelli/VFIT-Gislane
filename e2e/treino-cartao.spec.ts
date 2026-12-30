@@ -411,6 +411,50 @@ for (const [largura, pausa] of [[320, 0], [320, 120], [390, 0], [390, 120], [390
     expect(n).toEqual({ 'ok.a.s1': 1, 'ok.a.s2': 0, 'ok.a.s3': 0 })
   })
 
+// Teclado: o mesmo botão vira o OK compacto com o foco nele; a repetição não pode desfazer (nem confirmar a seguinte).
+for (const tecla of ['Enter', 'Space'] as const)
+  test(`${tecla} repetido em "Série feita" grava uma vez; desfazer deliberado funciona`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const s = await semear()
+    await abrir(page, s.email, s.mesoId)
+    const supino = cartao(page, SUPINO)
+    const n = gravacoesDe(page, ['ok.a.s1', 'ok.a.s2'])
+    await feita(supino).focus()
+    await page.keyboard.press(tecla)
+    await expect(ok(supino, 1)).toHaveAttribute('aria-pressed', 'true') // snapshot já aplicado
+    await expect(ativa(supino)).toContainText('Série 2 de 3')
+    await expect(ok(supino, 1)).toBeFocused()
+    await page.keyboard.press(tecla)
+    await page.waitForTimeout(1500)
+    await expect(ok(supino, 1)).toHaveAttribute('aria-pressed', 'true')
+    await expect(ok(supino, 2)).toHaveAttribute('aria-pressed', 'false')
+    expect(n).toEqual({ 'ok.a.s1': 1, 'ok.a.s2': 0 })
+    await page.keyboard.press(tecla) // depois da janela: desfazer de propósito
+    await expect(ok(supino, 1)).toHaveAttribute('aria-pressed', 'false')
+    await expect(ok(supino, 2)).toHaveAttribute('aria-pressed', 'false')
+    await page.waitForTimeout(1000)
+    expect(n).toEqual({ 'ok.a.s1': 2, 'ok.a.s2': 0 })
+  })
+
+test('Enter segurado em "Série feita" não age de novo, nem depois da janela', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const s = await semear()
+  await abrir(page, s.email, s.mesoId)
+  const supino = cartao(page, SUPINO)
+  const n = gravacoesDe(page, ['ok.a.s1', 'ok.a.s2'])
+  await feita(supino).focus()
+  await page.keyboard.down('Enter')
+  await expect(ok(supino, 1)).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.down('Enter') // repetição do sistema (repeat)
+  await page.waitForTimeout(1500)
+  await page.keyboard.down('Enter')
+  await page.keyboard.up('Enter')
+  await page.waitForTimeout(1500)
+  await expect(ok(supino, 1)).toHaveAttribute('aria-pressed', 'true')
+  await expect(ok(supino, 2)).toHaveAttribute('aria-pressed', 'false')
+  expect(n).toEqual({ 'ok.a.s1': 1, 'ok.a.s2': 0 })
+})
+
 // O cartão mais alto (cronômetro grande da isometria): o segundo toque não alcança o "Série feita" seguinte.
 test('toque duplo em "Série feita" na isometria confirma só a atual', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })

@@ -1,6 +1,7 @@
 import { m } from 'motion/react'
 import { cloneElement, Fragment, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { IcCheck, IcVoltar } from '../../icones'
+import { esquecerEtapa, guardarEtapa, lerEtapa, type EtapaSalva } from '../../lib/etapaSalva'
 import { estadoTraco, etapaAtual, etapaFeita, etapaParcial, etapasFeitas, montarEtapas, vizinha, type Etapa, type ItemEtapa } from '../../lib/etapasTreino'
 import { cascata, Botao } from '../../ui'
 
@@ -9,9 +10,9 @@ import { cascata, Botao } from '../../ui'
 // tela do treino não redesenha e os cartões chegam como os mesmos elementos (#237).
 export type ItemCartao = ItemEtapa & { nome: string; total: number; rotulo: string | null; cartao: ReactElement<{ semRecolher?: boolean; foco?: boolean }> }
 
-// Onde a pessoa está (slotIds da etapa), só em memória e só do último treino aberto: trocar de aluno, ciclo, semana ou
-// treino (e recarregar) recomeça na 1ª etapa por fazer.
-let lembrada: { chave: string; slots: string[] } | null = null
+// Onde a pessoa está (slotIds da etapa), do último treino aberto. Recarregar volta nela (lib/etapaSalva); outro aluno,
+// ciclo, semana ou treino não herda.
+let lembrada: EtapaSalva | null = null
 
 const nomeGrupo = (e: Etapa<ItemCartao>) => e.itens[0].grupo!.split('|')[0]
 const nomeEtapa = (e: Etapa<ItemCartao>) =>
@@ -25,10 +26,11 @@ const rotuloDe = (e: Etapa<ItemCartao>, x: ItemCartao) =>
 const digita = (el: unknown) =>
   el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'file', 'range'].includes(el.type))
 
-export default function EtapasTreino({ chave, envolver, ativo, itens, quieto, descansoVisivel, confirmando, pedirConclusao, entre, fim }: {
+export default function EtapasTreino({ chave, envolver, ativo, concluido, itens, quieto, descansoVisivel, confirmando, pedirConclusao, entre, fim }: {
   chave: string
   envolver: boolean // chave ligada e aluno: fixo na tela toda, para começar o treino não remontar os cartões
   ativo: boolean // treino começado, não concluído e destravado
+  concluido: boolean // apaga a etapa guardada (`ativo` falso sozinho não: os dados podem estar chegando)
   itens: ItemCartao[]
   quieto: boolean | null
   descansoVisivel: boolean
@@ -47,12 +49,18 @@ export default function EtapasTreino({ chave, envolver, ativo, itens, quieto, de
   const pediuFim = useRef(false)
 
   const etapas = ativo ? montarEtapas(itens) : []
-  if (envolver && lembrada?.chave !== chave) lembrada = null
+  if (envolver && lembrada?.chave !== chave) lembrada = lerEtapa(chave)
   const atual = etapaAtual(etapas, lembrada?.slots)
   // Fixa a etapa: concluir o exercício não avança sozinho.
   if (etapas[atual]) lembrada = { chave, slots: etapas[atual].slots }
   else if (envolver && !ativo) lembrada = null
   const um = etapas.length > 0 && modo === 'foco'
+  const guardar = envolver ? etapas[atual]?.slots.join() : undefined
+  useEffect(() => {
+    if (!envolver) return
+    if (concluido) esquecerEtapa(chave)
+    else if (guardar) guardarEtapa(chave, etapas[atual].slots)
+  }, [envolver, concluido, chave, guardar]) // eslint-disable-line react-hooks/exhaustive-deps
   const temRodape = etapas.length > 0 && !confirmando
 
   // Antes de esconder um campo: sai dele, para a carga digitada gravar uma vez (o Safari não garante o blur sozinho).

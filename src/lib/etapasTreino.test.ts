@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estadoTraco, etapaAtual, etapaFeita, etapaInicial, etapaParcial, etapasFeitas, montarEtapas, vizinha , proximoDaRodada, serieEmDestaque } from './etapasTreino'
+import { estadoTraco, etapaAtual, etapaFeita, etapaInicial, etapaParcial, etapasFeitas, montarEtapas, vizinha , proximoDaRodada, serieEmDestaque, descansoAoConfirmar, paraAoDesfazer, type MembroDescanso } from './etapasTreino'
 
 const item = (slot: string, feito = false, grupo: string | null = null, feitas = feito ? 3 : 0) => ({ slot, feito, grupo, feitas })
 const slots = (e: { slots: string[] }[]) => e.map((x) => x.slots)
@@ -110,5 +110,38 @@ describe('serieEmDestaque', () => {
   it('escolha de outra etapa ou fora das séries é ignorada', () => {
     expect(serieEmDestaque(membros, { slot: 'z', serie: 0 })).toEqual({ slot: 'b', serie: 0 })
     expect(serieEmDestaque(membros, { slot: 'b', serie: 5 })).toEqual({ slot: 'b', serie: 0 })
+  })
+})
+
+describe('descansoAoConfirmar', () => {
+  const m = (slot: string, n: number, ok: boolean[] = [], extra: Partial<MembroDescanso> = {}): MembroDescanso => ({ slot, n, ok, pausaS: 90, ...extra })
+
+  it('um exercício: todas as séries menos a última', () => {
+    expect(descansoAoConfirmar([m('a', 3)], { slot: 'a', serie: 0 }, false)).toEqual({ slot: 'a', pausaS: 90 })
+    expect(descansoAoConfirmar([m('a', 3, [true, true])], { slot: 'a', serie: 2 }, false)).toBeNull()
+  })
+  it('grupo: só ao fechar a rodada, com a pausa do último', () => {
+    const g = [m('a', 2), m('b', 2, [], { pausaS: 60 })]
+    expect(descansoAoConfirmar(g, { slot: 'a', serie: 0 }, false)).toBeNull()
+    expect(descansoAoConfirmar([m('a', 2, [true]), g[1]], { slot: 'b', serie: 0 }, false)).toEqual({ slot: 'b', pausaS: 60 })
+  })
+  it('grupo desigual: quem não tem a rodada não segura; a rodada final não descansa', () => {
+    expect(descansoAoConfirmar([m('a', 3, [true]), m('b', 1, [true])], { slot: 'a', serie: 1 }, false)).toEqual({ slot: 'b', pausaS: 90 })
+    expect(descansoAoConfirmar([m('a', 3, [true, true]), m('b', 1, [true])], { slot: 'a', serie: 2 }, false)).toBeNull()
+  })
+  it('sem pausa, drop/rest-pause ou isometria: não descansa', () => {
+    expect(descansoAoConfirmar([m('a', 3, [], { pausaS: 0 })], { slot: 'a', serie: 0 }, false)).toBeNull()
+    expect(descansoAoConfirmar([m('a', 3, [], { semDescanso: [0] })], { slot: 'a', serie: 0 }, false)).toBeNull()
+    expect(descansoAoConfirmar([m('a', 3)], { slot: 'a', serie: 0 }, true)).toBeNull()
+  })
+})
+
+describe('paraAoDesfazer', () => {
+  const inicio = { slot: 'a', serie: 0, descanso: 'a', ciclo: 2 }
+  it('só o descanso que aquele toque começou', () => {
+    expect(paraAoDesfazer(inicio, { slot: 'a', serie: 0 }, { slot: 'a', ciclo: 2 })).toBe(true)
+    expect(paraAoDesfazer(inicio, { slot: 'a', serie: 1 }, { slot: 'a', ciclo: 2 })).toBe(false)
+    expect(paraAoDesfazer(inicio, { slot: 'a', serie: 0 }, { slot: 'a', ciclo: 3 })).toBe(false)
+    expect(paraAoDesfazer(null, { slot: 'a', serie: 0 }, { slot: 'a', ciclo: 2 })).toBe(false)
   })
 })

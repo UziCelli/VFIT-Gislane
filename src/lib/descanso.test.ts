@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { avisaAoSair, chaveIsometria, criarDonoPush, descreverCronometro, ehIsometria, gravarEstado, lerChaveIsometria, lerEstado, marcosBipes, mmss, registroIsometria, vibracaoDoMarco } from './descanso'
+import { avisaAoSair, chaveIsometria, criarDonoPush, descreverCronometro, ehIsometria, gravarEstado, lerChaveIsometria, lerEstado, marcosBipes, mmss, registroIsometria, vibracaoDoMarco, isometriaCumprida } from './descanso'
 
 const mem = () => {
   const d: Record<string, string> = {}
@@ -220,5 +220,24 @@ describe('registrar isometria', () => {
     expect(registroIsometria({ ...correndo(16_000), slot: 'prancha' }, null, 0)).toBeNull()
     expect(registroIsometria({ ...correndo(16_000), slot: null }, null, 0)).toBeNull()
     expect(registroIsometria({ ...correndo(16_000), fimEm: null }, null, 0)).toBeNull()
+  })
+})
+
+describe('isometria cumprida (zero na hora)', () => {
+  const chave = chaveIsometria({ mesoId: 'm1', semana: 2, treino: 1 }, 'prancha', 1)
+  const e = { slot: chave, ciclo: 3, total: 30, fimEm: 30_000, pausadoRestante: null }
+
+  it('grava a meta quando o zero é visto até 2 s depois do fim', () => {
+    expect(isometriaCumprida(e, null, 30_000, true)).toEqual({ chave, segundos: 30 })
+    expect(isometriaCumprida(e, 2, 32_000, true)).toEqual({ chave, segundos: 30 })
+  })
+  it('não marca atrasado, escondido, pausado, parado, já registrado ou descanso comum', () => {
+    expect(isometriaCumprida(e, null, 32_001, true)).toBeNull()
+    expect(isometriaCumprida(e, null, 30_000, false)).toBeNull()
+    expect(isometriaCumprida({ ...e, fimEm: null, pausadoRestante: 0 }, null, 30_000, true)).toBeNull()
+    expect(isometriaCumprida({ ...e, slot: null }, null, 30_000, true)).toBeNull()
+    expect(isometriaCumprida(e, 3, 30_000, true)).toBeNull() // Registrar veio antes, no mesmo instante
+    expect(isometriaCumprida({ ...e, slot: 'a' }, null, 30_000, true)).toBeNull()
+    expect(registroIsometria(e, 3, 30_000)).toBeNull() // e o contrário: depois de zerar, Registrar não grava
   })
 })

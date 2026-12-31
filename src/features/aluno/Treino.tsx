@@ -29,7 +29,7 @@ import EtapasTreino from './EtapasTreino'
 import { esquecerEtapa } from '../../lib/etapaSalva'
 import { TREINO_2027 } from '../../lib/treino2027'
 import EstenderDescanso from './EstenderDescanso'
-import { descansoAoConfirmar, paraAoDesfazer, proximoDaRodada, serieEmDestaque, type DescansoDaSerie, type MembroDescanso, type SerieDaVez } from '../../lib/etapasTreino'
+import { descansoAoConfirmar, descansoManualDaRodada, paraAoDesfazer, proximoDaRodada, serieEmDestaque, type DescansoDaSerie, type MembroDescanso, type SerieDaVez } from '../../lib/etapasTreino'
 import FolhaMais from './FolhaMais'
 import { cancelarTreino, confirmarSerie, registrarSerieFeita, marcarInicio, marcarRealizado, reabrirTreino, registrarCarga, registrarCargaLados, registrarPc, registrarReps, registrarSerieIsometrica, registrarUnidade, salvarNota, salvarPeso } from '../../lib/acoes'
 import { alternarSerie, cartaoRecolhido, confirmarAoRegistrar, progressoExercicio } from '../../lib/seriesConfirmadas'
@@ -634,7 +634,7 @@ type PropsCartao = {
   ativa: number | null // foco: coluna da série em destaque neste cartão
   agora?: { slot: string; texto: string } // foco, grupo: quem vem agora
   descansoCta?: number // foco: "Série feita" deste cartão começa este descanso (segundos)
-  semManual?: boolean // foco: a etapa já promete o descanso no "Série feita"
+  semManual?: boolean // foco: a etapa já promete o descanso no "Série feita" (ver `descansoManualDaRodada`)
   isoFeita?: boolean // foco: a isometria deste exercício acabou de zerar e marcar a série
   isoContagem?: ContagemDescanso // foco: contagem da isometria deste exercício
   versaoAjustes: number // ajustesCatalogo mudou (carga por lado): o memo precisa ver a diferença
@@ -1096,7 +1096,10 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 // Vale para qualquer "Série feita" da etapa (no grupo, o próximo membro aparece sob o dedo).
                 if (destaque && Date.now() - vivo.current.ultimaFeita.current! < 700) return
                 const lida = ler ? ler() : { valores: {} as ValoresSerie, consumir: () => {} }
-                if (!lida) return // "Confere?" à vista: não confirma nem descansa
+                if (!lida) { // "Confere?" ou texto inválido à vista: não confirma nem descansa
+                  if (iso && isoAtivo === k) { const d = descanso(); if (d.rodando) d.alternar(d.total, d.slot!) }
+                  return
+                }
                 let valores = lida.valores
                 // Isometria contando ou pausada nesta série: "Série feita" é o "Registrar" (segundos feitos, nunca a meta).
                 if (ler && iso && isoAtivo === k) {
@@ -1452,6 +1455,12 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     avancar.current = false
     trazerSerie()
   }, [docsRegistros]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Registrar bloqueado: a série com o aviso vem para a vista, mesmo estando noutra etapa (EtapasTreino `mostrar`).
+  const [aMostrar, setAMostrar] = useState<{ slot: string }>()
+  useEffect(() => {
+    if (aMostrar) requestAnimationFrame(() => requestAnimationFrame(() =>
+      paginaTreino.current?.querySelector(`[data-slot="${CSS.escape(aMostrar.slot)}"] [data-serie-ativa]`)?.scrollIntoView({ block: 'nearest' })))
+  }, [aMostrar])
   useEffect(() => {
     if (verResumo) paginaTreino.current?.querySelectorAll<HTMLMediaElement>('video, audio').forEach((v) => v.pause())
   }, [verResumo])
@@ -1658,7 +1667,28 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const crono = descreverCronometro(descanso.slot, sessaoCrono, sessao.exercicios.map((x) => ({ slotId: x.slot.slotId, nome: x.slot.nome.trim(), n: x.n, reps: x.reps, drops: x.drops })))
   // Grava os segundos feitos na série da chave do cronômetro (exercício e coluna dela, aluno deste Treino), pelo mesmo
   // caminho da digitação; nunca no cartão que estiver na tela. 0 s (tocou logo ao iniciar) só para, sem gravar.
+  const mostrarSerie = (slot: string, serie: number) => {
+    setEscolha({ slot, serie })
+    setAMostrar({ slot })
+  }
+  // Foco: campo com "Confere?" ou texto que não é número. Pausa a contagem (os segundos param no toque e o zero não
+  // grava a meta enquanto a pessoa corrige).
+  const pausarIsometria = (d = descanso) => { if (d.rodando) d.alternar(d.total, d.slot!) }
+  // Segundos, OK e o que os campos mostram numa gravação, com os mesmos efeitos do toque (corpo, drop, recorde).
+  const gravarSerieLida = (slot: string, coluna: number, lida: NonNullable<ReturnType<LeSerie>>, segundos: number) => {
+    lida.consumir()
+    registrarSerieFeita(mesoId, uid, semana, treino, slot, coluna, { ...lida.valores, reps: segundos }).catch(() => {}) // erro já registrado
+    if (lida.valores.total !== undefined) lida.aposGravar(lida.valores.total)
+  }
   const registrarIsometria = () => {
+    // Foco, série ainda sem OK: os campos passam pela mesma validação do "Série feita" antes de parar a contagem.
+    const antes = emFoco ? lerChaveIsometria(descanso.slot, sessaoCrono) : null
+    const ler = antes && okDia[antes.slotId]?.[antes.coluna] !== true ? vivo.current.porSerie[antes.slotId]?.[antes.coluna] : undefined
+    const lida = ler?.()
+    if (antes && lida === null) {
+      pausarIsometria()
+      return mostrarSerie(antes.slotId, antes.coluna)
+    }
     const r = descanso.registrar()
     const alvo = r && lerChaveIsometria(r.chave, sessaoCrono)
     if (!r || !alvo || r.segundos < 1) return
@@ -1666,6 +1696,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     const n = sessao.exercicios.find((x) => x.slot.slotId === alvo.slotId)?.n ?? 0
     const c = confirmarAoRegistrar(n, okDia[alvo.slotId] ?? SEM_OK, alvo.coluna)
     if (c.concluiu) recolherAoConcluir(alvo.slotId)
+    if (lida && c.confirmar) return gravarSerieLida(alvo.slotId, alvo.coluna, lida, r.segundos)
     registrarSerieIsometrica(mesoId, uid, semana, treino, alvo.slotId, alvo.coluna, r.segundos, c.confirmar).catch(() => {}) // erro já registrado
   }
   // Exercícios que fazem a etapa de `slot` (o grupo, ou só ele), com o que decide o descanso do "Série feita".
@@ -1698,9 +1729,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
       registrarSerieIsometrica(mesoId, uid, semana, treino, alvo.slotId, alvo.coluna, segundos, false).catch(() => {}) // erro já registrado
       return
     }
-    lida.consumir()
-    registrarSerieFeita(mesoId, uid, semana, treino, alvo.slotId, alvo.coluna, { ...lida.valores, reps: segundos }).catch(() => {})
-    if (lida.valores.total !== undefined) lida.aposGravar(lida.valores.total) // os mesmos efeitos do toque (corpo, drop, recorde)
+    gravarSerieLida(alvo.slotId, alvo.coluna, lida, segundos)
     ultimaFeita.current = Date.now()
     setEscolha(null)
     setIsoFeita({ slot: alvo.slotId })
@@ -1794,7 +1823,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
             </div>
             <div className={emFoco ? 'flex shrink-0 flex-col gap-2' : 'flex shrink-0 gap-2'}>
               {crono.serie && !travado && (
-                <Botao tipo="primario" aria-label={`Registrar segundos feitos na isometria ${crono.serie}`} onClick={registrarIsometria}>Registrar</Botao>
+                <Botao tipo="primario" aria-label={`Registrar segundos feitos na isometria ${crono.serie}`} onMouseDown={emFoco ? (ev) => ev.preventDefault() : undefined} onClick={registrarIsometria}>Registrar</Botao>
               )}
               {emFoco ? (
                 <div className="flex gap-2">
@@ -1895,6 +1924,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
         oculto={verResumo}
         confirmando={comecou && !realizado && confirmarFim}
         pedirConclusao={() => setConfirmarFim(true)}
+        mostrar={aMostrar}
         itens={exibicao.map((e) => {
           const gk = chaves[sessao.exercicios.indexOf(e)]
           const membros = gk ? exibicao.filter((x) => chaves[sessao.exercicios.indexOf(x)] === gk) : []
@@ -1910,6 +1940,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
           const daEtapa = (gk ? membros : [e]).map((x) => ({ slot: x.slot.slotId, n: x.n, ok: okDia[x.slot.slotId] ?? SEM_OK }))
           const destaque = emFoco ? serieEmDestaque(daEtapa, escolha) : null
           const promessa = destaque && comecou && !realizado ? descansoAoConfirmar(membrosDe(destaque.slot), destaque, ehIsometria(descanso.slot)) : null
+          const semManual = !!promessa && !descansoManualDaRodada(membrosDe(destaque!.slot), descansoDaSerie.current)
           const prox = emFoco && gk ? proximoDaRodada(daEtapa) : null
           const iProx = prox ? daEtapa.findIndex((x) => x.slot === prox.slot) : -1
           // "Agora: A2" aparece no membro anterior a ele na volta, depois que esse tem série feita.
@@ -1967,7 +1998,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               ativa={destaque?.slot === slot ? destaque.serie : null}
               agora={agora}
               descansoCta={destaque?.slot === slot ? promessa?.pausaS : undefined}
-              semManual={!!promessa}
+              semManual={semManual}
               isoFeita={isoFeita?.slot === slot}
               isoContagem={emFoco && isoCol != null ? descanso.contagem : undefined}
               rodando={descanso.slot === slot && descanso.rodando}

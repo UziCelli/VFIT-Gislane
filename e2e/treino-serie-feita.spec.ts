@@ -14,7 +14,7 @@ const ROSCA = 'Rosca Direta Halter'
 const NOVO = 'Agachamento Livre Halter' // sem histórico: sem número cinza
 let n = 0
 
-async function semear(page: Page, opcoes: { ladosSeparados?: boolean } = {}) {
+async function semear(page: Page, opcoes: { ladosSeparados?: boolean; metodos?: unknown[] } = {}) {
   await limparEmuladores()
   await criarCoach('Victor', `victor.feita${++n}@teste.com`, 'senha123')
   const email = `bia.feita${n}-${Date.now()}@teste.com`
@@ -23,6 +23,7 @@ async function semear(page: Page, opcoes: { ladosSeparados?: boolean } = {}) {
     alunoId, nome: 'Meso feita', frequencia: 2, semanas: 2, inicio: dias(7), pausaS: 90,
     divisao: { t1: [SUPINO, EXTENSORA, ROSCA, NOVO].map((nome, i) => ({ slotId: 'abcd'[i], nome })) },
     progressao: { principais: semanas, auxiliares: semanas },
+    metodos: opcoes.metodos,
   })
   const antes = new Date(Date.now() - 7 * 86_400_000)
   await criarRegistro(mesoId, alunoId, 1, 1, {
@@ -38,6 +39,7 @@ async function semear(page: Page, opcoes: { ladosSeparados?: boolean } = {}) {
   await page.getByRole('button', { name: 'Entrar', exact: true }).click()
   await expect(page.getByRole('navigation', { name: /Menu/ })).toBeVisible()
   await page.goto(`/#/treino/${mesoId}/2/1`)
+  if (opcoes.metodos) await page.getByRole('dialog', { name: 'Métodos deste treino' }).getByRole('button', { name: 'Não mostrar de novo' }).click()
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
   await expect(page.getByText('Como você está?')).toBeVisible()
   return { alunoId, mesoId, reg: `registros/${mesoId}_s02_t1` }
@@ -151,6 +153,33 @@ test.describe('chave ligada', () => {
     await expect(supino.locator('[data-serie-ativa]')).toContainText('Série 3 de 3')
     await expect(kg(supino, 3)).toBeFocused()
   })
+
+  // Drop/rest-pause só na S1: sem descanso automático, mas o manual não pode sumir porque a S2 promete o dela.
+  for (const [metodo, campo] of [['Dropset', /, D1, /], ['Rest-pause', / da S1, /]] as const) {
+    test(`${metodo} só na S1 de 3: o descanso manual fica à vista com a S2 em destaque`, async ({ page }) => {
+      const { reg } = await semear(page, { metodos: [{ ativo: true, semana: 2, treino: 1, exercicio: 1, metodo, escopo: 'Série específica', serie: 1, etapas: 1, blocos: 2, pausaInternaS: 10 }] })
+      const supino = cartao(page, SUPINO)
+      const barra = page.locator('[data-barra-descanso]')
+      const manual = supino.getByRole('button', { name: 'Descansar 90 s', exact: true })
+      await feita(page, supino, 1)
+      await expect.poll(() => valor(reg, 'ok', 'a', 1)).toBe(true)
+      await expect(supino.locator('[data-serie-ativa]')).toContainText('Série 2 de 3')
+      await expect(barra).toHaveCount(0) // nenhum descanso automático
+      await expect(manual).toBeVisible()
+      await expect(ok(supino, 2)).toHaveAccessibleName(/Série feita · descansar 90 s/)
+      // Preencher os complementos não esconde.
+      const complementos = supino.getByLabel(campo)
+      expect(await complementos.count()).toBeGreaterThan(0)
+      for (let i = 0; i < await complementos.count(); i++) {
+        if (await complementos.nth(i).isEnabled()) { await complementos.nth(i).fill('5'); await complementos.nth(i).blur() }
+      }
+      await expect(manual).toBeVisible()
+      await manual.click()
+      await expect(barra).toBeVisible()
+      await page.waitForTimeout(800)
+      expect(await valor(reg, 'ok', 'a', 2)).toBeUndefined() // o manual não confirma a série
+    })
+  }
 
   test('presencial: o OK do coach não grava sugestão', async ({ page, browser }) => {
     const { alunoId, reg } = await semear(page)

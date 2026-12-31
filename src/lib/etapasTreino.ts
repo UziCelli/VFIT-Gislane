@@ -76,3 +76,15 @@ export function descansoAoConfirmar(membros: readonly MembroDescanso[], alvo: Se
 export type DescansoDaSerie = SerieDaVez & { descanso: string; ciclo: number }
 export const paraAoDesfazer = (inicio: DescansoDaSerie | null, desfeita: SerieDaVez, atual: { slot: string | null; ciclo: number }) =>
   !!inicio && inicio.slot === desfeita.slot && inicio.serie === desfeita.serie && inicio.descanso === atual.slot && inicio.ciclo === atual.ciclo
+
+// Botão "Descansar" (manual) mesmo com o "Série feita" da próxima prometendo descanso: a última rodada fechada da etapa
+// tem drop ou minissérie, então o toque dela não começou descanso nenhum. Some se o descanso daquela rodada já começou
+// pelo "Série feita" (`inicio`); recarregou e perdeu a referência, aparece.
+export function descansoManualDaRodada(membros: readonly MembroDescanso[], inicio: SerieDaVez | null): boolean {
+  for (let k = Math.max(0, ...membros.map((m) => m.n)) - 1; k >= 0; k--) {
+    const daRodada = membros.filter((m) => k < m.n)
+    if (!daRodada.every((m) => m.ok[k] === true)) continue
+    return daRodada.some((m) => m.semDescanso?.includes(k)) && !(inicio?.serie === k && membros.some((m) => m.slot === inicio.slot))
+  }
+  return false
+}

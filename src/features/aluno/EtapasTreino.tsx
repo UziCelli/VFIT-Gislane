@@ -26,7 +26,7 @@ const rotuloDe = (e: Etapa<ItemCartao>, x: ItemCartao) =>
 const digita = (el: unknown) =>
   el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'file', 'range'].includes(el.type))
 
-export default function EtapasTreino({ chave, envolver, ativo, concluido, itens, quieto, descansoVisivel, barra, oculto, confirmando, pedirConclusao, entre, fim }: {
+export default function EtapasTreino({ chave, envolver, ativo, concluido, itens, quieto, descansoVisivel, barra, oculto, confirmando, pedirConclusao, mostrar: pedida, entre, fim }: {
   chave: string
   envolver: boolean // chave ligada e aluno: fixo na tela toda, para começar o treino não remontar os cartões
   ativo: boolean // treino começado, não concluído e destravado
@@ -38,6 +38,7 @@ export default function EtapasTreino({ chave, envolver, ativo, concluido, itens,
   oculto: boolean // resumo por cima: a base mora no <body> e não herda o `hidden` da página
   confirmando: boolean // "Concluir o treino?" à vista
   pedirConclusao: () => void
+  mostrar?: { slot: string } // ir até a etapa deste exercício (cada objeto novo é um pedido)
   entre: ReactNode
   fim: (secundario: boolean) => ReactNode // concluir / treino concluído
 }) {
@@ -76,6 +77,11 @@ export default function EtapasTreino({ chave, envolver, ativo, concluido, itens,
     lembrada = { chave, slots: etapas[i].slots }
     mostrar('foco')
   }
+
+  useEffect(() => {
+    const i = pedida ? etapas.findIndex((e) => e.slots.includes(pedida.slot)) : -1
+    if (i >= 0 && (modo === 'mapa' || (um && i !== atual))) ir(i)
+  }, [pedida]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Toque de navegação: topo da etapa e foco no nome do exercício (não é campo: não abre o teclado).
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estadoTraco, etapaAtual, etapaFeita, etapaInicial, etapaParcial, etapasFeitas, montarEtapas, vizinha , proximoDaRodada, serieEmDestaque, descansoAoConfirmar, paraAoDesfazer, type MembroDescanso } from './etapasTreino'
+import { estadoTraco, etapaAtual, etapaFeita, etapaInicial, etapaParcial, etapasFeitas, montarEtapas, vizinha , proximoDaRodada, serieEmDestaque, descansoAoConfirmar, paraAoDesfazer, type MembroDescanso, descansoManualDaRodada } from './etapasTreino'
 
 const item = (slot: string, feito = false, grupo: string | null = null, feitas = feito ? 3 : 0) => ({ slot, feito, grupo, feitas })
 const slots = (e: { slots: string[] }[]) => e.map((x) => x.slots)
@@ -143,5 +143,33 @@ describe('paraAoDesfazer', () => {
     expect(paraAoDesfazer(inicio, { slot: 'a', serie: 1 }, { slot: 'a', ciclo: 2 })).toBe(false)
     expect(paraAoDesfazer(inicio, { slot: 'a', serie: 0 }, { slot: 'a', ciclo: 3 })).toBe(false)
     expect(paraAoDesfazer(null, { slot: 'a', serie: 0 }, { slot: 'a', ciclo: 2 })).toBe(false)
+  })
+})
+
+describe('descanso manual depois de drop/rest-pause', () => {
+  const m = (slot: string, ok: boolean[], semDescanso: number[] = [], n = 3) => ({ slot, n, ok, pausaS: 90, semDescanso })
+  it('drop ou rest-pause só na S1 de 3: aparece depois do OK da S1, mesmo escolhendo a S3', () => {
+    expect(descansoManualDaRodada([m('a', [], [0])], null)).toBe(false) // nada fechado
+    expect(descansoManualDaRodada([m('a', [true], [0])], null)).toBe(true)
+    expect(descansoManualDaRodada([m('a', [true, false, false], [0])], null)).toBe(true) // S3 escolhida: a rodada fechada é a S1
+    expect(descansoManualDaRodada([m('a', [true, true], [0])], null)).toBe(false) // a S2 não tem complemento
+  })
+  it('sem complementos fica como era', () => expect(descansoManualDaRodada([m('a', [true])], null)).toBe(false))
+  it('grupo: só com a rodada fechada, em qualquer ordem', () => {
+    for (const [a, b] of [[[0], []], [[], [0]]]) {
+      expect(descansoManualDaRodada([m('a', [true], a), m('b', [], b)], null)).toBe(false)
+      expect(descansoManualDaRodada([m('a', [], a), m('b', [true], b)], null)).toBe(false)
+      expect(descansoManualDaRodada([m('a', [true], a), m('b', [true], b)], null)).toBe(true)
+    }
+  })
+  it('descanso daquela rodada já começado pelo "Série feita": escondido; de outra série, não', () => {
+    const grupo = [m('a', [true], [0]), m('b', [true])]
+    expect(descansoManualDaRodada(grupo, { slot: 'b', serie: 0 })).toBe(false)
+    expect(descansoManualDaRodada(grupo, { slot: 'b', serie: 1 })).toBe(true)
+    expect(descansoManualDaRodada(grupo, { slot: 'z', serie: 0 })).toBe(true)
+  })
+  it('séries desiguais e última série', () => {
+    expect(descansoManualDaRodada([m('a', [true, true, true], [2])], null)).toBe(true)
+    expect(descansoManualDaRodada([m('a', [true, true], [], 2), m('b', [true, true, true], [2])], null)).toBe(true)
   })
 })

@@ -105,7 +105,7 @@ test.describe('isometria que zera sozinha (chave ligada)', () => {
   const PRANCHA = NOME, FLEXAO = 'Flexão de Braços Isométrica (meio do movimento)' // corpo é a carga (0,64 de 80 kg = 51,2)
   let n = 0
 
-  async function semear(page: Page, nome: string, semana1?: Record<string, unknown>) {
+  async function semear(page: Page, nome: string, semana1?: Record<string, unknown>, mais: { slotId: string; nome: string }[] = [], semana2?: Record<string, unknown>) {
     await limparEmuladores()
     await criarCoach('Victor', `coach.zero${++n}@teste.com`, 'senha123')
     const email = `bia.zero${n}-${Date.now()}@teste.com`
@@ -114,13 +114,14 @@ test.describe('isometria que zera sozinha (chave ligada)', () => {
     const semanas = { w1: [8, 8, 8], w2: [8, 8, 8] }
     const mesoId = await criarMeso({
       alunoId, nome: 'Meso zero', frequencia: 1, semanas: 2, inicio: new Date(Date.now() - 3 * 3600_000 - 7 * 86_400_000).toISOString().slice(0, 10), pausaS: 5,
-      divisao: { t1: [{ slotId: 'iso', nome }] },
+      divisao: { t1: [{ slotId: 'iso', nome, ...(semana1?.lados ? { doisLados: true } : {}) }, ...mais] },
       progressao: { principais: semanas, auxiliares: semanas },
       progressaoExercicio: { iso: { w1: cinco, w2: cinco } },
     })
     const antes = new Date(Date.now() - 7 * 86_400_000)
     const anterior = semana1 ?? (nome === PRANCHA ? { cargas: { iso: { s1: 10, s2: 10, s3: 10 } } } : null)
     if (anterior) await criarRegistro(mesoId, alunoId, 1, 1, { ...anterior, inicioEm: antes, realizado: true, realizadoEm: antes })
+    if (semana2) await criarRegistro(mesoId, alunoId, 2, 1, semana2)
     await page.addInitScript(() => localStorage.setItem('forca-novidades-pc', '2'))
     await page.goto('/')
     await page.getByLabel('E-mail').fill(email); await page.getByLabel('Senha').fill('senha123')
@@ -195,6 +196,101 @@ test.describe('isometria que zera sozinha (chave ligada)', () => {
     await expect.poll(() => serie(reg, 1)).toEqual([10, 5, true])
     await page.waitForTimeout(1000)
     expect(gravado.n).toBe(1)
+  })
+
+  const registrar = (page: Page) => page.getByRole('button', { name: 'Registrar segundos feitos na isometria S1 de 3' })
+  const barraTempo = (page: Page) => page.locator('[data-barra-descanso] .font-display')
+  const continuar = (page: Page) => page.getByRole('button', { name: 'Continuar isometria S1 de 3' })
+  // Registrar bloqueado: nada gravado, campo aberto, contagem pausada e parada.
+  async function bloqueado(page: Page, reg: string) {
+    await registrar(page).click()
+    await expect(continuar(page)).toBeVisible()
+    const parado = await barraTempo(page).textContent()
+    await page.waitForTimeout(1500)
+    await expect(barraTempo(page)).toHaveText(parado!)
+    expect((await serie(reg, 1)).slice(1)).toEqual([undefined, undefined])
+    await expect(ok(page, PRANCHA, 1)).toHaveAttribute('aria-pressed', 'false')
+  }
+
+  test('Registrar com "Confere?" ou texto inválido pausa e não grava; corrigido, grava uma vez; Desfazer reabre', async ({ page }) => {
+    test.setTimeout(90_000)
+    const { reg } = await semear(page, PRANCHA)
+    const gravado = contar(page, 1)
+    // Alvo de 5 s: cada bloqueio acontece logo, e a pausa segura o zero automático.
+    await iniciar(page, PRANCHA, 1)
+    await carga(page, PRANCHA, 1).fill('400')
+    await bloqueado(page, reg)
+    await expect(page.getByRole('button', { name: 'Está certo' })).toBeVisible()
+    await expect(carga(page, PRANCHA, 1)).toBeEnabled()
+    await carga(page, PRANCHA, 1).fill('8,5,5')
+    await registrar(page).click()
+    await expect(page.getByText('Digite um número')).toBeVisible()
+    await expect(carga(page, PRANCHA, 1)).toHaveValue('8,5,5')
+    expect((await serie(reg, 1)).slice(1)).toEqual([undefined, undefined])
+    // "Série feita" com a isometria contando e o campo inválido: a mesma pausa.
+    await continuar(page).click()
+    await ok(page, PRANCHA, 1).click()
+    await expect(continuar(page)).toBeVisible()
+    expect((await serie(reg, 1)).slice(1)).toEqual([undefined, undefined])
+    await carga(page, PRANCHA, 1).fill('12')
+    await registrar(page).click()
+    await expect.poll(async () => (await serie(reg, 1))[2]).toBe(true)
+    const [kg, s] = await serie(reg, 1)
+    expect(kg).toBe(12)
+    expect(s).toBeGreaterThanOrEqual(1)
+    expect(s).toBeLessThan(5)
+    await page.waitForTimeout(1000)
+    expect(gravado.n).toBe(1)
+    await expect(page.locator('[data-barra-descanso]')).toHaveCount(0) // Registrar não começa descanso
+    await ok(page, PRANCHA, 1).click() // Desfazer
+    await expect(carga(page, PRANCHA, 1)).toBeEnabled()
+  })
+
+  test('Registrar de outra etapa com campo inválido traz a série com o aviso à vista', async ({ page }) => {
+    const { reg } = await semear(page, PRANCHA, undefined, [{ slotId: 'b', nome: 'Supino Reto Barra' }])
+    await iniciar(page, PRANCHA, 1)
+    await carga(page, PRANCHA, 1).first().fill('-')
+    await page.getByRole('button', { name: /^Etapa 2 de 2/ }).click()
+    await expect(carga(page, PRANCHA, 1).first()).toBeHidden()
+    await registrar(page).click()
+    await expect(page.getByText('Digite um número')).toBeInViewport()
+    await expect(continuar(page)).toBeVisible()
+    expect((await serie(reg, 1)).slice(1)).toEqual([undefined, undefined])
+  })
+
+  test('um lado inválido bloqueia o Registrar; sem carga anterior, registra só os segundos', async ({ page }) => {
+    const lados = { lados: { iso: { s1: 10, s2: 10, s3: 10 } }, cargas: { iso: { s1: 20, s2: 20, s3: 20 } } }
+    // S2 com um lado diferente do outro: os campos ficam separados. A S1 não tem carga anterior depois de limpa.
+    const { reg } = await semear(page, PRANCHA, lados, [], { cargas: { iso: { s2: 22 } }, lados: { iso: { s2: 10 } } })
+    const lado = (qual: string) => page.getByLabel(new RegExp(`, S1, carga.*, lado ${qual}`))
+    await iniciar(page, PRANCHA, 1)
+    await lado('direito').fill('9,,')
+    await bloqueado(page, reg)
+    await expect(page.getByText('Digite um número')).toBeVisible()
+    await lado('direito').fill('')
+    await lado('esquerdo').fill('')
+    await registrar(page).click()
+    await expect.poll(async () => (await serie(reg, 1))[2]).toBe(true)
+  })
+
+  test('Registrar direto sem carga anterior grava os segundos e o OK, sem inventar carga', async ({ page }) => {
+    const { reg } = await semear(page, PRANCHA, {})
+    await iniciar(page, PRANCHA, 1)
+    await page.waitForTimeout(1200)
+    await registrar(page).click()
+    await expect.poll(async () => (await serie(reg, 1))[2]).toBe(true)
+    const [kg, s] = await serie(reg, 1)
+    expect(kg).toBeUndefined()
+    expect(s).toBeGreaterThanOrEqual(1)
+  })
+
+  test('corpo automático, extra 0 em cinza: Registrar grava o corpo e os segundos', async ({ page }) => {
+    const { reg } = await semear(page, FLEXAO, { cargas: { iso: { s1: 51.2, s2: 51.2, s3: 51.2 } }, pc: { iso: 51.2 } })
+    await iniciar(page, FLEXAO, 1)
+    await page.waitForTimeout(1200)
+    await registrar(page).click()
+    await expect.poll(async () => (await serie(reg, 1))[0]).toBe(51.2)
+    expect((await serie(reg, 1))[2]).toBe(true)
   })
 
   test('corpo automático, extra 0 em cinza: zera e grava o corpo', async ({ page }) => {
@@ -291,4 +387,33 @@ test.describe('isometria que zera sozinha (chave ligada)', () => {
     await expect(ok(page, PRANCHA, 3)).toHaveAttribute('aria-pressed', 'false')
     await expect(barra).toHaveCount(0)
   })
+})
+
+test('chave desligada: Registrar grava os segundos sem validar os campos', async ({ page }) => {
+  test.skip(LIGADO, 'só com a chave desligada')
+  await limparEmuladores()
+  await criarCoach('Victor', 'coach.off@teste.com', 'senha123')
+  const email = `bia.off-${Date.now()}@teste.com`
+  const alunoId = await criarAluno('Bia Off', email, 'senha123', 80)
+  const semanas = { w1: [8, 8, 8], w2: [8, 8, 8] }
+  const mesoId = await criarMeso({
+    alunoId, nome: 'Meso off', frequencia: 1, semanas: 2, inicio: new Date(Date.now() - 3 * 3600_000 - 7 * 86_400_000).toISOString().slice(0, 10), pausaS: 5,
+    divisao: { t1: [{ slotId: 'iso', nome: NOME }] },
+    progressao: { principais: semanas, auxiliares: semanas },
+    progressaoExercicio: { iso: { w1: [30, 30, 30, null, null, null], w2: [30, 30, 30, null, null, null] } },
+  })
+  await page.addInitScript(() => localStorage.setItem('forca-novidades-pc', '2'))
+  await page.goto('/')
+  await page.getByLabel('E-mail').fill(email); await page.getByLabel('Senha').fill('senha123')
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible()
+  await page.goto(`/#/treino/${mesoId}/2/1`)
+  await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await page.getByRole('button', { name: /^Iniciar isometria: .*S1 de 3/ }).click()
+  await page.getByLabel(/, S1, carga/).fill('8,5,5')
+  await page.waitForTimeout(1200)
+  await page.getByRole('button', { name: 'Registrar segundos feitos na isometria S1 de 3' }).click()
+  await expect(page.getByText('Isometria · S1 de 3', { exact: true })).toHaveCount(0)
+  await expect(page.getByLabel(`${NOME}, S1, segundos feitos`)).toHaveValue(/^[1-3]$/)
+  await expect(page.getByText('Digite um número')).toHaveCount(0)
 })

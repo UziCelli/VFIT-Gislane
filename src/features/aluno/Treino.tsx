@@ -1766,7 +1766,11 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
         avancar.current = true
         // Isometria contando ou pausada: não troca pelo descanso (a desta série vale como "Registrar", que não descansa).
         if (!ehIsometria(descanso.slot)) comecarDescanso(slot, coluna, false)
-      } else if (!r.valor && paraAoDesfazer(descansoDaSerie.current, { slot, serie: coluna }, descanso)) descanso.parar()
+      } else if (!r.valor) {
+        const inicio = descansoDaSerie.current
+        if (paraAoDesfazer(inicio, { slot, serie: coluna }, descanso)) descanso.parar()
+        if (inicio?.slot === slot && inicio.serie === coluna) descansoDaSerie.current = null // refeita, começa do zero
+      }
       if (r.concluiu) recolherAoConcluir(slot)
       if (r.valor && valores) registrarSerieFeita(mesoId, uid, semana, treino, slot, coluna, valores).catch(() => {}) // erro já registrado
       else confirmarSerie(mesoId, uid, semana, treino, slot, coluna, r.valor).catch(() => {})

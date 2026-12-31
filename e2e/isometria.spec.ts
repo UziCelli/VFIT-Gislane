@@ -200,6 +200,16 @@ test.describe('isometria que zera sozinha (chave ligada)', () => {
     await expect(page.locator('[data-barra-descanso]')).toHaveCount(0, { timeout: 10_000 })
     await expect(ok(page, PRANCHA, 2)).toHaveAccessibleName(/descansar 5 s/)
     await expect(manual(page)).toBeHidden()
+    // Desfazer a S1 e refazer pelo Registrar: esse não começa descanso, então o manual volta.
+    await ok(page, PRANCHA, 1).click()
+    await expect.poll(async () => (await serie(reg, 1))[2]).not.toBe(true)
+    await iniciar(page, PRANCHA, 1)
+    await page.waitForTimeout(1200)
+    await registrar(page).click()
+    await expect.poll(async () => (await serie(reg, 1))[2]).toBe(true)
+    await expect(page.locator('[data-barra-descanso]')).toHaveCount(0)
+    await expect(page.locator('[data-serie-ativa]')).toContainText('Série 2 de 3')
+    await expect(manual(page)).toBeVisible()
   })
 
   const manual = (page: Page) => page.getByRole('button', { name: 'Descansar 5 s', exact: true })

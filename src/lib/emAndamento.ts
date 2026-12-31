@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { numeroNaTela } from './descanso'
 
 // Treinos iniciados e ainda não concluídos neste aparelho: o aluno tem 1; o coach, 1 por aluno do presencial.
 // Alimenta a bolha flutuante (BolhaTreino) quando a pessoa sai da tela do treino.
@@ -10,6 +11,7 @@ export type Andamento = {
   pausadoRestante: number | null // descanso pausado: segundos que faltam
   total: number // duração do descanso (s), para o anel de progresso
   iso?: boolean // a contagem é a série isométrica, não o descanso (a bolha diz "Isometria")
+  exata?: boolean // treino em foco: a isometria só mostra 0 no prazo (ver `numeroNaTela`)
 }
 
 export function criarEmAndamento() {
@@ -43,8 +45,9 @@ export const useEmAndamento = () => useSyncExternalStore(global.assinar, global.
 
 // Segundos que faltam do descanso (null = sem descanso): pausado vale o que ficou; rodando, o relógio.
 export const restanteDe = (a: Andamento, agora: number) => {
-  const r = a.pausadoRestante != null ? Math.round(a.pausadoRestante) : a.fimEm != null ? Math.round((a.fimEm - agora) / 1000) : null // isometria pausada guarda a fração
-  return r != null && r > 0 ? r : null
+  const falta = a.pausadoRestante ?? (a.fimEm != null ? (a.fimEm - agora) / 1000 : null)
+  const r = falta == null ? 0 : numeroNaTela(falta, !!(a.exata && a.iso))
+  return r > 0 ? r : null
 }
 // Nome da contagem na bolha: isometria e descanso são ações diferentes (#362).
 export const nomeContagem = (a: Pick<Andamento, 'iso'>) => (a.iso ? 'Isometria' : 'Descanso')

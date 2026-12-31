@@ -1332,10 +1332,10 @@ function ConfirmarCancelar({ series, cancelar, fechar }: { series: number; cance
 }
 
 // Registra o treino iniciado (e não concluído) para a bolha flutuante; remove ao concluir, cancelar ou desmontar.
-function RegistroAndamento({ ativo, uid, nome, rota, fimEm, pausadoRestante, total, iso }: Andamento & { ativo: boolean }) {
+function RegistroAndamento({ ativo, uid, nome, rota, fimEm, pausadoRestante, total, iso, exata }: Andamento & { ativo: boolean }) {
   useEffect(() => {
-    if (ativo) registrarAndamento({ uid, nome, rota, fimEm, pausadoRestante, total, iso })
-  }, [ativo, uid, nome, rota, fimEm, pausadoRestante, total, iso])
+    if (ativo) registrarAndamento({ uid, nome, rota, fimEm, pausadoRestante, total, iso, exata })
+  }, [ativo, uid, nome, rota, fimEm, pausadoRestante, total, iso, exata])
   useEffect(() => (ativo ? () => removerAndamento(uid) : undefined), [ativo, uid])
   return null
 }
@@ -1771,7 +1771,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
             className={`h-full w-full origin-left rounded ${crono.tipo === 'isometria' ? 'bg-slate-200' : 'bg-marca-500'}`} // scaleX (GPU), não width: corre o descanso inteiro; cor do descanso só no descanso
             initial={{ transform: `scaleX(${descanso.contagem.ler() / descanso.total})` }}
             animate={{ transform: descanso.pausado ? `scaleX(${descanso.contagem.ler() / descanso.total})` : 'scaleX(0)' }}
-            transition={{ duration: descanso.pausado ? 0 : descanso.contagem.ler(), ease: 'linear' }}
+            // Isometria em foco: o número arredonda para cima; a barra termina no prazo.
+            transition={{ duration: descanso.pausado ? 0 : emFoco && crono.tipo === 'isometria' && descanso.fimEm ? Math.max(0, (descanso.fimEm - Date.now()) / 1000) : descanso.contagem.ler(), ease: 'linear' }}
           />
         </div>
         {crono.tipo === 'isometria' ? (
@@ -2033,7 +2034,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
       {sessao.exercicios.some(e => isometrico(e.slot)) && <p className="mb-4 rounded-xl bg-slate-900 p-3 text-sm" role="status">Tempo sob tensão: {metricasSessao(sessao, cs, rs).tempoSobTensaoS} s (feitos ou prescritos).</p>}
       {!emFoco && barraDescanso}
       <FaixaPendentes mesoId={mesoId} pendente={pendente} acimaDoDescanso={!emFoco && descanso.visivel} />
-      <RegistroAndamento ativo={comecou && !realizado && fimMs == null} uid={uid} nome={nomeAluno} rota={rotaTreino} fimEm={descanso.fimEm} pausadoRestante={descanso.pausadoRestante} total={descanso.total} iso={ehIsometria(descanso.slot)} />
+      <RegistroAndamento ativo={comecou && !realizado && fimMs == null} uid={uid} nome={nomeAluno} rota={rotaTreino} fimEm={descanso.fimEm} pausadoRestante={descanso.pausadoRestante} total={descanso.total} iso={ehIsometria(descanso.slot)} exata={emFoco} />
     </main>
     </div>
     </VozTreino.Provider>

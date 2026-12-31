@@ -154,6 +154,17 @@ test.describe('isometria que zera sozinha (chave ligada)', () => {
     const { reg } = await semear(page, PRANCHA)
     const fim = () => page.evaluate(() => Number(JSON.parse(Object.entries(localStorage).find(([k]) => k.startsWith('forca-descanso:'))?.[1] ?? '{}').fimEm))
     const gravado = contar(page, 1)
+    // Instantes em que a tela mostra 0:00 e em que a vibração do fim (marco 0) é chamada.
+    await page.evaluate(() => {
+      const w = window as unknown as { __zero: number[]; __vibra: number[] }
+      w.__zero = []
+      w.__vibra = []
+      navigator.vibrate = (v) => { if (Array.isArray(v) && v.length) w.__vibra.push(Date.now()); return true }
+      new MutationObserver(() => {
+        if (document.querySelector('[data-barra-descanso]')?.textContent?.includes('0:00')) w.__zero.push(Date.now())
+      }).observe(document.body, { subtree: true, childList: true, characterData: true })
+    })
+    const sinais = () => page.evaluate(() => { const w = window as unknown as { __zero: number[]; __vibra: number[] }; return { zero: w.__zero, vibra: w.__vibra } })
     await iniciar(page, PRANCHA, 1)
     await expect.poll(fim).toBeGreaterThan(0)
     const prazo = await fim()
@@ -165,6 +176,8 @@ test.describe('isometria que zera sozinha (chave ligada)', () => {
     await page.waitForTimeout(2500)
     expect(await serie(reg, 1)).toEqual([undefined, undefined, undefined])
     await expect(contando(page, 1)).toBeVisible()
+    await expect(page.locator('[data-barra-descanso]')).toContainText('0:01') // faltam 0,3 s: nunca 0
+    expect(await sinais()).toEqual({ zero: [], vibra: [] })
     // Continuar: falta o que faltava; a contagem só some no prazo ou depois.
     const sumiu = await page.evaluate(async () => {
       document.querySelector<HTMLButtonElement>('button[aria-label="Continuar isometria S1 de 3"]')!.click()
@@ -172,8 +185,11 @@ test.describe('isometria que zera sozinha (chave ligada)', () => {
       while (!salvo().fimEm || !String(salvo().slot).startsWith('iso:')) await new Promise((r) => setTimeout(r, 5))
       const prazo = salvo().fimEm, falta = prazo - Date.now()
       while (String(salvo().slot).startsWith('iso:')) await new Promise((r) => setTimeout(r, 5))
-      return { falta, antes: prazo - Date.now() }
+      return { falta, prazo, antes: prazo - Date.now() }
     })
+    const { zero, vibra } = await sinais()
+    expect(vibra).toHaveLength(1)
+    for (const t of [...vibra, ...zero]) expect(t).toBeGreaterThanOrEqual(sumiu.prazo)
     expect(sumiu.falta).toBeGreaterThan(100)
     expect(sumiu.antes).toBeLessThanOrEqual(0)
     await expect.poll(() => serie(reg, 1)).toEqual([10, 5, true])

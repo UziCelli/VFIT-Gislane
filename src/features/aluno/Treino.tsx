@@ -57,7 +57,7 @@ import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../lib/notas'
 import { IcCadeado, IcCheck, IcInfo, IcLapis, IcLixeira, IcMais, IcPausa, IcPlay, IcReiniciar, IcRelogio, IcSino, IcSinoMudo, IcVoltar } from '../../icones'
 import { ir, trocarRota, useConsulta, voltar } from '../../rota'
 import { versaoAjustes } from '../../data/catalogo'
-import { Botao, classesBotao, Centro, item, Modal, Painel, PilulaSeletora, sobe, useDepoisDaEntrada, useMontou, mexe } from '../../ui'
+import { Botao, classesBotao, Centro, Fixo, item, Modal, Painel, PilulaSeletora, sobe, useDepoisDaEntrada, useMontou, mexe } from '../../ui'
 import { BrilhoBorda } from '../../vidro'
 import { BotaoVoltar } from '../../voltar'
 import { lembrarSemana } from './semanaVista'
@@ -370,11 +370,20 @@ function NumeroDescanso({ contagem }: { contagem: ContagemDescanso }) {
 
 // Tempo corrido do treino: conta de inicioEm até "Concluir treino"; concluído mostra a duração final parada.
 // Rolou a linha do relógio para fora da tela: uma pílula pequena e esmaecida fica no canto com o mesmo tempo.
+// Treino em foco: no lugar da pílula solta (cobria o cartão), uma faixa fina e opaca no topo, que só entra quando o
+// relógio do cabeçalho sai da vista; a rolagem pelo foco para abaixo dela (scroll-padding-top).
 function RelogioTreino({ inicio, fim, realizado, quieto, previsto, coach, onIniciar, onCancelar, anamnese, abreEm, noTopo, acima }: { noTopo?: HTMLElement | null; acima?: boolean; abreEm?: string | null; anamnese: boolean; inicio: number | null; fim: number | null; realizado: boolean; quieto: boolean | null; previsto: string; coach?: boolean; onIniciar: () => void; onCancelar: () => void }) {
   const [agora, setAgora] = useState(Date.now)
   const linha = useRef<HTMLDivElement>(null)
   const foco = noTopo !== undefined // treino em foco: o tempo vai no alto, à direita do "Treino N"
   const [topo, setTopo] = useState<number | null>(null) // px de onde a pílula começa (barra/teclado); null = relógio à vista
+  const [faixa, setFaixa] = useState<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!faixa) return
+    const raiz = document.documentElement
+    raiz.style.scrollPaddingTop = `${faixa.offsetHeight}px`
+    return () => { raiz.style.removeProperty('scroll-padding-top') }
+  }, [faixa])
   // Parado: concluído, ou "Desfazer" (mantém a hora do fim desta sessão): o relógio não volta a contar de um início antigo.
   const parado = realizado || fim != null
   const rodando = inicio != null && !parado
@@ -393,14 +402,14 @@ function RelogioTreino({ inicio, fim, realizado, quieto, previsto, coach, onInic
     let quadro = 0
     const conferir = () => {
       quadro = 0
-      const el = linha.current
+      const el = foco ? noTopo : linha.current // foco: o relógio está no cabeçalho, acima desta linha
       // Seção escondida (outro aluno no presencial) não tem offsetParent: sem pílula.
       if (!el || el.offsetParent == null) return setTopo(null)
       // Coach: a barra fixa do presencial (altura muda com a área segura) fica em cima; a pílula vai logo abaixo dela.
       const barra = coach ? document.querySelector('[role="region"][aria-label="Presencial"]')?.getBoundingClientRect().bottom ?? 0 : 0
       // Teclado aberto no iPhone: a parte visível desce (visualViewport.offsetTop); a pílula vai junto, como a FestaRecorde.
       const visivel = window.visualViewport?.offsetTop ?? 0
-      setTopo(el.getBoundingClientRect().bottom < barra + 8 ? Math.round(Math.max(barra, visivel)) : null)
+      setTopo(el.getBoundingClientRect().bottom < (foco ? visivel : barra + 8) ? Math.round(Math.max(barra, visivel)) : null)
     }
     const aoRolar = () => { if (!quadro) quadro = requestAnimationFrame(conferir) }
     conferir()
@@ -416,7 +425,7 @@ function RelogioTreino({ inicio, fim, realizado, quieto, previsto, coach, onInic
       clearInterval(id)
       cancelAnimationFrame(quadro)
     }
-  }, [rodando, coach])
+  }, [rodando, coach, noTopo, foco])
   if (parado) {
     const d = duracaoTreino(inicio, fim) // acima de 3 h é treino esquecido aberto: sem duração falsa
     return d != null ? <p className="mb-3 text-sm text-slate-400">Duração do treino · <span className="font-semibold tabular-nums text-slate-100">{hms(d)}</span> · previsto {previsto}</p> : null
@@ -447,7 +456,24 @@ function RelogioTreino({ inicio, fim, realizado, quieto, previsto, coach, onInic
         </p>
       )}
       <Botao tipo="alerta" className="whitespace-nowrap" onClick={onCancelar}>Cancelar treino</Botao>
-      {topo != null && (
+      {topo != null && foco && (
+        <Fixo>
+          <m.div ref={setFaixa} data-faixa-relogio initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={suave} style={{ top: topo }} className="fixed inset-x-0 z-30 flex justify-end border-b border-slate-800 bg-slate-950 px-3 pt-[env(safe-area-inset-top)]">
+            <button
+              type="button"
+              data-testid="relogio-flutuante"
+              aria-label={`Tempo de treino ${tempo}, previsto ${previsto}. Voltar ao relógio`}
+              onClick={() => window.scrollTo({ top: 0, behavior: quieto ? 'auto' : 'smooth' })}
+              className="flex min-h-11 min-w-11 items-center gap-1.5 text-sm"
+            >
+              <IcRelogio className="size-4 shrink-0 text-slate-400" />
+              <span className="font-semibold tabular-nums text-slate-100">{tempo}</span>
+              <span className="text-xs text-slate-400">/ {previsto}</span>
+            </button>
+          </m.div>
+        </Fixo>
+      )}
+      {topo != null && !foco && (
         // Entra esmaecendo e some na hora (sem exit/AnimatePresence: nada fantasma recebendo toque).
         // Sem filter/backdrop-filter (fluidez do treino).
         <m.button
@@ -461,7 +487,7 @@ function RelogioTreino({ inicio, fim, realizado, quieto, previsto, coach, onInic
           style={{ top: coach ? topo + 8 : `calc(env(safe-area-inset-top) + 0.75rem + ${topo}px)` }}
           className="fixed right-3 z-30 flex min-h-11 items-center gap-1.5 rounded-full bg-slate-900/90 px-3 text-sm text-slate-400 shadow-lg ring-1 ring-white/10 active:opacity-100"
         >
-          {foco ? <IcRelogio className="size-4 shrink-0" /> : <span aria-hidden className="h-2 w-2 rounded-full bg-emerald-400" />}
+          <span aria-hidden className="h-2 w-2 rounded-full bg-emerald-400" />
           <span className="font-semibold tabular-nums text-slate-100">{tempo}</span>
           <span className="text-xs text-slate-500">/ {previsto}</span>
         </m.button>

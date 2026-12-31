@@ -113,7 +113,7 @@ test.describe('isometria que zera sozinha (chave ligada)', () => {
     const cinco = [5, 5, 5, null, null, null]
     const semanas = { w1: [8, 8, 8], w2: [8, 8, 8] }
     const mesoId = await criarMeso({
-      alunoId, nome: 'Meso zero', frequencia: 1, semanas: 2, inicio: new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10), pausaS: 5,
+      alunoId, nome: 'Meso zero', frequencia: 1, semanas: 2, inicio: new Date(Date.now() - 3 * 3600_000 - 7 * 86_400_000).toISOString().slice(0, 10), pausaS: 5,
       divisao: { t1: [{ slotId: 'iso', nome }] },
       progressao: { principais: semanas, auxiliares: semanas },
       progressaoExercicio: { iso: { w1: cinco, w2: cinco } },

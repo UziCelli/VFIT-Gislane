@@ -214,6 +214,7 @@ for (const [width, height] of [[360, 740], [390, 844], [820, 1180]]) {
     await contador(page, '1 de 4')
     await feitos(page, '1 de 4 feitos')
     // Na lista, recolhe como sempre.
+    await page.waitForTimeout(750) // fim da guarda de toque duplo: "Lista completa" pode cair onde estava o último ✓
     await verTodos(page).click()
     await expect(mapa(page).getByRole('button', { name: /Supino/ })).toContainText('3/3 séries')
     await page.getByRole('button', { name: 'Lista completa' }).click()

@@ -3,7 +3,7 @@ import { collection, doc, query, where } from 'firebase/firestore'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, animate, m, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
 import { contagem, elastico, saida, suave } from '../../movimento'
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import { ALVO_ABERTO, cargaDoDrop, copiaVazia, degrauDasSetas, mecanicaMetodo, serieDoDrop, isometrico, mecanicasDoExercicio, metricasSessao, metodosDaSessao, partesDoExercicio, prescreverSessao, type Cargas, type ExercicioPrescrito, type Meso, type Metodo, type PartesSerie, type Slot } from '../../engine'
 import { COR_METODO, METODOS, metodoDoRotulo } from '../../data/metodos'
 import { limparTreino, marcarTreino } from '../../lib/inatividade'
@@ -618,7 +618,7 @@ type Vivo = {
   setDropsAbertos: Dispatch<SetStateAction<Record<string, boolean>>>
   setExplicar: (m: Metodo, texto?: string) => void
   setFisioId: (id: string) => void
-  porSerie: Record<string, Record<number, LeSerie>> // foco: o que o OK de cada série gravaria agora
+  porSerie: Record<string, Record<number, LeSerie>> // o que o OK de cada série gravaria agora (cartões montados)
   alternarOk: (slot: string, n: number, ok: boolean[], coluna: number, destaque?: boolean, valores?: ValoresSerie) => void // OK da série (#370): confirma ou desfaz
   ultimaFeita: RefObject<number> // hora do último "Série feita" da etapa
   setReaberto: (slot: string, aberto: boolean) => void // reabrir/recolher o cartão do exercício concluído
@@ -631,6 +631,7 @@ type LeSerie = () => { valores: ValoresSerie; consumir: () => void; aposGravar: 
 type PropsCartao = {
   semRecolher?: boolean // treino em foco (EtapasTreino): o concluído fica aberto
   foco?: boolean // treino em foco (EtapasTreino): mesmo cartão, outra disposição (#171)
+  leitura: boolean // chave ligada e aluno: os campos são lidos na hora do toque, no foco ou na lista
   ativa: number | null // foco: coluna da série em destaque neste cartão
   agora?: { slot: string; texto: string } // foco, grupo: quem vem agora
   descansoCta?: number // foco: "Série feita" deste cartão começa este descanso (segundos)
@@ -761,7 +762,7 @@ function PartesDaSerie({ partes: p, aberto, alternar, linha }: { partes: PartesS
 const CartaoExercicio = memo(function CartaoExercicio({
   e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, partesMetodo, colunasCargas, colunasKg, colunasReps, colunasLados, ok, reaberto, anterior, semReferenciaMaquina, dicaCoach, dicaAlgoritmo, unidade, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
   meso, mesoId, uid, semana, treino, som, contagem, rodando, isoAtivo, isoRodando, notaTexto, notaEm, notaOutras, fisio, rir, dropsAbertos, pesoKg, demo, videos, vivo, semRecolher,
-  foco, ativa, agora, isoContagem, descansoCta, semManual, isoFeita,
+  foco, leitura, ativa, agora, isoContagem, descansoCta, semManual, isoFeita,
 }: PropsCartao) {
   const t = useTextosVoz()
   // Chavinha dos blocos/mini-séries (`${metodo}-${serie}`): estado do próprio cartão, abrir não redesenha os outros.
@@ -773,6 +774,13 @@ const CartaoExercicio = memo(function CartaoExercicio({
   const coletasDe = (k: number) => (coletas.current[k] ??= { kg: { current: null }, dir: { current: null }, reps: { current: null } })
   const porSerie = useRef<Record<number, LeSerie>>({})
   porSerie.current = {} // refeito a cada desenho: nada de leitura de um desenho antigo (outro modo, outra série)
+  // Publica a leitura deste desenho (recolhido: nenhuma) e apaga ao sair da tela.
+  useLayoutEffect(() => {
+    if (!leitura) return
+    const serie = porSerie.current, todos = vivo.current.porSerie
+    todos[slot] = serie
+    return () => { delete todos[slot] }
+  })
   const feitaAgora = useRef<{ k: number; em: number } | null>(null)
   if (foco && ativa != null) jaAtivas.current.add(ativa)
   const slot = e.slot.slotId
@@ -1042,7 +1050,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
           // −/+ só na série em destaque: carga com o degrau das setas (sem degrau, sem −/+); reps de 1 em 1.
           const botoesCarga = destaque && passo ? { nome: 'carga', rotulo: `${e.slot.nome}, ${rotuloCol}` } : undefined
           const botoesReps = destaque && !iso ? { nome: 'repetições', rotulo: `${e.slot.nome}, ${rotuloCol}`, passo: { tipo: 'fixo' as const, kg: 1 }, min: 1 } : undefined
-          if (foco && !mini && !dropStage) porSerie.current[k] = () => {
+          if (leitura && !mini && !dropStage) porSerie.current[k] = () => {
             const c = celula(k)
             const lido = (r: { current: Coletor | null }, gravado: number | null) =>
               r.current ? r.current() : { kg: gravado, mudou: false, consumir: () => {} }
@@ -1058,7 +1066,6 @@ const CartaoExercicio = memo(function CartaoExercicio({
               aposGravar,
             }
           }
-          if (foco && !mini && !dropStage) vivo.current.porSerie[slot] = porSerie.current
           const legendaCarga = destaque ? `${corpo > 0 ? 'extra ' : ''}${rotuloUnidade(unidade, emNivelDoPino(e.slot))}${dois && !ed ? ' por lado' : ''}` : undefined
           const rotulo = mini ? (
             <span className={`text-xs font-bold ${COR_METODO['Rest-pause'].texto}`}>{mini.rotulo}<span className="sr-only"> da S{mini.serie}</span></span>
@@ -1086,9 +1093,10 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 const u = feitaAgora.current
                 if (u?.k === k && Date.now() - u.em < 700) return
                 // Desfazer (ou drop, minissérie, chave desligada): só o OK, como hoje.
-                const ler = ok[k] === true || !foco ? undefined : porSerie.current[k]
+                const ler = ok[k] === true || !leitura ? undefined : porSerie.current[k]
                 if (ok[k] === true) vivo.current.ultimaFeita.current = 0 // desfazer é de propósito: o próximo "Série feita" vale
-                if (!ler && !destaque) {
+                if (!foco && ler && !ler()) return // lista: pergunta ou texto inválido no campo não confirma
+                if ((!ler || !foco) && !destaque) { // lista: válido grava só o OK
                   feitaAgora.current = null
                   if (foco) ev.currentTarget.focus({ preventScroll: true }) // sai do campo que estiver aberto (grava)
                   return vivo.current.alternarOk(slot, e.n, ok, k)
@@ -1173,8 +1181,8 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   legenda={legendaCarga}
                   feita={travada}
                   semSetas={!!foco && !mini && !dropStage}
-                  coleta={foco && !mini && !dropStage ? coletasDe(k).kg : undefined}
-                  coletaDir={foco && !mini && !dropStage ? coletasDe(k).dir : undefined}
+                  coleta={leitura && !mini && !dropStage ? coletasDe(k).kg : undefined}
+                  coletaDir={leitura && !mini && !dropStage ? coletasDe(k).dir : undefined}
                   unidade={unidade}
                   passo={passo}
                   proximo
@@ -1200,7 +1208,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   legenda={legendaCarga}
                   feita={travada}
                   semSetas={!!foco && !mini && !dropStage}
-                  coleta={foco && !mini && !dropStage ? coletasDe(k).kg : undefined}
+                  coleta={leitura && !mini && !dropStage ? coletasDe(k).kg : undefined}
                   unidade={unidade}
                   passo={passo}
                   proximo
@@ -1222,7 +1230,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 className={destaque ? `order-4 w-full min-w-0 [&_input]:!min-h-14 [&_input]:!text-3xl${ladosSeparados ? ' col-span-2' : ''}` : 'w-full min-w-0'}
                 botoes={botoesReps}
                 feita={travada}
-                coleta={foco && !mini && !dropStage ? coletasDe(k).reps : undefined}
+                coleta={leitura && !mini && !dropStage ? coletasDe(k).reps : undefined}
                 legenda={destaque ? (iso ? 'segundos' : 'reps') : undefined}
                 proximo
                 disabled={travado}
@@ -1681,11 +1689,12 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   // Grava os segundos feitos na série da chave do cronômetro (exercício e coluna dela, aluno deste Treino), pelo mesmo
   // caminho da digitação; nunca no cartão que estiver na tela. 0 s (tocou logo ao iniciar) só para, sem gravar.
   const registrarIsometria = () => {
-    // Foco, série ainda sem OK: os campos passam pela mesma validação do "Série feita" antes de parar a contagem.
+    // Foco ou lista: os campos passam pela mesma validação do "Série feita" antes de parar a contagem.
     const antes = emFoco ? lerChaveIsometria(descanso.slot, sessaoCrono) : null
-    const ler = antes && okDia[antes.slotId]?.[antes.coluna] !== true ? vivo.current.porSerie[antes.slotId]?.[antes.coluna] : undefined
-    const lida = ler?.()
-    if (antes && lida === null) {
+    // Série que o Registrar vai confirmar só passa com a leitura dos campos; sem ela, mostra a série.
+    const exige = !!antes && confirmarAoRegistrar(sessao.exercicios.find((x) => x.slot.slotId === antes.slotId)?.n ?? 0, okDia[antes.slotId] ?? SEM_OK, antes.coluna).confirmar
+    const lida = exige ? vivo.current.porSerie[antes.slotId]?.[antes.coluna]?.() : undefined
+    if (exige && !lida) {
       pausarIsometria()
       return mostrarSerie(antes.slotId, antes.coluna)
     }
@@ -1993,6 +2002,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               travado={travado}
               volta={volta}
               coach={!!coach}
+              leitura={emFoco}
               meso={meso}
               mesoId={mesoId}
               uid={uid}

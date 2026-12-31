@@ -38,7 +38,7 @@ export default function EtapasTreino({ chave, envolver, ativo, concluido, itens,
   oculto: boolean // resumo por cima: a base mora no <body> e não herda o `hidden` da página
   confirmando: boolean // "Concluir o treino?" à vista
   pedirConclusao: () => void
-  mostrar?: { slot: string } // ir até a etapa deste exercício (cada objeto novo é um pedido)
+  mostrar?: { slot: string } // ir até a etapa deste exercício, no foco (cada objeto novo é um pedido)
   entre: ReactNode
   fim: (secundario: boolean) => ReactNode // concluir / treino concluído
 }) {
@@ -80,7 +80,7 @@ export default function EtapasTreino({ chave, envolver, ativo, concluido, itens,
 
   useEffect(() => {
     const i = pedida ? etapas.findIndex((e) => e.slots.includes(pedida.slot)) : -1
-    if (i >= 0 && (modo === 'mapa' || (um && i !== atual))) ir(i)
+    if (i >= 0 && (!um || i !== atual)) ir(i) // do mapa ou da lista, volta ao foco
   }, [pedida]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Toque de navegação: topo da etapa e foco no nome do exercício (não é campo: não abre o teclado).

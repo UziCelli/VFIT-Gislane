@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './semPush'
 import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, limparEmuladores } from './seed'
 
 const COACH = { email: 'coach.layout-treino@teste.com', senha: 'senha123' }

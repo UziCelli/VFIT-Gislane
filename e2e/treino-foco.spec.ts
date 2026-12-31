@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './semPush'
 import { criarAluno, criarCoach, criarMeso, criarRegistro, lerDoc, limparEmuladores } from './seed'
 
 // Treino em foco, mapa e lista (redesenho 2027). Só com a chave ligada no build; sem ela, se pula:
@@ -143,7 +143,9 @@ for (const [width, height] of [[360, 740], [390, 844], [820, 1180]]) {
     await expect.poll(async () => JSON.stringify(await lerDoc(`registros/${mesoId}_s02_t1`))).toContain('"100"')
 
     // Descanso rodando durante a troca: a barra continua, o rodapé fica em cima dela.
-    await supino.getByRole('button', { name: 'Descansar 90 s' }).click()
+    // Com pausa a cumprir, o descanso começa no próprio "Série feita"; o botão solto não aparece de novo.
+    await expect(supino.getByRole('button', { name: 'Descansar 90 s', exact: true })).toBeHidden()
+    await supino.getByRole('button', { name: /Série feita · descansar 90 s$/ }).click()
     await expect(barra(page)).toBeVisible()
     await proximo(page).click()
     await expect(barra(page)).toBeVisible()
@@ -200,13 +202,19 @@ for (const [width, height] of [[360, 740], [390, 844], [820, 1180]]) {
 
     // Concluir o exercício não avança sozinho nem recolhe o cartão; recarregar fica na etapa escolhida.
     await page.getByRole('button', { name: /^Etapa 1 de 4/ }).click()
-    for (let s = 1; s <= 3; s++) await supino.getByRole('button', { name: `S${s} de 3 feita: ${NOMES[0]}` }).click()
+    for (let s = 1; s <= 3; s++) {
+      const b = supino.getByRole('button', { name: `S${s} de 3 feita: ${NOMES[0]}` })
+      if ((await b.getAttribute('aria-pressed')) === 'true') continue
+      await page.waitForTimeout(750) // um toque por vez: a guarda de toque duplo vale para a etapa toda
+      await b.click()
+    }
     await expect(supino.getByText('Exercício concluído', { exact: true })).toBeVisible()
     await expect(supino.getByRole('button', { name: `Recolher ${NOMES[0]}` })).toHaveCount(0)
     await expect(kg(supino, 1)).toBeVisible()
     await contador(page, '1 de 4')
     await feitos(page, '1 de 4 feitos')
     // Na lista, recolhe como sempre.
+    await page.waitForTimeout(750) // fim da guarda de toque duplo: "Lista completa" pode cair onde estava o último ✓
     await verTodos(page).click()
     await expect(mapa(page).getByRole('button', { name: /Supino/ })).toContainText('3/3 séries')
     await page.getByRole('button', { name: 'Lista completa' }).click()
@@ -442,6 +450,7 @@ test('o que é gravado em foco é igual ao gravado na lista', async ({ browser }
       await kg(c, 1).fill(carga)
       await c.getByLabel(`${nome}, S1, repetições feitas`).fill(reps)
       await c.getByLabel(`${nome}, S1, repetições feitas`).blur()
+      await page.waitForTimeout(750) // guarda de toque duplo entre um "Série feita" e outro
       await c.getByRole('button', { name: `S1 de 3 feita: ${nome}` }).click()
     }
     await serie(NOMES[0], '42', '8')

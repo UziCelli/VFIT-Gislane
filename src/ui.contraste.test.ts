@@ -49,6 +49,7 @@ test.each(['vfit', 'gislane'])('%s: hover dos botões preenchidos na tela Treino
     '.treino-pagina button.bg-marca-500:not(:disabled):hover', // primário (cronômetro incluso) e opção marcada
     '.treino-pagina button:not(:disabled):hover .pilula-seletora', // kg|lb
   ]) {
+    expect(hover).toContain(seletor.replace('.treino-pagina', '.treino-base') + ',') // a base fixa (portal) leva o mesmo
     const regra = hover.split(`${seletor} {`)[1]?.split('}')[0] ?? ''
     const cores = [...regra.matchAll(/var\(--color-(marca-\d+)\)(?: (\d+)%, white)?/g)]
     expect(cores.length, seletor).toBeGreaterThan(0)

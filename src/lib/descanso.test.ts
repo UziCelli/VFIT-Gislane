@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { avisaAoSair, chaveIsometria, criarDonoPush, descreverCronometro, ehIsometria, gravarEstado, lerChaveIsometria, lerEstado, marcosBipes, mmss, registroIsometria, vibracaoDoMarco } from './descanso'
+import { avisaAoSair, chaveIsometria, criarDonoPush, descreverCronometro, ehIsometria, gravarEstado, lerChaveIsometria, lerEstado, marcosBipes, mmss, cronometroAcabou, sobraNaPausa, numeroNaTela, registroIsometria, vibracaoDoMarco, isometriaCumprida } from './descanso'
 
 const mem = () => {
   const d: Record<string, string> = {}
@@ -220,5 +220,85 @@ describe('registrar isometria', () => {
     expect(registroIsometria({ ...correndo(16_000), slot: 'prancha' }, null, 0)).toBeNull()
     expect(registroIsometria({ ...correndo(16_000), slot: null }, null, 0)).toBeNull()
     expect(registroIsometria({ ...correndo(16_000), fimEm: null }, null, 0)).toBeNull()
+  })
+})
+
+describe('isometria cumprida (zero na hora)', () => {
+  const chave = chaveIsometria({ mesoId: 'm1', semana: 2, treino: 1 }, 'prancha', 1)
+  const e = { slot: chave, ciclo: 3, total: 30, fimEm: 30_000, pausadoRestante: null }
+
+  it('grava a meta quando o zero é visto até 2 s depois do fim', () => {
+    expect(isometriaCumprida(e, null, 30_000, true)).toEqual({ chave, segundos: 30 })
+    expect(isometriaCumprida(e, 2, 32_000, true)).toEqual({ chave, segundos: 30 })
+  })
+  it('não marca atrasado, escondido, pausado, parado, já registrado ou descanso comum', () => {
+    expect(isometriaCumprida(e, null, 32_001, true)).toBeNull()
+    expect(isometriaCumprida(e, null, 30_000, false)).toBeNull()
+    expect(isometriaCumprida({ ...e, fimEm: null, pausadoRestante: 0 }, null, 30_000, true)).toBeNull()
+    expect(isometriaCumprida({ ...e, slot: null }, null, 30_000, true)).toBeNull()
+    expect(isometriaCumprida(e, 3, 30_000, true)).toBeNull() // Registrar veio antes, no mesmo instante
+    expect(isometriaCumprida({ ...e, slot: 'a' }, null, 30_000, true)).toBeNull()
+    expect(registroIsometria(e, 3, 30_000)).toBeNull() // e o contrário: depois de zerar, Registrar não grava
+  })
+})
+
+describe('isometria: só no prazo de verdade', () => {
+  const chave = 'iso:m:1:1:a:0'
+  const e = { slot: chave, ciclo: 1, total: 30, fimEm: 30_000, pausadoRestante: null }
+  it('fronteira: nunca antes de fimEm; até 2 s depois', () => {
+    for (const agora of [29_501, 29_999]) {
+      expect(cronometroAcabou(true, 30_000, agora)).toBe(false)
+      expect(isometriaCumprida(e, null, agora, true)).toBeNull()
+    }
+    for (const agora of [30_000, 32_000]) expect(isometriaCumprida(e, null, agora, true)).toEqual({ chave, segundos: 30 })
+    expect(cronometroAcabou(true, 30_000, 30_000)).toBe(true)
+    expect(isometriaCumprida(e, null, 32_001, true)).toBeNull()
+    expect(isometriaCumprida(e, 1, 30_000, true)).toBeNull() // uma vez por ciclo
+  })
+  it('descanso comum segue arredondando', () => {
+    expect(cronometroAcabou(false, 30_000, 29_600)).toBe(true)
+    expect(cronometroAcabou(false, 30_000, 29_400)).toBe(false)
+  })
+  it('pausa perto do fim guarda o que falta; a retomada acaba no prazo novo', () => {
+    const sobra = sobraNaPausa(true, 30_000, 29_700, 0)
+    expect(sobra).toBeCloseTo(0.3)
+    const fim = 50_000 + sobra * 1000
+    expect(cronometroAcabou(true, fim, 50_000)).toBe(false)
+    expect(isometriaCumprida({ ...e, fimEm: fim }, null, fim - 1, true)).toBeNull()
+    expect(isometriaCumprida({ ...e, fimEm: fim }, null, fim, true)).not.toBeNull()
+    expect(sobraNaPausa(false, 30_000, 29_700, 0)).toBe(0) // descanso: o número da tela
+    expect(registroIsometria({ ...e, fimEm: null, pausadoRestante: sobra }, null, 0)?.segundos).toBe(30) // Registrar arredonda, como sempre
+  })
+})
+
+describe('número na tela, vibração e fim no mesmo prazo', () => {
+  const fim = 30_000
+  // [agora, número exato, número de antes]
+  const casos = [[29_000, 1, 1], [29_001, 1, 1], [29_500, 1, 1], [29_501, 1, 0], [29_999, 1, 0], [30_000, 0, 0], [30_001, 0, 0]] as const
+  it('isometria em foco só chega a 0 (e ao marco 0) em fimEm; os demais arredondam como antes', () => {
+    for (const [agora, exato, antes] of casos) {
+      expect(numeroNaTela((fim - agora) / 1000, true), String(agora)).toBe(exato)
+      expect(numeroNaTela((fim - agora) / 1000, false), String(agora)).toBe(antes)
+      expect(cronometroAcabou(true, fim, agora), String(agora)).toBe(agora >= fim)
+      expect(cronometroAcabou(false, fim, agora), String(agora)).toBe(antes === 0)
+    }
+  })
+  it('pausa a 0,3 s mostra 1, vibra o fim uma vez no prazo novo e não repete os marcos', () => {
+    // Os marcos saem como no hook: os >= ao número inicial já passaram; cada um dos outros, uma vez.
+    const vibrados = (faltaS: number) => {
+      const r0 = numeroNaTela(faltaS, true)
+      const feitos = new Set([1, 2, 3].filter((m) => m >= r0))
+      const saiu: [number, number][] = []
+      for (let ms = 0; ms <= faltaS * 1000; ms += 50) {
+        const r = numeroNaTela(faltaS - ms / 1000, true)
+        for (const m of [3, 2, 1, 0]) if (r <= m && !feitos.has(m)) { feitos.add(m); saiu.push([m, ms]) }
+      }
+      return saiu
+    }
+    expect(numeroNaTela(0.3, true)).toBe(1)
+    expect(vibrados(0.3)).toEqual([[0, 300]])
+    expect(vibrados(5)).toEqual([[3, 2000], [2, 3000], [1, 4000], [0, 5000]])
+    expect(marcosBipes(0.3).map((b) => b.em)).toEqual([0.3]) // o tom final também no prazo
+    expect(marcosBipes(4.7).at(-1)!.em).toBeCloseTo(4.7)
   })
 })

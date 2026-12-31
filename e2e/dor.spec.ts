@@ -1,4 +1,4 @@
-import { devices, expect, test, type Page } from '@playwright/test'
+import { devices, expect, test, type Page } from './semPush'
 import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, limparEmuladores, listarDocs } from './seed'
 
 test.use({ ...devices['Pixel 7'] })

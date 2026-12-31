@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './semPush'
 import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
+import { listaCompleta } from './foco'
 
 // Catálogo de exercícios (#255, etapas 3 e 4), com dados sintéticos no emulador e tela de celular (390 × 844):
 // Guias → Catálogo → cadastrar → bloquear duplicata → buscar na montagem ("Seu") → salvar → reabrir → aluno vê 2 lados.
@@ -151,6 +152,7 @@ test('cadastro manual: do catálogo ao treino do aluno, com "Por lado" preservad
     await pa.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Treino', exact: true }).click()
     await pa.getByRole('button', { name: /Treino 1/ }).click()
     await pa.getByRole('button', { name: 'Iniciar treino' }).click()
+    await listaCompleta(pa)
     const cartao = pa.locator('.rounded-xl.border').filter({ hasText: NOVO })
     await expect(cartao.getByText(/carga de cada lado/)).toBeVisible()
     await expect(pilulas(cartao)).toContainText('Halteres') // o aluno não lê exerciciosProprios: vem do resumo do slot

@@ -748,6 +748,26 @@ export const registrarSerieIsometrica = (
   })
 }
 
+// "Série feita" no treino em foco: OK, carga (e lado esquerdo) e reps numa gravação só.
+export const registrarSerieFeita = (
+  mesoId: string,
+  alunoId: string,
+  semana: number,
+  treino: number,
+  slotId: string,
+  coluna: number, // 0-based, como no motor
+  v: { total?: number | null; esq?: number | null; reps?: number | null },
+  ok = true,
+) => {
+  const um = (x: unknown) => ({ [slotId]: { [`s${coluna + 1}`]: x } })
+  return registro(mesoId, alunoId, semana, treino, {
+    ...(v.total !== undefined ? { cargas: um(v.total) } : {}),
+    ...(v.esq !== undefined ? { lados: um(v.esq) } : {}),
+    ...(v.reps !== undefined ? { reps: um(v.reps) } : {}),
+    ...(ok ? { ok: um(true) } : {}),
+  })
+}
+
 // Repetições que o aluno ainda faria no fim da série (RIR: 0, 1, 2 ou 3 = 3 ou mais): rir.<slotId>.s<n>. null limpa.
 export const registrarRir = (
   mesoId: string,

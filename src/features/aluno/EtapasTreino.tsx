@@ -3,7 +3,7 @@ import { cloneElement, Fragment, useEffect, useRef, useState, type ReactElement,
 import { IcCheck, IcVoltar } from '../../icones'
 import { esquecerEtapa, guardarEtapa, lerEtapa, type EtapaSalva } from '../../lib/etapaSalva'
 import { estadoTraco, etapaAtual, etapaFeita, etapaParcial, etapasFeitas, montarEtapas, vizinha, type Etapa, type ItemEtapa } from '../../lib/etapasTreino'
-import { cascata, Botao } from '../../ui'
+import { cascata, Botao, Escondido, Fixo } from '../../ui'
 
 // Treino em foco, mapa e lista (redesenho 2027, só a navegação). Todos os cartões ficam montados (carga em "Confere?",
 // anotação aberta e estado não se perdem); os das outras etapas só se escondem. Trocar de etapa muda o estado daqui: a
@@ -26,7 +26,7 @@ const rotuloDe = (e: Etapa<ItemCartao>, x: ItemCartao) =>
 const digita = (el: unknown) =>
   el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'file', 'range'].includes(el.type))
 
-export default function EtapasTreino({ chave, envolver, ativo, concluido, itens, quieto, descansoVisivel, confirmando, pedirConclusao, entre, fim }: {
+export default function EtapasTreino({ chave, envolver, ativo, concluido, itens, quieto, descansoVisivel, barra, oculto, confirmando, pedirConclusao, mostrar: pedida, entre, fim }: {
   chave: string
   envolver: boolean // chave ligada e aluno: fixo na tela toda, para começar o treino não remontar os cartões
   ativo: boolean // treino começado, não concluído e destravado
@@ -34,18 +34,21 @@ export default function EtapasTreino({ chave, envolver, ativo, concluido, itens,
   itens: ItemCartao[]
   quieto: boolean | null
   descansoVisivel: boolean
+  barra: ReactNode // foco: a barra do descanso/isometria, desenhada na mesma base da navegação
+  oculto: boolean // resumo por cima: a base mora no <body> e não herda o `hidden` da página
   confirmando: boolean // "Concluir o treino?" à vista
   pedirConclusao: () => void
+  mostrar?: { slot: string } // ir até a etapa deste exercício, no foco (cada objeto novo é um pedido)
   entre: ReactNode
   fim: (secundario: boolean) => ReactNode // concluir / treino concluído
 }) {
   const [modo, setModo] = useState<'foco' | 'mapa' | 'lista'>('foco')
   const [pedido, setPedido] = useState(0) // nº de trocas pedidas por toque: rola e leva o foco
   const [digitando, setDigitando] = useState(false)
-  const [sobreDescanso, setSobreDescanso] = useState(0)
   const topo = useRef<HTMLDivElement>(null)
   const lista = useRef<HTMLDivElement>(null)
-  const rodape = useRef<HTMLDivElement>(null)
+  const base = useRef<HTMLDivElement>(null)
+  const miolo = useRef<HTMLDivElement>(null)
   const pediuFim = useRef(false)
 
   const etapas = ativo ? montarEtapas(itens) : []
@@ -74,6 +77,11 @@ export default function EtapasTreino({ chave, envolver, ativo, concluido, itens,
     lembrada = { chave, slots: etapas[i].slots }
     mostrar('foco')
   }
+
+  useEffect(() => {
+    const i = pedida ? etapas.findIndex((e) => e.slots.includes(pedida.slot)) : -1
+    if (i >= 0 && (!um || i !== atual)) ir(i) // do mapa ou da lista, volta ao foco
+  }, [pedida]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Toque de navegação: topo da etapa e foco no nome do exercício (não é campo: não abre o teclado).
   useEffect(() => {
@@ -137,28 +145,31 @@ export default function EtapasTreino({ chave, envolver, ativo, concluido, itens,
     return () => { olho.disconnect(); clearTimeout(volta) }
   }, [digitando])
 
-  // Empilha sobre a barra do descanso/isometria e avisa a página (`--rodape-treino`) para nada ficar atrás do rodapé.
+  // Uma medida só, a da base: `--rodape-treino` (o que ela cobre agora: faixa de pendentes e guia), a rolagem pelo foco
+  // e `--reserva-treino`, o espaço no fim da página. A reserva só conta a navegação e nunca encolhe: o descanso cabe
+  // nos 7rem de sempre, e entrar ou sair não muda a altura da página (sem salto no fim da rolagem).
   useEffect(() => {
-    const el = rodape.current
-    const pagina = el?.closest<HTMLElement>('.treino-pagina')
-    if (!temRodape || !el || !pagina) return setSobreDescanso(0)
-    const barra = descansoVisivel ? pagina.querySelector<HTMLElement>('[data-barra-descanso]') : null
+    const el = miolo.current
+    const pagina = lista.current?.closest<HTMLElement>('.treino-pagina')
+    if (!envolver || !el || !pagina) return
+    let reserva = 0
     const medir = () => {
-      setSobreDescanso(barra?.offsetHeight ?? 0)
+      reserva = Math.max(reserva, el.querySelector<HTMLElement>('[data-rodape-etapas]')?.offsetHeight ?? 0)
+      pagina.style.setProperty('--reserva-treino', `${reserva}px`)
       pagina.style.setProperty('--rodape-treino', `${el.offsetHeight}px`)
-      // Foco pelo teclado rola para cima do rodapé, não para trás dele.
-      document.documentElement.style.scrollPaddingBottom = `${el.offsetHeight + (barra?.offsetHeight ?? 0)}px`
+      // Foco pelo teclado (e a série que entra em destaque) rola para cima da base, não para trás dela.
+      document.documentElement.style.scrollPaddingBottom = el.offsetHeight ? `${base.current!.offsetHeight}px` : ''
     }
     medir()
     const ro = new ResizeObserver(medir)
     ro.observe(el)
-    if (barra) ro.observe(barra)
     return () => {
       ro.disconnect()
+      pagina.style.removeProperty('--reserva-treino')
       pagina.style.removeProperty('--rodape-treino')
       document.documentElement.style.removeProperty('scroll-padding-bottom')
     }
-  }, [temRodape, descansoVisivel])
+  }, [envolver])
 
   const anterior = vizinha(atual, -1, etapas.length)
   const proxima = vizinha(atual, 1, etapas.length)
@@ -207,33 +218,42 @@ export default function EtapasTreino({ chave, envolver, ativo, concluido, itens,
       {entre}
       {/* Com o rodapé "Continuar" (mapa e lista), ele é o único botão principal. */}
       {(!um || confirmando) && fim(temRodape && !um)}
-      {temRodape && (
-        <div
-          data-rodape-etapas
-          className={`fixed inset-x-0 z-20 border-t border-slate-700 bg-slate-900 ${sobreDescanso ? '' : 'pb-[env(safe-area-inset-bottom)]'} ${digitando ? 'invisible' : ''}`}
-          style={{ bottom: sobreDescanso }}
-        >
-          <div ref={rodape} className="mx-auto flex max-w-md gap-2 px-4 py-2">
-            {um ? (
-              <>
-                <Botao className="min-w-11 !px-2" disabled={atual === 0} aria-label={atual === 0 ? 'Anterior' : `Anterior: ${nomeEtapa(etapas[anterior])}`} onClick={() => ir(anterior)}>
-                  <IcVoltar className="size-5" />
-                </Botao>
-                <Botao className="shrink-0 whitespace-nowrap !px-3" onClick={() => mostrar('mapa')}>Ver todos</Botao>
-                {atual === etapas.length - 1 ? (
-                  <Botao tipo={etapaFeita(etapas[atual]) ? 'primario' : 'secundario'} className="min-w-0 flex-1" onClick={() => { largar(); pediuFim.current = true; pedirConclusao() }}>Concluir</Botao>
-                ) : (
-                  <Botao tipo={etapaFeita(etapas[atual]) ? 'primario' : 'secundario'} className="flex min-w-0 flex-1 items-center justify-center gap-1 !px-3" onClick={() => ir(proxima)}>
-                    <span className="line-clamp-2 text-sm leading-tight [overflow-wrap:anywhere]">Próximo: {nomeEtapa(etapas[proxima])}</span>
-                    <IcVoltar className="size-4 shrink-0 rotate-180" />
-                  </Botao>
+      {envolver && (
+        // Uma base só (docs/barra-flutuante.md): no <body>, navegação em cima e descanso embaixo, em coluna, com uma
+        // área segura. Sem `bottom` calculado: as duas não têm como se cobrir.
+        <Escondido ativo={oculto}>
+          <Fixo>
+            <div ref={base} data-base-treino className={`treino-base pointer-events-none fixed inset-x-0 bottom-0 z-20 pb-[env(safe-area-inset-bottom)] ${(temRodape && !digitando) || descansoVisivel ? 'after:absolute after:inset-x-0 after:bottom-0 after:h-[env(safe-area-inset-bottom)] after:bg-slate-900' : ''}`}>
+              <div ref={miolo} className="flex flex-col">
+                {temRodape && (
+                  <div data-rodape-etapas className={`pointer-events-auto border-t border-slate-700 bg-slate-900 ${digitando ? 'invisible' : ''}`}>
+                    <div className="mx-auto flex max-w-md gap-2 px-4 py-2">
+                      {um ? (
+                        <>
+                          <Botao className="min-w-11 !px-2" disabled={atual === 0} aria-label={atual === 0 ? 'Anterior' : `Anterior: ${nomeEtapa(etapas[anterior])}`} onClick={() => ir(anterior)}>
+                            <IcVoltar className="size-5" />
+                          </Botao>
+                          <Botao className="shrink-0 whitespace-nowrap !px-3" onClick={() => mostrar('mapa')}>Ver todos</Botao>
+                          {atual === etapas.length - 1 ? (
+                            <Botao tipo={etapaFeita(etapas[atual]) ? 'primario' : 'secundario'} className="min-w-0 flex-1" onClick={() => { largar(); pediuFim.current = true; pedirConclusao() }}>Concluir</Botao>
+                          ) : (
+                            <Botao tipo={etapaFeita(etapas[atual]) ? 'primario' : 'secundario'} className="flex min-w-0 flex-1 items-center justify-center gap-1 !px-3" onClick={() => ir(proxima)}>
+                              <span className="line-clamp-2 text-sm leading-tight [overflow-wrap:anywhere]">Próximo: {nomeEtapa(etapas[proxima])}</span>
+                              <IcVoltar className="size-4 shrink-0 rotate-180" />
+                            </Botao>
+                          )}
+                        </>
+                      ) : (
+                        <Botao tipo="primario" tamanho="lg" className="w-full" onClick={() => ir(atual)}>Continuar no exercício {atual + 1}</Botao>
+                      )}
+                    </div>
+                  </div>
                 )}
-              </>
-            ) : (
-              <Botao tipo="primario" tamanho="lg" className="w-full" onClick={() => ir(atual)}>Continuar no exercício {atual + 1}</Botao>
-            )}
-          </div>
-        </div>
+                {barra}
+              </div>
+            </div>
+          </Fixo>
+        </Escondido>
       )}
     </>
   )

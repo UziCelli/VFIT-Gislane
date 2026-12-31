@@ -1,5 +1,6 @@
-import { devices, expect, test, type Page } from '@playwright/test'
+import { devices, expect, test, type Page } from './semPush'
 import { apagarDoc, criarAluno, criarCoach, criarMeso, gravarDoc, hojeSaoPaulo, limparEmuladores, listarDocs } from './seed'
+import { listaCompleta } from './foco'
 
 test.use({ ...devices['Pixel 7'] })
 test.describe.configure({ mode: 'serial' })
@@ -21,16 +22,20 @@ async function entrar(page: Page, email: string, titulo: RegExp) {
   await expect(page.getByRole('heading', { name: titulo })).toBeVisible()
 }
 
-// Com o treino em foco (redesenho 2027) o "Concluir treino" fica na lista, atrás de "Ver todos".
+// Em foco o "Concluir treino" fica na lista; quem já está na lista (ou com a chave desligada) não tem "Ver todos".
 async function pedirConclusao(page: Page) {
-  if (process.env.VITE_TREINO_2027 === '1') await page.getByRole('button', { name: 'Ver todos' }).click()
-  await page.getByRole('button', { name: 'Concluir treino' }).click()
+  const botao = page.getByRole('button', { name: 'Concluir treino' })
+  const verTodos = page.getByRole('button', { name: 'Ver todos', exact: true })
+  await expect(botao.or(verTodos).first()).toBeVisible()
+  if (await verTodos.isVisible()) await listaCompleta(page)
+  await botao.click()
 }
 
 async function concluir(page: Page, treino: number) {
   await page.goto(`/#/treino/${mesoId}/1/${treino}`)
   await expect(page.getByRole('heading', { name: `Treino ${treino}` })).toBeVisible()
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await listaCompleta(page)
   const kg = page.locator('input[inputmode="decimal"]').first()
   await kg.fill('40')
   await kg.blur()
@@ -153,6 +158,7 @@ test('check-in inicial recolhido libera a carga e preserva respostas e comentár
   await page.goto(`/#/treino/${mesoId}/1/1`)
   await expect(page.getByRole('heading', { name: 'Treino 1' })).toBeVisible()
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  // Sem listaCompleta: a carga precisa caber na tela no modo real do aluno (em foco, com a chave ligada).
   const cartao = page.getByRole('region', { name: 'Como você está?' })
   const responder = cartao.getByRole('button', { name: 'Responder', exact: true })
   const recolher = cartao.getByRole('button', { name: 'Recolher', exact: true })

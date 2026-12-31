@@ -71,13 +71,28 @@ export function descreverCronometro(chave: string | null | undefined, s: SessaoC
 // começou; o restante vem do relógio (correndo) ou do que sobrou na pausa, então o tempo pausado nunca conta.
 // Arredonda ao segundo mais próximo, entre 0 e o alvo (alvo 30 s, faltando 16 s → 14 s; nunca o restante nem o alvo
 // inteiro por conta própria). Guarda contra duplicado: cada contagem (`ciclo`) registra uma vez só; descanso, nada
-// rodando ou ciclo já registrado = null. Zerar sozinho não chama isto: ao zerar a série não é gravada.
+// rodando ou ciclo já registrado = null. Ao zerar na hora certa, ver `isometriaCumprida`.
 export type EstadoCronometro = { slot: string | null; ciclo: number; total: number; fimEm: number | null; pausadoRestante: number | null }
 export function registroIsometria(e: EstadoCronometro, cicloRegistrado: number | null, agora: number): { chave: string; segundos: number } | null {
   if (!e.slot || !ehIsometria(e.slot) || cicloRegistrado === e.ciclo) return null
   const restante = e.pausadoRestante ?? (e.fimEm != null ? Math.max(0, (e.fimEm - agora) / 1000) : null)
   if (restante == null) return null
   return { chave: e.slot, segundos: Math.min(e.total, Math.max(0, Math.round(e.total - restante))) }
+}
+
+// `exata`: isometria no treino em foco (quem passa `aoCumprirIsometria`). O meio segundo que falta ainda é esforço: o
+// número da tela (e com ele a vibração) só chega a 0 no prazo de verdade, e a pausa guarda a fração. No descanso, na
+// chave desligada e no presencial o número arredonda, como sempre.
+export const numeroNaTela = (faltaS: number, exata: boolean) => Math.max(0, exata ? Math.ceil(faltaS) : Math.round(faltaS))
+export const cronometroAcabou = (exata: boolean, fimEm: number, agora: number) => numeroNaTela((fimEm - agora) / 1000, exata) === 0
+export const sobraNaPausa = (exata: boolean, fimEm: number, agora: number, naTela: number) => (exata ? Math.max(0, (fimEm - agora) / 1000) : naTela)
+
+// A isometria chegou a zero na hora certa: conta a meta inteira (`total`), uma vez por contagem (`ciclo`, a mesma guarda
+// do Registrar). Zero visto mais de 2 s depois do fim (voltou do segundo plano) ou com o app escondido não conta: não
+// dá para saber se a pessoa sustentou, e a série fica aberta para marcar à mão.
+export function isometriaCumprida(e: EstadoCronometro, cicloRegistrado: number | null, agora: number, visivel: boolean): { chave: string; segundos: number } | null {
+  if (!visivel || !e.slot || !ehIsometria(e.slot) || cicloRegistrado === e.ciclo || e.fimEm == null || agora < e.fimEm || agora - e.fimEm > 2000) return null
+  return { chave: e.slot, segundos: e.total }
 }
 
 // +15 s / +30 s no descanso ativo. Teto: o Worker do push recusa fim além de 15 min (push/src/validar.ts);
@@ -318,7 +333,8 @@ async function fecharAviso() {
 // Cronômetro de descanso: persistente, com sons (Web Audio), vibração e tela acesa.
 // `alunoId` separa o estado de cada aluno (presencial); `nome` e `rota` vão no aviso do app em segundo plano.
 // `sessao`: a tela atual (só onde o +15/+30 aparece); fica salva com o descanso que começar nela.
-export function useDescanso({ alunoId, nome, rota, sessao }: { alunoId?: string; nome?: string; rota?: string; sessao?: string } = {}) {
+// `aoCumprirIsometria`: chamado uma vez quando a isometria zera na hora certa (ver `isometriaCumprida`).
+export function useDescanso({ alunoId, nome, rota, sessao, aoCumprirIsometria }: { alunoId?: string; nome?: string; rota?: string; sessao?: string; aoCumprirIsometria?: (chave: string, segundos: number) => void } = {}) {
   const [uid, setUid] = useState<string | null>(null) // quem está logado; só depois disso o estado é lido/gravado
   const tocou = useRef(false) // o aluno já iniciou um descanso antes de o uid chegar
   const [slot, setSlot] = useState<string | null>(null)
@@ -335,6 +351,13 @@ export function useDescanso({ alunoId, nome, rota, sessao }: { alunoId?: string;
   const lock = useRef<WakeLockLike | null>(null)
   const eu = `aluno:${alunoId ?? ''}` // dono do push: estável entre remontagens do mesmo aluno
   const conta = sessao && uid ? uid : undefined // só o fluxo com sessão reenvia o push que falhou
+
+  // Lidos dentro do tick: o valor de agora.
+  const atual = useRef<EstadoExtensao>(null as never)
+  const registrado = useRef<number | null>(null)
+  const cumprir = useRef(aoCumprirIsometria)
+  cumprir.current = aoCumprirIsometria
+  const exata = (s: string | null) => !!cumprir.current && ehIsometria(s)
 
   const cancelarSons = () => {
     for (const { o, g } of agendados.current)
@@ -378,10 +401,11 @@ export function useDescanso({ alunoId, nome, rota, sessao }: { alunoId?: string;
 
   useEffect(() => {
     if (fimEm == null) return
-    const r0 = Math.max(0, Math.round((fimEm - Date.now()) / 1000))
+    const naTela = () => numeroNaTela((fimEm - Date.now()) / 1000, exata(atual.current.slot))
+    const r0 = naTela()
     feitos.current = new Set([0, 1, 2, 3].filter((m) => m >= r0 && m > 0))
     const tick = () => {
-      const r = Math.max(0, Math.round((fimEm - Date.now()) / 1000))
+      const r = naTela()
       contagem.atualizar(r)
       for (const m of [3, 2, 1, 0])
         if (r <= m && !feitos.current.has(m)) {
@@ -389,9 +413,16 @@ export function useDescanso({ alunoId, nome, rota, sessao }: { alunoId?: string;
           const v = vibracaoDoMarco(m)
           if (v) navigator.vibrate?.(v)
         }
-      if (r === 0) {
+      if (cronometroAcabou(exata(atual.current.slot), fimEm, Date.now())) {
+        const cumprida = cumprir.current ? isometriaCumprida(atual.current, registrado.current, Date.now(), document.visibilityState === 'visible') : null
+        if (cumprida) registrado.current = atual.current.ciclo
         setFimEm(null)
         setSlot(null)
+        // Depois de limpar: quem chama pode começar o descanso no mesmo instante.
+        if (cumprida) {
+          atual.current.slot = null
+          cumprir.current?.(cumprida.chave, cumprida.segundos)
+        }
       }
     }
     tick()
@@ -445,7 +476,7 @@ export function useDescanso({ alunoId, nome, rota, sessao }: { alunoId?: string;
         setSlot(ini.slot)
         setFimEm(ini.fimEm)
         setPausado(ini.pausadoRestante)
-        contagem.atualizar(ini.pausadoRestante ?? (ini.fimEm ? Math.max(0, Math.round((ini.fimEm - Date.now()) / 1000)) : 0))
+        contagem.atualizar(numeroNaTela(ini.pausadoRestante ?? (ini.fimEm ? (ini.fimEm - Date.now()) / 1000 : 0), exata(ini.slot)))
         setTotal(ini.total)
         setSessaoSalva(ini.sessao)
         if (ini.fimEm != null && !ehIsometria(ini.slot)) pushDescanso.assumir(eu)
@@ -486,19 +517,24 @@ export function useDescanso({ alunoId, nome, rota, sessao }: { alunoId?: string;
     }
   }, [rodando])
 
-  const iniciar = (segundos: number, s: string) => {
+  const nCiclo = useRef(0)
+  // Devolve o `ciclo` da contagem que começou. `emendar`: não corta o bipe do fim da contagem anterior.
+  const iniciar = (segundos: number, s: string, emendar = false) => {
     tocou.current = true
     setSlot(s)
     setPausado(null)
     setTotal(Math.max(1, segundos))
     setSessaoSalva(sessao)
-    setCiclo((c) => c + 1)
+    const n = ++nCiclo.current
+    setCiclo(n)
+    if (emendar) agendados.current = []
     contagem.atualizar(segundos)
     const fim = Date.now() + segundos * 1000
     setFimEm(fim)
     agendarSons(segundos)
     if (ehIsometria(s)) pushDescanso.cancelar(eu, conta) // a isometria troca o descanso deste aluno, nunca o de outro
     else pushDescanso.agendar(eu, fim, conta)
+    return n
   }
   // Pular (descanso ou isometria): só para a contagem; não grava nada.
   const parar = () => {
@@ -510,7 +546,6 @@ export function useDescanso({ alunoId, nome, rota, sessao }: { alunoId?: string;
     atual.current.slot = null // um +15/+30 no mesmo instante já não age
   }
   // Valor atual do cronômetro: dois toques antes do redesenho somam os dois, e o botão que sai animando lê o de agora.
-  const atual = useRef<EstadoExtensao>(null as never)
   atual.current = { slot, sessao: sessaoSalva, ciclo, total, fimEm, pausadoRestante: pausado }
   // Estende o descanso em curso sem reiniciar (mesmo ciclo). Devolve os segundos que passam a faltar, ou null.
   const estender = (segundos: 15 | 30, alvo: { slot: string | null; ciclo: number }) => {
@@ -533,7 +568,7 @@ export function useDescanso({ alunoId, nome, rota, sessao }: { alunoId?: string;
     if (fimEm != null) {
       cancelarSons()
       pushDescanso.cancelar(eu, conta)
-      setPausado(contagem.ler())
+      setPausado(sobraNaPausa(exata(s), fimEm, Date.now(), contagem.ler()))
       setFimEm(null)
     } else if (pausado != null) {
       const fim = Date.now() + pausado * 1000
@@ -545,7 +580,6 @@ export function useDescanso({ alunoId, nome, rota, sessao }: { alunoId?: string;
   }
   // Registrar (isometria): para a contagem e devolve a chave da série e os segundos feitos, uma vez por contagem
   // (toque duplo, ou o botão ainda na animação de saída, não grava de novo). Quem chama grava na série da chave.
-  const registrado = useRef<number | null>(null)
   const registrar = () => {
     const r = registroIsometria({ slot, ciclo, total, fimEm, pausadoRestante: pausado }, registrado.current, Date.now())
     if (!r) return null

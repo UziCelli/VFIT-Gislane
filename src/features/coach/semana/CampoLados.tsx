@@ -1,6 +1,7 @@
 import type { CelulaLados } from '../../../lib/lados'
 import { fmt } from './format'
-import LoadInput from './LoadInput'
+import LoadInput, { type Coletor } from './LoadInput'
+import type { RefObject } from 'react'
 import { degrauEmNiveis, type Degrau } from '../../../engine'
 import { paraUnidade, rotuloUnidade, type Unidade } from '../../../lib/unidade'
 
@@ -24,7 +25,19 @@ export default function CampoLados({
   passo,
   unidade = 'kg',
   rotulo,
+  botoes,
+  legenda,
+  feita,
+  semSetas,
+  coleta,
+  coletaDir,
 }: {
+  feita?: boolean // ver LoadInput
+  semSetas?: boolean
+  coleta?: RefObject<Coletor | null>
+  coletaDir?: RefObject<Coletor | null>
+  botoes?: { nome: string; rotulo: string } // treino em foco: −/+ (ver LoadInput), por lado quando separados
+  legenda?: string
   rotulo: string // "Exercício, S1": nome acessível dos campos (#528)
   unidade?: Unidade // #450: campos em lb (o LoadInput converte); a gravação continua em kg
   passo?: Degrau | null // setinhas ▲▼ (#423): degrau de UM lado
@@ -55,17 +68,18 @@ export default function CampoLados({
       {ed ? (
         // Um lado por linha: cada campo fica com a largura inteira da coluna (lado a lado ficavam estreitos demais).
         <div className="flex flex-col gap-1">
+          {legenda && <p aria-hidden className="text-center text-xs text-slate-400">{legenda}</p>}
           <label className="flex items-center gap-1">
             <span className="w-3 text-xs font-bold text-slate-400">E</span>
-            <LoadInput className="min-w-0 flex-1" ariaLabel={`${nome}, lado esquerdo`} unidade={unidade} passo={passo} disabled={disabled} proximo={proximo} valor={cel.esq} placeholder={placeholder} referencia={referencia} baseSetas={baseSetas} aoConferir={aoConferir} onSalvar={(v) => salvar(v, cel.dir)} />
+            <LoadInput botoes={botoes && { ...botoes, rotulo: `${botoes.rotulo}, lado esquerdo`, linha: true }} feita={feita} semSetas={semSetas} coleta={coleta} className="min-w-0 flex-1" ariaLabel={`${nome}, lado esquerdo`} unidade={unidade} passo={passo} disabled={disabled} proximo={proximo} valor={cel.esq} placeholder={placeholder} referencia={referencia} baseSetas={baseSetas} aoConferir={aoConferir} onSalvar={(v) => salvar(v, cel.dir)} />
           </label>
           <label className="flex items-center gap-1">
             <span className="w-3 text-xs font-bold text-slate-400">D</span>
-            <LoadInput ariaLabel={`${nome}, lado direito`} className="min-w-0 flex-1" unidade={unidade} passo={passo} disabled={disabled} proximo={proximo} valor={cel.dir} placeholder={placeholderD} referencia={referenciaD} baseSetas={baseSetasD} aoConferir={aoConferir} onSalvar={(v) => salvar(cel.esq, v)} />
+            <LoadInput botoes={botoes && { ...botoes, rotulo: `${botoes.rotulo}, lado direito`, linha: true }} feita={feita} semSetas={semSetas} coleta={coletaDir} ariaLabel={`${nome}, lado direito`} className="min-w-0 flex-1" unidade={unidade} passo={passo} disabled={disabled} proximo={proximo} valor={cel.dir} placeholder={placeholderD} referencia={referenciaD} baseSetas={baseSetasD} aoConferir={aoConferir} onSalvar={(v) => salvar(cel.esq, v)} />
           </label>
         </div>
       ) : (
-        <LoadInput className="w-full" ariaLabel={`${nome}, cada lado`} unidade={unidade} passo={passo} disabled={disabled} proximo={proximo} valor={cel.esq} placeholder={placeholder} referencia={referencia} baseSetas={baseSetas} aoConferir={aoConferir} onSalvar={(v) => salvar(v, v)} />
+        <LoadInput botoes={botoes} legenda={legenda} feita={feita} semSetas={semSetas} coleta={coleta} className="w-full" ariaLabel={`${nome}, cada lado`} unidade={unidade} passo={passo} disabled={disabled} proximo={proximo} valor={cel.esq} placeholder={placeholder} referencia={referencia} baseSetas={baseSetas} aoConferir={aoConferir} onSalvar={(v) => salvar(v, v)} />
       )}
       {cel.antigo != null && <span className="block text-[10px] leading-tight text-slate-500">anotado antes: {fmt(paraUnidade(cel.antigo, unidade))} {rotuloUnidade(unidade, degrauEmNiveis(passo))}</span>}
     </div>

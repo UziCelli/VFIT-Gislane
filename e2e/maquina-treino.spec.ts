@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './semPush'
 import { criarAluno, criarCoach, criarMeso, gravarDoc, hojeSaoPaulo, lerDoc, limparEmuladores, listarDocs } from './seed'
+import { listaCompleta } from './foco'
 
 // #261: a máquina escolhida na montagem vai para o treino do aluno e fica gravada no registro ao iniciar (também
 // offline). O treino recebe só a projeção (ref opaca, rótulo do aluno e escala): local, observação, marca e o id do
@@ -107,6 +108,7 @@ test('máquina no treino: sem local para o aluno; registro offline guarda A; A a
     await print(pa, '9-treino-aluno-maquina')
     await ctx.setOffline(true)
     await pa.getByRole('button', { name: 'Iniciar treino' }).click()
+    await listaCompleta(pa)
     const kg = cartao.locator('input[inputmode="decimal"]').first()
     await kg.fill('4')
     await kg.blur()
@@ -151,6 +153,7 @@ test('máquina no treino: sem local para o aluno; registro offline guarda A; A a
     await expect.poll(() => maquinaGravada(regId), { timeout: 20_000 }).toBe(REF_A)
     expect(vazamentos(await lerDoc(`registros/${regId}`))).toEqual([])
     await pa.reload()
+    await listaCompleta(pa)
     await expect(cartao.locator('[data-maquina]')).toHaveText('Extensora')
     expect(await maquinaGravada(regId)).toBe(REF_A)
   })

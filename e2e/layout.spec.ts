@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './semPush'
 import { criarAluno, criarAlunoAguardando, criarCoach, criarMeso, criarRegistro, hojeSaoPaulo, limparEmuladores } from './seed'
 
 const ALUNO = { nome: 'Bia Layout', email: 'bia.layout-e2e@teste.com', senha: 'senha123' }
@@ -121,10 +121,10 @@ for (const vp of [
     await expect(page.getByRole('dialog', { name: 'Métodos deste treino' })).toBeHidden()
     // Os viewports repetem o mesmo aluno: o treino pode já estar iniciado por um deles.
     await page.getByRole('button', { name: 'Iniciar treino' }).click({ timeout: 3000 }).catch(() => {})
-    const kg = page.locator('input[inputmode="decimal"]').first()
+    const kg = page.locator('input[inputmode="decimal"]:enabled').first() // a série já feita (outro viewport, mesmo aluno) fica travada
     await kg.fill('100.5')
     await kg.blur()
-    await page.getByRole('button', { name: /^Descansar \d+ s$/ }).first().click()
+    await page.getByRole('button', { name: /(^Descansar|· descansar) \d+ s$/ }).first().click()
     await expect(page.getByText('Pular')).toBeVisible()
     await confere(page)
     if (prints) await page.screenshot({ path: 'test-results/prints/20-iphone14-treino.png' })

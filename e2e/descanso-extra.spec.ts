@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './semPush'
 import { criarAluno, criarCoach, criarMeso, lerDoc, limparEmuladores } from './seed'
 
 // +15 s e +30 s no descanso ativo (#594). Roda com a chave ligada e desligada no build:
@@ -44,6 +44,8 @@ const faltam = async (page: Page) => {
 const salvo = (page: Page, alunoId: string) => page.evaluate((id) => JSON.parse(localStorage.getItem(`forca-descanso:${id}`) ?? 'null') as { fimEm: number | null; total: number; pausadoRestante: number | null }, alunoId)
 const fracao = (page: Page) => barra(page).locator('.origin-left').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a)
 const supino = (page: Page) => page.locator('[data-treino-cartao]').filter({ hasText: 'Supino Reto Barra' })
+// Começa o descanso como o aluno: chave desligada, no botão solto; ligada, no "Série feita · descansar 60 s".
+const descansar = (onde: ReturnType<Page['locator']>) => onde.getByRole('button', { name: /(^Descansar|· descansar) 60 s$/ })
 
 test('estende o descanso ativo: correndo, recarregar, offline, teclado, pausado, sem gravar registro', async ({ page, context }) => {
   test.skip(!LIGADO, SO_LIGADO)
@@ -56,10 +58,14 @@ test('estende o descanso ativo: correndo, recarregar, offline, teclado, pausado,
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
   await expect.poll(async () => JSON.stringify(await lerDoc(reg))).toContain('inicioEm')
   await page.waitForTimeout(1500)
-  const registro = JSON.stringify(await lerDoc(reg))
 
-  await supino(page).getByRole('button', { name: 'Descansar 60 s' }).click()
+  await descansar(supino(page)).click()
   await expect(mais(page, 15)).toBeVisible()
+  // Com a chave ligada o toque também marcou a série: daqui em diante nada mais muda no registro.
+  await expect.poll(async () => JSON.stringify(await lerDoc(reg))).toContain('"ok"')
+  await page.waitForTimeout(1500)
+  const registro = JSON.stringify(await lerDoc(reg))
+  await page.waitForTimeout(600) // a barra termina de entrar antes das medidas
   for (const width of [320, 360]) {
     await page.setViewportSize({ width, height: 640 })
     for (const b of await barra(page).getByRole('button').all()) {
@@ -151,7 +157,7 @@ test('push: +30, pausa e Pular sem rede chegam ao Worker quando a conexão volta
   await entrar(page, 'bia.desc@teste.com')
   await page.goto(`/#/treino/${mesoId}/1/1`)
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
-  await supino(page).getByRole('button', { name: 'Descansar 60 s' }).click()
+  await descansar(supino(page)).click()
   await expect.poll(() => pedidos.map((p) => p.caminho)).toEqual(['/agendar'])
   const antigo = pedidos[0].fimEm!
 
@@ -175,7 +181,7 @@ test('push: +30, pausa e Pular sem rede chegam ao Worker quando a conexão volta
   semRede = true
   await barra(page).getByRole('button', { name: 'Pular', exact: true }).click()
   await page.reload()
-  await expect(supino(page).getByRole('button', { name: 'Descansar 60 s' })).toBeVisible()
+  await expect(descansar(supino(page))).toBeVisible()
   pedidos.length = 0
   await rede(false)
   await rede(true)
@@ -208,7 +214,7 @@ test('mesmo treino, descanso ativo: +15/+30 só para o aluno com a chave ligada'
   await page.goto(`/#/treino/${mesoId}/1/1`)
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
   await expect.poll(async () => JSON.stringify(await lerDoc(`registros/${mesoId}_s01_t1`))).toContain('inicioEm')
-  await supino(page).getByRole('button', { name: 'Descansar 60 s' }).click()
+  await descansar(supino(page)).click()
   await conferirBarra(page, LIGADO)
   if (LIGADO) {
     for (const s of [15, 30] as const) {

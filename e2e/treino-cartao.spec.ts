@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './semPush'
 import { atualizarCampos, criarAluno, criarCoach, criarMeso, criarRegistro, gravarDoc, lerDoc, limparEmuladores } from './seed'
 
 // Cartão da série no treino em foco (#171). Só com a chave ligada no build; sem ela, se pula:
@@ -67,7 +67,8 @@ const kg = (c: Locator, s: number | string) => c.getByLabel(new RegExp(`, ${type
 const reps = (c: Locator, s: number | string) => c.getByLabel(new RegExp(`, ${typeof s === 'number' ? `S${s}` : s}, (repetições|segundos) feit[ao]s`))
 const ok = (c: Locator, s: number) => c.getByRole('button', { name: new RegExp(`^S${s} de \\d feita`) })
 const ativa = (c: Locator) => c.locator('[data-serie-ativa]')
-const feita = (c: Locator) => c.getByRole('button', { name: /Série feita$/ })
+// Com pausa a cumprir, o botão principal avisa que o descanso começa no mesmo toque.
+const feita = (c: Locator) => c.getByRole('button', { name: /Série feita( · descansar \d+ s)?$/ })
 const etapa = (page: Page, i: number) => page.getByRole('button', { name: new RegExp(`^Etapa ${i} de`) }).click()
 const digita = async (campo: Locator, v: string) => { await campo.fill(v); await campo.blur() }
 const lido = async (caminho: string) => {
@@ -95,7 +96,18 @@ async function sequencia(page: Page, foco: boolean) {
     await folha.getByRole('button', { name: 'Fechar', exact: true }).click()
   }
   // Toca no OK e espera a tela mudar (o segundo toque parte do estado novo).
+  // No foco, "Série feita" grava o que está na tela (carga sugerida e meta); a lista grava só o OK. Por isso a
+  // sequência digita as repetições, para os dois caminhos terminarem no mesmo registro.
+  const feitas = async (c: Locator, s: number) => { if (!(await reps(c, s).inputValue())) await digita(reps(c, s), '8') }
+  // No foco, série feita fica bloqueada: corrigir é desfazer, editar e marcar de novo.
+  const corrige = async (c: Locator, s: number, campo: Locator, v: string) => {
+    if (foco) await toca(c, s, false)
+    await digita(campo, v)
+    if (foco) await toca(c, s)
+  }
   const toca = async (c: Locator, s: number, marcada = true) => {
+    if (marcada) await feitas(c, s)
+    if (foco) await page.waitForTimeout(750) // guarda de toque duplo: vale para qualquer "Série feita" da etapa
     await ok(c, s).click()
     await expect(ok(c, s), `OK S${s}`).toHaveAttribute('aria-pressed', String(marcada))
   }
@@ -113,7 +125,7 @@ async function sequencia(page: Page, foco: boolean) {
   await digita(kg(supino, 2), '44')
   await toca(supino, 2)
   await serie(supino, 1)
-  await digita(kg(supino, 1), '43') // editar série anterior
+  await corrige(supino, 1, kg(supino, 1), '43') // editar série anterior
   await toca(supino, 2, false) // desfaz
   await toca(supino, 2)
   await serie(supino, 3)
@@ -123,6 +135,8 @@ async function sequencia(page: Page, foco: boolean) {
   await digita(kg(supino, 'D1'), '30')
   await digita(reps(supino, 'D1'), '6')
   await supino.getByRole('button', { name: /^3 ou mais|^2 repetições a mais/ }).first().click()
+  await feitas(supino, 3)
+  await page.waitForTimeout(750)
   await ok(supino, 3).click() // por último: na lista o concluído recolhe e o botão some
 
   await vai(2) // nível do pino
@@ -167,7 +181,7 @@ async function sequencia(page: Page, foco: boolean) {
   await prancha.getByRole('button', { name: /^Iniciar isometria: .*S1 de 3/ }).click()
   await page.waitForTimeout(2300)
   await page.locator('[data-barra-descanso]').getByRole('button', { name: /^Registrar/ }).click()
-  await digita(reps(prancha, 1), '20') // valor fixo para comparar
+  await corrige(prancha, 1, reps(prancha, 1), '20') // valor fixo para comparar
   await digita(reps(prancha, 2), '25')
   await toca(prancha, 2)
 }
@@ -220,8 +234,7 @@ test('destaque, "Série feita", descanso, "Mais", anotação com snapshot, físi
   await expect(ok(supino, 1)).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(() => lido(s.reg())).toContain('"42"')
   expect(await campo!.evaluate((el) => el.isConnected)).toBe(true) // o campo não remontou
-  await supino.getByRole('button', { name: 'Descansar 90 s' }).click()
-  await expect(page.locator('[data-barra-descanso]')).toBeVisible()
+  await expect(page.locator('[data-barra-descanso]')).toBeVisible() // começou no próprio "Série feita"
   await print(page, '4-descanso')
   await page.locator('[data-barra-descanso]').getByRole('button', { name: 'Pular' }).click()
   await ok(supino, 1).click() // desfazer a um toque
@@ -303,6 +316,7 @@ test('biset e triset: um destaque por vez, "Agora" leva o foco e não marca nada
     for (let serie = 1; serie <= 3; serie++) {
       for (let m = 0; m < cs.length; m++) {
         await expect(ativa(cs[m]), `${grupo[m]} S${serie}`).toContainText(`Série ${serie} de 3`)
+        await page.waitForTimeout(750) // um toque por vez: a guarda de toque duplo vale para a etapa toda
         await feita(cs[m]).click()
         if (serie === 3 && m === cs.length - 1) continue
         const prox = (m + 1) % cs.length
@@ -311,10 +325,12 @@ test('biset e triset: um destaque por vez, "Agora" leva o foco e não marca nada
         if (serie === 1 && m === 0) {
           await print(page, `2-${letra === 'A' ? 'grupo' : 'grupo-triset'}`)
           const antes = await lido(s.reg(2))
+          const barras = await page.locator('[data-barra-descanso]').count() // no triset, o descanso do biset ainda corre
+          expect(barras).toBe(letra === 'A' ? 0 : 1) // meio de rodada não começa descanso
           await agora.click()
           await expect(cs[prox].locator('[data-treino-nome]')).toBeFocused()
           expect(await lido(s.reg(2))).toBe(antes)
-          await expect(page.locator('[data-barra-descanso]')).toHaveCount(0)
+          await expect(page.locator('[data-barra-descanso]')).toHaveCount(barras)
         }
       }
     }
@@ -497,8 +513,8 @@ test('foco: carga, "Série feita" e descanso redesenham só o próprio cartão (
   await expect(ok(supino, 1)).toHaveAttribute('aria-pressed', 'true')
   await page.waitForTimeout(1500)
   expect(await redesenhados()).toEqual([0])
-  await supino.getByRole('button', { name: /^Descansar \d+ s$/ }).click()
-  await page.waitForTimeout(500)
+  await expect(page.locator('[data-barra-descanso]')).toBeVisible()
+  await page.waitForTimeout(1500) // a barra entra e a próxima série aparece
   await fotografar()
   await page.waitForTimeout(2200)
   expect(await redesenhados()).toEqual([])

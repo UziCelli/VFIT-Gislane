@@ -1,5 +1,6 @@
-import { expect, test, devices, type Page } from '@playwright/test'
+import { expect, test, devices, type Page } from './semPush'
 import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
+import { listaCompleta } from './foco'
 
 const COACH = { nome: 'Coach Calc', email: 'coach.calculadora-e2e@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Caio Calc', email: 'caio.calculadora-e2e@teste.com', senha: 'senha123' }
@@ -33,6 +34,7 @@ async function abrirTreino(page: Page, conta: typeof ALUNO) {
     await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Treino', exact: true }).click()
     await page.getByRole('button', { name: /Treino 1/ }).click()
     await page.getByRole('button', { name: 'Iniciar treino' }).click()
+    await listaCompleta(page)
   }
   const triceps = page.locator('[data-treino-cartao]').filter({ hasText: 'Tríceps Pulley Barra Reta' })
   const campos = triceps.locator('input[inputmode="decimal"]')

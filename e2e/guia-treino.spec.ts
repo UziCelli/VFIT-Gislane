@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './semPush'
 import { atualizarCampos, criarAluno, criarCoach, criarMeso, hojeSaoPaulo, limparEmuladores } from './seed'
 
 const marca = process.env.MARCA ?? 'vfit'
@@ -122,7 +122,8 @@ test('percurso com série anotada e cronômetro andando, pular, não voltar e re
   await expect(g.getByRole('heading', { name: 'Descanso' })).toBeVisible()
   await page.waitForTimeout(1200)
   await expect(primeiroExercicio(page).locator('[data-treino-controles]')).toBeInViewport()
-  await primeiroExercicio(page).getByRole('button', { name: /Descansar 60 s/ }).click()
+  // Treino em foco: o descanso já começou no "Série feita"; desligado, no botão com os segundos.
+  if (process.env.VITE_TREINO_2027 !== '1') await primeiroExercicio(page).getByRole('button', { name: /Descansar 60 s/ }).click()
   await expect(page.getByRole('button', { name: 'Pular', exact: true })).toHaveCount(2) // o do guia e o do cronômetro
   const restante = page.locator('.font-display.text-2xl.tabular-nums')
   const antes = await restante.innerText()

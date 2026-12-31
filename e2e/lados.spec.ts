@@ -1,5 +1,6 @@
-import { expect, test, devices } from '@playwright/test'
+import { expect, test, devices } from './semPush'
 import { criarAluno, criarCoach, criarMeso, criarRegistro, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
+import { listaCompleta } from './foco'
 
 const COACH = { nome: 'Victor', email: 'victor.lados-e2e@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Bia Aluna', email: 'bia.lados-e2e@teste.com', senha: 'senha123' }
@@ -35,6 +36,7 @@ test('2 lados: aluno anota 6 por lado, grava total 12 + esquerdo 6; coach vê vo
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Treino', exact: true }).click()
   await page.getByRole('button', { name: /Treino 1/ }).click()
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await listaCompleta(page)
 
   const rosca = page.locator('.rounded-xl.border').filter({ hasText: 'Rosca Direta Halter' })
   const martelo = page.locator('.rounded-xl.border').filter({ hasText: 'Rosca Martelo Halter' })

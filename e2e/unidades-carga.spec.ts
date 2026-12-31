@@ -1,5 +1,6 @@
-import { expect, test, devices, type Page } from '@playwright/test'
+import { expect, test, devices, type Page } from './semPush'
 import { criarAluno, criarCoach, criarMeso, criarRegistro, gravarDoc, lerDoc, limparEmuladores } from './seed'
+import { listaCompleta } from './foco'
 
 // #528: máquina de nível (número cinza, nível inválido, recorde e fim do treino) e calculadora do coach em lb com o
 // máximo da máquina. Dados sintéticos; roda nas duas marcas (MARCA=gislane).
@@ -49,6 +50,7 @@ test('aluno: número cinza continua nível, nível inválido não grava, recorde
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Treino', exact: true }).click()
   await page.getByRole('button', { name: /Treino 1/ }).click()
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await listaCompleta(page)
   const cartao = page.locator('[data-treino-cartao]').filter({ hasText: 'Leg Press Horizontal' })
   const s1 = cartao.getByLabel('Leg Press Horizontal, S1, carga em nível')
   await expect(s1).toHaveAttribute('placeholder', '8')

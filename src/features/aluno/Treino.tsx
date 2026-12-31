@@ -1,8 +1,9 @@
 import './treino.css'
 import { collection, doc, query, where } from 'firebase/firestore'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, animate, m, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
 import { contagem, elastico, saida, suave } from '../../movimento'
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import { ALVO_ABERTO, cargaDoDrop, copiaVazia, degrauDasSetas, mecanicaMetodo, serieDoDrop, isometrico, mecanicasDoExercicio, metricasSessao, metodosDaSessao, partesDoExercicio, prescreverSessao, type Cargas, type ExercicioPrescrito, type Meso, type Metodo, type PartesSerie, type Slot } from '../../engine'
 import { COR_METODO, METODOS, metodoDoRotulo } from '../../data/metodos'
 import { limparTreino, marcarTreino } from '../../lib/inatividade'
@@ -28,9 +29,9 @@ import EtapasTreino from './EtapasTreino'
 import { esquecerEtapa } from '../../lib/etapaSalva'
 import { TREINO_2027 } from '../../lib/treino2027'
 import EstenderDescanso from './EstenderDescanso'
-import { proximoDaRodada, serieEmDestaque, type SerieDaVez } from '../../lib/etapasTreino'
+import { descansoAoConfirmar, descansoManualDaRodada, paraAoDesfazer, proximoDaRodada, serieEmDestaque, type DescansoDaSerie, type MembroDescanso, type SerieDaVez } from '../../lib/etapasTreino'
 import FolhaMais from './FolhaMais'
-import { cancelarTreino, confirmarSerie, marcarInicio, marcarRealizado, reabrirTreino, registrarCarga, registrarCargaLados, registrarPc, registrarReps, registrarSerieIsometrica, registrarUnidade, salvarNota, salvarPeso } from '../../lib/acoes'
+import { cancelarTreino, confirmarSerie, registrarSerieFeita, marcarInicio, marcarRealizado, reabrirTreino, registrarCarga, registrarCargaLados, registrarPc, registrarReps, registrarSerieIsometrica, registrarUnidade, salvarNota, salvarPeso } from '../../lib/acoes'
 import { alternarSerie, cartaoRecolhido, confirmarAoRegistrar, progressoExercicio } from '../../lib/seriesConfirmadas'
 import { duracaoTreino, fimDaSessao, TETO_TREINO_MS } from '../../lib/resumo'
 import { diaSP, type Usuario } from '../../lib/acesso'
@@ -56,14 +57,15 @@ import { confirmarExclusao, dataDaNota, notaDoExercicio } from '../../lib/notas'
 import { IcCadeado, IcCheck, IcInfo, IcLapis, IcLixeira, IcMais, IcPausa, IcPlay, IcReiniciar, IcRelogio, IcSino, IcSinoMudo, IcVoltar } from '../../icones'
 import { ir, trocarRota, useConsulta, voltar } from '../../rota'
 import { versaoAjustes } from '../../data/catalogo'
-import { Botao, classesBotao, Centro, item, Modal, Painel, PilulaSeletora, sobe, useDepoisDaEntrada, useMontou, mexe } from '../../ui'
+import { Botao, classesBotao, Centro, Fixo, item, Modal, Painel, PilulaSeletora, sobe, useDepoisDaEntrada, useMontou, mexe } from '../../ui'
 import { BrilhoBorda } from '../../vidro'
 import { BotaoVoltar } from '../../voltar'
 import { lembrarSemana } from './semanaVista'
 import { acimaDoLimite, fmtMin } from '../../lib/tempo'
 import { diaCurto } from './mesoAtual'
 import { fmt, fmtData } from '../coach/semana/format'
-import LoadInput from '../coach/semana/LoadInput'
+import LoadInput, { type Coletor } from '../coach/semana/LoadInput'
+import { valoresAoConfirmar, type ValoresSerie } from '../../lib/serieFeita'
 import { paraUnidade, paraUnidadeOuNulo, deUnidade, unidadeDoExercicio, unidadeNoExercicio, emNivelDoPino, kgDoCampo, kgParaLb, rotuloUnidade, type Unidade } from '../../lib/unidade'
 import CampoLados, { BotaoLadosDiferentes } from '../coach/semana/CampoLados'
 import { doisLados, ladosDiferentes, lerCelula } from '../../lib/lados'
@@ -340,15 +342,16 @@ const hms = (ms: number) => {
 }
 
 // `iso`: no cartão isométrico os botões da série também têm tempo; a palavra separa o descanso da isometria (#362).
-function BotaoDescanso({ contagem, rodando, pausaS, alternar, iso, calmo }: {
+function BotaoDescanso({ contagem, rodando, pausaS, alternar, iso, calmo, escondido }: {
   contagem?: ContagemDescanso; rodando: boolean; pausaS: number; alternar: () => void; iso?: boolean; calmo?: boolean
+  escondido?: boolean // o "Série feita · descansar" já promete: guarda o lugar (o cartão não muda de altura)
 }) {
   const tempo = mmss(useContagemDescanso(contagem))
   return (
     <Botao
       tipo={contagem && !calmo ? 'primario' : undefined}
       aria-label={contagem ? `${rodando ? 'Pausar' : 'Continuar'} ${tempo}` : `Descansar ${pausaS} s`}
-      className="inline-flex items-center justify-center gap-1"
+      className={`inline-flex items-center justify-center gap-1${escondido ? ' [[data-descanso-parado]_&]:invisible' : ''}`}
       onClick={alternar}
     >
       {contagem && rodando ? <IcPausa className="entra-icone size-4" /> : <IcPlay className={contagem ? 'entra-icone size-4' : 'size-4'} />} {iso && (contagem || !calmo) && 'Descanso '}{contagem ? tempo : `${calmo != null ? 'Descansar ' : ''}${pausaS} s`}
@@ -367,10 +370,20 @@ function NumeroDescanso({ contagem }: { contagem: ContagemDescanso }) {
 
 // Tempo corrido do treino: conta de inicioEm até "Concluir treino"; concluído mostra a duração final parada.
 // Rolou a linha do relógio para fora da tela: uma pílula pequena e esmaecida fica no canto com o mesmo tempo.
-function RelogioTreino({ inicio, fim, realizado, quieto, previsto, coach, onIniciar, onCancelar, anamnese, abreEm }: { abreEm?: string | null; anamnese: boolean; inicio: number | null; fim: number | null; realizado: boolean; quieto: boolean | null; previsto: string; coach?: boolean; onIniciar: () => void; onCancelar: () => void }) {
+// Treino em foco: no lugar da pílula solta (cobria o cartão), uma faixa fina e opaca no topo, que só entra quando o
+// relógio do cabeçalho sai da vista; a rolagem pelo foco para abaixo dela (scroll-padding-top).
+function RelogioTreino({ inicio, fim, realizado, quieto, previsto, coach, onIniciar, onCancelar, anamnese, abreEm, noTopo, acima }: { noTopo?: HTMLElement | null; acima?: boolean; abreEm?: string | null; anamnese: boolean; inicio: number | null; fim: number | null; realizado: boolean; quieto: boolean | null; previsto: string; coach?: boolean; onIniciar: () => void; onCancelar: () => void }) {
   const [agora, setAgora] = useState(Date.now)
   const linha = useRef<HTMLDivElement>(null)
+  const foco = noTopo !== undefined // treino em foco: o tempo vai no alto, à direita do "Treino N"
   const [topo, setTopo] = useState<number | null>(null) // px de onde a pílula começa (barra/teclado); null = relógio à vista
+  const [faixa, setFaixa] = useState<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!faixa) return
+    const raiz = document.documentElement
+    raiz.style.scrollPaddingTop = `${faixa.offsetHeight}px`
+    return () => { raiz.style.removeProperty('scroll-padding-top') }
+  }, [faixa])
   // Parado: concluído, ou "Desfazer" (mantém a hora do fim desta sessão): o relógio não volta a contar de um início antigo.
   const parado = realizado || fim != null
   const rodando = inicio != null && !parado
@@ -389,14 +402,14 @@ function RelogioTreino({ inicio, fim, realizado, quieto, previsto, coach, onInic
     let quadro = 0
     const conferir = () => {
       quadro = 0
-      const el = linha.current
+      const el = foco ? noTopo : linha.current // foco: o relógio está no cabeçalho, acima desta linha
       // Seção escondida (outro aluno no presencial) não tem offsetParent: sem pílula.
       if (!el || el.offsetParent == null) return setTopo(null)
       // Coach: a barra fixa do presencial (altura muda com a área segura) fica em cima; a pílula vai logo abaixo dela.
       const barra = coach ? document.querySelector('[role="region"][aria-label="Presencial"]')?.getBoundingClientRect().bottom ?? 0 : 0
       // Teclado aberto no iPhone: a parte visível desce (visualViewport.offsetTop); a pílula vai junto, como a FestaRecorde.
       const visivel = window.visualViewport?.offsetTop ?? 0
-      setTopo(el.getBoundingClientRect().bottom < barra + 8 ? Math.round(Math.max(barra, visivel)) : null)
+      setTopo(el.getBoundingClientRect().bottom < (foco ? visivel : barra + 8) ? Math.round(Math.max(barra, visivel)) : null)
     }
     const aoRolar = () => { if (!quadro) quadro = requestAnimationFrame(conferir) }
     conferir()
@@ -412,7 +425,7 @@ function RelogioTreino({ inicio, fim, realizado, quieto, previsto, coach, onInic
       clearInterval(id)
       cancelAnimationFrame(quadro)
     }
-  }, [rodando, coach])
+  }, [rodando, coach, noTopo, foco])
   if (parado) {
     const d = duracaoTreino(inicio, fim) // acima de 3 h é treino esquecido aberto: sem duração falsa
     return d != null ? <p className="mb-3 text-sm text-slate-400">Duração do treino · <span className="font-semibold tabular-nums text-slate-100">{hms(d)}</span> · previsto {previsto}</p> : null
@@ -423,13 +436,44 @@ function RelogioTreino({ inicio, fim, realizado, quieto, previsto, coach, onInic
   const tempo = agora - inicio > TETO_TREINO_MS ? 'mais de 3 h' : hms(agora - inicio)
   return (
     <div ref={linha} className="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <p role="timer" className="entra-conteudo flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-400">
-        <span aria-hidden className={`h-2 w-2 rounded-full bg-emerald-400 ${quieto ? '' : 'animate-pulse'}`} />
-        Treino em andamento · <span data-testid="relogio-treino" className="font-semibold tabular-nums text-slate-100">{tempo}</span>
-        <span className="text-slate-500">· previsto {previsto}</span>
-      </p>
+      {foco ? (
+        <>
+          {noTopo && createPortal(
+            <p role="timer" className="entra-conteudo flex items-center gap-1.5 rounded-full bg-slate-800 px-3 py-1 font-display text-lg font-bold text-slate-100">
+              <IcRelogio className="size-5 shrink-0 text-slate-400" />
+              <span className="sr-only">Treino em andamento · </span>
+              <span data-testid="relogio-treino" className="tabular-nums">{tempo}</span>
+            </p>,
+            noTopo,
+          )}
+          <p className={`min-w-0 text-sm ${acima ? 'text-red-400' : 'text-slate-400'}`}>previsto {previsto}</p>
+        </>
+      ) : (
+        <p role="timer" className="entra-conteudo flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-400">
+          <span aria-hidden className={`h-2 w-2 rounded-full bg-emerald-400 ${quieto ? '' : 'animate-pulse'}`} />
+          Treino em andamento · <span data-testid="relogio-treino" className="font-semibold tabular-nums text-slate-100">{tempo}</span>
+          <span className="text-slate-500">· previsto {previsto}</span>
+        </p>
+      )}
       <Botao tipo="alerta" className="whitespace-nowrap" onClick={onCancelar}>Cancelar treino</Botao>
-      {topo != null && (
+      {topo != null && foco && (
+        <Fixo>
+          <m.div ref={setFaixa} data-faixa-relogio initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={suave} style={{ top: topo }} className="fixed inset-x-0 z-30 flex justify-end border-b border-slate-800 bg-slate-950 px-3 pt-[env(safe-area-inset-top)]">
+            <button
+              type="button"
+              data-testid="relogio-flutuante"
+              aria-label={`Tempo de treino ${tempo}, previsto ${previsto}. Voltar ao relógio`}
+              onClick={() => window.scrollTo({ top: 0, behavior: quieto ? 'auto' : 'smooth' })}
+              className="flex min-h-11 min-w-11 items-center gap-1.5 text-sm"
+            >
+              <IcRelogio className="size-4 shrink-0 text-slate-400" />
+              <span className="font-semibold tabular-nums text-slate-100">{tempo}</span>
+              <span className="text-xs text-slate-400">/ {previsto}</span>
+            </button>
+          </m.div>
+        </Fixo>
+      )}
+      {topo != null && !foco && (
         // Entra esmaecendo e some na hora (sem exit/AnimatePresence: nada fantasma recebendo toque).
         // Sem filter/backdrop-filter (fluidez do treino).
         <m.button
@@ -519,6 +563,18 @@ function FestaRecorde({ festa, quieto, fechar }: { festa: Festa; quieto: boolean
   )
 }
 
+// Dedo que bate duas vezes no mesmo lugar depois de "Série feita": o layout muda embaixo dele (a próxima série, a base),
+// então o 2º toque ali não vale para ninguém por 700 ms. Teclado (`detail` 0) não entra aqui.
+function engolirRepique(x: number, y: number) {
+  const engole = (e: MouseEvent) => {
+    if (!e.detail || Math.hypot(e.clientX - x, e.clientY - y) > 30) return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  document.addEventListener('click', engole, true)
+  setTimeout(() => document.removeEventListener('click', engole, true), 700)
+}
+
 const SEM: (number | null)[] = []
 const SEM_OK: boolean[] = []
 const SEM_VIDEOS: Resumo = {}
@@ -562,16 +618,25 @@ type Vivo = {
   setDropsAbertos: Dispatch<SetStateAction<Record<string, boolean>>>
   setExplicar: (m: Metodo, texto?: string) => void
   setFisioId: (id: string) => void
-  alternarOk: (slot: string, n: number, ok: boolean[], coluna: number) => void // OK da série (#370): confirma ou desfaz
+  porSerie: Record<string, Record<number, LeSerie>> // o que o OK de cada série gravaria agora (cartões montados)
+  alternarOk: (slot: string, n: number, ok: boolean[], coluna: number, destaque?: boolean, valores?: ValoresSerie) => void // OK da série (#370): confirma ou desfaz
+  ultimaFeita: RefObject<number> // hora do último "Série feita" da etapa
   setReaberto: (slot: string, aberto: boolean) => void // reabrir/recolher o cartão do exercício concluído
   escolher: (serie: SerieDaVez) => void // treino em foco: tocar numa série a põe em destaque
 }
 
+// null = pergunta aberta num campo. `consumir` solta o que estava pendente (vai na mesma gravação).
+type LeSerie = () => { valores: ValoresSerie; consumir: () => void; aposGravar: (total: number | null) => void } | null // aposGravar: os efeitos da carga gravada
+
 type PropsCartao = {
   semRecolher?: boolean // treino em foco (EtapasTreino): o concluído fica aberto
   foco?: boolean // treino em foco (EtapasTreino): mesmo cartão, outra disposição (#171)
+  leitura: boolean // chave ligada e aluno: os campos são lidos na hora do toque, no foco ou na lista
   ativa: number | null // foco: coluna da série em destaque neste cartão
   agora?: { slot: string; texto: string } // foco, grupo: quem vem agora
+  descansoCta?: number // foco: "Série feita" deste cartão começa este descanso (segundos)
+  semManual?: boolean // foco: a etapa já promete o descanso no "Série feita" (ver `descansoManualDaRodada`)
+  isoFeita?: boolean // foco: a isometria deste exercício acabou de zerar e marcar a série
   isoContagem?: ContagemDescanso // foco: contagem da isometria deste exercício
   versaoAjustes: number // ajustesCatalogo mudou (carga por lado): o memo precisa ver a diferença
   e: ExercicioPrescrito
@@ -697,13 +762,25 @@ function PartesDaSerie({ partes: p, aberto, alternar, linha }: { partes: PartesS
 const CartaoExercicio = memo(function CartaoExercicio({
   e, maquinaOculta, grupo, mecanicas, reducoesDrop, mecanicasSelos, partesMetodo, colunasCargas, colunasKg, colunasReps, colunasLados, ok, reaberto, anterior, semReferenciaMaquina, dicaCoach, dicaAlgoritmo, unidade, corpo, auto, pol, discretoPol, edAberto, trocandoPc, travado, volta, coach,
   meso, mesoId, uid, semana, treino, som, contagem, rodando, isoAtivo, isoRodando, notaTexto, notaEm, notaOutras, fisio, rir, dropsAbertos, pesoKg, demo, videos, vivo, semRecolher,
-  foco, ativa, agora, isoContagem,
+  foco, leitura, ativa, agora, isoContagem, descansoCta, semManual, isoFeita,
 }: PropsCartao) {
   const t = useTextosVoz()
   // Chavinha dos blocos/mini-séries (`${metodo}-${serie}`): estado do próprio cartão, abrir não redesenha os outros.
   const [partesAbertas, setPartesAbertas] = useState<Record<string, boolean>>({})
   // Foco: séries que já estiveram em destaque; o drop e os blocos delas não se fecham sozinhos depois do OK.
   const jaAtivas = useRef(new Set<number>())
+  // Campos de cada série, para o OK ler o que está na tela na hora do toque (antes de qualquer novo desenho).
+  const coletas = useRef<Record<number, Record<'kg' | 'dir' | 'reps', { current: Coletor | null }>>>({})
+  const coletasDe = (k: number) => (coletas.current[k] ??= { kg: { current: null }, dir: { current: null }, reps: { current: null } })
+  const porSerie = useRef<Record<number, LeSerie>>({})
+  porSerie.current = {} // refeito a cada desenho: nada de leitura de um desenho antigo (outro modo, outra série)
+  // Publica a leitura deste desenho (recolhido: nenhuma) e apaga ao sair da tela.
+  useLayoutEffect(() => {
+    if (!leitura) return
+    const serie = porSerie.current, todos = vivo.current.porSerie
+    todos[slot] = serie
+    return () => { delete todos[slot] }
+  })
   const feitaAgora = useRef<{ k: number; em: number } | null>(null)
   if (foco && ativa != null) jaAtivas.current.add(ativa)
   const slot = e.slot.slotId
@@ -763,7 +840,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
   )
   const botoesDescanso = (!grupo || grupo.ordem === grupo.total - 1) && (
     <>
-      <BotaoDescanso contagem={contagem} rodando={rodando} pausaS={e.pausaS} iso={iso} calmo={foco ? ativa != null : undefined} alternar={() => descanso().alternar(e.pausaS, slot)} />
+      <BotaoDescanso contagem={contagem} rodando={rodando} pausaS={e.pausaS} iso={iso} calmo={foco ? ativa != null : undefined} escondido={foco && semManual} alternar={() => descanso().alternar(e.pausaS, slot)} />
       {contagem && (
         <Botao aria-label="Reiniciar" className="min-w-11" onClick={() => descanso().iniciar(e.pausaS, slot)}>
           <IcReiniciar className="size-4" />
@@ -860,6 +937,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
       </div>
       {pol && <SeloPolimento mudancas={pol} discreto={discretoPol} />}
       {videos !== null && videos !== undefined && <VideosDoCartao alunoId={uid} nome={e.slot.nome.trim()} exercicioId={chaveExercicio(e.slot.nome)} sessao={{ mesoId, semana, treino }} coach={coach} resumo={videos.orientacao || videos.execucao ? videos : undefined} />}
+      {isoFeita && <p role="status" className="entra-conteudo mb-2 flex items-center gap-1 text-sm font-semibold text-emerald-300"><IcCheck className="size-4 shrink-0" />Série feita</p>}
       {iso && <p className="mb-2 text-xs text-slate-400">Tempo em segundos. Cronometre cada série e anote os segundos feitos. Carga opcional.</p>}
       {dois && (
         <div className="mb-2 flex items-center justify-between gap-2">
@@ -963,9 +1041,32 @@ const CartaoExercicio = memo(function CartaoExercicio({
             vivo.current.aoGravar(e.slot.nome, total, e.slot.slotId)
           }
           const nomeCampo = `${e.slot.nome}, ${rotuloCol}` // nome acessível dos campos da linha (#528)
+          const travada = !!foco && !mini && !dropStage && ok[k] === true // com OK no foco: bloqueada até desfazer
           // OK da série (#370): o rótulo S1, S2… é o botão (checkbox de alvo ≥ 44 px). Drop não tem OK: vale o da série.
           const feita = !dropStage && ok[k] === true
           const destaque = !!foco && !mini && !dropStage && ativa === k
+          const textoFeita = descansoCta ? `Série feita · descansar ${descansoCta} s` : 'Série feita'
+          const ladosSeparados = destaque && dois && ed
+          // −/+ só na série em destaque: carga com o degrau das setas (sem degrau, sem −/+); reps de 1 em 1.
+          const botoesCarga = destaque && passo ? { nome: 'carga', rotulo: `${e.slot.nome}, ${rotuloCol}` } : undefined
+          const botoesReps = destaque && !iso ? { nome: 'repetições', rotulo: `${e.slot.nome}, ${rotuloCol}`, passo: { tipo: 'fixo' as const, kg: 1 }, min: 1 } : undefined
+          if (leitura && !mini && !dropStage) porSerie.current[k] = () => {
+            const c = celula(k)
+            const lido = (r: { current: Coletor | null }, gravado: number | null) =>
+              r.current ? r.current() : { kg: gravado, mudou: false, consumir: () => {} }
+            const extra = dois ? c.esq : colunasCargas[k] == null ? null : Math.max(0, Math.round((colunasCargas[k]! - corpo) * 100) / 100)
+            const refs = coletasDe(k)
+            const carga = lido(refs.kg, extra)
+            const dir = dois && ed ? lido(refs.dir, c.dir) : undefined
+            const reps = lido(refs.reps, colunasReps[k] ?? null)
+            if (!carga || dir === null || !reps) return null
+            return {
+              valores: valoresAoConfirmar({ dois, ed: !!ed, corpo, antigo: dois ? c.antigo : null, passo, carga, dir, reps, sugE: referenciaE, sugD: referenciaD, meta: repAlvo ?? null }),
+              consumir: () => { carga.consumir(); dir?.consumir(); reps.consumir() },
+              aposGravar,
+            }
+          }
+          const legendaCarga = destaque ? `${corpo > 0 ? 'extra ' : ''}${rotuloUnidade(unidade, emNivelDoPino(e.slot))}${dois && !ed ? ' por lado' : ''}` : undefined
           const rotulo = mini ? (
             <span className={`text-xs font-bold ${COR_METODO['Rest-pause'].texto}`}>{mini.rotulo}<span className="sr-only"> da S{mini.serie}</span></span>
           ) : dropStage ? (
@@ -976,29 +1077,64 @@ const CartaoExercicio = memo(function CartaoExercicio({
               type="button"
               disabled={travado}
               aria-pressed={feita}
-              aria-label={`${rotuloCol} de ${e.n} feita: ${e.slot.nome}${destaque ? ' · Série feita' : ''}`}
+              aria-label={`${rotuloCol} de ${e.n} feita: ${e.slot.nome}${destaque ? ` · ${textoFeita}` : ''}`}
               data-ok={foco ? true : undefined}
+              data-treino-controles={destaque && descansoCta ? true : undefined}
+              data-feita={foco && !mini && !dropStage ? true : undefined}
+              // O toque não tira o foco do campo antes da hora: quem grava é o clique, tudo junto.
+              onMouseDown={foco && !mini && !dropStage ? (ev) => ev.preventDefault() : undefined}
               className={destaque ? classesBotao(isoAtivo === k ? 'secundario' : 'primario', 'lg', `order-6 col-span-2 flex w-full items-center justify-center gap-2${isoAtivo === k ? '' : ' hover:!bg-marca-600'}`) : `flex min-h-11 items-center justify-center gap-0.5 rounded-lg text-xs font-bold ring-1 disabled:opacity-50 ${feita ? 'bg-emerald-500/20 text-emerald-200 ring-emerald-400/60' : `ring-slate-600 ${cores[0] ? COR_METODO[cores[0]].texto : 'text-slate-300'}`}`}
               // Tecla segurada não age de novo (o navegador repete o "click" do Enter).
               onKeyDown={foco ? (ev) => { if (ev.repeat && (ev.key === 'Enter' || ev.key === ' ')) ev.preventDefault() } : undefined}
               onBlur={() => { if (feitaAgora.current?.k === k) feitaAgora.current = null }} // foi a outro lugar: o próximo toque é de propósito
-              onClick={() => {
+              onClick={(ev) => {
                 // Depois de "Série feita", o mesmo botão vira o OK compacto, ainda com o foco: um segundo acionamento
                 // logo em seguida (toque ou Enter/Espaço duplo) não grava de novo nem desfaz.
                 const u = feitaAgora.current
                 if (u?.k === k && Date.now() - u.em < 700) return
+                // Desfazer (ou drop, minissérie, chave desligada): só o OK, como hoje.
+                const ler = ok[k] === true || !leitura ? undefined : porSerie.current[k]
+                if (ok[k] === true) vivo.current.ultimaFeita.current = 0 // desfazer é de propósito: o próximo "Série feita" vale
+                if (!foco && ler && !ler()) return // lista: pergunta ou texto inválido no campo não confirma
+                if ((!ler || !foco) && !destaque) { // lista: válido grava só o OK
+                  feitaAgora.current = null
+                  if (foco) ev.currentTarget.focus({ preventScroll: true }) // sai do campo que estiver aberto (grava)
+                  return vivo.current.alternarOk(slot, e.n, ok, k)
+                }
+                // Vale para qualquer "Série feita" da etapa (no grupo, o próximo membro aparece sob o dedo).
+                if (destaque && Date.now() - vivo.current.ultimaFeita.current! < 700) return
+                const lida = ler ? ler() : { valores: {} as ValoresSerie, consumir: () => {} }
+                if (!lida) { // "Confere?" ou texto inválido à vista: não confirma nem descansa
+                  if (iso && isoAtivo === k) { const d = descanso(); if (d.rodando) d.alternar(d.total, d.slot!) }
+                  return
+                }
+                let valores = lida.valores
+                // Isometria contando ou pausada nesta série: "Série feita" é o "Registrar" (segundos feitos, nunca a meta).
+                if (ler && iso && isoAtivo === k) {
+                  const r = descanso().registrar()
+                  if (!r || r.segundos < 1) return
+                  valores = { ...valores, reps: r.segundos }
+                }
+                if (destaque) {
+                  vivo.current.ultimaFeita.current = Date.now()
+                  if (ev.detail) engolirRepique(ev.clientX, ev.clientY)
+                }
                 feitaAgora.current = destaque ? { k, em: Date.now() } : null
-                vivo.current.alternarOk(slot, e.n, ok, k)
+                lida.consumir()
+                ev.currentTarget.focus({ preventScroll: true }) // o teclado fecha e o foco fica no botão, que vira o ✓
+                vivo.current.alternarOk(slot, e.n, ok, k, destaque, valores)
+                if (ler && valores.total !== undefined) aposGravar(valores.total)
               }}
             >
               <IcCheck className={`marca-serie shrink-0 ${destaque ? 'size-5' : `size-3.5 ${feita ? '' : 'opacity-40'}`}`} />
-              <span>{destaque ? 'Série feita' : rotuloCol}</span>
+              <span>{destaque ? textoFeita : rotuloCol}</span>
             </button>
           )
           return (
             <div
               key={k}
               className={destaque ? 'relative grid grid-cols-2 items-start gap-2 rounded-2xl border-2 border-marca-300 bg-slate-900 p-3' : `relative grid ${colunasSerie} items-center gap-1.5 ${mini ? '' : dropStage ? 'pl-6' : e.rotulo ? 'pl-3' : ''}`}
+              data-serie-linha={foco ? true : undefined}
               data-serie-ativa={destaque ? true : undefined}
               // Tocar em outra série sem OK a põe em destaque (o OK dela não conta como escolha).
               onClickCapture={foco && !mini && !dropStage && !feita && !destaque ? (ev) => { if (!(ev.target as Element).closest('[data-ok]')) vivo.current.escolher({ slot, serie: k }) } : undefined}
@@ -1022,10 +1158,10 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 // Ícone de relógio = iniciar a série (o mesmo do selo "isométrico"); pausa/play = série ativa. Descanso fica no botão "Descanso".
                 <button
                   type="button"
-                  disabled={travado}
+                  disabled={travado || travada}
                   aria-label={`${isoAtivo === k ? (isoRodando ? 'Pausar' : 'Continuar') : 'Iniciar'} isometria: ${e.slot.nome}, ${dropStage ? rotuloCol : `${rotuloCol} de ${e.n}`}, alvo ${repAlvo} s`}
                   aria-pressed={isoAtivo === k}
-                  className={`flex items-center justify-center rounded-lg px-1 font-bold ring-1 disabled:opacity-50 ${destaque ? 'order-2 col-span-2 min-h-28 flex-col gap-1 text-sm' : 'min-h-11 gap-0.5 text-xs'} ${isoAtivo === k && !destaque ? 'bg-slate-100 text-slate-900 ring-slate-100' : 'text-slate-100 ring-slate-600'}`}
+                  className={`flex items-center justify-center rounded-lg px-1 font-bold ring-1 ${travada ? '' : 'disabled:opacity-50'} ${destaque ? 'order-2 col-span-2 min-h-28 flex-col gap-1 text-sm' : 'min-h-11 gap-0.5 text-xs'} ${isoAtivo === k && !destaque ? 'bg-slate-100 text-slate-900 ring-slate-100' : 'text-slate-100 ring-slate-600'}`}
                   onClick={() => descanso().alternar(repAlvo, chaveIso(k))}
                 >
                   {destaque && isoAtivo === k && isoContagem
@@ -1040,7 +1176,13 @@ const CartaoExercicio = memo(function CartaoExercicio({
               {dois ? (
                 <CampoLados
                   rotulo={nomeCampo}
-                  className={destaque ? 'order-3 min-w-0 [&_input]:!min-h-14 [&_input]:!text-3xl' : 'min-w-0'}
+                  className={destaque ? `order-3 min-w-0 [&_input]:!min-h-14 [&_input]:!text-3xl${ladosSeparados ? ' col-span-2' : ''}` : 'min-w-0'}
+                  botoes={botoesCarga}
+                  legenda={legendaCarga}
+                  feita={travada}
+                  semSetas={!!foco && !mini && !dropStage}
+                  coleta={leitura && !mini && !dropStage ? coletasDe(k).kg : undefined}
+                  coletaDir={leitura && !mini && !dropStage ? coletasDe(k).dir : undefined}
                   unidade={unidade}
                   passo={passo}
                   proximo
@@ -1062,6 +1204,11 @@ const CartaoExercicio = memo(function CartaoExercicio({
               ) : (
                 <LoadInput
                   className={destaque ? 'order-3 w-full min-w-0 [&_input]:!min-h-14 [&_input]:!text-3xl' : 'w-full min-w-0 max-w-28'}
+                  botoes={botoesCarga}
+                  legenda={legendaCarga}
+                  feita={travada}
+                  semSetas={!!foco && !mini && !dropStage}
+                  coleta={leitura && !mini && !dropStage ? coletasDe(k).kg : undefined}
                   unidade={unidade}
                   passo={passo}
                   proximo
@@ -1080,7 +1227,11 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 />
               )}
               <LoadInput
-                className={destaque ? 'order-4 w-full min-w-0 [&_input]:!min-h-14 [&_input]:!text-3xl' : 'w-full min-w-0'}
+                className={destaque ? `order-4 w-full min-w-0 [&_input]:!min-h-14 [&_input]:!text-3xl${ladosSeparados ? ' col-span-2' : ''}` : 'w-full min-w-0'}
+                botoes={botoesReps}
+                feita={travada}
+                coleta={leitura && !mini && !dropStage ? coletasDe(k).reps : undefined}
+                legenda={destaque ? (iso ? 'segundos' : 'reps') : undefined}
                 proximo
                 disabled={travado}
                 ariaLabel={`${e.slot.nome}, ${rotuloCol}, ${iso ? 'segundos feitos' : 'repetições feitas'}`}
@@ -1088,12 +1239,6 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 placeholder={mini ? alvoMini(mini.alvo) : repAlvo}
                 onSalvar={(v) => { registrarReps(mesoId, uid, semana, treino, e.slot.slotId, k, v) }}
               />
-              {destaque && (
-                <p aria-hidden className="order-5 col-span-2 -mt-1 grid grid-cols-2 gap-2 text-center text-xs text-slate-400">
-                  <span>{corpo > 0 ? 'extra ' : ''}{rotuloUnidade(unidade, emNivelDoPino(e.slot))}{dois && !ed ? ' por lado' : ''}</span>
-                  <span>{iso ? 'segundos' : 'reps'}</span>
-                </p>
-              )}
             </div>
           )
         }
@@ -1136,7 +1281,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
         })()}
       </div>
       {foco && (botoesDescanso || agora) && (
-        <div className="mt-3 flex flex-wrap gap-1.5 [&>button]:flex-1 [&>button[aria-label=Reiniciar]]:flex-none" data-treino-controles={botoesDescanso ? true : undefined}>
+        <div className="mt-3 flex flex-wrap gap-1.5 [&>button]:flex-1 [&>button[aria-label=Reiniciar]]:flex-none" data-treino-controles={botoesDescanso && !descansoCta ? true : undefined}>
           {botoesDescanso}
           {agora && (
             <Botao onClick={(ev) => {
@@ -1198,10 +1343,10 @@ function ConfirmarCancelar({ series, cancelar, fechar }: { series: number; cance
 }
 
 // Registra o treino iniciado (e não concluído) para a bolha flutuante; remove ao concluir, cancelar ou desmontar.
-function RegistroAndamento({ ativo, uid, nome, rota, fimEm, pausadoRestante, total, iso }: Andamento & { ativo: boolean }) {
+function RegistroAndamento({ ativo, uid, nome, rota, fimEm, pausadoRestante, total, iso, exata }: Andamento & { ativo: boolean }) {
   useEffect(() => {
-    if (ativo) registrarAndamento({ uid, nome, rota, fimEm, pausadoRestante, total, iso })
-  }, [ativo, uid, nome, rota, fimEm, pausadoRestante, total, iso])
+    if (ativo) registrarAndamento({ uid, nome, rota, fimEm, pausadoRestante, total, iso, exata })
+  }, [ativo, uid, nome, rota, fimEm, pausadoRestante, total, iso, exata])
   useEffect(() => (ativo ? () => removerAndamento(uid) : undefined), [ativo, uid])
   return null
 }
@@ -1252,9 +1397,23 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const [fisioId, setFisioId] = useState<string | null>(null) // só o id: a orientação é lida da lista a cada render (recolher/sinal chegam sem recarregar)
   const pedirAnamnese = !coach && an.travar // coach/presencial nunca trava
   const rotaTreino = `${base}/treino/${mesoId}/${semana}/${treino}`
+  const emFoco = TREINO_2027 && !coach // redesenho 2027: só o layout do aluno; o presencial continua na lista
   // +15/+30 (#594): só o aluno, com a chave ligada; a sessão impede agir no descanso de outra semana com o mesmo slot.
   const sessaoExtra = TREINO_2027 && !coach ? `${mesoId}|${semana}|${treino}` : undefined
-  const descanso = useDescanso({ alunoId: uid, nome: perfil?.nome?.trim().split(/\s+/)[0], rota: rotaTreino, sessao: sessaoExtra })
+  const cumpriu = useRef<(chave: string, segundos: number) => void>(undefined)
+  const descanso = useDescanso({ alunoId: uid, nome: perfil?.nome?.trim().split(/\s+/)[0], rota: rotaTreino, sessao: sessaoExtra, aoCumprirIsometria: emFoco ? (c, s) => cumpriu.current?.(c, s) : undefined })
+  const ultimaFeita = useRef(0)
+  const aposSair = useRef(false) // Pular: trazer a próxima série quando a barra do descanso terminar de sair
+  const porSerie = useRef<Record<string, Record<number, LeSerie>>>({})
+  const descansoDaSerie = useRef<DescansoDaSerie | null>(null) // o "Série feita" que começou o descanso em curso
+  const avancar = useRef(false) // a próxima série entrou em destaque: trazer para a vista, se preciso
+  const [isoFeita, setIsoFeita] = useState<{ slot: string } | null>(null) // retorno curto da isometria cumprida
+  useEffect(() => {
+    if (!isoFeita) return
+    const id = setTimeout(() => setIsoFeita(null), 4000)
+    return () => clearTimeout(id)
+  }, [isoFeita])
+  const [relogioNoTopo, setRelogioNoTopo] = useState<HTMLElement | null>(null)
   const semInternet = useSemInternet()
   const [explicar, setExplicar] = useState<{ metodo: Metodo; texto?: string } | null>(null)
   // Chavinha do drop de cada série (`${slotId}-${serie}`). Sem escolha: aberto se o drop já tem algo anotado.
@@ -1295,6 +1454,21 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const [verResumo, setVerResumo] = useState(false)
   // A tela do treino fica montada (escondida) sob o resumo: vídeo ou áudio que estava tocando nela para ao abrir o resumo.
   const paginaTreino = useRef<HTMLDivElement>(null)
+  // Depois de "Série feita": dois quadros, para a base já ter sido medida (scroll-padding). `nearest` não rola se já
+  // está à vista, e não mexe no foco nem abre o teclado.
+  const trazerSerie = () => requestAnimationFrame(() => requestAnimationFrame(() =>
+    paginaTreino.current?.querySelector('[data-etapa]:not([hidden]) [data-serie-ativa]')?.scrollIntoView({ block: 'nearest', behavior: quieto ? 'auto' : 'smooth' })))
+  useEffect(() => {
+    if (!avancar.current) return
+    avancar.current = false
+    trazerSerie()
+  }, [docsRegistros]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Registrar bloqueado: a série com o aviso vem para a vista, mesmo estando noutra etapa (EtapasTreino `mostrar`).
+  const [aMostrar, setAMostrar] = useState<{ slot: string }>()
+  useEffect(() => {
+    if (aMostrar) requestAnimationFrame(() => requestAnimationFrame(() =>
+      paginaTreino.current?.querySelector(`[data-slot="${CSS.escape(aMostrar.slot)}"] [data-serie-ativa]`)?.scrollIntoView({ block: 'nearest' })))
+  }, [aMostrar])
   useEffect(() => {
     if (verResumo) paginaTreino.current?.querySelectorAll<HTMLMediaElement>('video, audio').forEach((v) => v.pause())
   }, [verResumo])
@@ -1499,9 +1673,31 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const fisioAberto = orientacoes.find((o) => o.id === fisioId)
   const sessaoCrono = { mesoId, semana, treino }
   const crono = descreverCronometro(descanso.slot, sessaoCrono, sessao.exercicios.map((x) => ({ slotId: x.slot.slotId, nome: x.slot.nome.trim(), n: x.n, reps: x.reps, drops: x.drops })))
+  const mostrarSerie = (slot: string, serie: number) => {
+    setEscolha({ slot, serie })
+    setAMostrar({ slot })
+  }
+  // Foco: campo com "Confere?" ou texto que não é número. Pausa a contagem (os segundos param no toque e o zero não
+  // grava a meta enquanto a pessoa corrige).
+  const pausarIsometria = (d = descanso) => { if (d.rodando) d.alternar(d.total, d.slot!) }
+  // Segundos, OK e o que os campos mostram numa gravação, com os mesmos efeitos do toque (corpo, drop, recorde).
+  const gravarSerieLida = (slot: string, coluna: number, lida: NonNullable<ReturnType<LeSerie>>, segundos: number) => {
+    lida.consumir()
+    registrarSerieFeita(mesoId, uid, semana, treino, slot, coluna, { ...lida.valores, reps: segundos }).catch(() => {}) // erro já registrado
+    if (lida.valores.total !== undefined) lida.aposGravar(lida.valores.total)
+  }
   // Grava os segundos feitos na série da chave do cronômetro (exercício e coluna dela, aluno deste Treino), pelo mesmo
   // caminho da digitação; nunca no cartão que estiver na tela. 0 s (tocou logo ao iniciar) só para, sem gravar.
   const registrarIsometria = () => {
+    // Foco ou lista: os campos passam pela mesma validação do "Série feita" antes de parar a contagem.
+    const antes = emFoco ? lerChaveIsometria(descanso.slot, sessaoCrono) : null
+    // Série que o Registrar vai confirmar só passa com a leitura dos campos; sem ela, mostra a série.
+    const exige = !!antes && confirmarAoRegistrar(sessao.exercicios.find((x) => x.slot.slotId === antes.slotId)?.n ?? 0, okDia[antes.slotId] ?? SEM_OK, antes.coluna).confirmar
+    const lida = exige ? vivo.current.porSerie[antes.slotId]?.[antes.coluna]?.() : undefined
+    if (exige && !lida) {
+      pausarIsometria()
+      return mostrarSerie(antes.slotId, antes.coluna)
+    }
     const r = descanso.registrar()
     const alvo = r && lerChaveIsometria(r.chave, sessaoCrono)
     if (!r || !alvo || r.segundos < 1) return
@@ -1509,7 +1705,46 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     const n = sessao.exercicios.find((x) => x.slot.slotId === alvo.slotId)?.n ?? 0
     const c = confirmarAoRegistrar(n, okDia[alvo.slotId] ?? SEM_OK, alvo.coluna)
     if (c.concluiu) recolherAoConcluir(alvo.slotId)
+    if (lida && c.confirmar) return gravarSerieLida(alvo.slotId, alvo.coluna, lida, r.segundos)
     registrarSerieIsometrica(mesoId, uid, semana, treino, alvo.slotId, alvo.coluna, r.segundos, c.confirmar).catch(() => {}) // erro já registrado
+  }
+  // Exercícios que fazem a etapa de `slot` (o grupo, ou só ele), com o que decide o descanso do "Série feita".
+  const membrosDe = (slot: string): MembroDescanso[] => {
+    const i = sessao.exercicios.findIndex((x) => x.slot.slotId === slot)
+    const gk = chaves[i]
+    return (gk ? exibicao.filter((x) => chaves[sessao.exercicios.indexOf(x)] === gk) : [sessao.exercicios[i]]).map((x) => ({
+      slot: x.slot.slotId,
+      n: x.n,
+      ok: okDia[x.slot.slotId] ?? SEM_OK,
+      pausaS: x.pausaS,
+      isometrico: isometrico(x.slot),
+      // Drop e minisséries de rest-pause emendam: ali o "Série feita" não começa descanso.
+      semDescanso: [...x.drops.map((d) => d.serie - 1), ...partesDoExercicio(metodosDia, x.pos, x.n, isometrico(x.slot), x.reps, x.drops.length).filter((p) => p.metodo === 'Rest-pause').map((p) => p.serie - 1)],
+    }))
+  }
+  const comecarDescanso = (slot: string, serie: number, emendar: boolean) => {
+    const d = descansoAoConfirmar(membrosDe(slot), { slot, serie }, false)
+    if (d) descansoDaSerie.current = { slot, serie, descanso: d.slot, ciclo: descanso.iniciar(d.pausaS, d.slot, emendar) }
+  }
+  // Isometria zerada na hora certa (useDescanso): segundos = meta e OK numa gravação, como o "Registrar".
+  cumpriu.current = (chaveIso, segundos) => {
+    const alvo = lerChaveIsometria(chaveIso, sessaoCrono)
+    const e = alvo && sessao.exercicios.find((x) => x.slot.slotId === alvo.slotId)
+    if (!alvo || !e || !comecou || travado || realizado || fimMs != null || !((e.reps[alvo.coluna] ?? 0) > 0)) return
+    const c = confirmarAoRegistrar(e.n, okDia[alvo.slotId] ?? SEM_OK, alvo.coluna)
+    if (c.concluiu) recolherAoConcluir(alvo.slotId)
+    // Com OK: leva a carga na mesma gravação. "Confere?" aberto: grava os segundos e deixa a série aberta.
+    const lida = c.confirmar ? vivo.current.porSerie[alvo.slotId]?.[alvo.coluna]?.() : null
+    if (!lida) {
+      registrarSerieIsometrica(mesoId, uid, semana, treino, alvo.slotId, alvo.coluna, segundos, false).catch(() => {}) // erro já registrado
+      return
+    }
+    gravarSerieLida(alvo.slotId, alvo.coluna, lida, segundos)
+    ultimaFeita.current = Date.now()
+    setEscolha(null)
+    setIsoFeita({ slot: alvo.slotId })
+    avancar.current = true
+    comecarDescanso(alvo.slotId, alvo.coluna, true) // `emendar`: o bipe do fim da isometria toca até o fim
   }
   vivo.current = {
     descanso,
@@ -1530,17 +1765,108 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     setDropsAbertos,
     setExplicar: (metodo, texto) => setExplicar({ metodo, texto }),
     setFisioId,
-    alternarOk: (slot, n, ok, coluna) => {
+    ultimaFeita,
+    porSerie: porSerie.current,
+    alternarOk: (slot, n, ok, coluna, destaque, valores) => {
       const r = alternarSerie(n, ok, coluna)
       if (!r) return
       setEscolha(null)
+      if (destaque && r.valor) {
+        avancar.current = true
+        // Isometria contando ou pausada: não troca pelo descanso (a desta série vale como "Registrar", que não descansa).
+        if (!ehIsometria(descanso.slot)) comecarDescanso(slot, coluna, false)
+      } else if (!r.valor) {
+        const inicio = descansoDaSerie.current
+        if (paraAoDesfazer(inicio, { slot, serie: coluna }, descanso)) descanso.parar()
+        if (inicio?.slot === slot && inicio.serie === coluna) descansoDaSerie.current = null // refeita, começa do zero
+      }
       if (r.concluiu) recolherAoConcluir(slot)
-      confirmarSerie(mesoId, uid, semana, treino, slot, coluna, r.valor).catch(() => {}) // erro já registrado
+      if (r.valor && valores) registrarSerieFeita(mesoId, uid, semana, treino, slot, coluna, valores).catch(() => {}) // erro já registrado
+      else confirmarSerie(mesoId, uid, semana, treino, slot, coluna, r.valor).catch(() => {})
     },
     setReaberto: (slot, aberto) => setReabertos((p) => ({ ...p, [chaveReaberto(slot)]: aberto })),
     escolher: setEscolha,
   }
-  const emFoco = TREINO_2027 && !coach // redesenho 2027: só o layout do aluno; o presencial continua na lista
+  const rodandoRelogio = inicioMs != null && !realizado && fimMs == null
+  const relogioEmCima = emFoco && rodandoRelogio // foco, treino rodando: o relógio toma o lugar do tempo previsto
+  // Pular o descanso traz a próxima série para a vista (se estiver fora); no fim natural a página não se mexe.
+  const pular = () => {
+    descanso.parar()
+    if (emFoco) aposSair.current = true // só depois que a barra sai: a base ainda alta deslocaria a série
+  }
+  if (descanso.visivel) aposSair.current = false // outro começou antes de a barra sair do Pular: o fim dele não rola
+  // Uma barra só, em dois lugares: a base fixa (foco) ou o fim da página (chave desligada e presencial, como sempre).
+  const barraDescanso = (
+    <AnimatePresence onExitComplete={() => { if (aposSair.current) { aposSair.current = false; trazerSerie() } }}>
+    {descanso.visivel && (
+      <m.div
+        data-barra-descanso
+        initial={{ ...mexe('translateY(24px)'), opacity: 0 }}
+        animate={sobe}
+        exit={{ ...mexe('translateY(24px)'), opacity: 0, transition: saida }}
+        transition={suave}
+        // Foco: parte de baixo da base fixa (EtapasTreino), que já cuida da posição e da área segura.
+        className={emFoco ? 'pointer-events-auto border-t border-slate-800 bg-slate-900 px-4 py-3' : 'fixed inset-x-0 bottom-0 z-20 border-t border-slate-800 bg-slate-900 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3'}
+      >
+        <div className="mx-auto mb-2 h-1.5 max-w-md overflow-hidden rounded bg-slate-800">
+          <m.div
+            key={`${descanso.ciclo}:${descanso.total}`} // +15/+30 muda o total: a barra recomeça da fração nova
+            className={`h-full w-full origin-left rounded ${crono.tipo === 'isometria' ? 'bg-slate-200' : 'bg-marca-500'}`} // scaleX (GPU), não width: corre o descanso inteiro; cor do descanso só no descanso
+            initial={{ transform: `scaleX(${descanso.contagem.ler() / descanso.total})` }}
+            animate={{ transform: descanso.pausado ? `scaleX(${descanso.contagem.ler() / descanso.total})` : 'scaleX(0)' }}
+            // Isometria em foco: o número arredonda para cima; a barra termina no prazo.
+            transition={{ duration: descanso.pausado ? 0 : emFoco && crono.tipo === 'isometria' && descanso.fimEm ? Math.max(0, (descanso.fimEm - Date.now()) / 1000) : descanso.contagem.ler(), ease: 'linear' }}
+          />
+        </div>
+        {crono.tipo === 'isometria' ? (
+          // Isometria: qual série (S2 de 3) e exercício, a contagem (faltam) e o alvo prescrito.
+          // "Registrar" para e grava os segundos feitos na série ativa (#362); "Pular" só para, sem gravar. No foco, chegar
+          // a zero na hora certa grava a meta sozinho (cumpriu), e a barra ganha "Pausar/Continuar".
+          // Registrar só aparece quando a chave é desta sessão (série conhecida) e a pessoa pode anotar.
+          <div className="mx-auto flex max-w-md items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex min-w-0 items-center gap-1 text-xs text-slate-200">
+                <IcRelogio className="size-4 shrink-0" />
+                <span className="shrink-0 font-semibold">{crono.serie ? `Isometria · ${crono.serie}` : 'Isometria'}</span>
+                {crono.nome && <span className="truncate text-slate-400">· {crono.nome}</span>}
+              </div>
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <NumeroDescanso contagem={descanso.contagem} />
+                <span className="text-xs text-slate-400">{crono.alvoS != null ? `faltam · alvo ${crono.alvoS} s` : 'faltam'}</span>
+              </div>
+            </div>
+            <div className={emFoco ? 'flex shrink-0 flex-col gap-2' : 'flex shrink-0 gap-2'}>
+              {crono.serie && !travado && (
+                <Botao tipo="primario" aria-label={`Registrar segundos feitos na isometria ${crono.serie}`} onMouseDown={emFoco ? (ev) => ev.preventDefault() : undefined} onClick={registrarIsometria}>Registrar</Botao>
+              )}
+              {emFoco ? (
+                <div className="flex gap-2">
+                  <Botao className="flex-1 !px-3" aria-label={`${descanso.pausado ? 'Continuar' : 'Pausar'} isometria${crono.serie ? ` ${crono.serie}` : ''}`} onClick={() => descanso.alternar(descanso.total, descanso.slot!)}>{descanso.pausado ? 'Continuar' : 'Pausar'}</Botao>
+                  <Botao className="!px-3" aria-label={`Pular isometria${crono.serie ? ` ${crono.serie}` : ''}`} onClick={descanso.parar}>Pular</Botao>
+                </div>
+              ) : <Botao aria-label={`Pular isometria${crono.serie ? ` ${crono.serie}` : ''}`} onClick={descanso.parar}>Pular</Botao>}
+            </div>
+          </div>
+        ) : (
+          <div className="mx-auto flex max-w-md items-center justify-between">
+            <div>
+              <div className="text-xs text-slate-400">Descanso</div>
+              <NumeroDescanso contagem={descanso.contagem} />
+            </div>
+            {sessaoExtra && descanso.sessao === sessaoExtra ? (
+              <div className="flex gap-2">
+                <EstenderDescanso contagem={descanso.contagem} ciclo={descanso.ciclo} estender={(s) => descanso.estender(s, { slot: descanso.slot, ciclo: descanso.ciclo })} />
+                <Botao onClick={pular}>Pular</Botao>
+              </div>
+            ) : (
+              <Botao onClick={pular}>Pular</Botao>
+            )}
+          </div>
+        )}
+      </m.div>
+    )}
+    </AnimatePresence>
+  )
   // O resumo entra por cima e a tela do treino fica montada e escondida (`hidden`): trocar a árvore inteira
   // (return antecipado) desmontava todos os cartões ao concluir e os remontava em "Ver treino".
   return (
@@ -1558,8 +1884,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
         // Check-in só para treino concluído há pouco (até 12 h): resumo de treino antigo não pergunta (a hora gravada seria a de agora).
         checkin={fimMs == null || Date.now() - fimMs > 12 * 3600_000 ? undefined : { ...dadosCheckin, forcar: forcarCheckin }}
       />}
-    <div ref={paginaTreino} className="treino-pagina min-h-lvh" hidden={verResumo} inert={verResumo}>
-    <main className="mx-auto max-w-md px-4 pb-[calc(7rem+env(safe-area-inset-bottom)+var(--rodape-treino,0px))] pt-4">
+    <div ref={paginaTreino} data-descanso-parado={(emFoco && !descanso.visivel) || undefined} className="treino-pagina min-h-lvh" hidden={verResumo} inert={verResumo}>
+    <main className={`mx-auto max-w-md px-4 ${emFoco ? 'pb-[calc(7rem+env(safe-area-inset-bottom)+var(--reserva-treino,0px))]' : 'pb-[calc(7rem+env(safe-area-inset-bottom)+var(--rodape-treino,0px))]'} pt-4`}>
       <AvisoNotificacoes />
       {meso.historicoIncerto?.includes(chave) && <p role="status" className="p-3 text-sm text-amber-200">Este registro antigo chegou sem versão da prescrição. A prescrição anterior é uma referência; confira as cargas e repetições registradas.</p>}
       <BotaoVoltar aoVoltar={sair} />
@@ -1570,10 +1896,12 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
             Semana {semana} · pausa {meso.pausaPrincipaisS != null && meso.pausaPrincipaisS !== meso.pausaS ? `${meso.pausaPrincipaisS}s/${meso.pausaS}` : sessao.pausaS}s · início {fmtData(sessao.inicioSemana)}
           </p>
         </div>
-        <span className={`shrink-0 rounded-full px-3 py-1 font-display text-lg font-bold ${vermelho ? 'bg-red-500/20 text-red-400' : 'bg-slate-800 text-slate-100'}`}>{fmtMin(sessao.tempoMin)}</span>
+        {relogioEmCima
+          ? <span key="relogio" ref={setRelogioNoTopo} className="shrink-0" /> // key: sem ela o React reaproveita o span da pílula e apaga o portal
+          : <span className={`shrink-0 rounded-full px-3 py-1 font-display text-lg font-bold ${vermelho ? 'bg-red-500/20 text-red-400' : 'bg-slate-800 text-slate-100'}`}>{fmtMin(sessao.tempoMin)}</span>}
       </div>
 
-      {!verResumo && <RelogioTreino inicio={inicioMs} fim={fimMs} realizado={realizado} quieto={quieto} previsto={fmtMin(sessao.tempoMin)} coach={coach} onIniciar={iniciou} onCancelar={() => setConfirmarCancelar(true)} anamnese={pedirAnamnese} abreEm={!comecou && !realizado ? abreEm : null} />}
+      {!verResumo && <RelogioTreino inicio={inicioMs} fim={fimMs} realizado={realizado} quieto={quieto} previsto={fmtMin(sessao.tempoMin)} coach={coach} onIniciar={iniciou} onCancelar={() => setConfirmarCancelar(true)} anamnese={pedirAnamnese} abreEm={!comecou && !realizado ? abreEm : null} noTopo={relogioEmCima ? relogioNoTopo : undefined} acima={vermelho} />}
       <GuiaTreino uid={uid} coach={coach} pode={!realizado && !pedirAnamnese && !an.pausado} comecou={comecou} anotou={seriesAnotadas(docAtual) > 0 || Object.keys(docAtual?.ok ?? {}).length > 0} />
       {!verResumo && comecou && !realizado && !quaseFim && <div className="mb-4"><CheckinFim momento="inicio" {...dadosCheckin} /></div>}
       <AnimatePresence>{confirmarCancelar && <ConfirmarCancelar series={seriesAnotadas(docAtual)} cancelar={cancelar} fechar={() => setConfirmarCancelar(false)} />}</AnimatePresence>
@@ -1606,8 +1934,11 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
         concluido={realizado}
         quieto={quieto}
         descansoVisivel={descanso.visivel}
+        barra={emFoco && barraDescanso}
+        oculto={verResumo}
         confirmando={comecou && !realizado && confirmarFim}
         pedirConclusao={() => setConfirmarFim(true)}
+        mostrar={aMostrar}
         itens={exibicao.map((e) => {
           const gk = chaves[sessao.exercicios.indexOf(e)]
           const membros = gk ? exibicao.filter((x) => chaves[sessao.exercicios.indexOf(x)] === gk) : []
@@ -1622,6 +1953,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
           // Cartão da série: os membros da etapa (o grupo, ou só este) decidem o destaque e quem vem agora.
           const daEtapa = (gk ? membros : [e]).map((x) => ({ slot: x.slot.slotId, n: x.n, ok: okDia[x.slot.slotId] ?? SEM_OK }))
           const destaque = emFoco ? serieEmDestaque(daEtapa, escolha) : null
+          const promessa = destaque && comecou && !realizado ? descansoAoConfirmar(membrosDe(destaque.slot), destaque, ehIsometria(descanso.slot)) : null
+          const semManual = !!promessa && !descansoManualDaRodada(membrosDe(destaque!.slot), descansoDaSerie.current)
           const prox = emFoco && gk ? proximoDaRodada(daEtapa) : null
           const iProx = prox ? daEtapa.findIndex((x) => x.slot === prox.slot) : -1
           // "Agora: A2" aparece no membro anterior a ele na volta, depois que esse tem série feita.
@@ -1669,6 +2002,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               travado={travado}
               volta={volta}
               coach={!!coach}
+              leitura={emFoco}
               meso={meso}
               mesoId={mesoId}
               uid={uid}
@@ -1678,6 +2012,9 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
               contagem={descanso.slot === slot ? descanso.contagem : undefined}
               ativa={destaque?.slot === slot ? destaque.serie : null}
               agora={agora}
+              descansoCta={destaque?.slot === slot ? promessa?.pausaS : undefined}
+              semManual={semManual}
+              isoFeita={isoFeita?.slot === slot}
               isoContagem={emFoco && isoCol != null ? descanso.contagem : undefined}
               rodando={descanso.slot === slot && descanso.rodando}
               isoAtivo={isoCol}
@@ -1741,69 +2078,9 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
       />
 
       {sessao.exercicios.some(e => isometrico(e.slot)) && <p className="mb-4 rounded-xl bg-slate-900 p-3 text-sm" role="status">Tempo sob tensão: {metricasSessao(sessao, cs, rs).tempoSobTensaoS} s (feitos ou prescritos).</p>}
-      <AnimatePresence>
-      {descanso.visivel && (
-        <m.div
-          data-barra-descanso
-          initial={{ ...mexe('translateY(24px)'), opacity: 0 }}
-          animate={sobe}
-          exit={{ ...mexe('translateY(24px)'), opacity: 0, transition: saida }}
-          transition={suave}
-          className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-800 bg-slate-900 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3"
-        >
-          <div className="mx-auto mb-2 h-1.5 max-w-md overflow-hidden rounded bg-slate-800">
-            <m.div
-              key={`${descanso.ciclo}:${descanso.total}`} // +15/+30 muda o total: a barra recomeça da fração nova
-              className={`h-full w-full origin-left rounded ${crono.tipo === 'isometria' ? 'bg-slate-200' : 'bg-marca-500'}`} // scaleX (GPU), não width: corre o descanso inteiro; cor do descanso só no descanso
-              initial={{ transform: `scaleX(${descanso.contagem.ler() / descanso.total})` }}
-              animate={{ transform: descanso.pausado ? `scaleX(${descanso.contagem.ler() / descanso.total})` : 'scaleX(0)' }}
-              transition={{ duration: descanso.pausado ? 0 : descanso.contagem.ler(), ease: 'linear' }}
-            />
-          </div>
-          {crono.tipo === 'isometria' ? (
-            // Isometria: qual série (S2 de 3) e exercício, a contagem (faltam) e o alvo prescrito.
-            // "Registrar" para e grava os segundos feitos na série ativa (#362); "Pular" só para, sem gravar (nem o alvo).
-            // Registrar só aparece quando a chave é desta sessão (série conhecida) e a pessoa pode anotar.
-            <div className="mx-auto flex max-w-md items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex min-w-0 items-center gap-1 text-xs text-slate-200">
-                  <IcRelogio className="size-4 shrink-0" />
-                  <span className="shrink-0 font-semibold">{crono.serie ? `Isometria · ${crono.serie}` : 'Isometria'}</span>
-                  {crono.nome && <span className="truncate text-slate-400">· {crono.nome}</span>}
-                </div>
-                <div className="flex flex-wrap items-baseline gap-x-2">
-                  <NumeroDescanso contagem={descanso.contagem} />
-                  <span className="text-xs text-slate-400">{crono.alvoS != null ? `faltam · alvo ${crono.alvoS} s` : 'faltam'}</span>
-                </div>
-              </div>
-              <div className="flex shrink-0 gap-2">
-                {crono.serie && !travado && (
-                  <Botao tipo="primario" aria-label={`Registrar segundos feitos na isometria ${crono.serie}`} onClick={registrarIsometria}>Registrar</Botao>
-                )}
-                <Botao aria-label={`Pular isometria${crono.serie ? ` ${crono.serie}` : ''}`} onClick={descanso.parar}>Pular</Botao>
-              </div>
-            </div>
-          ) : (
-            <div className="mx-auto flex max-w-md items-center justify-between">
-              <div>
-                <div className="text-xs text-slate-400">Descanso</div>
-                <NumeroDescanso contagem={descanso.contagem} />
-              </div>
-              {sessaoExtra && descanso.sessao === sessaoExtra ? (
-                <div className="flex gap-2">
-                  <EstenderDescanso contagem={descanso.contagem} ciclo={descanso.ciclo} estender={(s) => descanso.estender(s, { slot: descanso.slot, ciclo: descanso.ciclo })} />
-                  <Botao onClick={descanso.parar}>Pular</Botao>
-                </div>
-              ) : (
-                <Botao onClick={descanso.parar}>Pular</Botao>
-              )}
-            </div>
-          )}
-        </m.div>
-      )}
-      </AnimatePresence>
-      <FaixaPendentes mesoId={mesoId} pendente={pendente} acimaDoDescanso={descanso.visivel} />
-      <RegistroAndamento ativo={comecou && !realizado && fimMs == null} uid={uid} nome={nomeAluno} rota={rotaTreino} fimEm={descanso.fimEm} pausadoRestante={descanso.pausadoRestante} total={descanso.total} iso={ehIsometria(descanso.slot)} />
+      {!emFoco && barraDescanso}
+      <FaixaPendentes mesoId={mesoId} pendente={pendente} acimaDoDescanso={!emFoco && descanso.visivel} />
+      <RegistroAndamento ativo={comecou && !realizado && fimMs == null} uid={uid} nome={nomeAluno} rota={rotaTreino} fimEm={descanso.fimEm} pausadoRestante={descanso.pausadoRestante} total={descanso.total} iso={ehIsometria(descanso.slot)} exata={emFoco} />
     </main>
     </div>
     </VozTreino.Provider>

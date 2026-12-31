@@ -1,5 +1,6 @@
-import { expect, test, devices } from '@playwright/test'
+import { expect, test, devices } from './semPush'
 import { criarAluno, criarCoach, criarMeso, criarRegistro, limparEmuladores } from './seed'
+import { listaCompleta } from './foco'
 
 const COACH = { nome: 'Victor', email: 'victor.rec-e2e@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Bia Aluna', email: 'bia.rec-e2e@teste.com', senha: 'senha123' }
@@ -31,6 +32,7 @@ test('recorde: carga maior que a anterior festeja; menor não', async ({ page })
   await expect(page.getByRole('button', { name: /Treino 1/ })).toBeVisible()
   await page.goto(`/#/treino/${mesoId}/2/1`)
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await listaCompleta(page)
 
   const digitar = async (exercicio: string, kg: string) => {
     const campo = page.locator('.rounded-xl.border').filter({ hasText: exercicio }).locator('input[inputmode="decimal"]').first()

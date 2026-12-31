@@ -1,5 +1,6 @@
-import { expect, test, devices } from '@playwright/test'
+import { expect, test, devices } from './semPush'
 import { criarAluno, criarMeso, criarRegistro, lerDoc, limparEmuladores } from './seed'
+import { listaCompleta } from './foco'
 
 // Cronômetro fantasma: treino antigo reaberto ("Desfazer") ou esquecido aberto não pode mostrar horas falsas.
 test.use({ ...devices['Pixel 7'] })
@@ -42,6 +43,7 @@ test('Desfazer num treino antigo mantém a duração, não revive o relógio e n
   await expect(page.getByText('50:00')).toBeVisible()
 
   await page.getByRole('button', { name: 'Desfazer', exact: true }).click()
+  await listaCompleta(page)
   await expect(page.getByRole('button', { name: 'Concluir treino' })).toBeVisible()
   await expect(page.getByText('Semana 1 já passou.')).toHaveCount(0) // não tranca a semana antiga
   await expect(page.getByRole('timer')).toHaveCount(0) // sem relógio contando de 80 h atrás
@@ -63,6 +65,7 @@ test('treino esquecido aberto há 80 h não mostra horas falsas', async ({ page 
   await entrar(page)
   await page.goto(`/#/treino/${id}/1/1`)
   await expect(page.getByTestId('relogio-treino')).toHaveText('mais de 3 h')
+  await listaCompleta(page)
 
   await page.getByRole('button', { name: 'Concluir treino' }).click()
   await page.getByRole('button', { name: 'Sim, concluir' }).click()
@@ -84,6 +87,7 @@ test('treino importado da planilha (fim sem início): Desfazer mostra Iniciar e 
   await expect(page.getByText('Semana 1 já passou.')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await listaCompleta(page)
   await page.getByRole('button', { name: 'Concluir treino' }).click()
   await page.getByRole('button', { name: 'Sim, concluir' }).click()
   await expect(page.getByRole('heading', { name: 'Treino concluído' })).toBeVisible()
@@ -99,6 +103,7 @@ test('Concluir pede confirmação; Desfazer logo depois volta o relógio do iní
   await entrar(page)
   await page.goto(`/#/treino/${id}/1/1`)
   await expect(page.getByRole('timer')).toBeVisible()
+  await listaCompleta(page)
 
   await page.getByRole('button', { name: 'Concluir treino' }).click()
   await expect(page.getByText('Concluir o treino?')).toBeVisible()

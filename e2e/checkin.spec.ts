@@ -1,5 +1,6 @@
-import { devices, expect, test, type Page } from '@playwright/test'
+import { devices, expect, test, type Page } from './semPush'
 import { criarAluno, criarCoach, criarMeso, gravarDoc, hojeSaoPaulo, limparEmuladores, listarDocs } from './seed'
+import { listaCompleta } from './foco'
 
 test.use({ ...devices['Pixel 7'] })
 test.describe.configure({ mode: 'serial' })
@@ -25,6 +26,7 @@ async function concluir(page: Page, treino: number) {
   await page.goto(`/#/treino/${mesoId}/1/${treino}`)
   await expect(page.getByRole('heading', { name: `Treino ${treino}` })).toBeVisible()
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await listaCompleta(page)
   const kg = page.locator('input[inputmode="decimal"]').first()
   await kg.fill('40')
   await kg.blur()
@@ -139,6 +141,7 @@ test('check-in no começo do treino, com comentário', async ({ page }) => {
   await page.goto(`/#/treino/${mesoId}/1/1`)
   await expect(page.getByRole('heading', { name: 'Treino 1' })).toBeVisible()
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await listaCompleta(page)
   const cartao = page.getByRole('region', { name: 'Como você está?' })
   await expect(cartao.getByText(/Antes de começar/)).toBeVisible()
   await expect(cartao.getByText('Sentiu dor hoje?')).toHaveCount(0)

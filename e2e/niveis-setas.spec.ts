@@ -1,4 +1,4 @@
-import { expect, test, devices, type Page } from '@playwright/test'
+import { expect, test, devices, type Page } from './semPush'
 import { criarAluno, criarCoach, criarMeso, criarRegistro, gravarDoc, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
 
 // #528: máquina de nível (12 níveis), com lb ligada: setas de 1 em 1 nível, param em 12; dica e rótulos em nível.

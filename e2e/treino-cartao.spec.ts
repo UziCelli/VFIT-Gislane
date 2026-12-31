@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './semPush'
 import { atualizarCampos, criarAluno, criarCoach, criarMeso, criarRegistro, gravarDoc, lerDoc, limparEmuladores } from './seed'
 
 // Cartão da série no treino em foco (#171). Só com a chave ligada no build; sem ela, se pula:

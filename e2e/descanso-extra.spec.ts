@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './semPush'
 import { criarAluno, criarCoach, criarMeso, lerDoc, limparEmuladores } from './seed'
 
 // +15 s e +30 s no descanso ativo (#594). Roda com a chave ligada e desligada no build:

@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './semPush'
 import { criarAluno, criarCoach, criarMeso, criarRegistro, lerDoc, limparEmuladores } from './seed'
 
 // Treino em foco, mapa e lista (redesenho 2027). Só com a chave ligada no build; sem ela, se pula:

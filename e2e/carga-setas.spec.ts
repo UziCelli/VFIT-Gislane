@@ -1,4 +1,4 @@
-import { expect, test, devices } from '@playwright/test'
+import { expect, test, devices } from './semPush'
 import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
 
 // #423: tocar no campo de carga abre setinhas ▲▼ no lugar do teclado; o passo vem do equipamento (barra: 2,5 kg).

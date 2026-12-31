@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './semPush'
 import { criarAluno, criarCoach, criarMeso, limparEmuladores } from './seed'
 
 // Base fixa do treino em foco: navegação em cima, descanso embaixo. Só com a chave ligada no build.

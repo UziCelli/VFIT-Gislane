@@ -1,5 +1,6 @@
-import { expect, test, devices } from '@playwright/test'
+import { expect, test, devices } from './semPush'
 import { criarAluno, criarCoach, criarMeso, criarRegistro, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
+import { LIGADO, listaCompleta } from './foco'
 
 const COACH = { nome: 'Victor', email: 'victor.aluno-e2e@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Ana Aluna', email: 'ana.aluno-e2e@teste.com', senha: 'senha123' }
@@ -64,6 +65,7 @@ test('fluxo completo do aluno, incluindo offline', async ({ page, context }) => 
     await page.getByRole('button', { name: /Treino 1/ }).click()
     await expect(page.getByRole('heading', { name: 'Treino 1' })).toBeVisible()
     await page.getByRole('button', { name: 'Iniciar treino' }).click()
+    await listaCompleta(page)
 
     const cartaoExercicio1 = page.locator('.rounded-xl.border').filter({ hasText: 'Agachamento Livre Halter' })
     const kgInputs = cartaoExercicio1.locator('input[inputmode="decimal"]')
@@ -150,6 +152,7 @@ test('fluxo completo do aluno, incluindo offline', async ({ page, context }) => 
   })
 
   await test.step('conclui o treino e vê o ✓ na tela Hoje', async () => {
+    await listaCompleta(page) // o reload volta ao exercício em destaque
     await page.getByRole('button', { name: 'Concluir treino' }).click()
     await page.getByRole('button', { name: 'Sim, concluir' }).click()
     await expect(page.getByRole('heading', { name: /Treino concluído/ })).toBeVisible()
@@ -168,6 +171,7 @@ test('fluxo completo do aluno, incluindo offline', async ({ page, context }) => 
   await test.step('PC: liga com peso, digita o extra e grava o total', async () => {
     await page.getByRole('button', { name: /Treino 2/ }).click()
     await page.getByRole('button', { name: 'Iniciar treino' }).click()
+    await listaCompleta(page)
     const cartao = page.locator('.rounded-xl.border').filter({ hasText: 'Remada Curvada Barra' })
     page.once('dialog', (d) => d.accept('80'))
     await cartao.getByRole('switch', { name: 'Peso do corpo', exact: true }).click()
@@ -335,6 +339,7 @@ test('cronômetro não inicia o treino; cancelar apaga tempo e cargas', async ({
 
   await test.step('(b) iniciar, anotar, cancelar', async () => {
     await page.getByRole('button', { name: 'Iniciar treino' }).click()
+    await listaCompleta(page)
     await expect(kg).toBeEnabled()
     await kg.fill('25')
     await kg.blur()
@@ -435,6 +440,7 @@ test('carga com vírgula persiste; valor negativo não grava', async ({ page }) 
   })
   await entrarNoTreino(page, u, `${m}/1/1`)
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await listaCompleta(page)
   const kg = () => page.locator('.rounded-xl.border').filter({ hasText: 'Agachamento Livre Halter' }).locator('input[inputmode="decimal"]').first()
   await kg().fill('12,5')
   await kg().blur()
@@ -443,7 +449,12 @@ test('carga com vírgula persiste; valor negativo não grava', async ({ page }) 
   await expect(kg()).toHaveValue('12.5')
   await kg().fill('-3')
   await kg().blur()
-  await expect(kg()).toHaveValue('12.5')
+  if (LIGADO) {
+    // Treino em foco: o inválido não volta calado; fica no campo com o aviso, e o gravado continua 12,5.
+    await expect(kg()).toHaveValue('-3')
+    await expect(page.getByText('Digite um número')).toBeVisible()
+    expect(JSON.stringify(((await lerDoc(`registros/${m}_s01_t1`))?.fields as any)?.cargas)).toContain('12.5')
+  } else await expect(kg()).toHaveValue('12.5')
   // Só as cargas: o documento inteiro tem datas ("2026-11-30" contém "-3").
   expect(JSON.stringify(((await lerDoc(`registros/${m}_s01_t1`))?.fields as any)?.cargas)).not.toContain('-3')
 })
@@ -459,6 +470,7 @@ test('Próximo do teclado: carga, reps e a série seguinte; campos com 44 px', a
   })
   await entrarNoTreino(page, u, `${m}/1/1`)
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await listaCompleta(page)
   const campos = page.locator('.rounded-xl.border').filter({ hasText: 'Agachamento Livre Halter' }).locator('input[inputmode="decimal"]')
   await expect(campos.first()).toHaveAttribute('enterkeyhint', 'next')
   expect((await campos.first().boundingBox())!.height).toBeGreaterThanOrEqual(44)
@@ -495,6 +507,7 @@ test('drop na S1: chavinha abre D1 e D2 dentro da S1, antes da S2', async ({ pag
   await expect(card.getByText('D1', { exact: true })).toHaveCount(0)
   // Anotar a carga da S1 abre o drop dela (é o que vem logo depois).
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await listaCompleta(page)
   const kg = card.locator('input[inputmode="decimal"]').first()
   await kg.fill('40')
   await kg.blur()

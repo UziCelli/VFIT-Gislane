@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './semPush'
 import { atualizarCampos, criarAluno, criarCoach, criarMeso, hojeSaoPaulo, limparEmuladores } from './seed'
 
 const marca = process.env.MARCA ?? 'vfit'

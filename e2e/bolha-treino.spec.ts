@@ -1,4 +1,4 @@
-import { expect, test, devices, type Page } from '@playwright/test'
+import { expect, test, devices, type Page } from './semPush'
 import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, limparEmuladores } from './seed'
 
 // Treino e descanso em segundo plano: a pessoa sai da tela do treino e a bolha flutuante volta a ele num toque.

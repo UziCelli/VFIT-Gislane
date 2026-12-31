@@ -196,8 +196,13 @@ test.describe('isometria que zera sozinha (chave ligada)', () => {
     await expect.poll(() => serie(reg, 1)).toEqual([10, 5, true])
     await page.waitForTimeout(1000)
     expect(gravado.n).toBe(1)
+    // O zero já começou o descanso: acabado ele, o manual segue escondido (a S2 promete o dela).
+    await expect(page.locator('[data-barra-descanso]')).toHaveCount(0, { timeout: 10_000 })
+    await expect(ok(page, PRANCHA, 2)).toHaveAccessibleName(/descansar 5 s/)
+    await expect(manual(page)).toBeHidden()
   })
 
+  const manual = (page: Page) => page.getByRole('button', { name: 'Descansar 5 s', exact: true })
   const registrar = (page: Page) => page.getByRole('button', { name: 'Registrar segundos feitos na isometria S1 de 3' })
   const barraTempo = (page: Page) => page.locator('[data-barra-descanso] .font-display')
   const continuar = (page: Page) => page.getByRole('button', { name: 'Continuar isometria S1 de 3' })
@@ -282,6 +287,13 @@ test.describe('isometria que zera sozinha (chave ligada)', () => {
     const [kg, s] = await serie(reg, 1)
     expect(kg).toBeUndefined()
     expect(s).toBeGreaterThanOrEqual(1)
+    // O Registrar não começa descanso: o manual fica à vista com a S2 em destaque, e não confirma a S2.
+    await expect(page.locator('[data-barra-descanso]')).toHaveCount(0)
+    await expect(page.locator('[data-serie-ativa]')).toContainText('Série 2 de 3')
+    await expect(manual(page)).toBeVisible()
+    await manual(page).click()
+    await expect(page.locator('[data-barra-descanso]')).toBeVisible()
+    expect((await serie(reg, 2))[2]).toBeUndefined()
   })
 
   test('corpo automático, extra 0 em cinza: Registrar grava o corpo e os segundos', async ({ page }) => {

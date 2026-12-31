@@ -168,6 +168,14 @@ describe('descanso manual depois de drop/rest-pause', () => {
     expect(descansoManualDaRodada(grupo, { slot: 'b', serie: 1 })).toBe(true)
     expect(descansoManualDaRodada(grupo, { slot: 'z', serie: 0 })).toBe(true)
   })
+  it('isometria: o Registrar não começa descanso, então o manual fica; com o descanso já começado, não', () => {
+    const iso = { ...m('a', [true]), isometrico: true }
+    expect(descansoManualDaRodada([iso], null)).toBe(true)
+    expect(descansoManualDaRodada([iso], { slot: 'a', serie: 0 })).toBe(false)
+    expect(descansoManualDaRodada([{ ...iso, ok: [] }], null)).toBe(false)
+    expect(descansoManualDaRodada([iso, m('b', [true])], null)).toBe(true) // grupo com um membro isométrico
+    expect(descansoManualDaRodada([iso, m('b', [])], null)).toBe(false) // rodada aberta
+  })
   it('séries desiguais e última série', () => {
     expect(descansoManualDaRodada([m('a', [true, true, true], [2])], null)).toBe(true)
     expect(descansoManualDaRodada([m('a', [true, true], [], 2), m('b', [true, true, true], [2])], null)).toBe(true)

@@ -1665,8 +1665,6 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   const fisioAberto = orientacoes.find((o) => o.id === fisioId)
   const sessaoCrono = { mesoId, semana, treino }
   const crono = descreverCronometro(descanso.slot, sessaoCrono, sessao.exercicios.map((x) => ({ slotId: x.slot.slotId, nome: x.slot.nome.trim(), n: x.n, reps: x.reps, drops: x.drops })))
-  // Grava os segundos feitos na série da chave do cronômetro (exercício e coluna dela, aluno deste Treino), pelo mesmo
-  // caminho da digitação; nunca no cartão que estiver na tela. 0 s (tocou logo ao iniciar) só para, sem gravar.
   const mostrarSerie = (slot: string, serie: number) => {
     setEscolha({ slot, serie })
     setAMostrar({ slot })
@@ -1680,6 +1678,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     registrarSerieFeita(mesoId, uid, semana, treino, slot, coluna, { ...lida.valores, reps: segundos }).catch(() => {}) // erro já registrado
     if (lida.valores.total !== undefined) lida.aposGravar(lida.valores.total)
   }
+  // Grava os segundos feitos na série da chave do cronômetro (exercício e coluna dela, aluno deste Treino), pelo mesmo
+  // caminho da digitação; nunca no cartão que estiver na tela. 0 s (tocou logo ao iniciar) só para, sem gravar.
   const registrarIsometria = () => {
     // Foco, série ainda sem OK: os campos passam pela mesma validação do "Série feita" antes de parar a contagem.
     const antes = emFoco ? lerChaveIsometria(descanso.slot, sessaoCrono) : null
@@ -1708,6 +1708,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
       n: x.n,
       ok: okDia[x.slot.slotId] ?? SEM_OK,
       pausaS: x.pausaS,
+      isometrico: isometrico(x.slot),
       // Drop e minisséries de rest-pause emendam: ali o "Série feita" não começa descanso.
       semDescanso: [...x.drops.map((d) => d.serie - 1), ...partesDoExercicio(metodosDia, x.pos, x.n, isometrico(x.slot), x.reps, x.drops.length).filter((p) => p.metodo === 'Rest-pause').map((p) => p.serie - 1)],
     }))

@@ -19,9 +19,40 @@ const ABAS: [AbaPublica, string][] = [
 const MEDALHA = ['text-amber-400', 'text-slate-300', 'text-orange-400']
 const kgTexto = (kg: number) =>
   kg >= 1000 ? `${(kg / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} t` : `${kg.toLocaleString('pt-BR')} kg`
-const valorTexto = (l: LinhaPublica, aba: AbaPublica) => (aba === 'volume4' ? kgTexto(l.volume4) : `${valorAba(l, aba).toLocaleString('pt-BR')} XP`)
+const semPosicao = (l: LinhaPublica, aba: AbaPublica) => aba === 'volume4' && !!l.volumeParcial
+const valorTexto = (l: LinhaPublica, aba: AbaPublica) =>
+  semPosicao(l, aba) ? 'Volume indisponível' : aba === 'volume4' ? kgTexto(l.volume4) : `${valorAba(l, aba).toLocaleString('pt-BR')} XP`
 const atualizado = (ms: number) =>
   new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })
+
+export function ListaRanking({ linhas, aba, uid }: { linhas: LinhaPublica[]; aba: AbaPublica; uid: string }) {
+  const ordem = [...linhas].sort((a, b) => valorAba(b, aba) - valorAba(a, aba) || a.nome.localeCompare(b.nome, 'pt-BR'))
+  return (
+    <ol className="entra-conteudo divide-y divide-white/10">
+      {ordem.map((l, i) => (
+        <li key={l.id} aria-current={l.id === uid ? 'true' : undefined} className={`flex min-w-0 items-center gap-3 py-3 ${l.id === uid ? 'rounded-lg bg-marca-500/15 px-2 ring-1 ring-marca-400/40' : ''}`}>
+          <span className="w-8 shrink-0 text-center text-lg">
+            {semPosicao(l, aba) ? (
+              <span className="text-slate-500">—</span>
+            ) : i < 3 ? (
+              <>
+                <IcMedalha className={`inline size-5 align-[-3px] ${MEDALHA[i]}`} />
+                <span className="sr-only">{i + 1}º</span>
+              </>
+            ) : (
+              `${i + 1}º`
+            )}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-semibold">{l.nome}{l.id === uid && ' (você)'}</p>
+            <p className="text-sm text-slate-400">Nível {l.nivel}</p>
+          </div>
+          <span className="shrink-0 font-display font-bold text-marca-300">{valorTexto(l, aba)}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
 
 // Ranking entre alunos. Só aparece quem ligou "Aparecer no ranking"; a lista traz primeiro nome e números de treino.
 // O coach atualiza os números quando abre o ranking dele, então a lista pode estar um pouco defasada.
@@ -31,10 +62,6 @@ export default function RankingAluno({ uid, perfil }: { uid: string; perfil: Usu
   const [erro, setErro] = useState('')
   const semInternet = useSemInternet()
   const lista = useLista<Omit<LinhaPublica, 'id'>>(useMemo(() => (ligado ? collection(db, 'ranking') : null), [ligado]))
-  const linhas = useMemo(
-    () => [...lista.dados].sort((a, b) => valorAba(b, aba) - valorAba(a, aba) || a.nome.localeCompare(b.nome, 'pt-BR')),
-    [lista.dados, aba],
-  )
   const ultima = lista.dados.reduce((m, l) => Math.max(m, l.atualizadoEm?.toMillis() ?? 0), 0)
   const euAparece = lista.dados.some((l) => l.id === uid)
 
@@ -81,30 +108,10 @@ export default function RankingAluno({ uid, perfil }: { uid: string; perfil: Usu
               <p className="text-sm text-slate-500">Carregando…</p>
             ) : lista.erro ? (
               <p className="text-sm text-slate-400">{semInternet ? TEXTO_SEM_INTERNET : 'Não deu para carregar o ranking. Tente de novo mais tarde.'}</p>
-            ) : linhas.length === 0 ? (
+            ) : lista.dados.length === 0 ? (
               <p className="text-sm text-slate-400">Ninguém no ranking ainda. Assim que o seu coach atualizar os números, você aparece aqui.</p>
             ) : (
-              <ol key={aba} className="entra-conteudo divide-y divide-white/10">
-                {linhas.map((l, i) => (
-                  <li key={l.id} aria-current={l.id === uid ? 'true' : undefined} className={`flex min-w-0 items-center gap-3 py-3 ${l.id === uid ? 'rounded-lg bg-marca-500/15 px-2 ring-1 ring-marca-400/40' : ''}`}>
-                    <span className="w-8 shrink-0 text-center text-lg">
-                      {i < 3 ? (
-                        <>
-                          <IcMedalha className={`inline size-5 align-[-3px] ${MEDALHA[i]}`} />
-                          <span className="sr-only">{i + 1}º</span>
-                        </>
-                      ) : (
-                        `${i + 1}º`
-                      )}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold">{l.nome}{l.id === uid && ' (você)'}</p>
-                      <p className="text-sm text-slate-400">Nível {l.nivel}</p>
-                    </div>
-                    <span className="shrink-0 font-display font-bold text-marca-300">{valorTexto(l, aba)}</span>
-                  </li>
-                ))}
-              </ol>
+              <ListaRanking key={aba} linhas={lista.dados} aba={aba} uid={uid} />
             )}
           </Quadro>
           {!lista.carregando && !lista.erro && !euAparece && <p className="text-sm text-slate-400">Você aparece na lista depois que o seu coach atualizar o ranking.</p>}

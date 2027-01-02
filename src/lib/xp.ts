@@ -31,11 +31,11 @@ export type MetricasXp = ExtrasXp & {
 export type LinhaXp = MetricasXp & { id: string; nome: string; xp: number; nivel: Nivel }
 export type Nivel = { nivel: number; xpNoNivel: number; xpParaProximo: number; progresso: number }
 
-// Quadro de volume do coach: kg incompleto não aparece nem ordena como completo; vai para o fim, sem posição (#533).
-export const semPosicaoVolume = (l: MetricasXp) => !!l.volumeParcial
+// Quadro de volume: kg incompleto ou desconhecido não aparece nem ordena como completo; vai para o fim, sem posição (#533). Zero sem série de nível segue valendo.
+export const semPosicaoVolume = (l: MetricasXp) => !!(l.volumeParcial || l.volumeDesconhecido)
 export const valorVolume = (l: MetricasXp) => (semPosicaoVolume(l) ? -1 : l.volumeKg)
 export const textoVolumeRanking = (l: MetricasXp, kg: (v: number) => string) =>
-  semPosicaoVolume(l) ? 'Volume indisponível' : l.volumeDesconhecido ? '— sem kg medido' : kg(l.volumeKg)
+  l.volumeParcial ? 'Volume indisponível' : l.volumeDesconhecido ? '— sem kg medido' : kg(l.volumeKg)
 
 // Semana de calendário começa na segunda (Brasília). `semanas` = 1 para a atual, 4 para as 4 últimas (atual incluída).
 export function janelaSemanas(agora: Date, semanas: number): Janela {

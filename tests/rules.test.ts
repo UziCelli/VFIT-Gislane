@@ -1,6 +1,6 @@
 // Testes das regras do Firestore. Rodam só com o emulador: `npm run test:rules`.
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mesoParaDoc } from '../src/lib/conversores';
 import { gerarTreinoDemo } from '../src/lib/demoTreino';
 import {
@@ -1144,6 +1144,37 @@ describe('ranking', () => {
     await assertFails(setDoc(rk('coach'), valido({ nome: '' })));
     await assertFails(setDoc(rk('coach'), valido({ nome: 'A'.repeat(31) })));
     await assertFails(setDoc(rk('coach'), valido({ atualizadoEm: Timestamp.fromMillis(1) })));
+  });
+
+  it('volume parcial: `true` só com volume4 zero; `false` aceito; aluno nunca publica', async () => {
+    await optIn(true);
+    await assertSucceeds(setDoc(rk('coach'), valido({ volume4: 0, volumeParcial: true })));
+    await assertFails(setDoc(rk('coach'), valido({ volume4: 1, volumeParcial: true })));
+    for (const v of ['true', 1, 0, null]) await assertFails(setDoc(rk('coach'), valido({ volume4: 0, volumeParcial: v })));
+    await assertSucceeds(setDoc(rk('coach'), valido({ volumeParcial: false })));
+    await assertFails(setDoc(rk('ana'), valido({ volume4: 0, volumeParcial: true })));
+    await assertFails(updateDoc(rk('ana'), { volumeParcial: false, atualizadoEm: serverTimestamp() }));
+    await optIn(false);
+    await assertFails(setDoc(rk('coach'), valido({ volume4: 0, volumeParcial: true })));
+  });
+
+  it('marca que existe não some: app antigo do coach (set sem o campo) é recusado sobre doc marcado', async () => {
+    await optIn(true);
+    for (const marca of [{ volume4: 0, volumeParcial: true }, { volumeParcial: false }]) {
+      await assertSucceeds(setDoc(rk('coach'), valido(marca)));
+      await assertFails(setDoc(rk('coach'), valido({ volume4: 4321 })));
+      await assertFails(updateDoc(rk('coach'), { volumeParcial: deleteField(), atualizadoEm: serverTimestamp() }));
+    }
+    expect((await getDoc(rk('coach'))).data()).toHaveProperty('volumeParcial', false);
+  });
+
+  it('limite real: app antigo do coach é aceito em doc sem marca (antes da primeira, ou apagado e recriado)', async () => {
+    await optIn(true);
+    await assertSucceeds(setDoc(rk('coach'), valido({ volume4: 4321 })));
+    await assertSucceeds(setDoc(rk('coach'), valido({ volume4: 5000 })));
+    await assertSucceeds(setDoc(rk('coach'), valido({ volume4: 0, volumeParcial: true })));
+    await assertSucceeds(deleteDoc(rk('coach')));
+    await assertSucceeds(setDoc(rk('coach'), valido({ volume4: 4321 })));
   });
 
   it('aluno liga e desliga rankingPublico no próprio perfil (também vencido), só booleano, só o seu', async () => {

@@ -194,7 +194,7 @@ service cloud.firestore {
       // Só de quem está com o opt-in ligado agora: uma tela do coach aberta há tempo não republica quem já saiu.
       allow create, update: if isCoach()
         && get(/databases/$(database)/documents/usuarios/$(uid)).data.get('rankingPublico', false) == true
-        && request.resource.data.keys().hasOnly(['nome', 'xpSemana', 'xp4', 'nivel', 'treinos4', 'volume4', 'sequencia', 'recordes4', 'atualizadoEm'])
+        && request.resource.data.keys().hasOnly(['nome', 'xpSemana', 'xp4', 'nivel', 'treinos4', 'volume4', 'sequencia', 'recordes4', 'atualizadoEm', 'volumeParcial'])
         && request.resource.data.keys().hasAll(['nome', 'xpSemana', 'xp4', 'nivel', 'treinos4', 'volume4', 'sequencia', 'recordes4', 'atualizadoEm'])
         && request.resource.data.nome is string && request.resource.data.nome.size() >= 1 && request.resource.data.nome.size() <= 30
         && inteiroAte(request.resource.data.xpSemana, 1000000)
@@ -202,6 +202,12 @@ service cloud.firestore {
         && inteiroAte(request.resource.data.nivel, 1000)
         && inteiroAte(request.resource.data.treinos4, 1000)
         && inteiroAte(request.resource.data.volume4, 100000000)
+        // Volume incompleto (#533): `true` só sem kg. Marca que existe não some: o app antigo do coach grava o doc
+        // inteiro sem o campo e é recusado; quem sai do parcial grava `false`.
+        && (!('volumeParcial' in request.resource.data)
+            || request.resource.data.volumeParcial == false
+            || (request.resource.data.volumeParcial == true && request.resource.data.volume4 == 0))
+        && (resource == null || !('volumeParcial' in resource.data) || 'volumeParcial' in request.resource.data)
         && inteiroAte(request.resource.data.sequencia, 1000)
         && inteiroAte(request.resource.data.recordes4, 10000)
         && request.resource.data.atualizadoEm == request.time;

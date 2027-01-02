@@ -75,10 +75,17 @@ O arquivo de regras é o mesmo para VFIT e Gislane, publicado em dois jobs (`dep
 
 ## GATE: ranking público com kg parcial (antes de ligar A2)
 
-- O coach publica `volume4 = Math.round(volumeKg)` (`src/lib/rankingPublico.ts:30`, gravação em `RankingAlunos.tsx:196-210`).
-- A tela do coach sabe que é parcial (`RankingAlunos.tsx:38`); o documento público não leva a marca. O aluno vê o número como completo, ou `0 kg` quando é desconhecido (`RankingAluno.tsx:20-22`).
+**Decidido e feito:** com volume parcial ou desconhecido o documento leva `volumeParcial: true` e `volume4: 0`. O app novo não publica kg incompleto. Desconhecido é quem só tem séries em nível, sem kg medido. Zero legítimo (sem treino ou sem série com nível) segue "0 kg" com posição. Sem parcial, desconhecido nem marca anterior, sai como antes, sem o campo. A tela nova mostra "Volume indisponível", sem posição nem medalha. Nas regras, marca que existe não some: quem sai do parcial grava `false`. A escrita de `maquinas` segue bloqueada até proposta própria.
 
-**Decidido:** com volume parcial ou desconhecido o documento leva `volumeParcial: true` e `volume4: 0`. Kg incompleto nunca é publicado, nem para o app antigo (ele mostra `0 kg`). Sem parcial, sai como hoje, sem o campo. A tela nova mostra "Volume indisponível", sem posição nem medalha. Vai em PR separada, com as regras de `maquinas`.
+**Não está protegido:**
+
+- app antigo do coach que publica antes da primeira marca (ou depois de o documento ser apagado);
+- app antigo do aluno: mostra `0 kg` com posição;
+- mistura de kg e nível no formato atual: segue com posição, só com o kg medido (decisão do dono).
+
+Sobre documento marcado, o app antigo do coach é recusado, e o lote inteiro daquela gravação falha junto.
+
+**Gate:** regras publicadas; depois app do coach e dos alunos atualizados; só então a escrita.
 
 ## Decisões do dono (a decidir)
 

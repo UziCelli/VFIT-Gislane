@@ -1,6 +1,6 @@
 # Plano da escrita: aparelho por série (A2/A4) e ranking público
 
-[Índice](README.md) · [Ordem](plano.md) · **Só plano. Nada muda nem é ligado.**
+[Índice](README.md) · [Ordem](plano.md) · **Escritor pronto e desligado (`VITE_MAQUINA_POR_SERIE`, só `1` liga). Nada é ligado.**
 
 ## O que já existe
 
@@ -16,6 +16,7 @@
 | Aluno | `registrarCarga`, `registrarCargaLados`, `registrarPc` (`src/lib/acoes.ts:669`, `:681`, `:763`) | recusa `maquinas` | grava `cargas` e `maquinas` na mesma gravação |
 | Presencial (coach) | a mesma tela `Treino` com `coach` (`Presencial.tsx:273`) | **já aceita** (`firestore.rules:466`) | o mesmo código; a chave tem de valer também aqui |
 | Fila offline | cache do Firestore (`src/lib/firebase.ts:44`), `merge` (`acoes.ts:655-660`) | a recusa derruba a gravação inteira, **com a carga** | nada novo: só depois das regras |
+| Coach na semana do aluno | `SessaoCard` (`features/coach/semana`), com `registrarCarga`/`registrarCargaLados` | **já aceita** | o mesmo ajudante e a mesma chave; sem cópia do treino não grava aparelho |
 | Importar planilha | `importarMeso` (`acoes.ts:446`) | coach | não grava o campo |
 | Cancelar treino | `cancelarTreino` (`acoes.ts:826`, `conversores.ts:341`) | já apaga `maquinas` | igual |
 
@@ -24,7 +25,8 @@ Não há outra fila: não criar uma.
 ## Contexto da série
 
 - O aparelho gravado é o que vale naquela hora para o treino (cópia ou ajuste presencial), nunca o do plano atual.
-- Contrato pronto e desligado: `src/lib/escritaMaquina.ts` (devolve o pedaço de `maquinas` ou o motivo para não gravar).
+- Contrato: `src/lib/escritaMaquina.ts` (devolve o pedaço de `maquinas` ou o motivo para não gravar). Só `src/lib/gravacaoMaquina.ts` o usa, e só com a chave ligada.
+- **Presencial sem tocar "Iniciar treino"** (e a semana do aluno sem cópia): a carga entra sem aparelho, e o exercício não começa a ganhar no meio.
 - **Imutável depois da série feita:** corrigir a carga mantém o mesmo `maquina` e atualiza só `carga`.
 - Refazer o peso do corpo regrava as cargas (`Treino.tsx`, `gravaPc`): regravar junto a `carga` de cada valor, sem trocar o aparelho.
 - Apagar a carga apaga o valor (`deleteField`). Senão, um app antigo digitando o mesmo kg reaproveita contexto velho.

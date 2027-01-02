@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { degrauDasSetas, degrauEmNiveis, isometrico, metricasSessao, repsParaVolume, type Cargas, type DicaCarga, type Meso, type Sessao } from '../../../engine'
 import { registrarCarga, registrarCargaLados, salvarDicaCarga, salvarNota } from '../../../lib/acoes'
+import { acompanharMaquinas } from '../../../lib/gravacaoMaquina'
 import type { SugestaoDoExercicio } from '../../../lib/sugestaoCarga'
 import SugestaoCarga from './SugestaoCarga'
 import { paraUnidade, rotuloUnidade, unidadeNoExercicio, type Unidade } from '../../../lib/unidade'
@@ -136,6 +137,7 @@ export default function SessaoCard({
   dicas?: Record<string, DicaCarga> // dicas já gravadas deste treino, por slotId
 }) {
   const [edAberto, setEdAberto] = useState<Record<string, boolean>>({}) // "lados diferentes" aberto, por exercício
+  const aparelho = acompanharMaquinas(meso, sessao.semana, sessao.treino, registro) // como no treino do aluno
   const m = metricasSessao(sessao, soKg(registro, cargas), reps)
   const volumes = sessao.exercicios.map((e) => volumeDaExecucao(meso, sessao.semana, sessao.treino, e.slot, repsParaVolume(e.reps, reps[e.slot.slotId]), cargas[e.slot.slotId] ?? [], lados[e.slot.slotId], pc[e.slot.slotId], registro))
   const somaVolume = (vs: typeof volumes) => ({ volumeKg: vs.reduce((s, v) => s + (v.medido ?? 0), 0), volumeEstimadoKg: vs.reduce((s, v) => s + v.estimado, 0), semEquivalencia: vs.reduce((s, v) => s + v.semEquivalencia, 0) })
@@ -207,9 +209,9 @@ export default function SessaoCard({
           const diferentes = ladosDiferentes(cs.map((_, k) => cel(k)))
           const ed = dois && (edAberto[id] || diferentes)
           const gravarLados = (coluna: number) => (esq: number | null, dir: number | null) =>
-            registrarCargaLados(mesoId, alunoId, sessao.semana, sessao.treino, id, coluna, esq, dir, corpo)
+            registrarCargaLados(mesoId, alunoId, sessao.semana, sessao.treino, id, coluna, esq, dir, corpo, aparelho)
           const gravar = (coluna: number) => (v: number | null) =>
-            registrarCarga(mesoId, alunoId, sessao.semana, sessao.treino, id, coluna, v == null ? null : Math.round((v + corpo) * 100) / 100)
+            registrarCarga(mesoId, alunoId, sessao.semana, sessao.treino, id, coluna, v == null ? null : Math.round((v + corpo) * 100) / 100, aparelho)
           const nota = notaDoExercicio(notas, nome)
           const mex = m.exercicios[i]
 

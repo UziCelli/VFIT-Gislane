@@ -37,6 +37,7 @@ import { duracaoTreino, fimDaSessao, TETO_TREINO_MS } from '../../lib/resumo'
 import { diaSP, type Usuario } from '../../lib/acesso'
 import { corpoEhCarga, fracaoPC, preencherCorpo, rebasear } from '../../lib/pesoCorporal'
 import { docParaCargas, docParaMeso, docParaOk, docParaMesoSeguro, mesoDocUsavel, docsParaLados, docsParaRegistros, docsParaRegistrosReps, docsParaRegistrosRir, lerPc, type MesoSalvo, type NotasDoc, type RegistroDoc } from '../../lib/conversores'
+import { acompanharMaquinas, type AparelhoNaGravacao } from '../../lib/gravacaoMaquina'
 import { comPrescricoesRegistradas, lerPrescricaoRegistrada } from '../../lib/prescricaoRegistrada'
 import { db } from '../../lib/firebase'
 import { useAnamnese } from '../anamnese/useAnamnese'
@@ -612,6 +613,7 @@ const assinaturaPlano = (r: RegistroFlag & { id: string }, anteriores?: Record<s
 type Vivo = {
   descanso: ReturnType<typeof useDescanso>
   cargasCruas: Cargas
+  aparelho: AparelhoNaGravacao
   aoGravar: (nome: string, total: number | null, slotId: string) => void // recorde e festa (slotId: a máquina daquele exercício, #262)
   setPcLocal: Dispatch<SetStateAction<Record<string, number>>>
   setEdAberto: Dispatch<SetStateAction<Record<string, boolean>>>
@@ -800,7 +802,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
     // Cargas já digitadas mantêm o extra: c - corpo antigo + corpo novo (valores normalizados), tudo numa gravação.
     // Desmarcar: série que estava vazia no banco (só a leitura contava o corpo) volta a vazia, não vira 0.
     const muda = rebasear(colunasCargas, corpo, kg).filter((g) => kg > 0 || v.cargasCruas[slot]?.[g.coluna] != null)
-    registrarPc(mesoId, uid, semana, treino, slot, kg, muda).catch(() =>
+    registrarPc(mesoId, uid, semana, treino, slot, kg, muda, v.aparelho).catch(() =>
       v.setPcLocal(({ [slot]: _, ...resto }) => resto), // recusada: volta ao que está gravado
     )
   }
@@ -922,8 +924,8 @@ const CartaoExercicio = memo(function CartaoExercicio({
                 const max = maximoPorCampo(e.slot, dois) ?? null
                 // A calculadora conta na unidade da tela; grava em kg. No máximo da máquina, grava o kg exato dela (sem reconverter lb).
                 const kg = kgDoCampo(v, unidade, paraUnidadeOuNulo(max, unidade), max)!
-                if (dois) registrarCargaLados(mesoId, uid, semana, treino, e.slot.slotId, livre, kg, kg, corpo)
-                else registrarCarga(mesoId, uid, semana, treino, e.slot.slotId, livre, Math.round((kg + corpo) * 100) / 100)
+                if (dois) registrarCargaLados(mesoId, uid, semana, treino, e.slot.slotId, livre, kg, kg, corpo, vivo.current.aparelho)
+                else registrarCarga(mesoId, uid, semana, treino, e.slot.slotId, livre, Math.round((kg + corpo) * 100) / 100, vivo.current.aparelho)
                 vivo.current.aoGravar(e.slot.nome, Math.round(((dois ? 2 * kg : kg) + corpo) * 100) / 100, e.slot.slotId)
               }
               return <BotaoCalculadora slot={e.slot} doisLados={dois} unidade={unidade} kgInicial={paraUnidadeOuNulo(ref.kg, unidade)} repsInicial={ref.reps} repsAlvo={e.reps[livre ?? 0] ?? null} aoUsar={aoUsar} />
@@ -1197,7 +1199,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   referenciaD={referenciaD}
                   aoConferir={aoConferir}
                   onGravar={(esq, dir) => {
-                    registrarCargaLados(mesoId, uid, semana, treino, e.slot.slotId, k, esq, dir, corpo)
+                    registrarCargaLados(mesoId, uid, semana, treino, e.slot.slotId, k, esq, dir, corpo, vivo.current.aparelho)
                     aposGravar(esq == null || dir == null ? null : Math.round((esq + dir + corpo) * 100) / 100)
                   }}
                 />
@@ -1221,7 +1223,7 @@ const CartaoExercicio = memo(function CartaoExercicio({
                   aoConferir={aoConferir}
                   onSalvar={(v) => {
                     const total = v == null ? null : Math.round((v + corpo) * 100) / 100
-                    registrarCarga(mesoId, uid, semana, treino, e.slot.slotId, k, total)
+                    registrarCarga(mesoId, uid, semana, treino, e.slot.slotId, k, total, vivo.current.aparelho)
                     aposGravar(total)
                   }}
                 />
@@ -1563,6 +1565,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
     const r = cargaAnterior(meso, cargas, semana, treino, e.pos, pcsPorRegistro, ladosFeitos, repsFeitas, { anterior: fonteAnterior, series })
     return !!r && (r.estimada || !!r.origem.anterior)
   })
+  const aparelho = acompanharMaquinas(meso, semana, treino, docAtual) // aluno e presencial, mesma gravação
   const abreEm = coach ? null : semanaAbreEm(meso, hoje, semana) // semana futura: o aluno só vê o treino
   const iniciou = () => {
     if (abreEm || inicioMs != null || jaIniciou.current) return // início pendente offline lê null: não conta, senão o botão fica morto depois de recarregar
@@ -1631,8 +1634,8 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
       if (!(slot in pcs)) registrarPc(mesoId, uid, semana, treino, slot, corpo)
       // Crua: série vazia só com reps feitas (que a leitura já conta como corpo) também é gravada.
       for (const { coluna, kg } of preencherCorpo(cargasCruas[slot] ?? [], e.n, corpo))
-        if (doisLados(e.slot)) registrarCargaLados(mesoId, uid, semana, treino, slot, coluna, 0, 0, corpo) // 0 | 0 + corpo: ganha `lados`, não vira "anotado antes"
-        else registrarCarga(mesoId, uid, semana, treino, slot, coluna, kg)
+        if (doisLados(e.slot)) registrarCargaLados(mesoId, uid, semana, treino, slot, coluna, 0, 0, corpo, aparelho) // 0 | 0 + corpo: ganha `lados`, não vira "anotado antes"
+        else registrarCarga(mesoId, uid, semana, treino, slot, coluna, kg, aparelho)
     }
     limparTreino()
     avisarCoach('concluiu', { treino, semana, mesoId }) // o Worker ignora quando quem conclui é o coach (presencial)
@@ -1749,6 +1752,7 @@ export default function Treino({ uid, mesoId, semana, treino, base = '', coach }
   vivo.current = {
     descanso,
     cargasCruas,
+    aparelho,
     aoGravar: (nome, total, slotId) => {
       const slot = sessao?.exercicios.find((x) => x.slot.slotId === slotId)?.slot
       // Recorde só contra a mesma máquina e escala de hoje (#262), pela série gravada (o mesmo exercício pode estar 2 vezes).

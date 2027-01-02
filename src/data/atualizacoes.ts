@@ -7,6 +7,17 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
   {
+    id: 'checkin-inicial-recolhido', // #567: VFIT e Gislane.
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['aluno'],
+        titulo: 'Cargas mais à vista',
+        texto: 'Se o check-in inicial estiver recolhido, toque em Responder para abrir as perguntas.',
+      },
+    ],
+  },
+  {
     id: 'contraste-foco', // VFIT e Gislane.
     data: '2027-01-04',
     notas: [

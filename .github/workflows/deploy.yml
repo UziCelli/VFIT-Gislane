@@ -62,6 +62,11 @@ jobs:
       - if: steps.portao.outputs.publicar == 'true'
         run: npm test
       - if: steps.portao.outputs.publicar == 'true'
+        # Redesenho 2027 no ar a partir de 04/01, nas duas marcas (autorizado pelo Celli em 02/01/2027).
+        # Para desligar: apagar o env dos dois passos de build (este e o da outra marca) e publicar.
+        env:
+          VITE_INICIO_2027: '1'
+          VITE_TREINO_2027: '1'
         run: npm run build
       - name: Publicar no Firebase
         if: steps.portao.outputs.publicar == 'true'
@@ -103,6 +108,11 @@ jobs:
       - if: steps.portao.outputs.publicar == 'true'
         run: npm ci
       - if: steps.portao.outputs.publicar == 'true'
+        # Redesenho 2027 no ar a partir de 04/01, nas duas marcas (autorizado pelo Celli em 02/01/2027).
+        # Para desligar: apagar o env dos dois passos de build (este e o da outra marca) e publicar.
+        env:
+          VITE_INICIO_2027: '1'
+          VITE_TREINO_2027: '1'
         run: npm run build:gislane
       - name: Trava (nunca publicar build trocado ou incompleto)
         if: steps.portao.outputs.publicar == 'true'

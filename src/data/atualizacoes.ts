@@ -1,4 +1,6 @@
 import type { Atualizacao } from '../lib/atualizacoes'
+import { ABA_CONTA, INICIO_2027 } from '../lib/inicio2027'
+import { TREINO_2027 } from '../lib/treino2027'
 
 // Histórico de atualizações do app (Conta → Sobre o app). Mais recente no topo.
 // Toda PR com mudança visível traz a própria nota no mesmo diff; ela só chega ao ar junto com o Publicar.
@@ -6,6 +8,29 @@ import type { Atualizacao } from '../lib/atualizacoes'
 // `versao` só com o __VERSAO__ confirmado da build; sem evidência, deixe sem.
 // Coach: o que mudou + onde clicar. Aluno: só o que muda o uso dele.
 export const ATUALIZACOES: readonly Atualizacao[] = [
+  // Redesenho 2027: as duas notas só existem no build que liga a tela (ver deploy.yml). VFIT e Gislane.
+  ...(INICIO_2027 ? [{
+    id: 'inicio-2027',
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['aluno'] as const,
+        titulo: 'Início novo',
+        texto: 'Avisos como mensalidade e relatório ficam em "Para você", um por vez. Embaixo são 4 abas: Início, Treino, Evolução e Você (antes, Conta). O Físio sai da barra: abra pelo Início, Treino ou Você.',
+      },
+    ],
+  }] : []),
+  ...(TREINO_2027 ? [{
+    id: 'treino-em-foco',
+    data: '2027-01-04',
+    notas: [
+      {
+        publico: ['aluno'] as const,
+        titulo: 'Um exercício por vez',
+        texto: 'Treino começado mostra um exercício (ou grupo) por vez; em "Ver todos" → "Lista completa" vem tudo. Ajuste no − e +. "Série feita" grava e já começa o descanso, quando houver. A isometria se marca sozinha no fim do tempo.',
+      },
+    ],
+  }] : []),
   {
     id: 'checkin-inicial-recolhido', // #567: VFIT e Gislane.
     data: '2027-01-04',
@@ -120,7 +145,7 @@ export const ATUALIZACOES: readonly Atualizacao[] = [
       {
         publico: ['aluno'],
         titulo: 'Guia do treino',
-        texto: 'Depois de iniciar o treino, antes da 1ª série, veja em 1 minuto como usar a tela. É opcional. Reveja em Conta → Guia do treino.',
+        texto: `Depois de iniciar o treino, antes da 1ª série, veja em 1 minuto como usar a tela. É opcional. Reveja em ${ABA_CONTA} → Guia do treino.`,
       },
     ],
   },

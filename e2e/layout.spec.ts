@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './semPush'
 import { criarAluno, criarAlunoAguardando, criarCoach, criarMeso, criarRegistro, hojeSaoPaulo, limparEmuladores } from './seed'
 
 const ALUNO = { nome: 'Bia Layout', email: 'bia.layout-e2e@teste.com', senha: 'senha123' }
@@ -102,7 +102,10 @@ for (const vp of [
     await page.getByLabel('E-mail').fill(ALUNO.email)
     await page.getByLabel('Senha').fill(ALUNO.senha)
     await page.getByRole('button', { name: 'Entrar', exact: true }).click()
-    await expect(page.getByText('Semana 1 de 4')).toBeVisible()
+    // Os viewports repetem o aluno: com o treino já iniciado, o Início troca o cartão do dia por "Treino em andamento".
+    const andamento = page.getByRole('region', { name: 'Treino em andamento' }).getByText(/^Semana 1 ·/)
+    await expect(page.getByText('Semana 1 de 4').or(andamento)).toBeVisible()
+    await expect(page.getByText('1 de 3 feitos')).toBeVisible() // meso e registros carregados
     await confere(page)
     if (prints) await page.screenshot({ path: 'test-results/prints/21-iphone14-inicio.png' })
 
@@ -118,10 +121,10 @@ for (const vp of [
     await expect(page.getByRole('dialog', { name: 'Métodos deste treino' })).toBeHidden()
     // Os viewports repetem o mesmo aluno: o treino pode já estar iniciado por um deles.
     await page.getByRole('button', { name: 'Iniciar treino' }).click({ timeout: 3000 }).catch(() => {})
-    const kg = page.locator('input[inputmode="decimal"]').first()
+    const kg = page.locator('input[inputmode="decimal"]:enabled').first() // a série já feita (outro viewport, mesmo aluno) fica travada
     await kg.fill('100.5')
     await kg.blur()
-    await page.getByRole('button', { name: /^Descansar \d+ s$/ }).first().click()
+    await page.getByRole('button', { name: /(^Descansar|· descansar) \d+ s$/ }).first().click()
     await expect(page.getByText('Pular')).toBeVisible()
     await confere(page)
     if (prints) await page.screenshot({ path: 'test-results/prints/20-iphone14-treino.png' })

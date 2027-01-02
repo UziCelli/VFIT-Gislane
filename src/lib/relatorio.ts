@@ -2,7 +2,7 @@
 // (evolucao.ts, cargas via docsParaRegistros = peso do corpo); relatorios/{mesoId} guarda só o comentário.
 import type { Meso } from '../engine'
 import { diaSP } from './acesso'
-import { cobertura, historicoExercicios, painelEvolucao, recordesDe, treinosFeitos, type Evolucao, type MesoEvolucao, type RegistroEvolucao } from './evolucao'
+import { cobertura, historicoExercicios, painelEvolucao, nivelPorSerie, recordesDe, treinosFeitos, type Evolucao, type MesoEvolucao, type RegistroEvolucao } from './evolucao'
 import { duracaoTreino } from './resumo'
 import { semanaAtual } from './treino'
 
@@ -73,7 +73,7 @@ export function relatorioCiclo(mesos: MesoEvolucao[], registros: RegistroEvoluca
     }),
     evolucoes: painel.topEvolucao,
     recordes: recordesDe(hist)
-      .filter((o) => o.mesoId === mesoId)
+      .filter((o) => o.mesoId === mesoId && !nivelPorSerie(o))
       .map((o) => ({ nome: o.nome, kg: o.cargaMax!, semana: o.semana, treino: o.treino })),
     volumeKg: painel.volumeKg,
     ...cobertura(doCiclo),

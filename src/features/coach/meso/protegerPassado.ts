@@ -2,6 +2,8 @@
 // ficar com a mudança, as semanas encerradas e os treinos já iniciados voltam a prescrever o que prescreviam na
 // versão salva (com ou sem execução). Funções puras: o motor não muda, só as chaves por semana do meso.
 import { isometrico, linhaPrescrita, planoDoDia, prescreverSessao, type AplicacaoMetodo, type Meso, type Slot, type SlotSessao } from '../../../engine'
+import { DIAS_AUTO, diasDaSemana } from '../../../lib/agenda'
+import { somarDias } from '../../../lib/avaliacao'
 import type { RegistroDoc } from '../../../lib/conversores'
 import { mesoSchema } from '../../../lib/prescricaoSchema'
 import { semanaAtual } from '../../../lib/treino'
@@ -39,7 +41,7 @@ const estavel = (v: unknown) =>
 const igual = (a: unknown, b: unknown) => estavel(a) === estavel(b)
 
 // Tudo o que o dia entrega, na ordem: exercício (máquina, lados, passo), séries, reps, drops, pausa e métodos.
-function assinatura(meso: Meso, w: number, t: number): string {
+export function assinatura(meso: Meso, w: number, t: number): string {
   const sessao = prescreverSessao(meso, w, t)
   if (!sessao) return ''
   const plano = planoDoPlano(meso, w, t)
@@ -177,6 +179,10 @@ const prescricaoValida = (meso: Meso) => {
   return mesoSchema.safeParse(prescricao).success
 }
 
+// Data marcada de (semana, treino): com `dias`, o k-ésimo dia do bloco; sem, o calendário automático da frequência.
+const dataMarcada = (m: Meso, w: number, t: number) =>
+  m.dias?.length ? diasDaSemana(m, w).find((d) => d.treino === t)?.data : somarDias(m.inicio, 7 * (w - 1) + DIAS_AUTO[m.frequencia - 1][t - 1])
+
 export type Protecao = { meso: Meso } | { bloqueio: string }
 
 // `antes` = versão salva; `depois` = o que o editor quer ficar. Sem nada a proteger, devolve `depois` (o mesmo objeto).
@@ -199,6 +205,9 @@ export function protegerPassado(antes: Meso, depois: Meso, registros: RegistroDo
   const fim = contextoDoMeso(depois, hoje).primeiraEditavel
   if (depois.semanas > antes.semanas && fim > antes.semanas + 1)
     return { bloqueio: 'Ciclo encerrado: semanas novas cairiam no passado.' }
+  // Compara a data de cada sessão, não `dias`: trocar o dia de um treino ainda não iniciado continua valendo.
+  if (todos.some(([w, t]) => dataMarcada(antes, w, t) !== dataMarcada(depois, w, t)))
+    return { bloqueio: 'Os dias não mudam: alterariam a data de semanas encerradas ou treinos iniciados. Use o próximo ciclo.' }
 
   const dias = todos
   const mudou = (m: Meso, w: number, t: number) => assinatura(m, w, t) !== assinatura(antes, w, t)

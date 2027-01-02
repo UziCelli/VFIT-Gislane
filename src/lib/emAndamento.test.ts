@@ -43,3 +43,18 @@ describe('emAndamento', () => {
     expect(o).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('isometria em foco na bolha', () => {
+  const a = { uid: 'u', nome: 'Bia', rota: '/', total: 30, iso: true, pausadoRestante: null, fimEm: 30_000 }
+  it('só chega a zero no prazo', () => {
+    for (const [agora, n] of [[29_000, 1], [29_001, 1], [29_500, 1], [29_501, 1], [29_999, 1], [30_000, null], [30_001, null]] as const)
+      expect(restanteDe({ ...a, exata: true }, agora), String(agora)).toBe(n)
+    expect(restanteDe({ ...a, exata: true, fimEm: null, pausadoRestante: 0.3 }, 0)).toBe(1)
+  })
+  it('sem o sinal (chave desligada, presencial) e no descanso, arredonda como antes', () => {
+    for (const x of [a, { ...a, iso: false, exata: true }]) {
+      expect(restanteDe(x, 29_500)).toBe(1)
+      expect(restanteDe(x, 29_501)).toBeNull()
+    }
+  })
+})

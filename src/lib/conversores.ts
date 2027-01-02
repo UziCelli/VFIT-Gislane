@@ -1,7 +1,7 @@
 // Conversão entre os tipos do motor (src/engine) e os documentos do Firestore. Funções puras.
 import { MAX_COLUNAS_REGISTRO, prescreverSessao, type Cargas, type Meso, type Registros, type Slot } from '../engine'
-import { problemasAparelho } from '../engine/aparelho'
-import { resumoSlotSchema } from './prescricaoSchema'
+import { problemasAparelho, type MaquinaTreino } from '../engine/aparelho'
+import { maquinaSlotSchema, resumoSlotSchema } from './prescricaoSchema'
 
 // O Firestore proíbe array dentro de array. Por isso, no documento:
 //   divisao:    Slot[][]            -> { t1: Slot[], t2: Slot[], … }       (t = treino, 1-based)
@@ -185,6 +185,7 @@ export interface RegistroDoc {
   pc?: Record<string, number> // peso do corpo somado por exercício (slotId -> kg; 0 = desligado)
   ok?: Record<string, Record<string, boolean | null>> // séries confirmadas (#370): ok.<slotId>.sN = true
   unidades?: Record<string, unknown> // kg ou lb escolhido pelo aluno no exercício (#450): slotId -> 'lb' | 'kg'. A carga fica em kg
+  maquinas?: Record<string, Record<string, unknown>> // máquina por série (#533): maquinas.<slotId>.sN, ver docParaMaquinas
   realizado?: boolean
 }
 
@@ -229,6 +230,55 @@ export function docParaOk(ok: RegistroDoc['ok']): Record<string, boolean[]> {
     r[slotId] = Array.from(arr, (v) => v === true)
   }
   return r
+}
+
+// Máquina por série (#533): `maquinas.<slotId>.sN` = STRING JSON `{"carga": n, "maquina": MaquinaTreino | null}`, gravada
+// junto de `cargas.<slotId>.sN` (null = sem máquina, sabido). String e não mapa: o `setDoc merge` juntaria campos de uma
+// escala em kg com os de uma em níveis. A `carga` amarra o valor à série: app antigo regrava a carga sem conhecer o campo.
+// Campo ausente = buraco/undefined; o que não se lê é 'invalida', que não é o mesmo que ausente.
+export type MaquinaLida = { carga: number; maquina: MaquinaTreino | null } | 'invalida'
+const MAX_TEXTO_MAQUINA = 2000 // a maior máquina válida (40 níveis) fica bem abaixo
+
+function lerMaquina(v: unknown): MaquinaLida {
+  if (typeof v !== 'string' || v.length > MAX_TEXTO_MAQUINA) return 'invalida'
+  try {
+    const o = JSON.parse(v) as { carga?: unknown; maquina?: unknown } | null
+    if (!o || !numeroOk(o.carga)) return 'invalida'
+    if (o.maquina === null) return { carga: o.carga, maquina: null }
+    const r = maquinaSlotSchema.safeParse(o.maquina)
+    return r.success ? { carga: o.carga, maquina: r.data } : 'invalida'
+  } catch {
+    return 'invalida'
+  }
+}
+
+export function docParaMaquinas(maquinas: RegistroDoc['maquinas']): Record<string, (MaquinaLida | undefined)[]> {
+  const r: Record<string, (MaquinaLida | undefined)[]> = {}
+  for (const [slotId, cols] of Object.entries(maquinas ?? {})) {
+    const arr: (MaquinaLida | undefined)[] = []
+    for (const [k, v] of Object.entries(cols ?? {})) {
+      const n = Number(/^s(\d{1,2})$/.exec(k)?.[1])
+      if (n >= 1 && n <= MAX_COLUNAS_REGISTRO) arr[n - 1] = lerMaquina(v)
+    }
+    r[slotId] = arr
+  }
+  return r
+}
+
+const ehMapa = (v: unknown): v is Record<string, unknown> => Object.prototype.toString.call(v) === '[object Object]'
+const ILEGIVEL: readonly MaquinaLida[] = Array<MaquinaLida>(MAX_COLUNAS_REGISTRO).fill('invalida')
+const ehColuna = (k: string) => /^s([1-9]|[1-3]\d|40)$/.test(k) // s1..s40
+
+// ÚNICA decisão do leitor sobre um exercício. Campo ausente, exercício ausente num mapa, ou `{}` exato (é o que sobra ao
+// apagar os valores um a um): [] (como sempre foi). Presente e ilegível (não é mapa, ou QUALQUER chave fora de s1..s40,
+// mesmo ao lado de coluna válida): todas as séries 'invalida', nunca legado.
+export function maquinasDoSlot(maquinas: unknown, slotId: string): readonly (MaquinaLida | undefined)[] {
+  if (maquinas === undefined) return []
+  if (!ehMapa(maquinas)) return ILEGIVEL
+  if (!Object.hasOwn(maquinas, slotId)) return []
+  const cols = maquinas[slotId]
+  if (!ehMapa(cols)) return ILEGIVEL
+  return Object.keys(cols).every(ehColuna) ? docParaMaquinas({ [slotId]: cols })[slotId] : ILEGIVEL
 }
 
 // Peso do corpo por exercício: o que não é número de 0 a 300 conta como 0 (desligado).
@@ -299,13 +349,14 @@ export type RegistroGravado = {
   lados?: Record<string, object>
   rir?: Record<string, object>
   ok?: Record<string, object>
+  maquinas?: Record<string, object>
   pc?: Record<string, unknown>
 }
 // Caminhos (campo a campo) que o cancelamento do treino apaga: tudo que o aluno digitou, inclusive o RIR (a resposta de uma
-// tentativa cancelada não pode reaparecer marcada na seguinte), e as séries confirmadas (ok).
+// tentativa cancelada não pode reaparecer marcada na seguinte), as séries confirmadas (ok) e a máquina de cada série.
 export const caminhosParaCancelar = (atual: RegistroGravado): string[] => [
-  ...(['cargas', 'reps', 'lados', 'rir', 'ok'] as const).flatMap((mapa) =>
-    Object.entries(atual[mapa] ?? {}).flatMap(([slot, cols]) => Object.keys(cols).map((k) => `${mapa}.${slot}.${k}`)),
+  ...(['cargas', 'reps', 'lados', 'rir', 'ok', 'maquinas'] as const).flatMap((mapa) =>
+    Object.entries(atual[mapa] ?? {}).flatMap(([slot, cols]) => Object.keys(cols ?? {}).map((k) => `${mapa}.${slot}.${k}`)),
   ),
   ...Object.keys(atual.pc ?? {}).map((slot) => `pc.${slot}`),
 ]

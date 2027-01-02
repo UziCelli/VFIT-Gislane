@@ -1,5 +1,6 @@
-import { expect, test, devices } from '@playwright/test'
+import { expect, test, devices } from './semPush'
 import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, limparEmuladores } from './seed'
+import { listaCompleta } from './foco'
 
 const COACH = { nome: 'Victor', email: 'victor.foto-e2e@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Ana Foto', email: 'ana.foto-e2e@teste.com', senha: 'senha123' }
@@ -33,6 +34,7 @@ test('foto no fim do treino: prévia, trocar e remover', async ({ page }) => {
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Treino', exact: true }).click()
   await page.getByRole('button', { name: /Treino 1/ }).click()
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await listaCompleta(page)
   await page.getByRole('button', { name: 'Concluir treino' }).click()
   await page.getByRole('button', { name: 'Sim, concluir' }).click()
   await expect(page.getByRole('heading', { name: 'Treino concluído' })).toBeVisible()

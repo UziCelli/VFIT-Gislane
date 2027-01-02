@@ -1,4 +1,6 @@
-/* Apenas o treino (aluno e presencial). Mistura 8% de um tom claro da própria
+/* `.treino-base`: a base fixa do treino em foco, que mora no <body>; leva só os botões, sem o fundo da página.
+
+   Apenas o treino (aluno e presencial). Mistura 8% de um tom claro da própria
    paleta nas superfícies, sem filtro de brilho no texto ou nas cores dos métodos. */
 /* O presencial reserva espaço abaixo para o seletor de alunos. Mantém o
    mesmo fundo nessa reserva, sem criar um corte escuro no fim da rolagem. */
@@ -20,6 +22,7 @@ section:has(> .treino-pagina) {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 8px 24px rgb(0 0 0 / 0.12);
 }
 
+.treino-base button.bg-slate-800,
 .treino-pagina button.bg-slate-800 {
   border-color: color-mix(in srgb, var(--color-slate-600) 75%, var(--color-marca-400));
   border-radius: 14px;
@@ -29,6 +32,7 @@ section:has(> .treino-pagina) {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 2px 5px rgb(0 0 0 / 0.12);
 }
 
+.treino-base button.bg-marca-500,
 .treino-pagina button.bg-marca-500 {
   background: linear-gradient(160deg,
     color-mix(in srgb, var(--color-marca-500) 96%, white),
@@ -49,7 +53,28 @@ section:has(> .treino-pagina) {
 }
 
 @media (hover: hover) {
+  .treino-base button.bg-slate-800:not(:disabled):hover,
   .treino-pagina button.bg-slate-800:not(:disabled):hover {
     border-color: var(--color-marca-400);
+  }
+
+  /* Texto branco: o brightness(1.12) do index.css clareia o fundo, então o hover escurece para a marca-600. */
+  .treino-base button.bg-marca-500:not(:disabled):hover,
+  .treino-pagina button.bg-marca-500:not(:disabled):hover {
+    background: linear-gradient(160deg,
+      color-mix(in srgb, var(--color-marca-600) 96%, white),
+      var(--color-marca-600));
+  }
+
+  .treino-base button:not(:disabled):hover .pilula-seletora,
+  .treino-pagina button:not(:disabled):hover .pilula-seletora {
+    background-color: var(--color-marca-600);
+  }
+}
+
+/* Troca de etapa (treino em foco): só transform e opacidade, curta, sem travar o toque. */
+@media (prefers-reduced-motion: no-preference) {
+  .treino-pagina .entra-etapa {
+    animation: revelar 0.2s ease-out;
   }
 }

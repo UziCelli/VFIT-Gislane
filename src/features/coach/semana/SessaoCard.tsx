@@ -17,6 +17,7 @@ import SeloEstado from './EstadoTreino'
 import type { EstadoTreino } from './resumoSemana'
 import { doisLados, ladosDiferentes, lerCelula, type CelulaLados } from '../../../lib/lados'
 import { notaVolume, textoVolume, volumeDaExecucao } from '../../../lib/evolucao'
+import { soKg, type RegistroSerie } from '../../../lib/maquinaSerie'
 import { dicaAutomatica, type FocoCarga } from '../../../lib/focoCarga'
 import { alvoDaDica, dicaValeParaSlot } from '../../../lib/dicaCarga'
 import { IcLixeira, IcRelogio } from '../../../icones'
@@ -94,6 +95,7 @@ export default function SessaoCard({
   reps = {},
   lados = {},
   pc = {},
+  registro,
   realizado,
   onRealizado,
   inicioEm,
@@ -106,7 +108,9 @@ export default function SessaoCard({
   foco = null,
   dicas = {},
   unidade: unidadeTela = 'kg',
+  onPrevia,
 }: {
+  onPrevia?: () => void // prévia do motor (desligada por padrão): sem isto não há botão
   unidade?: Unidade // "Ver cargas em lb" do coach (#450): mostra e lê em lb; grava em kg
   mesoId: string
   alunoId: string
@@ -116,6 +120,7 @@ export default function SessaoCard({
   cargas: Cargas
   reps?: Cargas
   lados?: Cargas // lado esquerdo (formato novo de 2 lados)
+  registro?: RegistroSerie // registro bruto do treino: máquina por série (#533)
   pc?: Record<string, number>
   realizado: boolean
   onRealizado: (v: boolean) => void
@@ -131,8 +136,8 @@ export default function SessaoCard({
   dicas?: Record<string, DicaCarga> // dicas já gravadas deste treino, por slotId
 }) {
   const [edAberto, setEdAberto] = useState<Record<string, boolean>>({}) // "lados diferentes" aberto, por exercício
-  const m = metricasSessao(sessao, cargas, reps)
-  const volumes = sessao.exercicios.map((e) => volumeDaExecucao(meso, sessao.semana, sessao.treino, e.slot, repsParaVolume(e.reps, reps[e.slot.slotId]), cargas[e.slot.slotId] ?? [], lados[e.slot.slotId], pc[e.slot.slotId]))
+  const m = metricasSessao(sessao, soKg(registro, cargas), reps)
+  const volumes = sessao.exercicios.map((e) => volumeDaExecucao(meso, sessao.semana, sessao.treino, e.slot, repsParaVolume(e.reps, reps[e.slot.slotId]), cargas[e.slot.slotId] ?? [], lados[e.slot.slotId], pc[e.slot.slotId], registro))
   const somaVolume = (vs: typeof volumes) => ({ volumeKg: vs.reduce((s, v) => s + (v.medido ?? 0), 0), volumeEstimadoKg: vs.reduce((s, v) => s + v.estimado, 0), semEquivalencia: vs.reduce((s, v) => s + v.semEquivalencia, 0) })
   const volumeTexto = (vs: typeof volumes) => {
     const v = somaVolume(vs)
@@ -177,6 +182,12 @@ export default function SessaoCard({
           </label>
         )}
       </div>
+
+      {onPrevia && (
+        <button type="button" onClick={onPrevia} className="mt-1 min-h-11 text-sm font-semibold text-marca-300 underline-offset-2 hover:underline">
+          Prévia do motor
+        </button>
+      )}
 
       <ol className="mt-3 divide-y divide-slate-800">
         {sessao.exercicios.map((e, i) => {

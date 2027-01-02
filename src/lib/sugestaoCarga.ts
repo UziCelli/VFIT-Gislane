@@ -7,6 +7,8 @@ import { degrauDasSetas, isometrico, prescreverSessao, proximaCarga, repsEfetiva
 import { somaRecuperacao, type Checkin } from './checkin'
 import { doisLados, lerCelula } from './lados'
 import { APARELHO_NAO_CONFIRMADO, chaveMaquina, maquinaUsada } from './maquinas'
+import { aparelhoDaSerie, temMaquinaPorSerie } from './maquinaSerie'
+import { emNivelDoPino } from './unidade'
 import { corpoEhCarga } from './pesoCorporal'
 import { mesmoExercicio, type Fonte, type Origem } from './treino'
 
@@ -71,7 +73,8 @@ export function ultimoTreinoDoExercicio(atual: Fonte, semana: number, treino: nu
     const id = e.slot.slotId
     if ((f.pcs?.[chave]?.[id] ?? 0) > 0) return 'corpo'
     const feitas = repsEfetivas(e.reps, f.reps?.[chave]?.[id])
-    const series: SerieUltima[] = []
+    let series: SerieUltima[] = []
+    const colunas: number[] = [] // coluna de cada item de `series`
     let lacuna = false // série sem carga antes de uma anotada: a posição das séries se perderia na dica
     for (let k = 0; k < e.n; k++) {
       const c = reg[id]?.[k]
@@ -83,9 +86,27 @@ export function ultimoTreinoDoExercicio(atual: Fonte, semana: number, treino: nu
       if (kg != null && kg > 0) {
         if (lacuna) return 'lacuna'
         series.push({ kg, reps: feitas[k], alvo: e.reps[k] })
+        colunas.push(k)
       } else lacuna = true
     }
     if (!series.length) return null
+    // #533: máquina por série. Só as séries no aparelho de hoje servem; nenhuma nele = as do aparelho da última série
+    // (outra máquina), e em outra unidade não há o que sugerir.
+    let trocou: boolean | null = null
+    if (temMaquinaPorSerie(f.series?.[chave], id)) {
+      const aps = colunas.map((k) => aparelhoDaSerie(f.meso, w, t, e.slot, k, f.series?.[chave]))
+      if (aps.some((a) => a.unidade === 'desconhecida')) return 'lacuna' // não se decide com parte do treino
+      const hojeAp = alvo.maquina ? chaveMaquina(alvo.maquina) : ''
+      const unidade = emNivelDoPino(alvo) ? 'nivel' : 'kg'
+      const serve = aps.map((a) => (a.aparelho ?? '') === hojeAp && a.unidade === unidade)
+      trocou = !serve.some(Boolean)
+      const ultima = aps[aps.length - 1]
+      if (trocou && ultima.unidade !== unidade) return 'lacuna'
+      const ficam = colunas.flatMap((_, i) => ((trocou ? aps[i].aparelho === ultima.aparelho && aps[i].unidade === unidade : serve[i]) ? [i] : []))
+      // A dica lê cada item pela posição (S1, S2...): se o filtro pular uma série, a carga iria para a série errada.
+      if (ficam.some((i, posicao) => i !== posicao)) return 'lacuna'
+      series = ficam.map((i) => series[i])
+    }
     // Foco automático exige séries completas e comparáveis. Uma meta maior reduz a folga.
     if (foco) {
       if (e.n !== hoje.n || series.length !== e.n || e.drops.length || doisLados(e.slot) !== dois || isometrico(e.slot)) return 'lacuna'
@@ -94,8 +115,8 @@ export function ultimoTreinoDoExercicio(atual: Fonte, semana: number, treino: nu
     const u = maquinaUsada(f.meso, w, t, id)
     // Treino antigo sem cópia: só "sem máquina" se o plano também não tinha (mesma regra de aparelhoDoTreino, #395).
     const antes = u === 'legado' ? (e.slot.maquina ? APARELHO_NAO_CONFIRMADO : null) : (u.maquina?.ref ?? null)
-    const outraMaquina = antes !== (alvo.maquina?.ref ?? null)
-      || (foco && u !== 'legado' && !!u.maquina && !!alvo.maquina && chaveMaquina(u.maquina) !== chaveMaquina(alvo.maquina))
+    const outraMaquina = trocou ?? (antes !== (alvo.maquina?.ref ?? null)
+      || (foco && u !== 'legado' && !!u.maquina && !!alvo.maquina && chaveMaquina(u.maquina) !== chaveMaquina(alvo.maquina)))
     return { series, outraMaquina, origem: { semana: w, treino: t, ...(doAnterior && { anterior: true as const }) } }
   }
   const fontes: [Fonte, boolean][] = [[atual, false]]

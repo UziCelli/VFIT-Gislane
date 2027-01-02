@@ -180,6 +180,45 @@ describe('resumirCargas', () => {
   })
 })
 
+describe('resumirCargas com máquina por série', () => {
+  const kg = { ref: 'mq-aaaaaaaaaaaaaaaaaaa1', nome: 'Extensora A', tipo: 'maquina', unidade: 'kg', incremento: 5, maximo: 100 }
+  const pino = { ref: 'mq-nnnnnnnnnnnnnnnnnnn3', nome: 'Pino', tipo: 'maquina', unidade: 'nivel', niveis: 12 }
+  const v = (maquina: unknown, carga: number) => JSON.stringify({ carga, maquina })
+  const base = { alunoId: 'al1', mesoId: 'm1', semana: 1, treino: 1, realizado: true }
+  const slot = SLOT.slotId
+  const feito = async (reg: Record<string, unknown>) => {
+    const r = await verMesos(banco({ ...dados, mesos: { m1: meso('2026-11-02') }, registros: { m1_s01_t1: { ...base, ...reg } } }).fs, 'al1', 'm1', HOJE)
+    return (r[0].treinos[0].exercicios[0].semanas[0] as { feito: string; prescrito: string }).feito
+  }
+  const reps = { [slot]: { s1: 10, s2: 10, s3: 10, s4: 10 } }
+
+  it('diz unidade e máquina por série; nível e desconhecida nunca saem como kg', async () => {
+    const texto = await feito({ reps, cargas: { [slot]: { s1: 40, s2: 8, s3: 90, s4: 30 } }, maquinas: { [slot]: { s1: v(kg, 40), s2: v(pino, 8), s3: '{x', s4: v(null, 30) } } })
+    expect(texto.startsWith('40 kg×10 (Extensora A); nível 8×10 (Pino); 90 (unidade não confirmada)×10; D30 kg×10 (sem máquina)')).toBe(true)
+  })
+
+  it('lacuna, peso do corpo e drop', async () => {
+    // pc entra no kg; no nível vai só o número do pino.
+    const texto = await feito({ reps, pc: { [slot]: 10 }, cargas: { [slot]: { s1: 5, s2: 8, s3: 7, s4: 6 } }, maquinas: { [slot]: { s1: v(kg, 5), s2: v(pino, 8), s4: v(kg, 6) } } })
+    expect(texto).toContain('15 kg×10 (Extensora A); nível 8×10 (Pino); 7 (unidade não confirmada)×10')
+    expect(resumirCargas([40, null, 20], [10, 8, 12], 2, '', () => ({ unidade: 'kg', nome: 'A', carga: 20 }))).toBe('40 kg×10 (A); -×8; D20 kg×12 (A)')
+  })
+
+  it('campo presente e ilegível: nunca sai como kg, sem erro', async () => {
+    const cargas = { [slot]: { s1: 40, s2: 42 } }
+    for (const maquinas of [{ [slot]: [] }, { [slot]: { x: 1 } }, { [slot]: 'lixo' }, { [slot]: null }, 'lixo', [1], 7, null])
+      expect((await feito({ reps, cargas, maquinas })).startsWith('40 (unidade não confirmada)×10; 42 (unidade não confirmada)×10')).toBe(true)
+    for (const maquinas of [{}, { [slot]: {} }]) expect(await feito({ reps, cargas, maquinas })).toBe(await feito({ reps, cargas }))
+  })
+
+  it('sem o campo (ou só sobra sem carga), o texto é o de sempre', async () => {
+    const cargas = { [slot]: { s1: 40, s2: 42 } }
+    const antes = await feito({ reps, cargas })
+    expect(antes.startsWith('40×10 42×10 -×10 D-×10')).toBe(true)
+    expect(await feito({ reps, cargas, maquinas: { [slot]: { s9: v(kg, 40) } } })).toBe(antes)
+  })
+})
+
 describe('catalogo_exercicios', () => {
   it('nomes por grupo e os métodos', async () => {
     const c = await catalogoExercicios(banco({}).fs)

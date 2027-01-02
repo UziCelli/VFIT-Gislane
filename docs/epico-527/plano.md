@@ -4,7 +4,7 @@
 
 ## Contratos A–F — Proposto, revisado por Astra 6.3 e Opus
 
-Implementado só o recorte de Alertas do A1 ([estado](#a1--estado-por-escritor-de-prescrição)). Os recortes A1–A4 não são os casos A1–A9 do [aceite](aceite.md).
+Implementados só recortes do A1: Alertas, máquinas da proposta e cópia deduzida do conector ([estado](#a1--estado-por-escritor-de-prescrição)). Os recortes A1–A4 não são os casos A1–A9 do [aceite](aceite.md).
 
 | | Recorte | Contrato | Depende de |
 | --- | --- | --- | --- |
@@ -33,20 +33,47 @@ C e D não recebem limiares universais: sem parâmetro aprovado, abstêm no que 
 
 ## A1 · estado por escritor de prescrição
 
-Triagem de 25/12/2026. **A1 não está concluído.**
+Triagem de 25/12/2026, atualizada em 29/12/2026. **A1 não está concluído.** "Lacuna" = comportamento atual provado por teste "lacuna A1: …" (`tests/a1-lacunas.test.ts`).
 
-| Escritor | Passado e iniciados | Concorrência |
+| Escritor de `mesos` | Passado e iniciados | Concorrência |
 | --- | --- | --- |
 | Alertas → Aplicar (`aplicarSugestaoNoMeso`) | Protegidos (regra do editor, #551) | Transação: relê meso e registros; offline ou versão diferente não grava |
-| Editor do meso (inclui abas e proposta Físio) | Protegidos | Só aviso de conflito na tela; grava sem transação |
-| Máquinas após proposta do conector (`associarMaquinasDaProposta`) | **Sem proteção** | Lê do servidor, sem transação |
-| Conector, editar ciclo | Guarda cópia dos dias com registro; **semana passada vazia pode mudar** | Condições de versão no commit |
-| Presencial (`salvarSessaoEditada`, `voltarAoPlanejado`) | **Sem trava na gravação** | Grava só o campo da sessão |
-| Início do próximo ciclo (`MesosDoAluno`) | Ciclo ainda não visível ao aluno | Grava o meso inteiro da tela |
-| Dica e foco de carga | **Sem trava na gravação**; não mudam séries nem reps | Grava só o campo |
-| Novo, cópia, próximo, importação, demo | Criam documento; não alteram passado | — |
+| Máquinas da academia (`aplicarAcademiaNoMeso`, Alunos → academia) | Protegidos (regra do editor) | Transação: relê perfil, meso e registros |
+| Máquinas após proposta do conector (`associarMaquinasDaProposta`) | Protegidos (regra do editor); ciclo encerrado não é gravado | Mesma transação da academia; offline não grava |
+| Editor do meso (abas e proposta Físio; `salvarMeso`) | Protegidos **pela tela**, inclusive as datas ao trocar os dias | **Lacuna:** sem transação; treino iniciado entre a conferência e a gravação (fila offline) muda |
+| Início do próximo ciclo (`MesosDoAluno`, `salvarMeso`) | Ciclo ainda não visível ao aluno | **Lacuna:** grava o meso inteiro da tela, sem transação (tela aberta após o ciclo começar) |
+| Conector, editar ciclo (`prepararPrescricao`) | Protegidos (regra do editor, mesma função): semana passada vazia, treino iniciado e ajuste presencial ficam; o pedido vale nas próximas sessões e a prévia avisa. Dias com registro mantêm a cópia do aluno (ou referência, como antes) | Condições de versão no commit, inclusive registro que ainda não existe; semana virada entre preparar e confirmar recusa |
+| Presencial (`salvarSessaoEditada`) | **Lacuna:** sem trava; muda semana passada vazia e vence a cópia do aluno em treino iniciado ou concluído | Grava só o campo da sessão; offline fica na fila e chega depois |
+| Presencial (`voltarAoPlanejado`) | **Lacuna:** descarta a cópia do aluno; o treino passado passa a ler o plano de hoje | Grava só o campo da sessão |
+| Dica e foco de carga (`salvarDicaCarga`, `salvarFocoCarga`) | **Lacuna:** sem trava; não mudam séries nem reps | Grava só o campo |
+| Novo, cópia, próximo (app e conector), importação (app e `tools/importar-meso.mjs`), demo | Criam documento; não alteram passado | — |
+| `marcarAdaptado`, `darAcessoAoApp` | Só o aviso ou o `alunoId`; não mudam prescrição | — |
+| Excluir ciclo, excluir aluno, limpeza LGPD | Apagam de propósito, com registros | — |
+| `tools/aluno-exemplo.mjs` (manual, aluno de exemplo) | **Fora da proteção:** regrava o meso de exemplo e muda o início de outros mesos do aluno | — |
 
-Limites da rota de Alertas: treino iniciado só no aparelho do aluno (offline) não é visível ao servidor; versões antigas do app aberto continuam gravando sem a proteção; a data vem do relógio do aparelho do coach.
+Catálogo, exercícios próprios, máquinas e academias não gravam em `mesos`. O Worker de push não grava em `mesos`. No registro, a cópia da prescrição (`marcarInicio`) é gravada ao iniciar e o aluno não consegue trocá-la depois (regras).
+
+Limites das rotas protegidas no app (Alertas, academia e máquinas da proposta): treino iniciado só no aparelho do aluno (offline) não é visível ao servidor; versões antigas do app aberto continuam gravando sem a proteção; a data vem do relógio do aparelho do coach. No conector, cópias deduzidas gravadas antes desta mudança continuam sem a marca.
+
+**Conector (semana passada vazia), protegido em 29/12/2026** (`conector/src/prescricao.test.ts`). Nada é congelado em `prescricoesRegistradas`. Passam a ser recusados, com orientação para o próximo ciclo:
+
+- mudar a pausa geral com ajuste presencial numa semana encerrada (o ajuste não guarda a pausa);
+- reordenar a divisão num ciclo com passado;
+- em ciclo encerrado, exercício novo, semanas novas ou qualquer pedido que só mexeria no passado (renomear continua);
+- pedido só de semanas encerradas ou treinos iniciados;
+- remover um exercício que vem antes de uma troca feita em semana encerrada, quando há outra semana encerrada sem essa troca (o exercício voltaria como troca numa e adição noutra; o editor do app recusa igual). Sem essa combinação, a remoção com troca é aceita;
+- aumentar os dias de treino por semana num ciclo com passado;
+- trocar os dias de treino quando isso muda a data de sessão de semana encerrada, de treino iniciado ou de ajuste presencial, mesmo sem registro. Repetir os mesmos dias passa; também passa a troca que só afeta sessões não iniciadas da semana atual ou futuras. O ciclo não guarda dias por semana: a saída é o próximo ciclo. Proposta preparada antes do começo que mude essas datas é recusada se confirmada depois dele.
+
+Cliente antigo (app ou assistente) passa a receber a recusa em vez de gravar, depois de publicado o Worker.
+
+A confirmação reconfere a proposta com o ciclo, os registros e o relógio atuais, pela mesma regra: proposta preparada por Worker anterior que mude o passado, ou sem dados para provar que não muda, é recusada sem gravar. Operação já gravada continua devolvendo sucesso.
+
+Tarefas próprias, ainda abertas:
+
+- A1 incompleto: dia já passado e sem registro da semana atual ainda pode mudar de data (regra a definir).
+
+Limite: métodos, pausas e textos livres do assistente (`objetivo`, `destaques`, `motivos`) descrevem o pedido; o aviso da prévia é que informa o que ficou como estava. O Worker só muda em produção quando for publicado.
 
 ## Gates antes de qualquer PR de código
 

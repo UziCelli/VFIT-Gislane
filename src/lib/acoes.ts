@@ -59,8 +59,9 @@ import { idCardio, type TipoCardio } from './cardio'
 import type { NovoFeedback } from './feedback'
 import type { NovoReport } from './reports'
 import { caminhosParaCancelar, docParaMeso, docParaMesoSeguro, mesoParaDoc, registroId, type MesoDoc, type RegistroDoc, type RegistroGravado } from './conversores'
-import type { Protecao } from '../features/coach/meso/protegerPassado'
+import { contextoDoMeso, protegerPassado, type Protecao } from '../features/coach/meso/protegerPassado'
 import { auth, authCadastro, db, apagarCacheAoSair, concluirSaida, reabrirAposFalha } from './firebase'
+import { esquecerEtapa } from './etapaSalva'
 import { descartarEnviosAoSair, enviosNoAparelho } from './envioVideo'
 import { sincronizarAntesDeSair } from './saidaSegura'
 import type { Importado } from './planilha'
@@ -747,6 +748,26 @@ export const registrarSerieIsometrica = (
   })
 }
 
+// "Série feita" no treino em foco: OK, carga (e lado esquerdo) e reps numa gravação só.
+export const registrarSerieFeita = (
+  mesoId: string,
+  alunoId: string,
+  semana: number,
+  treino: number,
+  slotId: string,
+  coluna: number, // 0-based, como no motor
+  v: { total?: number | null; esq?: number | null; reps?: number | null },
+  ok = true,
+) => {
+  const um = (x: unknown) => ({ [slotId]: { [`s${coluna + 1}`]: x } })
+  return registro(mesoId, alunoId, semana, treino, {
+    ...(v.total !== undefined ? { cargas: um(v.total) } : {}),
+    ...(v.esq !== undefined ? { lados: um(v.esq) } : {}),
+    ...(v.reps !== undefined ? { reps: um(v.reps) } : {}),
+    ...(ok ? { ok: um(true) } : {}),
+  })
+}
+
 // Repetições que o aluno ainda faria no fim da série (RIR: 0, 1, 2 ou 3 = 3 ou mais): rir.<slotId>.s<n>. null limpa.
 export const registrarRir = (
   mesoId: string,
@@ -1014,6 +1035,7 @@ export function sair() {
     } catch {
       /* sem armazenamento */
     }
+    esquecerEtapa() // etapa do treino em foco (só tela): não passa para quem entrar depois
     try {
       await apagarCacheAoSair()
       await signOut(auth)
@@ -1093,19 +1115,24 @@ export function criarAcademiasDosLocais(grupos: { id: string; dados?: Record<str
 }
 
 // Depois de salvar uma proposta do agente: se o aluno tem academia, completa só os slots sem máquina que têm exatamente
-// 1 máquina nela (nada é removido nem escolhido). Precisa do servidor (offline falha e o chamador só avisa).
-// Devolve quantos exercícios ficaram com mais de uma máquina (o coach escolhe no editor).
-export async function associarMaquinasDaProposta(mesoId: string): Promise<{ pendentes: number }> {
-  const d = await getDocFromServer(doc(db, 'mesos', mesoId))
-  const alunoId = d.data()?.alunoId
+// 1 máquina nela (nada é removido nem escolhido), pela mesma transação e proteção do passado da academia (#527/#533 A1).
+// Precisa do servidor (offline falha e o chamador só avisa).
+// Devolve quantos exercícios ficaram com mais de uma máquina (o coach escolhe no editor) e o bloqueio, se nada gravou.
+export async function associarMaquinasDaProposta(mesoId: string): Promise<{ pendentes: number; bloqueio?: string }> {
+  const alunoId = (await getDocFromServer(doc(db, 'mesos', mesoId))).data()?.alunoId
   if (typeof alunoId !== 'string') return { pendentes: 0 }
   const academiaId = (await getDocFromServer(doc(db, 'usuarios', alunoId))).data()?.academiaId
   if (typeof academiaId !== 'string') return { pendentes: 0 }
   const maquinas = (await getDocsFromServer(collection(db, 'maquinas'))).docs.map((x) => deDocMaquina({ ...(x.data() as DocMaquina), id: x.id }))
-  const meso = docParaMeso({ ...(d.data() as MesoDoc) })
-  const r = planoDeMaquinas(meso, academiaId, maquinas, {}, true)
-  if (JSON.stringify(r.meso) !== JSON.stringify(meso)) await salvarMeso(mesoId, alunoId, d.data()!.nome, r.meso).gravado
-  return { pendentes: r.escolher.length }
+  let pendentes = 0
+  const r = await aplicarAcademiaNoMeso(mesoId, alunoId, academiaId, (original, registros) => {
+    const plano = planoDeMaquinas(original, academiaId, maquinas, {}, true)
+    pendentes = plano.escolher.length
+    // Ciclo encerrado: não há semana que possa receber máquina; gravar só mexeria na divisão à toa.
+    if (contextoDoMeso(original, new Date()).estado === 'depois') return { meso: original }
+    return protegerPassado(original, plano.meso, registros, new Date())
+  })
+  return { pendentes, ...('bloqueio' in r && { bloqueio: r.bloqueio }) }
 }
 
 // Máquinas da principal num treino já salvo. Uma transação lê perfil, treino e TODOS os registros possíveis dele (o id é

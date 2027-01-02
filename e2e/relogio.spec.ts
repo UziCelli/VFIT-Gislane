@@ -1,5 +1,6 @@
-import { expect, test, devices, type Page } from '@playwright/test'
+import { expect, test, devices, type Page } from './semPush'
 import { criarAluno, criarCoach, criarMeso, hojeSaoPaulo, limparEmuladores } from './seed'
+import { listaCompleta } from './foco'
 
 const COACH = { nome: 'Victor', email: 'victor.relogio-e2e@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Rita Relógio', email: 'rita.relogio-e2e@teste.com', senha: 'senha123' }
@@ -44,6 +45,7 @@ async function iniciarEConcluir(page: Page, print = false, aluno = false) {
   await expect(page.getByRole('heading', { name: 'Treino 1' })).toBeVisible()
   await expect(page.getByRole('timer')).toHaveCount(0)
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  if (aluno) await listaCompleta(page) // presencial do coach não tem treino em foco
   await expect(page.getByRole('button', { name: 'Iniciar treino' })).toHaveCount(0)
   await expect(page.getByText('Treino em andamento')).toBeVisible()
   const a = await seg(page)
@@ -83,7 +85,9 @@ test('coach presencial: iniciar, relógio andando, concluir', async ({ page }) =
 // Rolou a tela: o tempo continua à vista numa pílula no canto; tocar nela volta ao relógio.
 async function pilulaAoRolar(page: Page, coach = false) {
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  if (!coach) await listaCompleta(page)
   await expect(page.getByText('Treino em andamento')).toBeVisible()
+  await page.evaluate(() => window.scrollTo(0, 0)) // no foco, abrir a lista rola até os cartões
   const pilula = page.getByTestId('relogio-flutuante')
   await expect(pilula).toHaveCount(0) // relógio do topo à vista: sem pílula
   await page.evaluate(() => { document.body.style.paddingBottom = '3000px'; window.scrollTo(0, 1500) })

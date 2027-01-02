@@ -2,6 +2,8 @@ import { isometrico, prescreverSessao, tempoPorSemana } from '../../../engine'
 import type { Meso, Slot } from '../../../engine'
 import { prepararRealizadoPorSemana, type CoberturaSemana, type FiltroSemana, type MesoEvolucao, type RegistroEvolucao } from '../../../lib/evolucao'
 import { comPrescricoesRegistradas } from '../../../lib/prescricaoRegistrada'
+import { colunasPorAparelho, temMaquinaPorSerie } from '../../../lib/maquinaSerie'
+import { docParaCargas } from '../../../lib/conversores'
 
 export type Previa = { mov: number; tempo: number }[]
 
@@ -28,11 +30,21 @@ export type BlocoHistorico = { rotulo: string; primeira?: number; prescrito: num
 
 export function prepararPlanoVolume({ id, meso }: MesoEvolucao, registros: RegistroEvolucao[]) {
   const plano = comPrescricoesRegistradas(meso, registros)
-  const semanas: { treino: number; slot: Slot; reps: number }[][] = Array.from({ length: plano.semanas }, (_, i) => {
+  // #533: com máquina por série, o prescrito também se divide por aparelho (série não feita fica no da sessão).
+  const semanas: { treino: number; slot: Slot; reps: number; aparelhos?: { ref: string; nome?: string; reps: number }[] }[][] = Array.from({ length: plano.semanas }, (_, i) => {
     const linhas = []
     for (let treino = 1; treino <= plano.frequencia; treino++)
-      for (const { slot, reps } of prescreverSessao(plano, i + 1, treino)?.exercicios ?? [])
-        if (!isometrico(slot)) linhas.push({ treino, slot, reps: reps.reduce((a, b) => a + b, 0) })
+      for (const { slot, reps } of prescreverSessao(plano, i + 1, treino)?.exercicios ?? []) {
+        if (isometrico(slot)) continue
+        const doc = registros.find((r) => r.mesoId === id && r.semana === i + 1 && r.treino === treino)
+        const soma = (cols: Iterable<number>) => [...cols].reduce((s, c) => s + (reps[c] ?? 0), 0)
+        const linha = { treino, slot, reps: soma(reps.keys()) }
+        if (!temMaquinaPorSerie(doc, slot.slotId)) { linhas.push(linha); continue }
+        const n = Math.max(reps.length, docParaCargas(doc!.cargas)[slot.slotId]?.length ?? 0)
+        const aparelhos = colunasPorAparelho(plano, i + 1, treino, slot, Array<number>(n).fill(0), doc)
+          .map(({ ap, colunas }) => ({ ref: ap.aparelho ?? '', nome: ap.aparelhoNome, reps: soma(colunas) }))
+        linhas.push({ ...linha, aparelhos })
+      }
     return linhas
   })
   return { id, plano, semanas }
@@ -63,7 +75,8 @@ export function blocosHistorico({ planos, realizado }: HistoricoVolume, incluir?
     return {
       rotulo: `M${i + 1}`,
       prescrito: semanas.map((linhas, w) => linhas.reduce((s, x) =>
-        s + (!incluir || incluir(x.slot, plano, w + 1, x.treino, id) ? x.reps : 0), 0)),
+        s + (x.aparelhos ?? [{ ref: undefined, reps: x.reps }]).reduce((t, a) =>
+          t + (!incluir || incluir(x.slot, plano, w + 1, x.treino, id, a.ref) ? a.reps : 0), 0), 0)),
       feito: valores.map(x => x?.reps ?? null),
       kg: valores.map(x => x && x.kg + (x.estimado ?? 0) > 0 ? x.kg + (x.estimado ?? 0) : null),
       estimado: valores.map(x => x?.estimado ?? 0),

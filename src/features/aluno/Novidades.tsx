@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { m } from 'motion/react'
+import { ABA_CONTA } from '../../lib/inicio2027'
 import { IcBalao, IcCamera, IcCheck, IcRaio, IcRelogio, IcTrofeu, IcEstrela, IcNuvem, IcHaltere, type Icone } from '../../icones'
 import Onboarding, { marcarVisto, naoVisto, Palco, type Passo, type Pratica } from '../onboarding/Onboarding'
 import { CHAVE_ONBOARDING_BETA } from '../report/OnboardingReport'
@@ -31,7 +32,7 @@ const MELHORIAS: { Icone: Icone; titulo: string; texto?: string }[] = [
   { Icone: IcRelogio, titulo: 'Cronômetro nos isométricos' },
   { Icone: IcTrofeu, titulo: 'Recordes por máquina' },
   { Icone: IcEstrela, titulo: 'Sua opinião melhora o app', texto: 'Quando o app pedir, responda: leva 1 minuto. Se não quiser agora, toque em Agora não ou Não me convide.' },
-  { Icone: IcNuvem, titulo: 'Buscar atualização', texto: 'Conta → Sobre o app → Buscar atualização.' },
+  { Icone: IcNuvem, titulo: 'Buscar atualização', texto: `${ABA_CONTA} → Sobre o app → Buscar atualização.` },
   { Icone: IcRaio, titulo: 'App mais rápido' },
 ]
 
@@ -219,7 +220,7 @@ export default function Novidades({ nome, sozinho, fechar }: { nome: string; soz
       fim={{
         rotulo: 'Tudo pronto',
         titulo: 'Bom treino!',
-        texto: 'Para rever as novidades: Conta → Novidades do app.',
+        texto: `Para rever as novidades: ${ABA_CONTA} → Novidades do app.`,
         botao: 'Começar a treinar',
         href: '#/treino',
       }}

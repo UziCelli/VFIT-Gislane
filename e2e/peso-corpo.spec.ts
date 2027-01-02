@@ -1,5 +1,6 @@
-import { expect, test, devices } from '@playwright/test'
+import { expect, test, devices } from './semPush'
 import { criarAluno, criarCoach, criarMeso, criarRegistro, hojeSaoPaulo, lerDoc, limparEmuladores } from './seed'
+import { listaCompleta } from './foco'
 
 const COACH = { nome: 'Victor', email: 'victor.pc-e2e@teste.com', senha: 'senha123' }
 const ALUNO = { nome: 'Bia Aluna', email: 'bia.pc-e2e@teste.com', senha: 'senha123' }
@@ -34,6 +35,7 @@ test('peso do corpo: marcar depois de digitar mantém o extra; concluir preenche
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Treino', exact: true }).click()
   await page.getByRole('button', { name: /Treino 1/ }).click()
   await page.getByRole('button', { name: 'Iniciar treino' }).click()
+  await listaCompleta(page)
 
   await test.step('(a) digita o extra e depois liga "Peso do corpo"', async () => {
     const cartao = page.locator('.rounded-xl.border').filter({ hasText: 'Desenvolvimento Militar Barra' })

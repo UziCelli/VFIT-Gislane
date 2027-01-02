@@ -750,6 +750,18 @@ describe('registros', () => {
       assertFails(updateDoc(reg('ana', 'm_bia_s01_t1'), { 'cargas.sup.s2': 1, atualizadoEm: serverTimestamp() })));
   });
 
+  // Máquina por série (#533): só leitura nesta etapa. A escrita é liberada junto do escritor, em outra entrega.
+  it('aluno ainda não grava `maquinas`, nem na criação nem na atualização', async () => {
+    const id = { alunoId: 'ana', mesoId: 'm_ana', semana: 1, treino: 1 };
+    const maquinas = { sup: { s1: '{"carga":45,"maquina":null}' } };
+    const agora = () => ({ atualizadoEm: serverTimestamp() });
+    const r = reg('ana', 'm_ana_s01_t1');
+    await assertFails(setDoc(reg('ana', 'm_ana_s02_t1'), { ...registro('ana', 2, 1), maquinas, ...agora() }, { merge: true }));
+    await assertFails(setDoc(r, { ...id, maquinas, ...agora() }, { merge: true }));
+    await assertFails(updateDoc(r, { 'maquinas.sup.s1': maquinas.sup.s1, ...agora() }));
+    await assertSucceeds(updateDoc(r, { 'cargas.sup.s2': 45, ...agora() }));
+  });
+
   it('só o coach apaga; coach lê e escreve qualquer um', async () => {
     await assertFails(deleteDoc(reg('ana', 'm_ana_s01_t1')));
     await assertSucceeds(getDoc(reg('coach', 'm_bia_s01_t1')));

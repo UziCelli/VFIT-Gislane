@@ -15,6 +15,7 @@ import { chaveExercicio, exercicioPorId, resolverExercicio } from '../data/catal
 import { prescreverSessao } from '../engine/sessao'
 import { kgDaPilha, problemasAparelho, type Aparelho, type MaquinaTreino, type RazaoPolia, type TipoAparelho, type Unidade } from '../engine/aparelho'
 import type { Meso } from '../engine/tipos'
+import { docParaCargas, maquinasDoSlot, type RegistroDoc } from './conversores'
 import { proprioPorNome, proprios } from './catalogoProprio'
 
 export type TipoMaquina = Extract<TipoAparelho, 'maquina' | 'articulada' | 'polia' | 'duasPolias'>
@@ -240,6 +241,24 @@ export function maquinaUsada(meso: Pick<Meso, 'prescricoesRegistradas' | 'sessoe
   const slots = slotsConfiaveis(meso, semana, treino)
   const s = slots?.find((x) => x.slotId === slotId)
   return s ? { maquina: s.maquina ?? null } : 'legado'
+}
+
+// Máquina de UMA série (#533): trocar de máquina no meio do treino não muda as séries já feitas. Recebe o registro daquele
+// treino (o campo mora nele, não no meso). `coluna` é 0-based, como no motor. A carga comparada é a CRUA de `cargas` (em
+// 2 lados, o total). Valor de série sem carga é sobra de cancelamento feito por app antigo e é ignorado.
+// Sem nenhum valor no exercício (ou série sem carga): como antes, maquinaUsada. 'desconhecida' (valor ilegível, carga
+// diferente ou lacuna) nunca vira kg, volume, 1RM, recorde, referência, sugestão, dica ou máquina atual.
+export type MaquinaDaSerie = { maquina: MaquinaTreino | null } | 'legado' | 'desconhecida'
+export function maquinaDaSerie(
+  meso: Pick<Meso, 'prescricoesRegistradas' | 'sessoes'>, semana: number, treino: number, slotId: string, coluna: number,
+  registro?: Pick<RegistroDoc, 'maquinas' | 'cargas'>,
+): MaquinaDaSerie {
+  const cargas = docParaCargas(registro?.cargas)[slotId] ?? []
+  const valores = maquinasDoSlot(registro?.maquinas, slotId)
+  const carga = cargas[coluna]
+  if (carga == null || !valores.some((v, i) => v !== undefined && cargas[i] != null)) return maquinaUsada(meso, semana, treino, slotId)
+  const v = valores[coluna]
+  return v && v !== 'invalida' && v.carga === carga ? { maquina: v.maquina } : 'desconhecida'
 }
 
 // O número anotado naquele treino é nível do pino (#528)? Vale a cópia da execução; treino sem cópia, o plano.

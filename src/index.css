@@ -225,6 +225,8 @@ button:not(:disabled), select, summary, input[type='checkbox'] { cursor: pointer
 }
 
 /* Seta que balança (dica de instalar no iPhone). Só `translate`: a GPU anima sozinha, sem JS por quadro. */
+/* Fila "Para você" do Início 2027: o aviso que entra. */
+@keyframes entra-fila { from { opacity: 0; transform: translateX(12px); } }
 @keyframes pulo {
   50% { translate: 0 10px; }
 }

@@ -19,6 +19,8 @@ Onde um esboço antigo divergir das decisões ou do parecer de 23/12 (Astra, des
 
 ## Situação em 24/12
 
+Retrato daquela data. Depois dela, a candidata recebeu recortes do motor **desligados**: a situação atual está em [estado-sessao.md](../estado-sessao.md).
+
 | Item | Estado |
 | --- | --- |
 | [#550](https://github.com/UziCelli/VFIT-Gislane/pull/550) · volume estimado de máquinas em nível | **Publicado** |
@@ -59,11 +61,14 @@ flowchart TD
 | Referências de 1RM e séries equivalentes | [rm.md](rm.md) | #529 |
 | Aquecimento e mobilidade | [aquecimento.md](aquecimento.md) | #529 |
 | Carga, unidade e registro | [carga.md](carga.md) | #528 |
+| Presença por ocorrência (contrato proposto) | [presenca.md](presenca.md) | #546, #532, #502, #498 |
 | Academia, mapa, agenda e máquina | [contexto.md](contexto.md) | #530–#533, #497–#502, #541, #546 |
 | Evolução, volume previsto e pendências | [decisao.md](decisao.md) | #524, #534, #535 |
 | Evidência científica e lacunas | [evidencia.md](evidencia.md) | #527, #529 |
 | Cenários de aceite | [aceite.md](aceite.md) | todas |
 | Ordem, contratos A–F e próximos passos | [plano.md](plano.md) | todas |
+| Escrita do aparelho por série e ranking público (plano) | [escrita.md](escrita.md) | #527, #533 |
+| Gate para abrir a escrita do aluno | [escrita-regras.md](escrita-regras.md) | #533 |
 
 ## Ao preparar uma PR de código
 

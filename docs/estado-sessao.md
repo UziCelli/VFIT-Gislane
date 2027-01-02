@@ -2,20 +2,24 @@
 
 Leia apenas se a tarefa depender de trabalho em andamento. Esta lista não substitui o estado atual das PRs/CI; conferir antes de agir.
 
-## Situação por commit (30/12/2026)
+## Situação por commit (02/01/2027)
 
 Fonte única da situação. Retrato de um momento: confirme no Git e nas PRs.
 
 | Classe | O quê |
 |---|---|
 | **Publicado** | `main` em `6ec99730`. |
-| **Candidata** | `release/2027-01-04` em `766e3758`: 23 PRs integradas (entre #574 e #602), ainda **não publicadas**. Inclui o guia do treino (#579), o próximo passo no Início (#583) e o PWA sem APK (#576). |
-| **Desligado** | Na candidata, sem efeito para o usuário: Início com 4 abas (#590); proposta do motor para o coach, só leitura (#601) e política do piloto (#602). |
-| **Rascunho** | #572 (check-in recolhido): falta o teste em aparelho físico. |
+| **Candidata** | `release/2027-01-04` em `3e7c9c7b`, ainda **não publicada**. Inclui o guia do treino (#579), o próximo passo no Início (#583), o PWA sem APK (#576) e o check-in recolhido (#572, integrada). |
+| **Ativação preparada** | PR em rascunho: o Publicar passa a ligar o Início com 4 abas e o Treino em foco nas duas marcas no lançamento de 04/01. |
+| **Desligado** | Motor piloto (proposta só leitura #601, política #602): só no código, desligado. Orientação por ciclo também desligada. |
 | **Adiado** | #597 (regras por série) e #598 (escritor por série). |
 | **Em trabalho** | Redesenho do #171, em recortes A, B e C. |
 
-Nota para o usuário desta revisão de documentos: sem mudança visível.
+### Reversão do Início e do Treino em foco
+
+1. No mesmo PR, juntos: apagar o `env` dos dois builds em `.github/workflows/deploy.yml` e voltar a guarda `src/lib/treino2027.test.ts` para "nenhum arquivo liga". Ligar uma marca e a outra não reprova a guarda (é de propósito).
+2. PR para a `main`, com CI, e rodar o Publicar.
+3. Nenhum dado muda: as telas gravam os mesmos campos de antes.
 
 ## Pendências
 

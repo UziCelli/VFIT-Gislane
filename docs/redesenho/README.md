@@ -2,9 +2,9 @@
 
 ## Situação em 28/12/2026
 - **Primeiro recorte (casca do Início)** em código, na candidata de 04/01/2027: um próximo passo por vez (retomar > treino do dia > estado explicado; início ainda não sincronizado não vira "Retomar") e avisos do coach acima dos cartões opcionais. Nada foi tirado. Prévias antes/depois em `2027/`.
-- **Recorte 3 (29/12), com a chave desligada** (`VITE_INICIO_2027=1` liga; nenhuma marca liga): Início com fila única "Para você", barra com 4 abas (Início, Treino, Evolução, Você) e "Você" em grupos. Desligada, a tela é a de sempre. Ligar continua sendo decisão do Victor.
-- **Treino em foco, mapa e lista (30/12), com a chave desligada** (`VITE_TREINO_2027=1` liga; nenhuma marca liga): só o aluno com treino em andamento; o cartão do exercício ainda é o de hoje. Série em destaque, − e +, "Série feita" e painel "Mais" ficam para a próxima parte. Testar em aparelho real antes de ligar.
-- As **decisões em aberto** abaixo continuam do Victor: barra, descanso, fila única, −/+ e "um exercício por vez" seguem como hoje.
+- **Recorte 3 (29/12), padrão desligado** (`VITE_INICIO_2027=1` liga; o Publicar liga nas duas marcas a partir de 04/01, ainda não publicado): Início com fila única "Para você", barra com 4 abas (Início, Treino, Evolução, Você) e "Você" em grupos. Desligada, a tela é a de sempre.
+- **Treino em foco, mapa e lista (30/12), padrão desligado** (`VITE_TREINO_2027=1` liga; o Publicar liga nas duas marcas a partir de 04/01, ainda não publicado): só o aluno com treino em andamento, com série em destaque, − e +, "Série feita" e painel "Mais".
+- Ativação de barra, descanso, fila única, −/+ e "um exercício por vez" autorizada pelo Celli em 02/01. As demais **decisões em aberto** abaixo continuam.
 - `proposta.md`, `saas.md`, `previa/` e `atual/` são o rascunho de novembro (#171). O retrato de hoje é `estado-atual.md`.
 
 Pedido do Victor em 13/11/2026. **A proposta de novembro não está aprovada** (só o recorte acima foi feito). É documentação para pensar o redesenho com calma (alvo: início de 2027) e para os próximos agentes (Claude Code e Codex) partirem do mesmo retrato.

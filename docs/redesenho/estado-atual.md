@@ -44,15 +44,15 @@ Arquivos sem caminho ficam em `src/features/aluno/`.
 | Demo: anamnese, montar, pausa, faixa, vencida | `features/demo/` | Manter |
 | Pagamento vencido (tolerância 7 dias) / acesso pausado | `AvisoAtraso.tsx`, `App.tsx` (`SemAcesso`) | Manter |
 
-## Recorte com a chave desligada (`VITE_INICIO_2027`)
+## Recorte atrás da chave `VITE_INICIO_2027`
 
-A tabela acima é o que o aluno vê hoje (chave desligada). Com `VITE_INICIO_2027=1` no build:
+A tabela acima é o que o aluno vê hoje (chave desligada, o padrão). O Publicar liga a chave nas duas marcas a partir de 04/01 (ainda não publicado). Com `VITE_INICIO_2027=1` no build:
 
 - **Início:** saudação com a logo → anamnese → próximo passo → Sua semana → Físio (se houver) → "Para você" (mensalidade, relatório, avaliação, cardio, opinião; um por vez) → cartões da agenda.
 - **Barra:** Início, Treino, Evolução, Você. As rotas não mudam.
 - **Você:** Meu corpo · Plano · App · Privacidade e sair. Recebe ranking, corrida e prévia 2027; "Sair" sai do topo do Início.
 - **Treino:** atalho do Físio para quem tem orientação.
-- Falta decidir (Victor): se liga, e em qual marca.
+- Ligar nas duas marcas: autorizado pelo Celli em 02/01.
 
 ## O que da proposta de novembro ficou superado
 

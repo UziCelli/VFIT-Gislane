@@ -17,7 +17,7 @@ Fonte única da situação. Retrato de um momento: confirme no Git e nas PRs.
 
 ### Reversão do Início e do Treino em foco
 
-1. Apagar o `env` dos dois passos de build em `.github/workflows/deploy.yml` (e ajustar a guarda `treino2027.test.ts`).
+1. No mesmo PR, juntos: apagar o `env` dos dois builds em `.github/workflows/deploy.yml` e voltar a guarda `src/lib/treino2027.test.ts` para "nenhum arquivo liga". Ligar uma marca e a outra não reprova a guarda (é de propósito).
 2. PR para a `main`, com CI, e rodar o Publicar.
 3. Nenhum dado muda: as telas gravam os mesmos campos de antes.
 

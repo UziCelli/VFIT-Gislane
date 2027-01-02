@@ -63,7 +63,8 @@ jobs:
         run: npm test
       - if: steps.portao.outputs.publicar == 'true'
         # Redesenho 2027 no ar a partir de 04/01, nas duas marcas (autorizado pelo Celli em 02/01/2027).
-        # Para desligar: apagar o env dos dois passos de build (este e o da outra marca) e publicar.
+        # Para desligar, no MESMO PR: apagar o env dos dois builds E voltar a guarda
+        # src/lib/treino2027.test.ts para "nenhum arquivo liga"; sem os dois juntos, os testes reprovam.
         env:
           VITE_INICIO_2027: '1'
           VITE_TREINO_2027: '1'
@@ -109,7 +110,8 @@ jobs:
         run: npm ci
       - if: steps.portao.outputs.publicar == 'true'
         # Redesenho 2027 no ar a partir de 04/01, nas duas marcas (autorizado pelo Celli em 02/01/2027).
-        # Para desligar: apagar o env dos dois passos de build (este e o da outra marca) e publicar.
+        # Para desligar, no MESMO PR: apagar o env dos dois builds E voltar a guarda
+        # src/lib/treino2027.test.ts para "nenhum arquivo liga"; sem os dois juntos, os testes reprovam.
         env:
           VITE_INICIO_2027: '1'
           VITE_TREINO_2027: '1'
